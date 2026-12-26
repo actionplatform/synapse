@@ -4,6 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Bytes;
 use axum::http::StatusCode;
+use rand_core::{OsRng, RngCore};
 use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, TaskInfo, LEASE_SECS};
 use tokio::sync::Notify;
 
@@ -14,6 +15,7 @@ use crate::live::LiveLog;
 pub const MAX_ATTEMPTS: u32 = 3;
 pub const LOG_NAME: &str = "output.log";
 
+const MAX_DELAY: Duration = Duration::from_secs(60);
 const ITEM_BYTES: u64 = 1024;
 const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
@@ -31,6 +33,18 @@ const NO_MEMORY: Denied = (
 
 fn idle(since: SystemTime) -> Duration {
     since.elapsed().unwrap_or_default()
+}
+
+/// A number from 0 to 1 that nobody can predict.
+fn chance() -> f64 {
+    f64::from(OsRng.next_u32()) / f64::from(u32::MAX)
+}
+
+/// Doubles the delay on each failure, then takes a random part of its second half.
+fn backoff(delay: Duration, failures: u32) -> Duration {
+    let full = delay.saturating_mul(1 << failures.saturating_sub(1).min(16)).min(MAX_DELAY);
+
+    full.mul_f64(0.5 + chance() / 2.0)
 }
 
 pub enum Status {
@@ -61,6 +75,9 @@ pub struct SavedTask {
     pub spec: String,
     pub status: String,
     pub attempts: u32,
+    pub max_attempts: u32,
+    pub retry_at: Option<SystemTime>,
+    pub quarantined: bool,
     pub node: Option<String>,
     pub elapsed_ms: Option<u64>,
     pub outcome: Option<String>,
@@ -77,6 +94,9 @@ pub struct Task {
     pub agent: Option<String>,
     pub elapsed_ms: Option<u64>,
     pub outcome: Option<String>,
+    max_attempts: u32,
+    retry_at: Option<SystemTime>,
+    quarantined: bool,
     spec_bytes: u64,
     changed: SystemTime,
 }
@@ -84,6 +104,9 @@ pub struct Task {
 impl Task {
     fn new(spec: NewTask, spec_bytes: u64) -> Self {
         Self {
+            max_attempts: if spec.command.is_some() { 1 } else { MAX_ATTEMPTS },
+            retry_at: None,
+            quarantined: false,
             spec,
             inputs: HashMap::new(),
             outputs: HashMap::new(),
@@ -106,19 +129,42 @@ impl Task {
         self.status = status;
         self.changed = SystemTime::now();
 
-        if self.finished() {
+        if self.finished() && !self.quarantined {
             self.inputs = HashMap::new();
         }
     }
 
-    pub fn retry(&mut self) {
+    fn requeue(&mut self, wait: Duration) {
         self.outputs = HashMap::new();
         self.live = LiveLog::default();
+        self.retry_at = (!wait.is_zero()).then(|| SystemTime::now() + wait);
         self.set(Status::Pending);
     }
 
-    pub fn last_attempt(&self) -> bool {
-        self.attempts >= MAX_ATTEMPTS || self.spec.command.is_some()
+    fn last_attempt(&self) -> bool {
+        self.attempts >= self.max_attempts
+    }
+
+    /// Ends an attempt without a result. The task waits for the next one, or is set aside after the last.
+    pub fn fail(&mut self, delay: Duration) {
+        if self.last_attempt() {
+            self.quarantined = self.spec.command.is_none();
+            self.set(Status::Failed);
+
+            return;
+        }
+
+        let failures = (self.attempts + MAX_ATTEMPTS).saturating_sub(self.max_attempts);
+
+        self.requeue(backoff(delay, failures));
+    }
+
+    fn waiting(&self) -> Option<Duration> {
+        self.retry_at?.duration_since(SystemTime::now()).ok()
+    }
+
+    fn claimable(&self) -> bool {
+        matches!(self.status, Status::Pending) && self.waiting().is_none()
     }
 
     fn size(&self) -> u64 {
@@ -193,6 +239,9 @@ impl Cluster {
             id,
             status: task.status.label(),
             attempts: task.attempts,
+            max_attempts: task.max_attempts,
+            retry_at: task.retry_at,
+            quarantined: task.quarantined,
             node: task.agent.clone(),
             elapsed_ms: task.elapsed_ms,
             outcome: task.outcome.clone(),
@@ -270,10 +319,11 @@ impl Cluster {
             .fold(0u64, |sum, task| sum.saturating_add(task.spec.limits.memory_mb));
 
         let (id, task) = self.tasks.iter_mut().find(|(_, task)| {
-            matches!(task.status, Status::Pending) && agent.accepts(&task.spec) && agent.holds(&task.spec, reserved)
+            task.claimable() && agent.accepts(&task.spec) && agent.holds(&task.spec, reserved)
         })?;
 
         task.attempts += 1;
+        task.retry_at = None;
 
         let attempt = task.attempts as u64;
 
@@ -392,7 +442,7 @@ impl Cluster {
         let used: HashSet<&str> = self
             .tasks
             .values()
-            .filter(|task| !task.finished())
+            .filter(|task| !task.finished() || task.quarantined)
             .map(|task| task.spec.module_sha.as_str())
             .collect();
 
@@ -422,25 +472,41 @@ impl Cluster {
         self.drop_finished_job(age) || self.drop_unused_module(age)
     }
 
-    fn reap(&mut self, retention: Duration) {
+    /// Queues a quarantined task again, with a new set of attempts.
+    pub fn free(&mut self, id: u64) -> bool {
+        let Some(task) = self.tasks.get_mut(&id).filter(|task| task.quarantined) else {
+            return false;
+        };
+
+        task.quarantined = false;
+        task.max_attempts = task.attempts + MAX_ATTEMPTS;
+        task.requeue(Duration::ZERO);
+
+        self.record_task(id);
+        self.recount();
+        self.notify.notify_waiters();
+
+        true
+    }
+
+    fn reap(&mut self, limits: &Limits) {
         let now = Instant::now();
-        let mut requeued = false;
         let mut changed = Vec::new();
 
         for (id, task) in &mut self.tasks {
             match task.status {
-                Status::Leased { expires, .. } if expires < now => {
-                    if task.last_attempt() {
-                        task.outcome = Some("lease expired, attempts exhausted".into());
-                        task.set(Status::Failed);
+                Status::Leased { expires, .. } if expires + limits.grace < now => {
+                    let outcome = if task.last_attempt() {
+                        "lease expired, attempts exhausted"
                     } else {
-                        task.retry();
-                        requeued = true;
-                    }
+                        "lease expired, the node was lost"
+                    };
 
+                    task.outcome = Some(outcome.into());
+                    task.fail(limits.retry_delay);
                     changed.push(*id);
                 }
-                Status::Staging | Status::Pending if idle(task.changed) >= retention => {
+                Status::Staging | Status::Pending if idle(task.changed) >= limits.retention => {
                     task.outcome = Some("expired before an agent took it".into());
                     task.set(Status::Failed);
                     changed.push(*id);
@@ -464,13 +530,9 @@ impl Cluster {
             self.agents.remove(&id);
         }
 
-        while self.release(retention) {}
+        while self.release(limits.retention) {}
 
         self.recount();
-
-        if requeued {
-            self.notify.notify_waiters();
-        }
     }
 
     fn empty(&self) -> bool {
@@ -512,6 +574,8 @@ impl Cluster {
                 agent: task.agent.clone(),
                 elapsed_ms: task.elapsed_ms,
                 outcome: task.outcome.clone(),
+                quarantined: task.quarantined,
+                retry_in_secs: task.waiting().map(|wait| wait.as_secs() + 1),
                 log: !task.live.is_empty() || task.outputs.contains_key(LOG_NAME),
                 outputs,
             });
@@ -578,6 +642,9 @@ impl Store {
         };
 
         task.attempts = saved.attempts;
+        task.max_attempts = if task.spec.command.is_some() { 1 } else { saved.max_attempts };
+        task.retry_at = saved.retry_at;
+        task.quarantined = saved.quarantined;
         task.agent = saved.node;
         task.elapsed_ms = saved.elapsed_ms;
         task.outcome = saved.outcome;
@@ -606,10 +673,9 @@ impl Store {
 
                 if task.last_attempt() {
                     task.outcome = Some("the server restarted while the task was running, attempts exhausted".into());
-                    task.set(Status::Failed);
-                } else {
-                    task.retry();
                 }
+
+                task.fail(Duration::ZERO);
 
                 interrupted.push(*id);
             }
@@ -782,10 +848,8 @@ impl Store {
     }
 
     pub fn reap(&mut self) {
-        let retention = self.limits.retention;
-
         for cluster in self.clusters.values_mut() {
-            cluster.reap(retention);
+            cluster.reap(&self.limits);
         }
 
         self.clusters.retain(|id, cluster| {
@@ -795,5 +859,169 @@ impl Store {
 
             !cluster.empty()
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use synapse_protocol::LimitsSpec;
+
+    use super::*;
+
+    const NODE: &str = "key";
+
+    fn store() -> Store {
+        let mut store = Store::new(Limits::default(), Journal::default());
+
+        store.put_module("c", "sha", Bytes::from_static(b"module")).unwrap();
+
+        store
+    }
+
+    fn join(store: &mut Store, key: &str) -> String {
+        let request = RegisterRequest {
+            name: key.into(),
+            os: "linux".into(),
+            arch: "x86_64".into(),
+            cpus: 1,
+            memory_mb: 1024,
+            shell: true,
+            labels: Vec::new(),
+        };
+
+        store.register("c", key, request).unwrap()
+    }
+
+    fn queue(store: &mut Store, command: Option<&str>) -> u64 {
+        let spec = NewTask {
+            job_id: "job".into(),
+            module_sha: "sha".into(),
+            args: Vec::new(),
+            input_names: vec!["in".into()],
+            limits: LimitsSpec {
+                memory_mb: 1,
+                fuel: 1,
+                timeout_secs: 1,
+            },
+            command: command.map(String::from),
+            runs_on: Vec::new(),
+            image: None,
+            env: Default::default(),
+            wait_for_node: false,
+        };
+        let id = store.create_task("c", spec, 0).unwrap();
+        let task = task(store, id);
+
+        task.inputs.insert("in".into(), Bytes::from_static(b"input"));
+        task.set(Status::Pending);
+
+        id
+    }
+
+    fn task(store: &mut Store, id: u64) -> &mut Task {
+        store.get_mut("c").unwrap().tasks.get_mut(&id).unwrap()
+    }
+
+    fn claim(store: &mut Store, agent: &str) -> Option<Assignment> {
+        store.get_mut("c").unwrap().claim(agent)
+    }
+
+    fn silence(store: &mut Store, id: u64, since: Duration) {
+        let Status::Leased { expires, .. } = &mut task(store, id).status else {
+            panic!("the task is not running");
+        };
+
+        *expires = Instant::now().checked_sub(since).unwrap();
+        store.reap();
+    }
+
+    fn skip_wait(store: &mut Store, id: u64) {
+        task(store, id).retry_at = None;
+    }
+
+    #[test]
+    fn the_delay_doubles_and_stays_random_and_bounded() {
+        let delay = Duration::from_secs(2);
+
+        for (failures, full) in [(1, 2), (2, 4), (3, 8), (10, 60), (u32::MAX, 60)] {
+            let full = Duration::from_secs(full);
+
+            for _ in 0..50 {
+                let wait = backoff(delay, failures);
+
+                assert!(wait >= full / 2 && wait <= full, "{failures}: {wait:?}");
+            }
+        }
+
+        assert_ne!(backoff(delay, 5), backoff(delay, 5));
+        assert_eq!(backoff(Duration::ZERO, 3), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_silent_node_keeps_its_task_until_the_grace_window_ends() {
+        let mut store = store();
+        let node = join(&mut store, NODE);
+        let other = join(&mut store, "other");
+        let id = queue(&mut store, None);
+
+        claim(&mut store, &node).unwrap();
+        silence(&mut store, id, Duration::from_secs(20));
+
+        assert!(matches!(task(&mut store, id).status, Status::Leased { .. }));
+        assert!(claim(&mut store, &other).is_none());
+
+        silence(&mut store, id, Duration::from_secs(31));
+
+        assert!(matches!(task(&mut store, id).status, Status::Pending));
+        assert!(task(&mut store, id).waiting().is_some());
+        assert!(claim(&mut store, &other).is_none());
+
+        skip_wait(&mut store, id);
+
+        assert_eq!(claim(&mut store, &other).unwrap().attempt_id, 2);
+    }
+
+    #[test]
+    fn a_task_that_loses_three_nodes_is_quarantined_until_released() {
+        let mut store = store();
+        let node = join(&mut store, NODE);
+        let id = queue(&mut store, None);
+
+        for _ in 0..MAX_ATTEMPTS {
+            skip_wait(&mut store, id);
+            claim(&mut store, &node).unwrap();
+            silence(&mut store, id, Duration::from_secs(31));
+        }
+
+        let info = store.get("c").unwrap().job_info("job");
+
+        assert_eq!((info.failed, info.tasks[0].quarantined), (1, true));
+        assert!(!task(&mut store, id).inputs.is_empty());
+        assert!(!store.get_mut("c").unwrap().drop_unused_module(Duration::ZERO));
+        assert!(claim(&mut store, &node).is_none());
+
+        assert!(store.get_mut("c").unwrap().free(id));
+        assert!(!store.get_mut("c").unwrap().free(id));
+
+        assert_eq!(claim(&mut store, &node).unwrap().attempt_id, 4);
+
+        task(&mut store, id).fail(Duration::from_secs(2));
+
+        assert!(task(&mut store, id).waiting().unwrap() <= Duration::from_secs(2));
+        assert!(matches!(task(&mut store, id).status, Status::Pending));
+    }
+
+    #[test]
+    fn a_command_fails_at_once_and_is_not_quarantined() {
+        let mut store = store();
+        let node = join(&mut store, NODE);
+        let id = queue(&mut store, Some("true"));
+
+        claim(&mut store, &node).unwrap();
+        silence(&mut store, id, Duration::from_secs(31));
+
+        assert!(matches!(task(&mut store, id).status, Status::Failed));
+        assert!(!store.get_mut("c").unwrap().free(id));
+        assert!(task(&mut store, id).inputs.is_empty());
     }
 }

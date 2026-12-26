@@ -1,6 +1,6 @@
 # CLI reference
 
-The `synapse` binary has ten subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
+The `synapse` binary has eleven subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
 
 ## Common options
 
@@ -94,6 +94,14 @@ Refuses a node from now on. `<key>` is the start of the value in the `KEY` colum
 synapse revoke --token "$ADMIN" 3f9a1c2b
 ```
 
+## `synapse release <task id>`
+
+Queues a [quarantined](scheduling-and-reliability.md#quarantine) task again, with 3 new attempts. `synapse submit` prints the ids of the quarantined tasks of its job.
+
+```bash
+synapse release --token "$ADMIN" 7
+```
+
 ## `synapse gen-images`
 
 Generates synthetic PNG files for testing. Does not contact a server.
@@ -134,7 +142,7 @@ Behaviour:
 3. Polls the job every 500 ms and prints progress.
 4. Downloads every output of every completed task into `--out`.
 5. Prints a per-node summary and the overall throughput.
-6. Exits with an error if any task failed.
+6. Exits with an error if any task failed. The results of a task released later are not downloaded: read them through the [API](protocol-api.md).
 
 `submit` sends every file in `--input`, skipping hidden files and subdirectories. The first argument in `--args` is the program name the module sees as `argv[0]`.
 

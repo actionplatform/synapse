@@ -9,7 +9,7 @@ const FEATURES = [
   { icon: Network, title: "Agents dial out", text: "Machines behind NAT or a home router join the cluster with no open inbound port. Agents long-poll the server for work." },
   { icon: Box, title: "WebAssembly tasks", text: "One task.wasm runs on x86, ARM, macOS, Linux and Windows. No per-OS builds and no container images." },
   { icon: Lock, title: "Sandboxed and capped", text: "Memory, fuel and wall-clock limits are enforced by Wasmtime. A task only sees the two folders you hand it." },
-  { icon: RefreshCw, title: "Leases and retries", text: "A lost machine loses its lease and the task returns to the queue. The first valid result wins; duplicates are dropped." },
+  { icon: RefreshCw, title: "Leases and retries", text: "A machine that drops off for a moment keeps its task. A lost one returns it to the queue, and each retry waits longer. Duplicates are dropped." },
   { icon: Gauge, title: "Plain HTTP API", text: "Nodes, jobs, per-task progress and live logs over HTTP, for your own tools and scripts." },
   { icon: Cpu, title: "One binary", text: "A single synapse executable is the server, the agent and the CLI. Cross-compiles to Windows." },
 ];

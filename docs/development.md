@@ -91,7 +91,8 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 
 ## Testing failure handling by hand
 
-- **Lease expiry:** start a job with a long task, kill one agent with `kill -9`, and watch the task return to `pending` after about 30 seconds and finish on the other agent.
+- **Lease expiry:** start a job with a long task, kill one agent with `kill -9`, and watch the task return to `pending` after about 60 seconds and finish on the other agent.
+- **Grace window:** suspend an agent with `kill -STOP` for 40 seconds and resume it with `kill -CONT`. The task finishes in its first attempt.
 - **Server restart:** stop and restart the server while agents run. Agents re-register on their next poll. With `DATABASE_URL` set, the jobs are still there.
 - **Limits:** run `synapse-bench limits` to see fuel, time and memory enforcement.
 
@@ -119,7 +120,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 cargo test --workspace
 ```
 
-The tests of the server run again on PostgreSQL when `SYNAPSE_TEST_DATABASE_URL` is set.
+The tests in `crates/server/tests` run a real server and speak to it as clients and agents. Leases, waits and quarantine are tested in `crates/server/src/store.rs`. Set `SYNAPSE_TEST_DATABASE_URL` to a PostgreSQL address to run the same tests against a database and the ones that restart the server. The [Python SDK](python-sdk.md) has its own tests, which run real agents.
 
 The browser worker is tested with Node 24, without a browser. The tests compile a small task with `rustc`, run it under every limit, and join a real server:
 

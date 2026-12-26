@@ -12,7 +12,7 @@ A Synapse task is a WebAssembly module that reads files from `/in` and writes fi
 | Input | Read only files under `/in`. Their names are the task's `input_names` |
 | Output | Write files under `/out`. Every file in `/out` is uploaded when the task succeeds |
 | Success | Return normally or exit with code 0 |
-| Failure | Exit with a non-zero code, panic or trap. The task is retried, up to 3 attempts |
+| Failure | Exit with a non-zero code, panic or trap. The task is retried after a wait, up to 3 attempts, and then goes to [quarantine](scheduling-and-reliability.md#quarantine) |
 | Network | None |
 | Other filesystem | None |
 | Threads | One core per task. Do not rely on threads |
