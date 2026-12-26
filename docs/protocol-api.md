@@ -48,9 +48,11 @@ Errors carry a short plain-text reason.
 | Name | Value | Meaning |
 |---|---|---|
 | Lease | 30 s | How long a claimed task is reserved without a heartbeat |
+| Grace window | 30 s | How much longer a silent node keeps its tasks. [Configurable](deployment.md#limits) |
+| First retry wait | 2 s | Doubles on each failure, up to 60 s. [Configurable](deployment.md#limits) |
 | Heartbeat interval | 10 s | How often an agent renews its lease |
 | Long-poll wait | 25 s | Default wait for `/tasks/next` (server caps at 50 s) |
-| Max attempts | 3 | Attempts per task before it is marked failed |
+| Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
 | Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register` |
 
@@ -145,6 +147,16 @@ Uploads one input file as the raw body. Returns `404` for an unknown task, `400`
 
 Moves the task from `staging` to `pending` so agents can claim it. Returns `422` if any name in `input_names` has not been uploaded, `409` if the task was already sent and `404` for an unknown task.
 
+### `POST /v1/tasks/{id}/release`
+
+Queues a [quarantined](scheduling-and-reliability.md#quarantine) task again, with 3 new attempts. Only for the cluster admin.
+
+| Status | Meaning |
+|---|---|
+| `200` | Queued |
+| `409` | The task is not in quarantine |
+| `404` | Unknown task |
+
 ### `GET /v1/tasks/next?agent_id={id}&wait={seconds}`
 
 Long-poll used by agents to claim work.
@@ -177,7 +189,7 @@ Renews the lease of a running task.
 | Status | Meaning |
 |---|---|
 | `200` | Lease renewed |
-| `409` | The task is not leased to this agent and attempt (expired, completed or reassigned) |
+| `409` | The task is not leased to this agent and attempt (lost, completed or reassigned) |
 | `404` | Unknown task |
 
 ### `POST /v1/tasks/{id}/log?agent_id={id}&attempt_id={n}&offset={bytes}`
@@ -211,7 +223,7 @@ Reports the end of an attempt.
 | `409` | The task is not leased to this agent and attempt. This result is discarded |
 | `404` | Unknown task |
 
-When `completed` is `true` the task becomes `done` and the result is final. When it is `false` the task is requeued, or marked `failed` after the third attempt.
+When `completed` is `true` the task becomes `done` and the result is final. When it is `false` the task is queued again after a wait, or marked `failed` after the last attempt.
 
 ### `GET /v1/tasks/{id}/outputs/{name}`
 
@@ -231,13 +243,14 @@ A job is just a label (`job_id`) shared by several tasks.
     {
       "task_id": 1, "status": "done", "attempts": 1,
       "agent": "agent-a", "elapsed_ms": 855,
-      "outcome": "Completed", "outputs": ["img-0000.png"], "log": false
+      "outcome": "Completed", "outputs": ["img-0000.png"], "log": false,
+      "quarantined": false, "retry_in_secs": null
     }
   ]
 }
 ```
 
-Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `log` is `true` when [the log of the task](#get-v1tasksidlog) has content.
+Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quarantined` marks a failed task that `POST /v1/tasks/{id}/release` can queue again, and `retry_in_secs` is the wait left before the next attempt. `log` is `true` when [the log of the task](#get-v1tasksidlog) has content.
 
 ### `GET /v1/jobs`
 

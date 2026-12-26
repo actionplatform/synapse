@@ -105,7 +105,6 @@ Planned, in rough order:
 4. **Encrypted task payloads** addressed to the destination device.
 5. **Rate limits** per address.
 6. **Optional result verification** for untrusted nodes: run a task on more than one node and compare, with an adaptive reputation counter so trusted nodes are checked less often, plus random spot checks.
-7. **Per-task caps** on the number of nodes a task may fail on before it is quarantined.
 
 For a deeper discussion of the threat model for untrusted nodes see [Research](research.md).
 

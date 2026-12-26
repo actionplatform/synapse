@@ -13,7 +13,7 @@ Synapse turns the computers you already own into a private compute cluster for d
 - **Agents dial out.** Machines behind NAT or a home router join without opening inbound ports. Only the server accepts connections.
 - **Browser nodes.** Open `/join` on the server and a browser runs small WebAssembly tasks while the page is visible, with nothing to install.
 - **WebAssembly tasks.** The same `.wasm` module (`wasm32-wasip1`) runs on every platform, sandboxed with [Wasmtime](https://wasmtime.dev) under memory, fuel and time limits.
-- **Pull-based scheduling.** Agents take work when they have free capacity, and only tasks that fit the memory they declare. A task that no node can run is refused when it is submitted. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts.
+- **Pull-based scheduling.** Agents take work when they have free capacity, and only tasks that fit the memory they declare. A task that no node can run is refused when it is submitted. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts. A machine that drops off for a moment keeps its work, retries wait longer each time, and a task that keeps failing goes to quarantine.
 - **Workflows.** YAML jobs with dependencies (`needs`), machine labels (`runs-on`), memory requirements, container images and shards.
 - **Remote shell commands**, only on agents that opt in with `--allow-shell`.
 - **Live logs.** The output of a running shell or container task can be read while it runs.
