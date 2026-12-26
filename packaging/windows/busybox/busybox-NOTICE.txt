@@ -1,0 +1,11 @@
+busybox.exe is busybox-w32 FRP-6354-g5f09fb446, a separate program that Synapse starts to run
+shell commands. It is free software under the GNU General Public License, version 2: see
+busybox-LICENSE.txt. Synapse itself is under the Apache License 2.0.
+
+The complete source of this build is busybox-w32-source.tar.gz. It is published with every
+Synapse release that carries busybox.exe:
+https://github.com/actionplatform/synapse/releases
+
+Upstream binary: https://frippery.org/files/busybox/busybox-w64u-FRP-6354-g5f09fb446.exe
+Upstream source: https://github.com/rmyorston/busybox-w32
+Commit: 5f09fb446adf81d005f0aad9dc47eca19ac3b74c
