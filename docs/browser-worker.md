@@ -32,6 +32,7 @@ The browser is a node like any other:
 - It uses the join token only. The page refuses the admin token.
 - `synapse revoke` shuts it out.
 - It never runs shell commands or containers.
+- It gets only tasks that fit in the memory it shares. A cluster of browsers refuses a larger task when it is submitted, so lower `--memory-mb` in `synapse submit`.
 
 ## Limits of a task
 

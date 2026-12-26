@@ -192,7 +192,7 @@ test("runs the image example sent with the command line", { skip: !example }, as
   writeFileSync(join(input, "a.png"), Buffer.from(pixel, "base64"));
 
   const options = ["--server", base, "--token", admin, "--module", example, "--input", input, "--out", output];
-  const command = launch(synapse, ["submit", ...options], { stdio: "inherit" });
+  const command = launch(synapse, ["submit", "--memory-mb", "128", ...options], { stdio: "inherit" });
   const code = await new Promise((resolve) => command.on("exit", resolve));
 
   assert.equal(code, 0);
