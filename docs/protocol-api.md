@@ -168,6 +168,14 @@ Renews the lease of a running task.
 | `409` | The task is not leased to this agent and attempt (expired, completed or reassigned) |
 | `404` | Unknown task |
 
+### `POST /v1/tasks/{id}/log?agent_id={id}&attempt_id={n}&offset={bytes}`
+
+Sends the new output of a running command task as the raw body. `offset` is the position of its first byte in the whole output. The server keeps the last 64 KiB in memory, and a retried task starts an empty log. Only the agent and attempt that hold the task can call it; others get `409`.
+
+### `GET /v1/tasks/{id}/log`
+
+Returns the log of a task to the cluster admin: `output.log` once it was uploaded, and the kept tail before that.
+
 ### `PUT /v1/tasks/{id}/outputs/{name}`
 
 Uploads one output file as the raw body. Only the agent that holds the task can call it; others get `409`.

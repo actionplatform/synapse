@@ -9,8 +9,10 @@ use tokio::sync::Notify;
 
 use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits};
+use crate::live::LiveLog;
 
 pub const MAX_ATTEMPTS: u32 = 3;
+pub const LOG_NAME: &str = "output.log";
 
 const ITEM_BYTES: u64 = 1024;
 const REPLACE_SECS: u64 = 3;
@@ -59,6 +61,7 @@ pub struct Task {
     pub spec: NewTask,
     pub inputs: HashMap<String, Bytes>,
     pub outputs: HashMap<String, Bytes>,
+    pub live: LiveLog,
     pub status: Status,
     pub attempts: u32,
     pub agent: Option<String>,
@@ -74,6 +77,7 @@ impl Task {
             spec,
             inputs: HashMap::new(),
             outputs: HashMap::new(),
+            live: LiveLog::default(),
             status: Status::Staging,
             attempts: 0,
             agent: None,
@@ -99,6 +103,7 @@ impl Task {
 
     pub fn retry(&mut self) {
         self.outputs = HashMap::new();
+        self.live = LiveLog::default();
         self.set(Status::Pending);
     }
 
@@ -114,7 +119,7 @@ impl Task {
             .map(|(name, bytes)| file_size(name, bytes))
             .sum();
 
-        ITEM_BYTES + self.spec_bytes + files + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
+        ITEM_BYTES + self.spec_bytes + files + self.live.len() as u64 + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
     }
 }
 
@@ -472,6 +477,7 @@ impl Cluster {
                 agent: task.agent.clone(),
                 elapsed_ms: task.elapsed_ms,
                 outcome: task.outcome.clone(),
+                log: !task.live.is_empty() || task.outputs.contains_key(LOG_NAME),
                 outputs,
             });
         }
