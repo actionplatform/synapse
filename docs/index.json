@@ -13,6 +13,7 @@
       { "slug": "dashboard", "title": "Dashboard", "description": "The built-in web UI for nodes, jobs and tasks." },
       { "slug": "workflows", "title": "Workflows", "description": "Run multi-job pipelines across your agents." },
       { "slug": "writing-tasks", "title": "Writing tasks", "description": "The task contract and how to build a WebAssembly task." },
+      { "slug": "python-sdk", "title": "Python SDK", "description": "Submit tasks from Python and read the results as futures." },
       { "slug": "troubleshooting", "title": "Troubleshooting", "description": "Common failures and how to fix them." }
     ]},
     { "title": "Internals", "pages": [

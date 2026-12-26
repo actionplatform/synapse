@@ -1,0 +1,174 @@
+import hashlib
+import json
+import math
+import os
+import re
+from dataclasses import dataclass, field
+
+from .errors import Unschedulable
+
+MAX_NAME = 255
+FUEL = (2**64 - 1) // 2
+UNITS = {"": 1.0, "b": 1 / 2**20, "k": 1 / 1024, "m": 1.0, "g": 1024.0, "t": 1024.0**2}
+
+
+@dataclass(frozen=True)
+class Spec:
+    module_sha: str = ""
+    args: tuple = ()
+    command: str = None
+    image: str = None
+    env: dict = field(default_factory=dict)
+    runs_on: tuple = ()
+    memory_mb: int = 0
+    cpu: int = 1
+    timeout: int = 300
+
+    def payload(self, job_id, input_names):
+        return {
+            "job_id": job_id,
+            "module_sha": self.module_sha,
+            "args": list(self.args),
+            "input_names": list(input_names),
+            "limits": {
+                "memory_mb": self.memory_mb,
+                "fuel": 0 if self.command else FUEL,
+                "timeout_secs": self.timeout,
+            },
+            "command": self.command,
+            "runs_on": list(self.runs_on),
+            "image": self.image,
+            "env": self.env,
+        }
+
+    def key(self, inputs):
+        content = self.payload("", sorted(inputs))
+        content["inputs"] = {name: hashlib.sha256(data).hexdigest() for name, data in inputs.items()}
+        canonical = json.dumps(content, sort_keys=True, separators=(",", ":"))
+
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+    def feasible(self, node):
+        return (
+            node["state"] != "lost"
+            and node["memory_mb"] >= self.memory_mb
+            and node["cpus"] >= self.cpu
+            and set(self.runs_on) <= set(node.get("labels", []))
+            and (self.command is None or node.get("shell", False))
+        )
+
+    def require_node(self, nodes):
+        if any(self.feasible(node) for node in nodes):
+            return
+
+        needs = [f"{self.memory_mb} MB of memory", f"{self.cpu} cpu"]
+
+        if self.runs_on:
+            needs.append(f"labels {list(self.runs_on)}")
+
+        if self.command is not None:
+            needs.append("shell tasks allowed")
+
+        raise Unschedulable(f"no node can run this task: it needs {', '.join(needs)}")
+
+
+def memory_mb(value):
+    if value is None:
+        return 0
+
+    if isinstance(value, str):
+        match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:([kmgt])i?b?|(b))?\s*", value.lower())
+
+        if not match:
+            raise ValueError(f"bad memory {value!r}, use '256MB' or '8g'")
+
+        value = float(match[1]) * UNITS[match[2] or match[3] or ""]
+
+    if value <= 0:
+        raise ValueError("memory must be positive")
+
+    return math.ceil(value)
+
+
+def cores(value):
+    if value < 1:
+        raise ValueError("cpu must be positive")
+
+    if value > 1:
+        raise Unschedulable("a task runs on one core: split the work into more tasks")
+
+    return 1
+
+
+def seconds(value):
+    if value <= 0:
+        raise ValueError("timeout must be positive")
+
+    return math.ceil(value)
+
+
+def labels(runs_on, image=None):
+    if isinstance(runs_on, str):
+        runs_on = [runs_on]
+
+    wanted = set(runs_on)
+
+    if image:
+        wanted.add("docker")
+
+    return tuple(sorted(wanted))
+
+
+def read_inputs(value):
+    """Turns a path, a (name, bytes) pair, a dict or a list of these into {name: bytes}."""
+    if value is None:
+        return {}
+
+    if isinstance(value, dict):
+        items = list(value.items())
+
+    elif isinstance(value, list):
+        items = [_input(item) for item in value]
+
+    else:
+        items = [_input(value)]
+
+    files = {}
+
+    for name, source in items:
+        if not _safe(name):
+            raise ValueError(f"bad input name {name!r}")
+
+        if name in files:
+            raise ValueError(f"two inputs are named {name!r}")
+
+        files[name] = read_bytes(source)
+
+    return files
+
+
+def read_bytes(source):
+    if isinstance(source, (bytes, bytearray)):
+        return bytes(source)
+
+    with open(source, "rb") as file:
+        return file.read()
+
+
+def _input(item):
+    if isinstance(item, tuple):
+        return item
+
+    if isinstance(item, (str, os.PathLike)):
+        return os.path.basename(os.fspath(item)), item
+
+    raise TypeError("an input is a path or a (name, bytes) pair")
+
+
+def _safe(name):
+    return (
+        isinstance(name, str)
+        and name not in ("", ".", "..")
+        and len(name.encode()) <= MAX_NAME
+        and not set(name) & set("/\\:\0")
+    )
