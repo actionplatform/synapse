@@ -15,7 +15,7 @@ use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::middleware;
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -179,7 +179,7 @@ pub async fn serve_until(
         .route("/v1/history/{job}/tasks/{task}/log", get(history_log))
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
-        .route("/", get(dashboard))
+        .route("/", get(service))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))
         .with_state(shared);
@@ -195,8 +195,8 @@ pub async fn serve_until(
     }
 }
 
-async fn dashboard() -> Html<&'static str> {
-    Html(include_str!("dashboard.html"))
+async fn service() -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "service": "synapse-server", "version": env!("CARGO_PKG_VERSION") }))
 }
 
 async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<ClusterInfo> {

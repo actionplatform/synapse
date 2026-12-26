@@ -134,5 +134,5 @@ synapse-bench run my-task.wasm --images 16 --workers 1,2,4
 ## Debugging
 
 - Standard output and standard error from the module are currently discarded by the runtime. Report problems through the exit code and, for now, by writing a log file to `/out`.
-- A failed task keeps its outcome message. See it in the dashboard chip, in `GET /v1/jobs/{id}` (`outcome`), or in the server log.
+- A failed task keeps its outcome message. See it in `GET /v1/jobs/{id}` (`outcome`), or in the server log.
 - `OutOfFuel`, `TimedOut` and `Trapped` mean a limit was hit. Raise `--memory-mb` or `--timeout-secs`, or reduce the batch size.
