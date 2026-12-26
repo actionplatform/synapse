@@ -1,0 +1,338 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use anyhow::{anyhow, bail, Result};
+use clap::{Args, Parser, Subcommand};
+use image::{ImageBuffer, Rgb};
+use synapse_protocol::{Client, LimitsSpec, NewTask};
+
+#[derive(Parser)]
+#[command(name = "synapse", version, about = "Synapse distributed processing")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Args, Clone)]
+struct Connection {
+    #[arg(long, env = "SYNAPSE_SERVER", default_value = "http://127.0.0.1:7878")]
+    server: String,
+
+    #[arg(long, env = "SYNAPSE_TOKEN")]
+    token: String,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    Server {
+        #[arg(long, default_value = "0.0.0.0:7878")]
+        bind: String,
+
+        #[arg(long, env = "SYNAPSE_TOKEN")]
+        token: String,
+    },
+    Agent {
+        #[command(flatten)]
+        connection: Connection,
+
+        #[arg(long)]
+        name: Option<String>,
+
+        #[arg(long, default_value_t = 1)]
+        concurrency: usize,
+    },
+    Nodes {
+        #[command(flatten)]
+        connection: Connection,
+    },
+    GenImages {
+        #[arg(long)]
+        out: PathBuf,
+
+        #[arg(long, default_value_t = 32)]
+        count: usize,
+
+        #[arg(long, default_value_t = 1600)]
+        width: u32,
+
+        #[arg(long, default_value_t = 1200)]
+        height: u32,
+    },
+    Submit {
+        #[command(flatten)]
+        connection: Connection,
+
+        #[arg(long)]
+        module: PathBuf,
+
+        #[arg(long)]
+        input: PathBuf,
+
+        #[arg(long)]
+        out: PathBuf,
+
+        #[arg(long, default_value_t = 4)]
+        batch: usize,
+
+        #[arg(long, default_value = "image-resize /in /out 256")]
+        args: String,
+
+        #[arg(long, default_value_t = 512)]
+        memory_mb: u64,
+
+        #[arg(long, default_value_t = 300)]
+        timeout_secs: u64,
+    },
+}
+
+fn main() -> Result<()> {
+    match Cli::parse().command {
+        Command::Server { bind, token } => {
+            let runtime = tokio::runtime::Runtime::new()?;
+            runtime.block_on(synapse_server::serve(&bind, &token))?;
+            Ok(())
+        }
+        Command::Agent {
+            connection,
+            name,
+            concurrency,
+        } => synapse_agent::run(synapse_agent::Config {
+            server: connection.server,
+            token: connection.token,
+            name,
+            concurrency,
+        }),
+        Command::Nodes { connection } => nodes(&connection),
+        Command::GenImages {
+            out,
+            count,
+            width,
+            height,
+        } => gen_images(&out, count, width, height),
+        Command::Submit {
+            connection,
+            module,
+            input,
+            out,
+            batch,
+            args,
+            memory_mb,
+            timeout_secs,
+        } => submit(
+            &connection,
+            &module,
+            &input,
+            &out,
+            batch,
+            &args,
+            memory_mb,
+            timeout_secs,
+        ),
+    }
+}
+
+fn nodes(connection: &Connection) -> Result<()> {
+    let client = Client::new(&connection.server, &connection.token)?;
+    let list = client.nodes()?;
+
+    println!(
+        "{:<6} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5}",
+        "ID", "NAME", "OS", "ARCH", "CPU", "RAM(MB)", "STATE", "RUN", "DONE"
+    );
+
+    for node in list {
+        println!(
+            "{:<6} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5}",
+            node.agent_id,
+            node.name,
+            node.os,
+            node.arch,
+            node.cpus,
+            node.memory_mb,
+            node.state,
+            node.running,
+            node.completed
+        );
+    }
+
+    Ok(())
+}
+
+fn gen_images(out: &Path, count: usize, width: u32, height: u32) -> Result<()> {
+    fs::create_dir_all(out)?;
+
+    for index in 0..count {
+        let mut state = 0x9E3779B97F4A7C15u64 ^ (index as u64 + 1).wrapping_mul(0xBF58476D1CE4E5B9);
+
+        let image: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_fn(width, height, |x, y| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+
+            let noise = (state & 0x1F) as u8;
+
+            Rgb([
+                ((x * 255 / width) as u8).wrapping_add(noise),
+                ((y * 255 / height) as u8).wrapping_add(noise),
+                (((x + y) * 255 / (width + height)) as u8).wrapping_add(noise),
+            ])
+        });
+
+        image.save(out.join(format!("img-{index:04}.png")))?;
+    }
+
+    println!("wrote {count} images ({width}x{height}) to {}", out.display());
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn submit(
+    connection: &Connection,
+    module: &Path,
+    input: &Path,
+    out: &Path,
+    batch: usize,
+    args: &str,
+    memory_mb: u64,
+    timeout_secs: u64,
+) -> Result<()> {
+    if batch == 0 {
+        bail!("--batch must be positive");
+    }
+
+    let client = Client::new(&connection.server, &connection.token)?;
+
+    let mut files: Vec<PathBuf> = fs::read_dir(input)?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "png"))
+        .collect();
+
+    files.sort();
+
+    if files.is_empty() {
+        bail!("no .png files in {}", input.display());
+    }
+
+    fs::create_dir_all(out)?;
+
+    let started = Instant::now();
+    let sha = client.put_module(fs::read(module)?)?.sha;
+    let job_id = format!(
+        "job-{}",
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs()
+    );
+
+    let args: Vec<String> = args.split_whitespace().map(String::from).collect();
+
+    for chunk in files.chunks(batch) {
+        let names: Vec<String> = chunk
+            .iter()
+            .map(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .map(String::from)
+                    .ok_or_else(|| anyhow!("bad file name"))
+            })
+            .collect::<Result<_>>()?;
+
+        let task = client.create_task(&NewTask {
+            job_id: job_id.clone(),
+            module_sha: sha.clone(),
+            args: args.clone(),
+            input_names: names.clone(),
+            limits: LimitsSpec {
+                memory_mb,
+                fuel: u64::MAX / 2,
+                timeout_secs,
+            },
+        })?;
+
+        for (path, name) in chunk.iter().zip(&names) {
+            client.put_input(task.task_id, name, fs::read(path)?)?;
+        }
+
+        client.ready(task.task_id)?;
+    }
+
+    println!(
+        "submitted {} images as {} tasks of up to {} ({job_id}, module {})",
+        files.len(),
+        files.len().div_ceil(batch),
+        batch,
+        &sha[..12]
+    );
+
+    let info = loop {
+        let info = client.job(&job_id)?;
+
+        print!(
+            "\rpending {:>3}  running {:>3}  done {:>3}  failed {:>3}   ",
+            info.pending, info.running, info.done, info.failed
+        );
+
+        if info.done + info.failed == info.total {
+            println!();
+            break info;
+        }
+
+        thread::sleep(Duration::from_millis(500));
+    };
+
+    let mut per_agent: BTreeMap<String, (usize, u64)> = BTreeMap::new();
+    let mut downloaded = 0;
+
+    for task in &info.tasks {
+        if task.status != "done" {
+            println!(
+                "task {} {}: {}",
+                task.task_id,
+                task.status,
+                task.outcome.clone().unwrap_or_default()
+            );
+            continue;
+        }
+
+        let entry = per_agent
+            .entry(task.agent.clone().unwrap_or_else(|| "?".into()))
+            .or_default();
+
+        entry.0 += 1;
+        entry.1 += task.elapsed_ms.unwrap_or(0);
+
+        for name in &task.outputs {
+            fs::write(out.join(name), client.get_output(task.task_id, name)?)?;
+            downloaded += 1;
+        }
+    }
+
+    let wall = started.elapsed().as_secs_f64();
+
+    println!("\n{:<20} {:>6} {:>12}", "node", "tasks", "avg task");
+
+    for (name, (tasks, total_ms)) in &per_agent {
+        println!(
+            "{:<20} {:>6} {:>10}ms",
+            name,
+            tasks,
+            total_ms / (*tasks as u64).max(1)
+        );
+    }
+
+    println!(
+        "\n{} files in {}, wall {:.2}s ({:.1} img/s)",
+        downloaded,
+        out.display(),
+        wall,
+        files.len() as f64 / wall
+    );
+
+    if info.failed > 0 {
+        bail!("{} tasks failed", info.failed);
+    }
+
+    Ok(())
+}

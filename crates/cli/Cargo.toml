@@ -1,0 +1,18 @@
+[package]
+name = "synapse-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "synapse"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+synapse-agent = { path = "../agent" }
+synapse-protocol = { path = "../protocol" }
+synapse-server = { path = "../server" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
