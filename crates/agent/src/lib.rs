@@ -1,3 +1,4 @@
+mod files;
 mod follow;
 mod shell;
 
@@ -124,8 +125,7 @@ pub fn run(config: Config) -> Result<()> {
         labels: labels(&config),
     };
 
-    let work_dir = std::env::temp_dir().join(format!("synapse-agent-{}", std::process::id()));
-    fs::create_dir_all(&work_dir)?;
+    let work_dir = files::private_dir(&std::env::temp_dir())?;
 
     let key_file = match &config.key_file {
         Some(path) => path.clone(),
@@ -384,7 +384,7 @@ impl Agent {
                     input_dir: input.to_path_buf(),
                     output_dir: output.to_path_buf(),
                     limits: Limits {
-                        memory_bytes: (assignment.limits.memory_mb as usize) * 1024 * 1024,
+                        memory_bytes: usize::try_from(assignment.limits.memory_mb.saturating_mul(1 << 20)).unwrap_or(usize::MAX),
                         fuel: assignment.limits.fuel,
                         timeout: Duration::from_secs(assignment.limits.timeout_secs),
                     },
@@ -453,19 +453,7 @@ impl Agent {
     }
 
     fn upload(&self, task_id: u64, output: &Path) -> Result<()> {
-        for entry in fs::read_dir(output)? {
-            let path = entry?.path();
-
-            if !path.is_file() {
-                continue;
-            }
-
-            let name = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or_else(|| anyhow!("bad output name"))?
-                .to_string();
-
+        for (name, path) in files::outputs(output)? {
             let bytes = fs::read(&path)?;
 
             insist(|| self.client.put_output(task_id, &name, bytes.clone()))?;

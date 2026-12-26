@@ -4,10 +4,11 @@ pub mod identity;
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use identity::Identity;
 
@@ -340,10 +341,16 @@ impl Client {
     }
 
     pub fn get_module(&self, sha: &str) -> Result<Vec<u8>> {
-        Ok(self
+        let bytes = self
             .transfer(self.http.get(self.url(&format!("/v1/modules/{sha}"))))?
             .bytes()?
-            .to_vec())
+            .to_vec();
+
+        if hex::encode(Sha256::digest(&bytes)) != sha {
+            bail!("the module does not match its digest");
+        }
+
+        Ok(bytes)
     }
 
     pub fn create_task(&self, task: &NewTask) -> Result<NewTaskResponse> {

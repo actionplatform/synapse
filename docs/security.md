@@ -73,6 +73,8 @@ A task cannot:
 
 The agent also rejects input names that are empty, are `.` or `..`, or contain `/`, `\` or `:` before writing them to disk.
 
+It sends back only regular files of the output directory, of up to 1 GiB each. A link there fails the task, because it could point outside the sandbox. Task directories are created for each agent process and only its user can open them.
+
 ## Wrong results
 
 A task sent with `--validate` is [compared between nodes](scheduling-and-reliability.md#validating-results), which exposes a broken or tampered machine that acts alone. It does not protect against:
