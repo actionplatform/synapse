@@ -48,6 +48,7 @@ An axum HTTP server that works on state held in memory and can save it in Postgr
 - **Modules**: WebAssembly binaries, keyed by their SHA-256.
 - **Tasks**: arguments, limits, input files, output files, status and attempt count.
 - **Reaper**: a background loop that runs every second, releases the tasks of lost nodes and deletes old jobs, unused modules and empty clusters.
+- **Reputation**: the compared results of each node key for each module, used to [validate results](scheduling-and-reliability.md#validating-results).
 - **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
 - **Live logs**: the last 64 KiB of output of each running command task, kept in memory only.
 - **Notifier**: wakes long-polling agents when a task becomes available.
@@ -100,6 +101,7 @@ stateDiagram-v2
     Staging --> Pending: POST /ready (all inputs uploaded)
     Pending --> Leased: agent claims (attempt n)
     Leased --> Done: complete (success)
+    Leased --> Pending: result to be confirmed by another node (validated tasks)
     Leased --> Pending: failed attempt or lost node (n < 3), after a wait
     Leased --> Failed: failed attempt or lost node (n >= 3), in quarantine
     Failed --> Pending: POST /release

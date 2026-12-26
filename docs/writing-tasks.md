@@ -23,6 +23,16 @@ A [browser](browser-worker.md#limits-of-a-task) may also run the task. It gives 
 
 Design tasks to be **idempotent and deterministic**: the same inputs should always produce the same output files. Synapse may run a task more than once and keeps only the first successful result.
 
+### Deterministic results
+
+`synapse submit --validate` compares the output files of different machines byte by byte, so an honest node looks wrong if the module does not always write the same bytes. Avoid in the output:
+
+- The time, and random numbers without a fixed seed.
+- The order of a hash map. In Rust, the order of `HashMap` changes on each run: sort, or use `BTreeMap`.
+- The bits of a NaN, which depend on the processor. Other floating point results are the same everywhere.
+
+Run a job once without `--validate` on two machines and compare the files if you are not sure.
+
 ## Example in Rust
 
 The bundled example is `examples/image-resize`. It takes an input directory, an output directory and a width:

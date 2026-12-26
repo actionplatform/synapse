@@ -1,0 +1,27 @@
+jobs:
+  test:
+    image: python:3.13
+    shards: 3
+    timeout-secs: 600
+    steps:
+      - run: |
+          git init --quiet src
+          cd src
+          git fetch --quiet --depth 1 https://github.com/@REPOSITORY@.git @COMMIT@
+          git checkout --quiet FETCH_HEAD
+          git log -1 --format='testing %H'
+          cd sdk/python
+          files=$(ls tests/test_*.py | awk -v shards="$SYNAPSE_SHARDS" -v shard="$SYNAPSE_SHARD" '(NR - 1) % shards == shard - 1')
+          python -m unittest $files
+
+  package:
+    needs: test
+    image: python:3.13
+    steps:
+      - run: |
+          git init --quiet src
+          cd src
+          git fetch --quiet --depth 1 https://github.com/@REPOSITORY@.git @COMMIT@
+          git checkout --quiet FETCH_HEAD
+          python -m pip wheel --quiet --no-deps --wheel-dir dist ./sdk/python
+          sha256sum dist/*.whl

@@ -76,6 +76,7 @@ impl Runtime {
         let mut config = Config::new();
         config.consume_fuel(true);
         config.epoch_interruption(true);
+        config.relaxed_simd_deterministic(true);
 
         if cfg!(target_os = "android") {
             config.signals_based_traps(false);

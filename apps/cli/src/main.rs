@@ -208,6 +208,10 @@ enum Command {
         #[arg(long, default_value_t = 512)]
         memory_mb: u64,
 
+        /// Run each task on more nodes until two return the same result
+        #[arg(long)]
+        validate: bool,
+
         #[arg(long, default_value_t = 300)]
         timeout_secs: u64,
     },
@@ -302,6 +306,7 @@ fn main() -> Result<()> {
             batch,
             args,
             memory_mb,
+            validate,
             timeout_secs,
         } => submit(
             &connection,
@@ -311,6 +316,7 @@ fn main() -> Result<()> {
             batch,
             &args,
             memory_mb,
+            validate,
             timeout_secs,
         ),
     }
@@ -321,13 +327,15 @@ fn nodes(connection: &Connection) -> Result<()> {
     let list = client.nodes()?;
 
     println!(
-        "{:<6} {:<12} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5}",
-        "ID", "KEY", "NAME", "OS", "ARCH", "CPU", "RAM(MB)", "STATE", "RUN", "DONE"
+        "{:<6} {:<12} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5} {:>5}",
+        "ID", "KEY", "NAME", "OS", "ARCH", "CPU", "RAM(MB)", "STATE", "RUN", "DONE", "WRONG"
     );
 
     for node in list {
+        let wrong: u64 = node.reputation.iter().map(|module| module.invalid).sum();
+
         println!(
-            "{:<6} {:<12} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5}",
+            "{:<6} {:<12} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5} {:>5}",
             node.agent_id,
             node.key,
             node.name,
@@ -337,7 +345,8 @@ fn nodes(connection: &Connection) -> Result<()> {
             node.memory_mb,
             node.state,
             node.running,
-            node.completed
+            node.completed,
+            wrong
         );
     }
 
@@ -410,6 +419,7 @@ fn run_command(connection: &Connection, line: &str, timeout_secs: u64) -> Result
         image: None,
         env: Default::default(),
         wait_for_node: false,
+        validate: false,
     })?;
 
     client.ready(task.task_id)?;
@@ -450,6 +460,7 @@ fn submit(
     batch: usize,
     args: &str,
     memory_mb: u64,
+    validate: bool,
     timeout_secs: u64,
 ) -> Result<()> {
     if batch == 0 {
@@ -501,6 +512,7 @@ fn submit(
             image: None,
             env: Default::default(),
             wait_for_node: false,
+            validate,
             limits: LimitsSpec {
                 memory_mb,
                 fuel: u64::MAX / 2,

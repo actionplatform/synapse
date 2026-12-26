@@ -63,6 +63,9 @@ pub struct NewTask {
     /// Queues the task even when no node of the cluster can run it yet.
     #[serde(default)]
     pub wait_for_node: bool,
+    /// Runs the task on more nodes until two of them return the same result.
+    #[serde(default)]
+    pub validate: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -119,6 +122,18 @@ pub struct NodeInfo {
     pub labels: Vec<String>,
     #[serde(default)]
     pub key: String,
+    #[serde(default)]
+    pub reputation: Vec<Reputation>,
+}
+
+/// What validation found about the results of a node for one module.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Reputation {
+    pub module_sha: String,
+    /// Results confirmed in a row. One wrong result sets it back to zero.
+    pub valid: u64,
+    /// Wrong results since the module was sent.
+    pub invalid: u64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -138,6 +153,12 @@ pub struct TaskInfo {
     /// Seconds until the next attempt, while the task waits after a failure.
     #[serde(default)]
     pub retry_in_secs: Option<u64>,
+    /// Results received from different nodes, when the task is validated.
+    #[serde(default)]
+    pub results: usize,
+    /// Two nodes returned the same result.
+    #[serde(default)]
+    pub validated: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

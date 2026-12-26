@@ -93,6 +93,38 @@ While a shell or Docker task runs, its agent sends the new output every second, 
 - If the agent is lost, the tail received so far stays with the failed task. It is not saved to PostgreSQL, so a server restart loses it.
 - An agent without live logs works as before: its log appears when the task ends.
 
+## Validating results
+
+A node can return a wrong result, through a hardware fault or on purpose. A task sent with `validate` (`synapse submit --validate`) is final only when two nodes return the same result:
+
+1. The first node runs the task. The server keeps a digest of the names and contents of its output files, deletes the files and queues the task again.
+2. Another node runs it. If both digests are equal the task is `done`, with the files of the second node.
+3. If they differ, a third node decides. The two equal results win, and the other node is marked as wrong.
+4. Three different results put the task in [quarantine](#quarantine). Nobody is marked, because the module itself is probably not deterministic.
+
+The runs happen one after the other, never twice on the same node key. No node is told that its work is being compared. A failed attempt is not a result and follows the usual [retries](#attempts-and-retries).
+
+### Reputation and spot checks
+
+Comparing everything doubles the work, so the server keeps a record for each pair of node key and module hash:
+
+| Record of the node | What happens to its first result |
+|---|---|
+| Fewer than 10 results confirmed in a row | Always compared |
+| `n` results confirmed in a row, 10 or more | Compared with probability `1/n`, chosen at random after the result arrives. Otherwise it is final |
+| One wrong result | The record goes back to zero |
+
+Only compared results count. `synapse nodes` shows the wrong results of each node in the `WRONG` column, and [`GET /v1/nodes`](protocol-api.md#get-v1nodes) has the record for each module. The record is deleted with its module, when no task has used it for the [retention time](deployment.md#limits) or the cluster runs out of space. A new version of a module has a new hash and starts from zero.
+
+### Rules
+
+- Only WebAssembly tasks can be validated.
+- Two different nodes must be able to run the task, or it is refused with `422`. With only two nodes a difference cannot be decided: after 60 seconds without a third node the task goes to quarantine.
+- The module must be [deterministic](writing-tasks.md#deterministic-results).
+- Revoking a node deletes its record, and its result in tasks that are not finished. Results already accepted stay.
+
+Validation does not stop nodes that agree to return the same wrong result, or one person who enrolls several keys. See [Security](security.md#wrong-results).
+
 ## Node states
 
 `GET /v1/nodes` derives a state from how recently the agent was seen (any poll or heartbeat counts):
@@ -120,7 +152,7 @@ Agents get `404` on their next poll, register again and continue. What happens t
 - If that was the last attempt, it is `failed`, in quarantine.
 - A shell command gets a single attempt, so an interrupted one is `failed` and never runs twice.
 
-Quarantined tasks, and the waits of tasks that failed, continue as they were.
+Quarantined tasks, the waits of tasks that failed, results that wait for confirmation and the reputation of nodes continue as they were.
 
 An agent that was still working on the interrupted attempt gets `403` or `409` and drops its result.
 
@@ -135,6 +167,7 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 | Task exceeds fuel, memory or time | The sandbox stops it, the agent reports the failure, the task is retried |
 | Module that always fails, or that takes its nodes down | Fails 3 times, then the task is `failed`, in quarantine. The rest of the job continues |
 | Server unreachable from an agent | The agent logs the error and retries; registration retries use exponential backoff from 1 s to 15 s |
+| Node that returns a wrong result | Accepted, unless the task is [validated](#validating-results) |
 | Unknown task or stale attempt | The server answers `404` or `409` and the agent drops the result |
 
 ## Not yet handled

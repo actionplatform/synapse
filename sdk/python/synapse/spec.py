@@ -24,9 +24,10 @@ class Spec:
     cpu: int = 1
     timeout: int = 300
     wait_for_node: bool = False
+    validate: bool = False
 
     def payload(self, job_id, input_names):
-        return {
+        content = {
             "job_id": job_id,
             "module_sha": self.module_sha,
             "args": list(self.args),
@@ -42,6 +43,11 @@ class Spec:
             "env": self.env,
             "wait_for_node": self.wait_for_node,
         }
+
+        if self.validate:
+            content["validate"] = True
+
+        return content
 
     def key(self, inputs):
         content = self.payload("", sorted(inputs))
@@ -61,7 +67,12 @@ class Spec:
         )
 
     def require_node(self, nodes):
-        if any(self.feasible(node) for node in nodes):
+        able = [node for node in nodes if self.feasible(node)]
+
+        if self.validate and able and len({node.get("key") for node in able}) < 2:
+            raise Unschedulable("no two nodes can run this task, and validation compares the results of two")
+
+        if able:
             return
 
         needs = [f"{self.memory_mb} MB of memory", f"{self.cpu} cpu"]

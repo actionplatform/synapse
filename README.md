@@ -15,11 +15,19 @@ One Rust binary runs WebAssembly, shell and Docker work across macOS, Linux and 
 [![Latest release](https://img.shields.io/github/v/release/actionplatform/synapse)](https://github.com/actionplatform/synapse/releases/latest)
 [![License](https://img.shields.io/github/license/actionplatform/synapse)](LICENSE)
 
-[Website](https://actionplatform.github.io/synapse/) · [Documentation](https://actionplatform.github.io/synapse/docs/) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
+[Website](https://actionplatform.github.io/synapse/) · [Documentation](https://actionplatform.github.io/synapse/docs/) · [Pipeline examples](#pipeline-examples) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
 
 </div>
 
 ---
+
+## Pipeline examples
+
+[`examples/pipelines`](examples/pipelines) has pipelines you can run as they are: sharded tests, version and operating system matrices, a web build, a Docker image and a build, test and package chain. It also shows how to call Synapse from [GitHub Actions](examples/pipelines/github-actions/synapse.yml) and [Jenkins](examples/pipelines/jenkins/Jenkinsfile).
+
+```bash
+synapse workflow examples/pipelines/sharded-tests.yml
+```
 
 ## Why Synapse
 
@@ -107,7 +115,7 @@ Use the same version for the server and the agents. To keep jobs and results acr
 
 <br>
 
-A public server runs at `https://synapse-server.actionplatform.io`. Release 0.4.0 and older clients speak plain HTTP only and cannot use it: support for HTTPS addresses in the agent and the command line is [being added](https://github.com/actionplatform/synapse/pull/46). Until then, run your own server as above.
+A public server runs at `https://synapse-server.actionplatform.io`. Pass that `https://` address to `--server`. It needs a client newer than release 0.4.0, which speaks plain HTTP only: until the next release, install from the repository as above. See [Hosted server](docs/deployment.md#hosted-server).
 
 </details>
 
@@ -186,6 +194,7 @@ for future in job.as_completed(timeout=600):
 | **Shell and Docker jobs** | One-off commands or YAML workflows with dependencies, labels, memory and shards |
 | **Memory-aware placement** | An agent gets only tasks that fit in the memory it declares. A task that no machine can run is refused when you send it |
 | **Built for unreliable machines** | A short disconnection loses nothing. WebAssembly tasks get up to 3 attempts, then go to quarantine until you release them |
+| **Result validation** | `synapse submit --validate` runs each task on two machines and compares the files, with a third to decide. Machines that prove reliable are checked less often |
 | **Browser nodes** | Open `/join` on your server and a phone or computer runs small WebAssembly tasks while the page is visible |
 | **Android app** | A phone runs WebAssembly tasks in the background under battery, temperature, network and time rules that its owner sets. See [Android agent](docs/android.md) |
 | **Isolated clusters** | One server holds many clusters. Each admin token sees only its own |
@@ -227,7 +236,7 @@ The server never connects to an agent. Details are in [Architecture](docs/archit
 - **The server has no TLS of its own.** At an `http://` address, tokens and data can be read on the network. Use a trusted network or a VPN.
 - **The admin token can run code on your machines.** On agents with `--allow-shell`, commands run outside the sandbox with the permissions of the agent's user.
 - **The operator of a server can read the data it holds.** Run your own for anything sensitive.
-- **Modules are not signed and results are not verified.** Enroll only machines you trust.
+- **Modules are not signed, and results are verified only with `--validate`.** Two machines that lie together still pass. Enroll only machines you trust.
 - **A revoked machine that still has the join token can enroll again** with a new key. To shut it out for good, move to a new cluster.
 
 Read the full [security model and known gaps](docs/security.md).
