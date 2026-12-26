@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0 — 2026-12-26
+
+### Features
+- create a cluster and add machines from the interface (#8) (#9)
+
 ## v0.1.1 — 2026-12-26
 
 ### CI
