@@ -1,0 +1,13 @@
+[project]
+name = "synapse"
+type = "cli"
+ci = "github"
+language = ""
+
+[source_host]
+kind = "github"
+repo = "actionplatform/synapse"
+
+[release]
+strategy = "semver"
+changelog = "conventional"
