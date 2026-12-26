@@ -10,8 +10,11 @@
 │   ├── protocol/           API types and blocking HTTP client
 │   ├── server/             Queue, leases, API, dashboard and browser worker (axum)
 │   ├── agent/              Long-poll worker
+│   ├── android/            The agent as a native library for the app
 │   ├── cli/                The `synapse` binary
 │   └── bench/              Local benchmark harness (`synapse-bench`)
+├── apps/
+│   └── android/            Android app (Kotlin, Gradle)
 ├── examples/
 │   └── image-resize/       WebAssembly task (separate workspace)
 ├── docs/                   This documentation
@@ -28,6 +31,7 @@ flowchart TD
     server --> protocol
     agent --> protocol
     agent --> runtime[synapse-runtime]
+    android[synapse-android] --> agent
     bench[synapse-bench] --> runtime
 ```
 
@@ -109,6 +113,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 | New CLI command | `Command` enum and function in `crates/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
 | Dashboard change | `crates/server/src/dashboard.html` (embedded at build time) |
+| Android rule | `Rules.kt`, `Sensors.kt` and `Settings.kt` in `apps/android/app/src/main/kotlin` |
 | Browser worker | `crates/server/src/worker/`. List new files in `crates/server/src/worker.rs` |
 | Agent behaviour | `crates/agent/src/lib.rs` |
 
@@ -128,3 +133,5 @@ SYNAPSE_BIN=target/debug/synapse node --test crates/server/tests/worker/*.test.m
 ```
 
 The page itself (`index.html` and `page.js`) has no automated test. After changing it, open `/join` and run a job.
+
+The Android app is built and tested by the **Android** workflow: unit tests for the rules, lint, and a job that runs on an emulator joined to a real server. See [Android agent](android.md#building).

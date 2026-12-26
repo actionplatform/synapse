@@ -11,6 +11,7 @@ Synapse turns the computers you already own into a private compute cluster for d
 - **One binary.** `synapse` is the server, the agent and the command-line client.
 - **Isolated clusters.** Anyone with access to a server creates a token and gets a cluster of their own. The server needs no token and keeps no account list.
 - **Agents dial out.** Machines behind NAT or a home router join without opening inbound ports. Only the server accepts connections.
+- **Android app.** A phone runs WebAssembly tasks under the battery, temperature, network and time rules of its owner.
 - **Browser nodes.** Open `/join` on the server and a browser runs small WebAssembly tasks while the page is visible, with nothing to install.
 - **WebAssembly tasks.** The same `.wasm` module (`wasm32-wasip1`) runs on every platform, sandboxed with [Wasmtime](https://wasmtime.dev) under memory, fuel and time limits.
 - **Pull-based scheduling.** Agents take work when they have free capacity. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts.
@@ -30,6 +31,7 @@ flowchart LR
     A2["Agent: Windows"] -- long-poll --> S
     A3["Agent: Linux"] -- long-poll --> S
     A4["Browser page"] -- long-poll --> S
+    A5["Android app"] -- long-poll --> S
 ```
 
 The client sends tasks to the server, which queues them. Agents pull tasks, run them and upload the results. The first successful result of a task is kept.
@@ -75,7 +77,7 @@ synapse agent --server http://SERVER_IP:7878 --token "$JOIN" --name laptop --con
 
 The agent creates its key in `~/.synapse/node.key` on first run.
 
-A phone or a computer with only a browser can join too: open `http://SERVER_IP:7878/join` and paste the join token. See [Browser worker](docs/browser-worker.md).
+A phone or a computer with only a browser can join too: open `http://SERVER_IP:7878/join` and paste the join token. See [Browser worker](docs/browser-worker.md). For Android there is also an [app](docs/android.md) that works in the background.
 
 ### 4. Run a WebAssembly job
 
@@ -182,6 +184,7 @@ Planned work is in the [roadmap](https://actionplatform.github.io/synapse/docs/r
 |---|---|
 | [CLI reference](docs/cli-reference.md) | Commands and options |
 | [Deployment](docs/deployment.md) | Firewalls, Windows, cross-compiling |
+| [Android agent](docs/android.md) | The app, its rules and how to build it |
 | [Browser worker](docs/browser-worker.md) | Joining from a web page |
 | [Workflows](docs/workflows.md) | YAML fields, labels, containers, shards |
 | [Architecture](docs/architecture.md) | Components and data flow |

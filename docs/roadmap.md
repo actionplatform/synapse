@@ -18,7 +18,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Pending |
 | 10 | Device revocation and threat model for third-party nodes | Revocation and isolated clusters done. Threat model pending |
 | 11 | Dashboard | Basic read-only dashboard done |
-| 12 | Android app with battery, thermal and network controls | Pending |
+| 12 | Android app with battery, thermal and network controls | Done, tested on an emulator. Physical phones and a permanent signing key pending |
 | 13 | Browser worker | Done, at `/join`. Not yet tried on a range of phones |
 
 ## Next up
@@ -49,7 +49,7 @@ The total time for a job across two or more nodes, including transferring inputs
 | Modality | Purpose | Notes |
 |---|---|---|
 | Native Agent | Sustained performance on computers and servers | Working |
-| Mobile Agent (Android) | Use phones with battery, temperature and network rules | Wasmtime is Tier 3 on Android. Wasmi is the fallback. iOS later, interpreter only |
+| Mobile Agent (Android) | Use phones with battery, temperature and network rules | Working on an emulator, see [Android agent](android.md). Wasmtime is Tier 3 on Android. Wasmi is the fallback. iOS later, interpreter only |
 | Browser Agent | Join from a web page with no install | Working, see [Browser worker](browser-worker.md). Small tasks, only while the page is active, memory budget of roughly 256 to 512 MB on mobile |
 
 ## Out of scope

@@ -120,6 +120,10 @@ The server works on state held in memory, with or without a database, so it limi
 
 When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
 
+## Phones
+
+Android phones join with an app that is also built from this repository. See [Android agent](android.md).
+
 ## Machines with only a browser
 
 The server also serves a page at `/join` that turns a browser into a node. It needs no other port. See [Browser worker](browser-worker.md).
