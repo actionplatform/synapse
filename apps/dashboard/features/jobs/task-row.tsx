@@ -7,26 +7,22 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Td, Tr } from "@/components/ui/table";
 import { api, type Task } from "@/lib/api";
 
+import { useTaskLog } from "./use-task-log";
+
 export function TaskRow({ task }: { task: Task }) {
-  const [log, setLog] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+
+  const running = task.status === "running";
+  const { log, failure } = useTaskLog(task.task_id, task.status, open);
 
   const report = (action: Promise<unknown>) => {
     setError("");
     action.catch((failure: Error) => setError(failure.message));
   };
 
-  const hasLog = task.outputs.includes("output.log");
+  const hasLog = running || task.log || task.outputs.includes("output.log");
   const files = task.outputs.filter((name) => name !== "output.log");
-
-  const toggle = () => {
-    if (log !== null) {
-      setLog(null);
-      return;
-    }
-
-    report(api.log(task.task_id).then(setLog));
-  };
 
   return (
     <>
@@ -44,19 +40,19 @@ export function TaskRow({ task }: { task: Task }) {
         </Td>
         <Td align="right">
           {hasLog && (
-            <Button size="sm" variant="ghost" onClick={toggle}>
-              {log === null ? "View log" : "Close log"}
+            <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>
+              {open ? "Close log" : "View log"}
             </Button>
           )}
         </Td>
       </Tr>
 
-      {(log !== null || files.length > 0 || error || task.status === "failed") && (
+      {(open || files.length > 0 || error || task.status === "failed") && (
         <tr>
           <td colSpan={6} className="space-y-2 px-5 py-2">
             {task.status === "failed" && <p className="text-[13px] text-status-bad">{task.outcome}</p>}
 
-            {error && <p className="text-[13px] text-status-bad">{error}</p>}
+            {(error || failure) && <p className="text-[13px] text-status-bad">{error || failure}</p>}
 
             {files.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -68,7 +64,7 @@ export function TaskRow({ task }: { task: Task }) {
               </div>
             )}
 
-            {log !== null && <LogBox text={log || "(no output)"} />}
+            {open && log !== null && <LogBox text={log || (running ? "(waiting for output)" : "(no output)")} follow={running} />}
           </td>
         </tr>
       )}

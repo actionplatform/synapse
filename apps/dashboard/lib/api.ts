@@ -22,6 +22,7 @@ export interface Task {
   elapsed_ms: number | null;
   outcome: string | null;
   outputs: string[];
+  log?: boolean;
 }
 
 export interface Job {
@@ -104,7 +105,7 @@ export const api = {
   putInput: (task: number, name: string, file: Blob) =>
     request(`/v1/tasks/${task}/inputs/${encodeURIComponent(name)}`, { method: "PUT", body: file }),
   ready: (task: number) => request(`/v1/tasks/${task}/ready`, { method: "POST" }),
-  log: (task: number) => output(task, "output.log").then((response) => response.text()),
+  log: (task: number) => request(`/v1/tasks/${task}/log`).then((response) => response.text()),
   download: async (task: number, name: string) => {
     const url = URL.createObjectURL(await (await output(task, name)).blob());
     const link = document.createElement("a");
