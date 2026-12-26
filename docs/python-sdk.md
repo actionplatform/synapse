@@ -62,7 +62,7 @@ job.gather(timeout=600)
 
 | Resource | WebAssembly | Docker command | Plain command |
 |---|---|---|---|
-| Memory | Enforced by the runtime | Enforced by Docker | Only reserved on the node |
+| Memory | Reserved on the node and enforced by the runtime | Reserved on the node and enforced by Docker | Only reserved on the node |
 | CPU | One thread, limited by fuel | Not limited | Not limited |
 | Time | Enforced | Enforced | Enforced |
 
@@ -100,7 +100,7 @@ The server also retries on its own: a WebAssembly task runs up to three attempts
 
 Before sending, the SDK asks for the nodes and raises `Unschedulable` when none has the memory, the cores, the labels and the shell permission the task needs, or when a file is larger than the server accepts. Pass `check=False` to queue work for nodes that will join later.
 
-This is a check of the client at one moment. The server accepts any task, and it assigns a WebAssembly task without comparing its memory with the node, so use labels to keep large tasks on large machines.
+The server repeats the check for memory, labels and the shell permission, see [Placement](scheduling-and-reliability.md#placement). With `check=False` the task carries `wait_for_node` and the server queues it.
 
 ## Limits of this version
 

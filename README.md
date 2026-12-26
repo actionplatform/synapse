@@ -13,7 +13,7 @@ Synapse turns the computers you already own into a private compute cluster for d
 - **Agents dial out.** Machines behind NAT or a home router join without opening inbound ports. Only the server accepts connections.
 - **Browser nodes.** Open `/join` on the server and a browser runs small WebAssembly tasks while the page is visible, with nothing to install.
 - **WebAssembly tasks.** The same `.wasm` module (`wasm32-wasip1`) runs on every platform, sandboxed with [Wasmtime](https://wasmtime.dev) under memory, fuel and time limits.
-- **Pull-based scheduling.** Agents take work when they have free capacity. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts.
+- **Pull-based scheduling.** Agents take work when they have free capacity, and only tasks that fit the memory they declare. A task that no node can run is refused when it is submitted. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts.
 - **Workflows.** YAML jobs with dependencies (`needs`), machine labels (`runs-on`), memory requirements, container images and shards.
 - **Remote shell commands**, only on agents that opt in with `--allow-shell`.
 - **Live logs.** The output of a running shell or container task can be read while it runs.
@@ -97,7 +97,7 @@ synapse nodes
 
 `submit` shows progress, downloads the results to `./resized` and prints which machine ran what. Open `http://SERVER_IP:7878/` and enter the admin token to see the dashboard.
 
-To run your own module, see [Writing tasks](https://actionplatform.github.io/synapse/docs/writing-tasks/). `submit` currently picks up only `.png` files from `--input`.
+To run your own module, see [Writing tasks](https://actionplatform.github.io/synapse/docs/writing-tasks/).
 
 ## Workflows, shell commands and Docker jobs
 
@@ -170,7 +170,7 @@ Read the full [security model and known gaps](https://actionplatform.github.io/s
 
 - Results are temporary. Finished jobs are deleted after 24 hours by default, or earlier when a cluster runs out of space.
 - By default the queue, modules, inputs and results live in memory, and restarting the server loses them. Set `DATABASE_URL` to [keep them in PostgreSQL](docs/deployment.md#keeping-the-state-in-postgresql).
-- There is no TLS, language SDK or time-based (cron) scheduling.
+- There is no TLS or time-based (cron) scheduling.
 - The dashboard cannot submit or cancel jobs.
 - Agents do not install themselves as services. An NSIS installer script for the Windows agent is in [`packaging/windows`](packaging/windows).
 

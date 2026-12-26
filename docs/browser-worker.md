@@ -14,7 +14,7 @@ To fill in the token, open `http://SERVER_ADDRESS:7878/join#syn_join_...`. The p
 |---|---|
 | Name | How the node appears in `synapse nodes` and in the dashboard |
 | Tasks at once | Each task has its own Web Worker. The default is 1 and the maximum is the number of cores |
-| Memory to share | Split between the tasks that run at once. The default is 512 MB. Phones often close a page that uses more |
+| Memory to share | The server sends tasks while their memory limits add up to no more than this. The default is 512 MB, enough for one task with the default limit. Phones often close a page that uses more |
 
 The node appears with the system `browser`, the architecture `wasm32` and the label `browser`.
 
@@ -32,12 +32,13 @@ The browser is a node like any other:
 - It uses the join token only. The page refuses the admin token.
 - `synapse revoke` shuts it out.
 - It never runs shell commands or containers.
+- It gets only tasks that fit in the memory it shares. A cluster of browsers refuses a larger task when it is submitted, so lower `--memory-mb` in `synapse submit`.
 
 ## Limits of a task
 
 | Limit | In the browser |
 |---|---|
-| Memory | The smaller of `memory_mb` and the share of the page. The page rewrites the maximum memory of the module before it runs |
+| Memory | `memory_mb`. The page only gets tasks that fit in the memory it shares. The page rewrites the maximum memory of the module before it runs |
 | Files | The inputs and outputs live in memory, and may take as much again as the memory limit |
 | Time | `timeout_secs`. The page ends the Web Worker, so a task in an endless loop stops too |
 | Fuel | Not counted. `fuel_used` is always 0 and a task never ends with `OutOfFuel` |

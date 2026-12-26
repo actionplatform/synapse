@@ -117,6 +117,10 @@ enum Command {
         #[arg(long)]
         concurrency: Option<usize>,
 
+        /// Memory offered to tasks. Never more than the machine has
+        #[arg(long)]
+        memory_mb: Option<u64>,
+
         #[arg(long)]
         allow_shell: bool,
 
@@ -232,6 +236,7 @@ fn main() -> Result<()> {
             connection,
             name,
             concurrency,
+            memory_mb,
             allow_shell,
             labels,
             key_file,
@@ -240,6 +245,7 @@ fn main() -> Result<()> {
             token: connection.token,
             name,
             concurrency,
+            memory_mb,
             allow_shell,
             labels,
             key_file,
@@ -379,6 +385,7 @@ fn run_command(connection: &Connection, line: &str, timeout_secs: u64) -> Result
         runs_on: Vec::new(),
         image: None,
         env: Default::default(),
+        wait_for_node: false,
     })?;
 
     client.ready(task.task_id)?;
@@ -469,6 +476,7 @@ fn submit(
             runs_on: Vec::new(),
             image: None,
             env: Default::default(),
+            wait_for_node: false,
             limits: LimitsSpec {
                 memory_mb,
                 fuel: u64::MAX / 2,

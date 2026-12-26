@@ -12,7 +12,29 @@ Because each worker pulls only when it is idle:
 - A slow or busy machine is never overloaded.
 - Idle agents wake within milliseconds of new work, because the server signals waiting requests when a task becomes ready.
 
-Tasks are claimed in creation order (lowest task id first).
+Tasks are claimed in creation order (lowest task id first), skipping those the node cannot run.
+
+## Placement
+
+A node gets a task only when all of these hold:
+
+- The node was started with `--allow-shell`, if the task is a command.
+- The node has every label in `runs_on`.
+- The memory limit of the task, added to the limits of the tasks the node is already running, fits in the memory the node declared. That is the total memory of the machine, or less with `--memory-mb`.
+
+The limit is reserved in full while the task runs, even if the task uses less. A command without a memory limit reserves nothing.
+
+### Failing at submission
+
+`POST /v1/tasks` answers `422` when the cluster has nodes and none of them, even idle, could run the task. The task is not created. A node counts until 10 minutes after it was last seen.
+
+The task is queued without this check when:
+
+- The cluster has no nodes yet.
+- The server loaded the cluster from its database less than 60 seconds ago, because the nodes are still coming back.
+- The task sets `wait_for_node`, for nodes that join later.
+
+A queued task waits until a node can run it, or until the [retention time](deployment.md#limits) ends. A large task can wait while smaller ones keep a node busy.
 
 ## Leases
 
@@ -101,5 +123,4 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 
 - Backoff and jitter between retries
 - A distinct "poisoned task" detector (a task that repeatedly kills agents)
-- Capacity-aware placement (the server does not yet match task limits against a node's declared memory)
 - Automatic cancellation of a running task when its lease is lost (the browser worker does it, the native agent does not)

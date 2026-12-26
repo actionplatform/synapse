@@ -79,6 +79,8 @@ Registers an agent and returns its id.
 { "name": "laptop", "os": "windows", "arch": "x86_64", "cpus": 8, "memory_mb": 8192 }
 ```
 
+`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more.
+
 Response: `{ "agent_id": "a-2" }`
 
 ### `GET /v1/nodes`
@@ -123,7 +125,17 @@ Creates a task in the `staging` state.
 }
 ```
 
-Response: `{ "task_id": 7 }`. Returns `422` if `module_sha` was never uploaded.
+Response: `{ "task_id": 7 }`. Returns `422` if `module_sha` was never uploaded, or if [no node of the cluster can run the task](scheduling-and-reliability.md#failing-at-submission).
+
+Optional fields:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `command` | none | Shell command to run in place of a module |
+| `runs_on` | `[]` | Labels the node must have |
+| `image` | none | Container image of the command |
+| `env` | `{}` | Environment variables of the command |
+| `wait_for_node` | `false` | Queue the task even if no node can run it yet |
 
 ### `PUT /v1/tasks/{id}/inputs/{name}`
 

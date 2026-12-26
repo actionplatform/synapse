@@ -16,7 +16,7 @@ A Synapse task is a WebAssembly module that reads files from `/in` and writes fi
 | Network | None |
 | Other filesystem | None |
 | Threads | One core per task. Do not rely on threads |
-| Memory | Up to `memory_mb` (default 512 MB) |
+| Memory | Up to `memory_mb` (default 512 MB), reserved on the node while the task runs |
 | Time | Up to `timeout_secs` (default 300 s) |
 
 A [browser](browser-worker.md#limits-of-a-task) may also run the task. It gives a task no more memory than its owner shares, 512 MB by default, and it does not count fuel. Keep tasks small if browsers are part of the cluster.
@@ -94,7 +94,7 @@ synapse submit --module my-task.wasm --input ./data --out ./results \
   --batch 10 --args "my-task /in /out"
 ```
 
-Current limitation: `submit` selects input files that end in `.png`. Support for arbitrary input files is on the [roadmap](roadmap.md).
+`submit` sends every file directly inside `--input`, except hidden ones.
 
 ## Other languages
 
