@@ -1,56 +1,47 @@
-import { FileDrop } from "@/components/ui/file-drop";
-import { Field, Input, Textarea } from "@/components/ui/input";
+import type { ReactNode } from "react";
 
-export function CommandFields() {
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+export function Section({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
-    <>
-      <Field label="Command">
-        <Textarea name="command" rows={4} required className="border border-border bg-input font-mono" placeholder="echo shard $SYNAPSE_SHARD of $SYNAPSE_SHARDS" />
-      </Field>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Field label="Shards">
-          <Input name="shards" type="number" min={1} defaultValue={1} required />
-        </Field>
-        <Field label="Labels (runs-on)">
-          <Input name="runsOn" placeholder="windows, gpu" />
-        </Field>
-        <Field label="Docker image">
-          <Input name="image" placeholder="alpine:3" />
-        </Field>
-        <Field label="Reserved memory (MB)">
-          <Input name="memory" type="number" min={0} defaultValue={0} required />
-        </Field>
-        <Field label="Timeout (s)">
-          <Input name="timeout" type="number" min={1} defaultValue={3600} required />
-        </Field>
-      </div>
-    </>
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-[15px] font-semibold">{title}</legend>
+      <div className={cn("grid gap-x-6 gap-y-3", className)}>{children}</div>
+    </fieldset>
   );
 }
 
-export function ModuleFields() {
-  return (
-    <>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <FileDrop name="module" label=".wasm module" hint="Drop the .wasm or click" accept=".wasm" />
-        <FileDrop name="inputs" label="Input files" hint="Drop files or click" multiple />
-      </div>
-      <Field label="Arguments">
-        <Input name="args" defaultValue="image-resize /in /out 256" className="font-mono" />
-      </Field>
+interface Props {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  unit?: string;
+  error?: string;
+  placeholder?: string;
+  numeric?: boolean;
+}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Files per task">
-          <Input name="batch" type="number" min={1} defaultValue={4} required />
-        </Field>
-        <Field label="Memory (MB)">
-          <Input name="memory" type="number" min={1} defaultValue={512} required />
-        </Field>
-        <Field label="Timeout (s)">
-          <Input name="timeout" type="number" min={1} defaultValue={300} required />
-        </Field>
-      </div>
-    </>
+export function TextField({ label, value, onChange, unit, error, placeholder, numeric }: Props) {
+  return (
+    <label className="block min-w-0 text-sm">
+      <span className="mb-1 block text-[13px] text-secondary">{label}</span>
+
+      <span className="relative block">
+        <Input
+          type="text"
+          inputMode={numeric ? "numeric" : undefined}
+          value={value}
+          placeholder={placeholder}
+          aria-invalid={!!error || undefined}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn("font-mono", unit && "pr-14", error && "border-status-bad")}
+        />
+
+        {unit && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded bg-surface-selected px-2 py-0.5 text-xs text-secondary">{unit}</span>}
+      </span>
+
+      {error && <span className="mt-1 block text-xs text-status-bad">{error}</span>}
+    </label>
   );
 }
