@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/protocol",
+    "crates/runtime",
+    "crates/server",
+    "crates/agent",
+    "crates/cli",
+    "crates/bench",
+]
+exclude = ["examples/image-resize"]
+
+[workspace.package]
+edition = "2021"
+version = "0.0.1"
+publish = false
