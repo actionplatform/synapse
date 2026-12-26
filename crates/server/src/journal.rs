@@ -48,6 +48,7 @@ pub enum Change {
         max_attempts: u32,
         retry_at: Option<SystemTime>,
         quarantined: bool,
+        votes: String,
         node: Option<String>,
         elapsed_ms: Option<u64>,
         outcome: Option<String>,
@@ -59,6 +60,17 @@ pub enum Change {
         direction: &'static str,
         name: String,
         bytes: Bytes,
+    },
+    Trust {
+        cluster: String,
+        node: String,
+        module: String,
+        valid: u64,
+        invalid: u64,
+    },
+    DropTrust {
+        cluster: String,
+        node: String,
     },
     DropJob {
         cluster: String,

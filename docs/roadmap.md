@@ -15,7 +15,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 6 | Input and output storage | Done, in memory or in PostgreSQL |
 | 7 | CLI for submitting tasks | Done |
 | 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Done in the [SDK](python-sdk.md). CPU limits and server-side keys pending |
-| 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Pending |
+| 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Done, per task with [`--validate`](scheduling-and-reliability.md#validating-results) |
 | 10 | Device revocation and threat model for third-party nodes | Revocation and isolated clusters done. Threat model pending |
 | 11 | Dashboard | Basic read-only dashboard done |
 | 12 | Android app with battery, thermal and network controls | Pending |

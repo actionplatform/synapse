@@ -69,6 +69,7 @@ impl Runtime {
         let mut config = Config::new();
         config.consume_fuel(true);
         config.epoch_interruption(true);
+        config.relaxed_simd_deterministic(true);
 
         let engine = Engine::new(&config)?;
         let stop = Arc::new(AtomicBool::new(false));

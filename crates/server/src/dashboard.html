@@ -163,6 +163,12 @@ function renderStats(nodes, jobs) {
     .join("");
 }
 
+function wrong(node) {
+  const count = (node.reputation || []).reduce((sum, r) => sum + r.invalid, 0);
+
+  return count ? '<div class="meta"><span class="chip failed">' + count + " wrong results</span></div>" : "";
+}
+
 function renderNodes(nodes) {
   if (!nodes.length) {
     $("nodes").innerHTML = '<div class="empty">No agent connected.</div>';
@@ -176,6 +182,7 @@ function renderNodes(nodes) {
         ' <span class="id">' + esc(n.agent_id) + '</span></span><span class="badge ' + esc(n.state) + '">' + esc(n.state) + "</span></div>" +
         '<div class="meta">' + esc(n.os) + " · " + esc(n.arch) + " · " + n.cpus + " cores · " +
         (n.memory_mb / 1024).toFixed(1) + " GB" + (n.shell ? " · shell" : "") + (n.labels.length ? " · " + esc(n.labels.join(", ")) : "") + "</div>" +
+        wrong(n) +
         '<div class="meta">running ' + n.running + " · completed " + n.completed +
         " · seen " + n.last_seen_secs + "s ago</div></div>"
     )
@@ -196,12 +203,13 @@ function renderJobs(jobs) {
       const rows = job.tasks
         .map((t) => {
           const state = t.quarantined ? "quarantined" : t.status;
+          const checked = t.validated ? " · validated" : "";
           const wait = t.retry_in_secs ? " · retry in " + t.retry_in_secs + "s" : "";
           const who = t.agent ? esc(t.agent) : "-";
           const time = t.elapsed_ms ? t.elapsed_ms + " ms" : "-";
 
           return (
-            "<tr><td>#" + t.task_id + '</td><td><span class="chip ' + esc(t.status) + '" title="' + esc(t.outcome || "") + '">' + esc(state + wait) +
+            "<tr><td>#" + t.task_id + '</td><td><span class="chip ' + esc(t.status) + '" title="' + esc(t.outcome || "") + '">' + esc(state + wait + checked) +
             "</span></td><td>" + who + "</td><td>" + time + "</td><td>" + t.attempts + "</td></tr>"
           );
         })
