@@ -54,9 +54,10 @@ class Cluster:
         retry_exceptions=False,
         pure=True,
         check=True,
+        validate=False,
     ):
         """Sends one WebAssembly task and returns its Future."""
-        data, spec = self._module(module, args, cpu, memory, timeout, runs_on)
+        data, spec = self._module(module, args, cpu, memory, timeout, runs_on, validate)
         files = read_inputs(inputs)
 
         if check:
@@ -80,9 +81,10 @@ class Cluster:
         retry_exceptions=False,
         pure=True,
         check=True,
+        validate=False,
     ):
         """Sends one WebAssembly task per element of `inputs` and returns a Job."""
-        data, spec = self._module(module, args, cpu, memory, timeout, runs_on)
+        data, spec = self._module(module, args, cpu, memory, timeout, runs_on, validate)
         tasks = [read_inputs(item) for item in inputs]
 
         if check:
@@ -146,7 +148,7 @@ class Cluster:
 
         return Job(self._send(spec, {}, retries, retry_exceptions, pure, batch) for spec in specs)
 
-    def _module(self, module, args, cpu, memory, timeout, runs_on):
+    def _module(self, module, args, cpu, memory, timeout, runs_on, validate):
         data = read_bytes(module)
         name = "task" if isinstance(module, (bytes, bytearray)) else os.path.splitext(os.path.basename(module))[0]
         args = ("/in", "/out") if args is None else args
@@ -157,6 +159,7 @@ class Cluster:
             cpu=cores(cpu),
             timeout=seconds(timeout),
             runs_on=labels(runs_on),
+            validate=validate,
         )
 
         return data, spec
@@ -229,7 +232,7 @@ class Cluster:
             task = self._transport.json("POST", "/v1/tasks", spec.payload(job_id, files))
 
         except ServerError as error:
-            if error.status == 422 and error.reason.startswith("no node"):
+            if error.status == 422 and error.reason.startswith(("no node", "no two nodes")):
                 raise Unschedulable(error.reason) from None
 
             raise

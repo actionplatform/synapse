@@ -57,6 +57,7 @@ job.gather(timeout=600)
 | `retry_exceptions` | `False` | Also retry errors of the task itself |
 | `pure` | `True`, `False` for commands | Equal tasks run once |
 | `check` | `True` | Refuse at once what no node can serve |
+| `validate` | `False` | Only for `submit` and `map`. [Compare the results](scheduling-and-reliability.md#validating-results) of different nodes. `result.validated` says if two were equal |
 
 ## What enforces the resources
 
@@ -70,7 +71,7 @@ job.gather(timeout=600)
 
 | Call | Result |
 |---|---|
-| `future.result(timeout)` | A `Result` with `outputs`, `log`, `outcome`, `agent`, `elapsed_ms` and `attempts`. Raises `TaskFailed` |
+| `future.result(timeout)` | A `Result` with `outputs`, `log`, `outcome`, `agent`, `elapsed_ms`, `attempts` and `validated`. Raises `TaskFailed` |
 | `future.exception(timeout)` | The error, or `None` |
 | `future.status()`, `future.done()` | State read from the server |
 | `job.as_completed(timeout)` | Each future as its task ends |

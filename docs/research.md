@@ -20,7 +20,7 @@ Systems studied before writing Synapse, and what each one contributed. Only conc
 ## Findings that shaped the design
 
 - **Pull beats push** for machines you do not control. Every agent-based system studied that targets arbitrary hosts dials out.
-- **Redundancy is a policy**, not a protocol feature. BOINC replicates every task to catch bad results; a private cluster of trusted machines can run each task once and keep replication optional.
+- **Redundancy is a policy**, not a protocol feature. BOINC replicates every task to catch bad results; a private cluster of trusted machines can run each task once and keep replication optional. The [reputation](scheduling-and-reliability.md#reputation-and-spot-checks) of a node per module version, and checks that become rarer as it grows, follow the same idea.
 - **Licences matter early.** Golem is GPL and Nomad is BSL, so they were used as references only. Wasmtime, Wasmi and WasmEdge are Apache-2.0.
 - **WASM removes the packaging problem.** One artefact runs on every operating system and CPU, which is the main obstacle for heterogeneous idle machines.
 - **Android is the hard edge.** Wasmtime lists it as Tier 3, so phone support likely means Wasmi.

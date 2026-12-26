@@ -16,6 +16,7 @@ Synapse is an early spike that hosts isolated clusters. This page describes what
 | Filesystem | The task sees only `/in` (read only) and `/out` (read and write) |
 | Network from tasks | None |
 | Inbound exposure of devices | None. Agents only make outbound connections |
+| Result trust | Accepted as reported. Compared between nodes with `--validate` |
 | Module trust | No signing. Agents run any module sent by the admin of their cluster |
 
 ## Clusters and tokens
@@ -72,6 +73,15 @@ A task cannot:
 
 The agent also rejects input names that are empty, are `.` or `..`, or contain `/`, `\` or `:` before writing them to disk.
 
+## Wrong results
+
+A task sent with `--validate` is [compared between nodes](scheduling-and-reliability.md#validating-results), which exposes a broken or tampered machine that acts alone. It does not protect against:
+
+- **Nodes that lie together.** Two equal wrong results win, and the honest third node is the one marked as wrong. One person can enroll several keys with the join token.
+- **A trusted node that lies rarely.** A node with 100 confirmed results is checked about once in 100 tasks. The wrong results it returned before it was caught stay accepted.
+- **Tasks sent without it**, and shell or container commands, which cannot be validated.
+- **Reading the data.** Every node that runs a task sees its inputs.
+
 ## Known gaps
 
 These are real limitations of the current build.
@@ -81,7 +91,7 @@ These are real limitations of the current build.
 3. **The operator of the server can read everything.** Tokens, inputs and results reach the server in clear text.
 4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. Treat that token as the right to run code on all the machines of the cluster.
 5. **The dashboard stores the admin token in `localStorage`**, and the browser worker, on the same address, stores its key there.
-6. **No result verification.** The server trusts what an agent reports, so a compromised agent can return wrong results.
+6. **Results are trusted by default.** Without `--validate` the server accepts what an agent reports, so a compromised agent can return wrong results. See [Wrong results](#wrong-results) for what validation leaves open.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
 8. **No limit per person.** The quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits. There is no rate limit per address.
 9. **State is not encrypted at rest.** With a [database](deployment.md#keeping-the-state-in-postgresql), commands, environment variables, inputs and results are stored as sent until the job is deleted. Tokens are never stored. Whoever can read the database can read the data of every cluster. Without a database, a restart loses the queue and results.
@@ -104,7 +114,6 @@ Planned, in rough order:
 3. **Signed modules.** The operator signs each module with an offline key and agents verify the signature before executing.
 4. **Encrypted task payloads** addressed to the destination device.
 5. **Rate limits** per address.
-6. **Optional result verification** for untrusted nodes: run a task on more than one node and compare, with an adaptive reputation counter so trusted nodes are checked less often, plus random spot checks.
 
 For a deeper discussion of the threat model for untrusted nodes see [Research](research.md).
 

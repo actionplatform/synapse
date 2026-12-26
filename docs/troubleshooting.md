@@ -55,6 +55,17 @@ The node was lost: the agent was stopped, lost the network or hung for more than
 
 It failed 3 times or took 3 nodes down. Read its outcome in the dashboard or in `GET /v1/jobs/{id}`, fix the cause, such as a node without enough memory, and run `synapse release <task id>`. If the module itself is wrong, submit a new job.
 
+## `no two nodes of this cluster can run this task`
+
+`--validate` needs two agents with different keys, and enough memory and the right labels on both. Two agents that share `--key-file` count as one node.
+
+## A validated task goes to quarantine
+
+- `three nodes returned three different results`: the module does not write the same bytes each time. See [Writing tasks](writing-tasks.md#deterministic-results).
+- `two nodes returned different results and no third node can decide`: add a node and run `synapse release <task id>`.
+
+A node with a number in the `WRONG` column of `synapse nodes` returned something the other two did not. Check its memory and disk, or revoke it.
+
 ## The log of a running task stays empty
 
 - The agent is older than the server. Update it: live output needs a current agent.

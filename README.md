@@ -14,6 +14,7 @@ Synapse turns the computers you already own into a private compute cluster for d
 - **Browser nodes.** Open `/join` on the server and a browser runs small WebAssembly tasks while the page is visible, with nothing to install.
 - **WebAssembly tasks.** The same `.wasm` module (`wasm32-wasip1`) runs on every platform, sandboxed with [Wasmtime](https://wasmtime.dev) under memory, fuel and time limits.
 - **Pull-based scheduling.** Agents take work when they have free capacity, and only tasks that fit the memory they declare. A task that no node can run is refused when it is submitted. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts. A machine that drops off for a moment keeps its work, retries wait longer each time, and a task that keeps failing goes to quarantine.
+- **Result validation, when you ask for it.** `synapse submit --validate` runs each task on two machines and compares the files, with a third to decide. Machines that prove reliable are checked less often.
 - **Workflows.** YAML jobs with dependencies (`needs`), machine labels (`runs-on`), memory requirements, container images and shards.
 - **Remote shell commands**, only on agents that opt in with `--allow-shell`.
 - **Live logs.** The output of a running shell or container task can be read while it runs.
@@ -162,7 +163,7 @@ Know the limits before you use it:
 - **No TLS.** Tokens and data can be read on the network, and a captured agent request can be replayed for five minutes. Whoever captures the admin token controls the cluster. Use a trusted network, your own VPN or a proxy that adds TLS, and send nothing sensitive through a public server. The operator of a server can read the data it holds. Machine clocks must agree within five minutes.
 - **The admin token can run code on your machines**, including shell commands on agents started with `--allow-shell`.
 - **A revoked machine that still knows the join token can enroll a new key.** The join token is fixed for each admin token, so move to a new cluster to shut that machine out.
-- **Modules are not signed and results are not verified.** Enroll only machines you own and trust.
+- **Modules are not signed, and results are verified only with `--validate`.** Two machines that lie together still pass. Enroll only machines you own and trust.
 
 Read the full [security model and known gaps](https://actionplatform.github.io/synapse/docs/security/).
 
