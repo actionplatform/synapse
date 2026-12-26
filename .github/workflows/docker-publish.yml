@@ -71,7 +71,8 @@ jobs:
             exit 1
           fi
 
-          grep -q SYNAPSE_TOKEN start.log
+          cat start.log
+          grep -q -e '--token <TOKEN>' start.log
 
           docker run -d --name synapse -e SYNAPSE_TOKEN=check -p 7878:7878 "$IMAGE:check"
           curl -fsS -o /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:7878/
