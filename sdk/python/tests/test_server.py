@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 import zlib
+from unittest import mock
 
 from synapse import Cluster, ResultTimeout, ServerError, TaskFailed, Unschedulable
 
@@ -169,6 +170,19 @@ class ServerTest(unittest.TestCase):
 
         with self.assertRaises(Unschedulable):
             self.cluster.run("echo never", runs_on="quantum")
+
+    def test_the_server_refuses_what_no_node_serves(self):
+        with mock.patch.object(Cluster, "_require"), self.assertRaises(Unschedulable):
+            self.cluster.submit(EMPTY, memory="1000g")
+
+    def test_an_unchecked_task_waits_for_a_node(self):
+        future = self.cluster.submit(EMPTY, runs_on="late", check=False)
+
+        self.assertEqual(future.status(), "pending")
+
+        self.agent("late")
+
+        self.assertEqual(future.result(timeout=60).outcome, "Completed")
 
     def test_refuses_a_bad_token(self):
         with self.assertRaises(ServerError) as raised:

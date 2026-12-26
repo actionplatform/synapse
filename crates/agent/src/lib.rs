@@ -27,11 +27,11 @@ pub struct Config {
     pub token: String,
     pub name: Option<String>,
     pub concurrency: Option<usize>,
+    pub memory_mb: Option<u64>,
     pub allow_shell: bool,
     pub labels: Vec<String>,
     pub key_file: Option<PathBuf>,
     pub work_dir: Option<PathBuf>,
-    pub memory_mb: Option<u64>,
     pub control: Arc<Control>,
 }
 
@@ -43,7 +43,6 @@ struct Agent {
     runtime: Runtime,
     modules: Mutex<HashMap<String, Module>>,
     work_dir: PathBuf,
-    task_memory_mb: u64,
     control: Arc<Control>,
 }
 
@@ -51,6 +50,10 @@ fn slots(requested: Option<usize>) -> usize {
     requested
         .unwrap_or_else(|| thread::available_parallelism().map_or(1, |cores| cores.get()))
         .max(1)
+}
+
+fn declared_memory(requested: Option<u64>, total: u64) -> u64 {
+    requested.map_or(total, |requested| requested.min(total))
 }
 
 fn join_token(token: &str) -> Result<String> {
@@ -104,13 +107,10 @@ pub fn run(config: Config) -> Result<()> {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
-        memory_mb: config.memory_mb.unwrap_or_else(|| system.total_memory() / (1024 * 1024)),
+        memory_mb: declared_memory(config.memory_mb, system.total_memory() / (1024 * 1024)),
         shell: config.allow_shell,
         labels: labels(&config),
     };
-
-    let slots = slots(config.concurrency);
-    let task_memory_mb = config.memory_mb.map_or(u64::MAX, |shared| shared / slots as u64);
 
     let work_dir = config
         .work_dir
@@ -137,13 +137,12 @@ pub fn run(config: Config) -> Result<()> {
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
         modules: Mutex::new(HashMap::new()),
         work_dir,
-        task_memory_mb,
         control: config.control.clone(),
     });
 
     agent.register();
 
-    let workers: Vec<_> = (0..slots)
+    let workers: Vec<_> = (0..slots(config.concurrency))
         .map(|_| {
             let agent = agent.clone();
             thread::spawn(move || agent.work())
@@ -408,7 +407,7 @@ impl Agent {
                     input_dir: input.to_path_buf(),
                     output_dir: output.to_path_buf(),
                     limits: Limits {
-                        memory_bytes: assignment.limits.memory_mb.min(self.task_memory_mb) as usize * 1024 * 1024,
+                        memory_bytes: (assignment.limits.memory_mb as usize) * 1024 * 1024,
                         fuel: assignment.limits.fuel,
                         timeout: Duration::from_secs(assignment.limits.timeout_secs),
                     },

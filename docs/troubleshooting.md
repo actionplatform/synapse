@@ -38,12 +38,21 @@ A [limit](deployment.md#limits) was reached: `413` is the size of one request, `
 
 - `The server refused this browser`: the join token is from another cluster, the clock of the device is wrong by more than five minutes, or its key was revoked.
 - The state shows `paused, page hidden`: the page takes tasks only while it is visible.
-- `runtime error: the module needs more memory than the task allows`: raise the memory to share, or lower the number of tasks at once.
+- `runtime error: the module needs more memory than the task allows`: raise the memory limit of the task.
 - Behind a proxy, `/join`, `/worker/` and `/v1/` must all reach the server.
 
 ## Tasks stay `pending`
 
 No agent is claiming them. Check agents are online and not all busy. Increase `--concurrency` or add machines.
+
+Each task reserves its memory limit, so a node with 4 GB runs at most eight tasks of 512 MB. Lower `--memory-mb` of the job, or raise it on the agent if it was set.
+
+## `no node of this cluster ...`
+
+The task was refused with `422` because no node could ever run it. The message says what is missing:
+
+- `has the memory this task asks for`: lower the memory limit of the task or add a larger machine.
+- `accepts this task`: no node has the labels, or none was started with `--allow-shell` for a command.
 
 ## Tasks stay `running` then return to `pending`
 
@@ -70,7 +79,7 @@ The sandbox stopped it. See [Runtime and sandbox](runtime-and-sandbox.md#outcome
 
 ## `no files in <dir>`
 
-The input directory has no files that `submit` can send. Check the path. Hidden files are skipped.
+`submit` sends the files directly inside `--input`. It skips subdirectories and hidden files.
 
 ## `failed to compile module` or invalid module
 

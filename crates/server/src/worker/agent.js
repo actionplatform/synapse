@@ -193,8 +193,7 @@ export class Agent {
       throw new Error("a browser does not run commands");
     }
 
-    const share = Math.floor(this.memoryMb / this.slots);
-    const memoryBytes = Math.min(assignment.limits.memory_mb, share) * MIB;
+    const memoryBytes = Math.min(assignment.limits.memory_mb, this.memoryMb) * MIB;
     const module = await this.module(assignment.module_sha);
     const inputs = [];
     let left = memoryBytes;

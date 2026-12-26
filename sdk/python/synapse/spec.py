@@ -23,6 +23,7 @@ class Spec:
     memory_mb: int = 0
     cpu: int = 1
     timeout: int = 300
+    wait_for_node: bool = False
 
     def payload(self, job_id, input_names):
         return {
@@ -39,10 +40,12 @@ class Spec:
             "runs_on": list(self.runs_on),
             "image": self.image,
             "env": self.env,
+            "wait_for_node": self.wait_for_node,
         }
 
     def key(self, inputs):
         content = self.payload("", sorted(inputs))
+        del content["wait_for_node"]
         content["inputs"] = {name: hashlib.sha256(data).hexdigest() for name, data in inputs.items()}
         canonical = json.dumps(content, sort_keys=True, separators=(",", ":"))
 

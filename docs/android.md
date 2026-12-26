@@ -29,7 +29,7 @@ A notification stays visible while the agent is on, because Android stops backgr
 | Battery temperature below | 40 °C |
 | Working hours | All day. They may cross midnight, as in 22 to 6 |
 | Tasks at once | 1 |
-| Memory to share | 512 MB, split between the tasks that run at once |
+| Memory to share | 512 MB. The server sends tasks while their memory limits add up to no more than this |
 
 The app checks the rules every 10 seconds, and when the battery or the screen changes. It also pauses when Android reports severe heat. After heat it waits for 3 °C less, and after a low battery for 5% more, so it does not start and stop at the edge of a limit.
 
@@ -47,7 +47,7 @@ While paused, the app lets the phone sleep and wakes it every 15 minutes, or a l
 ## Differences from the agent on a computer
 
 - It never runs shell commands or containers.
-- A task gets the smaller of its `memory_mb` and the share set in the app.
+- It shares 512 MB by default, not the whole memory. A cluster that has only phones refuses a larger task when it is submitted, so lower `--memory-mb` in `synapse submit`.
 - Wasmtime runs with explicit bounds checks instead of signal handlers, which share the process with the Android runtime. Tasks are somewhat slower.
 - The node key and the settings are in the private storage of the app and are left out of backups.
 - If the rule about charging is off, Android may limit the network of a phone that is idle for long. Exclude the app from battery optimization in the system settings.

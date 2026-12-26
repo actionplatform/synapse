@@ -4,7 +4,7 @@ import uuid
 from dataclasses import replace
 from urllib.parse import quote
 
-from .errors import Unschedulable
+from .errors import ServerError, Unschedulable
 from .futures import Future, Job
 from .spec import Spec, cores, labels, memory_mb, read_bytes, read_inputs, seconds
 from .transport import Transport
@@ -62,7 +62,7 @@ class Cluster:
         if check:
             self._require(spec, [data, *files.values()])
 
-        spec = self._upload(data, spec)
+        spec = replace(self._upload(data, spec), wait_for_node=not check)
 
         return self._send(spec, files, retries, retry_exceptions, pure)
 
@@ -88,7 +88,7 @@ class Cluster:
         if check:
             self._require(spec, [data, *(content for files in tasks for content in files.values())])
 
-        spec = self._upload(data, spec)
+        spec = replace(self._upload(data, spec), wait_for_node=not check)
         batch = f"sdk-map-{uuid.uuid4().hex}"
 
         return Job(self._send(spec, files, retries, retry_exceptions, pure, batch) for files in tasks)
@@ -114,6 +114,8 @@ class Cluster:
         if check:
             self._require(spec, [])
 
+        spec = replace(spec, wait_for_node=not check)
+
         return self._send(spec, {}, retries, retry_exceptions, pure)
 
     def map_run(
@@ -132,7 +134,10 @@ class Cluster:
         check=True,
     ):
         """Sends the command once per environment of `envs` and returns a Job."""
-        specs = [self._command(command, image, env, cpu, memory, timeout, runs_on) for env in envs]
+        specs = [
+            replace(self._command(command, image, env, cpu, memory, timeout, runs_on), wait_for_node=not check)
+            for env in envs
+        ]
 
         if check and specs:
             self._require(specs[0], [])
@@ -220,7 +225,15 @@ class Cluster:
         return None
 
     def _create(self, spec, files, job_id):
-        task = self._transport.json("POST", "/v1/tasks", spec.payload(job_id, files))
+        try:
+            task = self._transport.json("POST", "/v1/tasks", spec.payload(job_id, files))
+
+        except ServerError as error:
+            if error.status == 422 and error.reason.startswith("no node"):
+                raise Unschedulable(error.reason) from None
+
+            raise
+
         task_id = task["task_id"]
 
         for name, content in files.items():

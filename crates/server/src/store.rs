@@ -18,6 +18,16 @@ const ITEM_BYTES: u64 = 1024;
 const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
 const KEEP_FINISHED: Duration = Duration::from_secs(600);
+const SETTLE: Duration = Duration::from_secs(60);
+
+const NO_NODE: Denied = (
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "no node of this cluster accepts this task: check its labels and --allow-shell",
+);
+const NO_MEMORY: Denied = (
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "no node of this cluster has the memory this task asks for",
+);
 
 fn idle(since: SystemTime) -> Duration {
     since.elapsed().unwrap_or_default()
@@ -134,6 +144,17 @@ pub struct Agent {
     pub key: String,
 }
 
+impl Agent {
+    fn accepts(&self, spec: &NewTask) -> bool {
+        (self.request.shell || spec.command.is_none())
+            && spec.runs_on.iter().all(|label| self.request.labels.contains(label))
+    }
+
+    fn holds(&self, spec: &NewTask, reserved: u64) -> bool {
+        reserved.saturating_add(spec.limits.memory_mb) <= self.request.memory_mb
+    }
+}
+
 struct Module {
     bytes: Bytes,
     used: SystemTime,
@@ -148,6 +169,7 @@ pub struct Cluster {
     pub tasks: BTreeMap<u64, Task>,
     pub agents: HashMap<String, Agent>,
     modules: HashMap<String, Module>,
+    settles: Option<Instant>,
     pub bytes: u64,
     pub notify: Arc<Notify>,
 }
@@ -237,27 +259,18 @@ impl Cluster {
     }
 
     pub fn claim(&mut self, agent_id: &str) -> Option<Assignment> {
-        let agent = self.agents.get_mut(agent_id)?;
-        agent.last_seen = Instant::now();
+        self.agents.get_mut(agent_id)?.last_seen = Instant::now();
 
-        let shell = agent.request.shell;
-        let labels = agent.request.labels.clone();
-        let total = agent.request.memory_mb;
+        let agent = &self.agents[agent_id];
 
         let reserved = self
             .tasks
             .values()
-            .filter(|task| task.spec.command.is_some())
             .filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id))
             .fold(0u64, |sum, task| sum.saturating_add(task.spec.limits.memory_mb));
 
         let (id, task) = self.tasks.iter_mut().find(|(_, task)| {
-            let spec = &task.spec;
-
-            matches!(task.status, Status::Pending)
-                && (shell || spec.command.is_none())
-                && spec.runs_on.iter().all(|label| labels.contains(label))
-                && (spec.command.is_none() || reserved.saturating_add(spec.limits.memory_mb) <= total)
+            matches!(task.status, Status::Pending) && agent.accepts(&task.spec) && agent.holds(&task.spec, reserved)
         })?;
 
         task.attempts += 1;
@@ -286,6 +299,28 @@ impl Cluster {
             image: spec.image,
             env: spec.env,
         })
+    }
+
+    /// Refuses a task that no known node can run. A cluster without nodes accepts any task, and so does one
+    /// restored a moment ago, because its nodes are still coming back.
+    fn place(&self, spec: &NewTask) -> Result<(), Denied> {
+        let settling = self.settles.is_some_and(|settles| Instant::now() < settles);
+
+        if spec.wait_for_node || settling || self.agents.is_empty() {
+            return Ok(());
+        }
+
+        let mut accepting = self.agents.values().filter(|agent| agent.accepts(spec)).peekable();
+
+        if accepting.peek().is_none() {
+            return Err(NO_NODE);
+        }
+
+        if !accepting.any(|agent| agent.holds(spec, 0)) {
+            return Err(NO_MEMORY);
+        }
+
+        Ok(())
     }
 
     /// Forgets the agents of a revoked key and fails the tasks they hold.
@@ -508,7 +543,10 @@ impl Store {
     }
 
     pub fn restore_cluster(&mut self, id: &str, next_task: u64) {
-        self.open(id).next_task = next_task;
+        let cluster = self.open(id);
+
+        cluster.next_task = next_task;
+        cluster.settles = Some(Instant::now() + SETTLE);
     }
 
     pub fn restore_module(&mut self, id: &str, sha: String, bytes: Bytes, used: SystemTime) {
@@ -692,6 +730,10 @@ impl Store {
     pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<u64, Denied> {
         if spec.command.is_none() && !self.get_mut(id).is_some_and(|cluster| cluster.use_module(&spec.module_sha)) {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded"));
+        }
+
+        if let Some(cluster) = self.get(id) {
+            cluster.place(&spec)?;
         }
 
         loop {
