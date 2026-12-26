@@ -1,0 +1,20 @@
+FROM rust:1.98-slim-bookworm AS build
+
+WORKDIR /src
+
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+RUN cargo build --release --locked -p synapse-cli
+
+FROM debian:bookworm-slim
+
+RUN useradd --create-home --uid 10001 synapse \
+    && install -d -o synapse -g synapse -m 700 /home/synapse/.synapse
+
+COPY --from=build /src/target/release/synapse /usr/local/bin/synapse
+
+USER synapse
+EXPOSE 7878
+
+ENTRYPOINT ["synapse"]
+CMD ["server", "--bind", "0.0.0.0:7878"]

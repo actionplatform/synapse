@@ -71,6 +71,17 @@ WantedBy=multi-user.target
 
 Passing the token on the command line exposes it in the process list. Prefer the `SYNAPSE_TOKEN` environment variable for anything beyond a quick test.
 
+## Running the server in a container
+
+Every release publishes `ghcr.io/actionplatform/synapse:<version>` for `linux/amd64`. The container listens on port `7878` and does not start without `SYNAPSE_TOKEN`:
+
+```bash
+docker run -d -p 7878:7878 -e SYNAPSE_TOKEN -e SYNAPSE_JOIN_TOKEN \
+  -v synapse-nodes:/home/synapse/.synapse ghcr.io/actionplatform/synapse:<version>
+```
+
+The volume keeps the registry of admitted agents. Without it, every new container starts with an empty registry. Set the tokens in the environment of the host that runs the container, never in the image or the repository.
+
 ## Choosing concurrency
 
 `--concurrency` is the number of tasks an agent runs at the same time, one core each. Leave headroom on machines you also use:
