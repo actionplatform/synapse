@@ -54,9 +54,9 @@ The sandbox stopped it. See [Runtime and sandbox](runtime-and-sandbox.md#outcome
 
 `--args` is split on whitespace and passed to the module in order. The first element is `argv[0]`. For the example task the value is `image-resize /in /out 256`.
 
-## `no .png files in <dir>`
+## `no files in <dir>`
 
-`submit` currently selects only `.png` inputs. Rename or convert your files, or wait for generic input support.
+`submit` sends the files directly inside `--input`. It skips subdirectories and hidden files.
 
 ## `failed to compile module` or invalid module
 

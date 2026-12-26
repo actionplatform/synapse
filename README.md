@@ -93,7 +93,7 @@ synapse nodes
 
 `submit` shows progress, downloads the results to `./resized` and prints which machine ran what. Open `http://SERVER_IP:7878/` and enter the admin token to see the dashboard.
 
-To run your own module, see [Writing tasks](https://actionplatform.github.io/synapse/docs/writing-tasks/). `submit` currently picks up only `.png` files from `--input`.
+To run your own module, see [Writing tasks](https://actionplatform.github.io/synapse/docs/writing-tasks/).
 
 ## Workflows, shell commands and Docker jobs
 
@@ -166,7 +166,7 @@ Read the full [security model and known gaps](https://actionplatform.github.io/s
 
 - Results are temporary. Finished jobs are deleted after 24 hours by default, or earlier when a cluster runs out of space.
 - By default the queue, modules, inputs and results live in memory, and restarting the server loses them. Set `DATABASE_URL` to [keep them in PostgreSQL](docs/deployment.md#keeping-the-state-in-postgresql).
-- There is no TLS, language SDK or time-based (cron) scheduling.
+- There is no TLS or time-based (cron) scheduling.
 - The dashboard cannot submit or cancel jobs.
 - Agents do not install themselves as services. An NSIS installer script for the Windows agent is in [`packaging/windows`](packaging/windows).
 

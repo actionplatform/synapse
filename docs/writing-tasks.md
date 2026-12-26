@@ -92,7 +92,7 @@ synapse submit --module my-task.wasm --input ./data --out ./results \
   --batch 10 --args "my-task /in /out"
 ```
 
-Current limitation: `submit` selects input files that end in `.png`. Support for arbitrary input files is on the [roadmap](roadmap.md).
+`submit` sends every file directly inside `--input`, except hidden ones.
 
 ## Other languages
 
