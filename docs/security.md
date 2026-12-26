@@ -62,7 +62,7 @@ Planned, in rough order:
 7. **Optional result verification** for untrusted nodes: run a task on more than one node and compare, with an adaptive reputation counter so trusted nodes are checked less often, plus random spot checks.
 8. **Per-task caps** on the number of nodes a task may fail on before it is quarantined.
 
-For a deeper discussion of the threat model for untrusted nodes see [Research](research.md) and the Portuguese write-up in [../docs.md](../docs.md).
+For a deeper discussion of the threat model for untrusted nodes see [Research](research.md).
 
 ## Reporting a vulnerability
 

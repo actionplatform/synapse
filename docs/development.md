@@ -15,7 +15,6 @@
 ├── examples/
 │   └── image-resize/       WebAssembly task (separate workspace)
 ├── docs/                   This documentation
-├── docs.md                 Planning and research (Portuguese)
 └── README.md
 ```
 

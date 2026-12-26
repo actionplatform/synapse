@@ -1,6 +1,6 @@
 # Research
 
-Systems studied before writing Synapse, and what each one contributed. Only concepts were taken; no code was copied. The full notes, in Portuguese, are in `docs.md` at the repository root.
+Systems studied before writing Synapse, and what each one contributed. Only concepts were taken; no code was copied.
 
 | Project | Studied for | Taken |
 |---|---|---|

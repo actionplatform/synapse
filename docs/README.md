@@ -38,5 +38,3 @@ Documentation reflects the current code (early spike). Anything not implemented 
 | [Roadmap](roadmap.md) | Phases and what is done |
 | [Decisions](decisions.md) | Why the design looks the way it does |
 | [Research](research.md) | Projects studied and what was taken from each |
-
-The original planning document, with the full research write-up in Portuguese, is [../docs.md](../docs.md).

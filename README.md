@@ -159,7 +159,7 @@ examples/
 └── image-resize/   WebAssembly task (Rust, wasm32-wasip1)
 ```
 
-Design notes and the research behind the architecture are in [docs.md](docs.md).
+Design notes and the research behind the architecture are in [Decisions](docs/decisions.md) and [Research](docs/research.md).
 
 ## Status
 
