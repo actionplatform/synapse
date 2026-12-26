@@ -28,3 +28,18 @@ stages = ["server-production"]
 image = "ghcr.io/actionplatform/synapse"
 port = 7878
 health = "/"
+
+[[deploy.targets]]
+name = "image"
+kind = "docker"
+run_by = "github_actions"
+workflow = "docker-publish.yml"
+image = "ghcr.io/actionplatform/synapse"
+stages = ["release-production"]
+
+[[deploy.targets]]
+name = "downloads"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "release-downloads.yml"
+stages = ["release-production"]
