@@ -195,11 +195,13 @@ function renderJobs(jobs) {
 
       const rows = job.tasks
         .map((t) => {
+          const state = t.quarantined ? "quarantined" : t.status;
+          const wait = t.retry_in_secs ? " · retry in " + t.retry_in_secs + "s" : "";
           const who = t.agent ? esc(t.agent) : "-";
           const time = t.elapsed_ms ? t.elapsed_ms + " ms" : "-";
 
           return (
-            "<tr><td>#" + t.task_id + '</td><td><span class="chip ' + esc(t.status) + '">' + esc(t.status) +
+            "<tr><td>#" + t.task_id + '</td><td><span class="chip ' + esc(t.status) + '" title="' + esc(t.outcome || "") + '">' + esc(state + wait) +
             "</span></td><td>" + who + "</td><td>" + time + "</td><td>" + t.attempts + "</td></tr>"
           );
         })

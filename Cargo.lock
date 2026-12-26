@@ -2352,6 +2352,7 @@ dependencies = [
  "futures-util",
  "hex",
  "http-body-util",
+ "rand_core 0.6.4",
  "reqwest",
  "serde",
  "serde_json",

@@ -79,13 +79,17 @@ pub fn submit(owner: &Client, job: &str, secret: &[u8]) -> (u64, String) {
 }
 
 pub fn finish(client: &Client, id: &str, assignment: &Assignment) -> anyhow::Result<()> {
+    report(client, id, assignment, true)
+}
+
+pub fn report(client: &Client, id: &str, assignment: &Assignment, completed: bool) -> anyhow::Result<()> {
     client.complete(
         assignment.task_id,
         &Completion {
             agent_id: id.into(),
             attempt_id: assignment.attempt_id,
-            outcome: "Completed".into(),
-            completed: true,
+            outcome: if completed { "Completed" } else { "Trapped" }.into(),
+            completed,
             fuel_used: 0,
             elapsed_ms: 1,
         },

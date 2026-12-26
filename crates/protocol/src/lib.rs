@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use identity::Identity;
 
 pub const LEASE_SECS: u64 = 30;
+pub const GRACE_SECS: u64 = 30;
 pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
@@ -131,6 +132,12 @@ pub struct TaskInfo {
     pub outputs: Vec<String>,
     #[serde(default)]
     pub log: bool,
+    /// The task failed too often. It keeps its inputs and runs again only when released.
+    #[serde(default)]
+    pub quarantined: bool,
+    /// Seconds until the next attempt, while the task waits after a failure.
+    #[serde(default)]
+    pub retry_in_secs: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -335,6 +342,11 @@ impl Client {
 
     pub fn ready(&self, task_id: u64) -> Result<()> {
         self.send(self.http.post(self.url(&format!("/v1/tasks/{task_id}/ready"))))?;
+        Ok(())
+    }
+
+    pub fn release(&self, task_id: u64) -> Result<()> {
+        self.send(self.http.post(self.url(&format!("/v1/tasks/{task_id}/release"))))?;
         Ok(())
     }
 

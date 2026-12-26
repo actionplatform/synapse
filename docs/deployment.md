@@ -129,6 +129,8 @@ The server works on state held in memory, with or without a database, so it limi
 | `--max-cluster-tasks` | `SYNAPSE_MAX_CLUSTER_TASKS` | 2000 | Tasks kept for one cluster |
 | `--max-total-tasks` | `SYNAPSE_MAX_TOTAL_TASKS` | 50000 | Tasks kept for all clusters |
 | `--retention-hours` | `SYNAPSE_RETENTION_HOURS` | 24 | Age at which finished jobs, unused modules and waiting tasks are dropped |
+| `--grace-secs` | `SYNAPSE_GRACE_SECS` | 30 | Time a silent node keeps its tasks after their lease ends |
+| `--retry-delay-secs` | `SYNAPSE_RETRY_DELAY_SECS` | 2 | Wait before the second attempt of a failed task. It doubles on each failure |
 
 When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
 

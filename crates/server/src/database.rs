@@ -130,7 +130,8 @@ impl Database {
         let tasks = self
             .client
             .query(
-                "SELECT cluster_id, id, spec::text, status, attempts, node, elapsed_ms, outcome, changed_at FROM tasks",
+                "SELECT cluster_id, id, spec::text, status, attempts, node, elapsed_ms, outcome, changed_at, \
+                 max_attempts, retry_at, quarantined FROM tasks",
                 &[],
             )
             .await?;
@@ -147,6 +148,9 @@ impl Database {
                     elapsed_ms: row.get::<_, Option<i64>>(6).map(|elapsed| elapsed as u64),
                     outcome: row.get(7),
                     changed: row.get(8),
+                    max_attempts: row.get::<_, i32>(9) as u32,
+                    retry_at: row.get(10),
+                    quarantined: row.get(11),
                 },
             );
         }
@@ -362,6 +366,9 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             id,
             status,
             attempts,
+            max_attempts,
+            retry_at,
+            quarantined,
             node,
             elapsed_ms,
             outcome,
@@ -371,15 +378,27 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
 
             transaction
                 .execute(
-                    "UPDATE tasks SET status = $3, attempts = $4, node = $5, elapsed_ms = $6, outcome = $7, changed_at = $8 \
-                     WHERE cluster_id = $1 AND id = $2",
-                    &[cluster, &id, status, &(*attempts as i32), node, &elapsed_ms.map(number), outcome, changed],
+                    "UPDATE tasks SET status = $3, attempts = $4, node = $5, elapsed_ms = $6, outcome = $7, changed_at = $8, \
+                     max_attempts = $9, retry_at = $10, quarantined = $11 WHERE cluster_id = $1 AND id = $2",
+                    &[
+                        cluster,
+                        &id,
+                        status,
+                        &(*attempts as i32),
+                        node,
+                        &elapsed_ms.map(number),
+                        outcome,
+                        changed,
+                        &(*max_attempts as i32),
+                        retry_at,
+                        quarantined,
+                    ],
                 )
                 .await?;
 
             let stale = match *status {
                 "pending" => "out",
-                "done" | "failed" => "in",
+                "done" | "failed" if !quarantined => "in",
                 _ => return Ok(()),
             };
 

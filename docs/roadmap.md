@@ -11,7 +11,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 2 | Device registration and heartbeat | Done, with a key pair per node |
 | 3 | CPU and RAM detection, declared capacity | Done. Tasks are [placed](scheduling-and-reliability.md#placement) by declared memory and refused at submission when no node can run them |
 | 4 | Isolated WebAssembly execution with limits | Done |
-| 5 | Queue, lease, retries, deduplication | Done. Backoff and jitter, graceful `unknown` window pending |
+| 5 | Queue, lease, retries, deduplication | Done, with a [wait between attempts](scheduling-and-reliability.md#wait-between-attempts), a grace window for silent nodes and [quarantine](scheduling-and-reliability.md#quarantine) |
 | 6 | Input and output storage | Done, in memory or in PostgreSQL |
 | 7 | CLI for submitting tasks | Done |
 | 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Done in the [SDK](python-sdk.md). CPU limits and server-side keys pending |
@@ -26,10 +26,9 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 Highest value, in order:
 
 1. **Measure real speed-up** on two or more physical machines, including data transfer, against one machine alone. This decides whether the rest is worth building.
-2. **Tests** for lease expiry, deduplication and an end-to-end multi-agent run.
+2. **Tests** with several real agents running one job end to end.
 3. **TLS in the server itself**; agents and the CLI already reach it over HTTPS through a proxy (see [Security](security.md)).
 4. **Configurable task splitting** in `submit`.
-5. **Retry backoff and jitter**, and a quarantine for tasks that repeatedly fail.
 
 ## Spike success criterion
 
@@ -38,7 +37,6 @@ The total time for a job across two or more nodes, including transferring inputs
 ## Planned design changes
 
 - **`Runtime` trait** with backends: Wasmtime (default), Wasmi (devices without JIT) and a native executor (for libraries that cannot compile to WebAssembly, restricted to trusted nodes).
-- **Retries and node states:** a short grace period before a lost node's work is reassigned, so a phone that drops Wi-Fi for 30 seconds does not trigger duplicate work.
 - **Heartbeat TTL that scales** with cluster size, with jitter, to avoid synchronized heartbeat bursts from thousands of devices.
 - **Idempotency keys:** deterministic task keys (hash of module, input and resources) to deduplicate identical submissions.
 - **Optional gRPC** for the native agent. HTTP long-poll stays the baseline so browsers and phones share one protocol.
