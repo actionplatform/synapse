@@ -8,6 +8,10 @@ pub struct LiveLog {
 }
 
 impl LiveLog {
+    pub fn start(&self) -> u64 {
+        self.start
+    }
+
     pub fn len(&self) -> usize {
         self.data.len()
     }

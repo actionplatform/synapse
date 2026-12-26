@@ -1,5 +1,6 @@
 mod auth;
 mod database;
+mod history;
 mod journal;
 mod limits;
 mod live;
@@ -8,7 +9,7 @@ mod worker;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
@@ -22,13 +23,14 @@ use sha2::{Digest, Sha256};
 use synapse_protocol::identity::safe_name;
 use synapse_protocol::{
     ClusterInfo, Completion, JobInfo, ModuleResponse, NewTask, NewTaskResponse, NodeInfo, RegisterRequest,
-    RegisterResponse, LEASE_SECS,
+    RegisterResponse, TaskInfo, LEASE_SECS,
 };
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
 use auth::{Caller, Registry};
 use database::Database;
+use history::{ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
 use journal::Journal;
 use limits::{Denied, Uploads};
 use store::{file_size, Status, Store, LOG_NAME};
@@ -41,6 +43,7 @@ const RECENT_JOBS: usize = 10;
 const MAX_NAME: usize = 255;
 const MAX_OUTCOME: usize = 4096;
 
+const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
 const NO_TASK: Denied = (StatusCode::NOT_FOUND, "no such task");
 const NOT_LEASED: Denied = (StatusCode::CONFLICT, "the task is not leased to this agent");
 const NOT_YOURS: Denied = (StatusCode::FORBIDDEN, "this agent id belongs to another node");
@@ -169,6 +172,11 @@ pub async fn serve_until(
         .route("/v1/tasks/{id}/complete", post(complete))
         .route("/v1/jobs", get(jobs))
         .route("/v1/jobs/{id}", get(job))
+        .route("/v1/history", get(history_jobs))
+        .route("/v1/history/{job}", get(history_job))
+        .route("/v1/history/{job}/tasks", get(history_tasks))
+        .route("/v1/history/{job}/tasks/{task}", get(history_task))
+        .route("/v1/history/{job}/tasks/{task}/log", get(history_log))
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
         .route("/", get(dashboard))
@@ -724,4 +732,75 @@ async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) -> J
     }
 
     Json(ids.into_iter().map(|id| cluster.job_info(id)).collect())
+}
+
+async fn history_jobs(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<JobQuery>,
+) -> Json<JobPage> {
+    let store = app.lock();
+
+    Json(match store.get(&caller.cluster) {
+        Some(cluster) => cluster.jobs.page(&query, |job, node| cluster.ran_on(job, node)),
+        None => history::Jobs::default().page(&query, |_, _| false),
+    })
+}
+
+async fn history_job(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+) -> Result<Json<JobDetail>, Denied> {
+    let store = app.lock();
+    let job = store.get(&caller.cluster).and_then(|cluster| cluster.jobs.get(&id)).ok_or(NO_JOB)?;
+
+    Ok(Json(JobDetail {
+        job: job.summary(&id),
+        now: history::millis(SystemTime::now()),
+    }))
+}
+
+async fn history_tasks(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(job): Path<String>,
+    Query(query): Query<TaskQuery>,
+) -> Result<Json<TaskPage>, Denied> {
+    app.lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.task_page(&job, &query))
+        .map(Json)
+        .ok_or(NO_JOB)
+}
+
+async fn history_task(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path((job, id)): Path<(String, u64)>,
+) -> Result<Json<TaskInfo>, Denied> {
+    app.lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.task_of(&job, id))
+        .map(Json)
+        .ok_or(NO_TASK)
+}
+
+async fn history_log(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path((job, id)): Path<(String, u64)>,
+    Query(query): Query<ChunkQuery>,
+) -> Result<Json<LogChunk>, Denied> {
+    let store = app.lock();
+    let task = store
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.tasks.get(&id))
+        .filter(|task| task.spec.job_id == job)
+        .ok_or(NO_TASK)?;
+
+    Ok(Json(match task.outputs.get(LOG_NAME) {
+        Some(log) => history::chunk(log, 0, &query),
+        None => history::chunk(task.live.bytes(), task.live.start(), &query),
+    }))
 }

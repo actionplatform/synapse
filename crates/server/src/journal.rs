@@ -52,6 +52,7 @@ pub enum Change {
         elapsed_ms: Option<u64>,
         outcome: Option<String>,
         changed: SystemTime,
+        started: Option<SystemTime>,
     },
     File {
         cluster: String,

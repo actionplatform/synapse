@@ -8,6 +8,7 @@ use rand_core::{OsRng, RngCore};
 use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, TaskInfo, LEASE_SECS};
 use tokio::sync::Notify;
 
+use crate::history::{self, millis, Jobs, TaskPage, TaskQuery};
 use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits};
 use crate::live::LiveLog;
@@ -69,6 +70,16 @@ impl Status {
             Self::Failed => "failed",
         }
     }
+
+    fn bucket(&self) -> usize {
+        match self {
+            Self::Staging => history::STAGING,
+            Self::Pending => history::PENDING,
+            Self::Leased { .. } => history::RUNNING,
+            Self::Done => history::DONE,
+            Self::Failed => history::FAILED,
+        }
+    }
 }
 
 pub struct SavedTask {
@@ -82,6 +93,7 @@ pub struct SavedTask {
     pub elapsed_ms: Option<u64>,
     pub outcome: Option<String>,
     pub changed: SystemTime,
+    pub started: Option<SystemTime>,
 }
 
 pub struct Task {
@@ -99,6 +111,8 @@ pub struct Task {
     quarantined: bool,
     spec_bytes: u64,
     changed: SystemTime,
+    started: Option<SystemTime>,
+    counted: Option<usize>,
 }
 
 impl Task {
@@ -118,6 +132,8 @@ impl Task {
             outcome: None,
             spec_bytes,
             changed: SystemTime::now(),
+            started: None,
+            counted: None,
         }
     }
 
@@ -218,6 +234,7 @@ pub struct Cluster {
     settles: Option<Instant>,
     pub bytes: u64,
     pub notify: Arc<Notify>,
+    pub jobs: Jobs,
 }
 
 impl Cluster {
@@ -229,7 +246,21 @@ impl Cluster {
         }
     }
 
-    pub fn record_task(&self, id: u64) {
+    fn count(&mut self, id: u64) {
+        let Some(task) = self.tasks.get_mut(&id) else {
+            return;
+        };
+
+        let bucket = task.status.bucket();
+        let before = task.counted.replace(bucket);
+
+        self.jobs.moved(&task.spec.job_id, before, bucket, task.started.map(millis), millis(task.changed));
+    }
+
+    /// Call after every change of the state of a task: it keeps the totals of its job.
+    pub fn record_task(&mut self, id: u64) {
+        self.count(id);
+
         let Some(task) = self.tasks.get(&id) else {
             return;
         };
@@ -246,6 +277,7 @@ impl Cluster {
             elapsed_ms: task.elapsed_ms,
             outcome: task.outcome.clone(),
             changed: task.changed,
+            started: task.started,
         });
     }
 
@@ -324,6 +356,7 @@ impl Cluster {
 
         task.attempts += 1;
         task.retry_at = None;
+        task.started.get_or_insert_with(SystemTime::now);
 
         let attempt = task.attempts as u64;
 
@@ -403,10 +436,6 @@ impl Cluster {
         self.recount();
     }
 
-    fn jobs(&self) -> HashSet<&str> {
-        self.tasks.values().map(|task| task.spec.job_id.as_str()).collect()
-    }
-
     fn drop_finished_job(&mut self, age: Duration) -> bool {
         let mut jobs: HashMap<&str, (bool, SystemTime)> = HashMap::new();
 
@@ -428,6 +457,7 @@ impl Cluster {
         };
 
         self.tasks.retain(|_, task| task.spec.job_id != job_id);
+        self.jobs.remove(&job_id);
         self.recount();
 
         self.journal.record(|| Change::DropJob {
@@ -564,24 +594,73 @@ impl Cluster {
 
             *count += 1;
 
-            let mut outputs: Vec<String> = task.outputs.keys().cloned().collect();
-            outputs.sort();
-
-            info.tasks.push(TaskInfo {
-                task_id: *task_id,
-                status: task.status.label().into(),
-                attempts: task.attempts,
-                agent: task.agent.clone(),
-                elapsed_ms: task.elapsed_ms,
-                outcome: task.outcome.clone(),
-                quarantined: task.quarantined,
-                retry_in_secs: task.waiting().map(|wait| wait.as_secs() + 1),
-                log: !task.live.is_empty() || task.outputs.contains_key(LOG_NAME),
-                outputs,
-            });
+            info.tasks.push(task_info(*task_id, task));
         }
 
         info
+    }
+
+    fn node_of(&self, task: &Task) -> Option<String> {
+        match &task.status {
+            Status::Leased { agent, .. } => self.agents.get(agent).map(|agent| agent.request.name.clone()),
+            _ => task.agent.clone(),
+        }
+    }
+
+    pub fn ran_on(&self, job: &history::JobStat, node: &str) -> bool {
+        job.tasks
+            .iter()
+            .filter_map(|id| self.tasks.get(id))
+            .any(|task| self.node_of(task).as_deref() == Some(node))
+    }
+
+    pub fn task_of(&self, job: &str, id: u64) -> Option<TaskInfo> {
+        let task = self.tasks.get(&id).filter(|task| task.spec.job_id == job)?;
+        let mut info = task_info(id, task);
+
+        info.agent = self.node_of(task);
+
+        Some(info)
+    }
+
+    pub fn task_page(&self, job: &str, query: &TaskQuery) -> Option<TaskPage> {
+        let stat = self.jobs.get(job)?;
+        let limit = query.limit();
+        let after = query.cursor.map_or(0, |cursor| cursor.saturating_add(1));
+
+        let mut items: Vec<TaskInfo> = stat
+            .tasks
+            .range(after..)
+            .filter(|id| self.tasks.get(id).is_some_and(|task| query.accepts(task.status.bucket())))
+            .take(limit + 1)
+            .filter_map(|id| self.task_of(job, *id))
+            .collect();
+
+        let more = items.len() > limit;
+
+        items.truncate(limit);
+
+        let next_cursor = items.last().filter(|_| more).map(|task| task.task_id);
+
+        Some(TaskPage { items, next_cursor })
+    }
+}
+
+fn task_info(id: u64, task: &Task) -> TaskInfo {
+    let mut outputs: Vec<String> = task.outputs.keys().cloned().collect();
+    outputs.sort();
+
+    TaskInfo {
+        task_id: id,
+        status: task.status.label().into(),
+        attempts: task.attempts,
+        agent: task.agent.clone(),
+        elapsed_ms: task.elapsed_ms,
+        outcome: task.outcome.clone(),
+        quarantined: task.quarantined,
+        retry_in_secs: task.waiting().map(|wait| wait.as_secs() + 1),
+        log: !task.live.is_empty() || task.outputs.contains_key(LOG_NAME),
+        outputs,
     }
 }
 
@@ -649,8 +728,19 @@ impl Store {
         task.elapsed_ms = saved.elapsed_ms;
         task.outcome = saved.outcome;
         task.changed = saved.changed;
+        task.started = saved.started;
 
-        self.open(id).tasks.insert(task_id, task);
+        let cluster = self.open(id);
+
+        cluster.jobs.add(&task.spec.job_id, task_id, millis(saved.changed));
+        cluster.tasks.insert(task_id, task);
+        cluster.count(task_id);
+    }
+
+    pub fn restore_job(&mut self, id: &str, job: &str, created: SystemTime) {
+        if let Some(cluster) = self.get_mut(id) {
+            cluster.jobs.created_at(job, millis(created));
+        }
     }
 
     pub fn restore_file(&mut self, id: &str, task_id: u64, output: bool, name: String, bytes: Bytes) {
@@ -804,8 +894,8 @@ impl Store {
 
         loop {
             let (jobs, tasks) = self.get(id).map_or((0, 0), |cluster| {
-                let jobs = cluster.jobs();
-                let new = !jobs.contains(spec.job_id.as_str());
+                let jobs = &cluster.jobs;
+                let new = !jobs.contains(&spec.job_id);
 
                 (jobs.len() + usize::from(new), cluster.tasks.len() + 1)
             });
@@ -841,7 +931,9 @@ impl Store {
             changed: task.changed,
         });
 
+        cluster.jobs.add(&task.spec.job_id, task_id, millis(task.changed));
         cluster.tasks.insert(task_id, task);
+        cluster.count(task_id);
         cluster.recount();
 
         Ok(task_id)

@@ -131,7 +131,7 @@ impl Database {
             .client
             .query(
                 "SELECT cluster_id, id, spec::text, status, attempts, node, elapsed_ms, outcome, changed_at, \
-                 max_attempts, retry_at, quarantined FROM tasks",
+                 max_attempts, retry_at, quarantined, started_at FROM tasks",
                 &[],
             )
             .await?;
@@ -151,8 +151,13 @@ impl Database {
                     max_attempts: row.get::<_, i32>(9) as u32,
                     retry_at: row.get(10),
                     quarantined: row.get(11),
+                    started: row.get(12),
                 },
             );
+        }
+
+        for row in self.client.query("SELECT cluster_id, id, created_at FROM jobs", &[]).await? {
+            store.restore_job(row.get(0), row.get(1), row.get(2));
         }
 
         let files = self
@@ -348,8 +353,8 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
 
             transaction
                 .execute(
-                    "INSERT INTO jobs (cluster_id, id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-                    &[cluster, job],
+                    "INSERT INTO jobs (cluster_id, id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+                    &[cluster, job, changed],
                 )
                 .await?;
 
@@ -373,13 +378,14 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             elapsed_ms,
             outcome,
             changed,
+            started,
         } => {
             let id = number(*id);
 
             transaction
                 .execute(
                     "UPDATE tasks SET status = $3, attempts = $4, node = $5, elapsed_ms = $6, outcome = $7, changed_at = $8, \
-                     max_attempts = $9, retry_at = $10, quarantined = $11 WHERE cluster_id = $1 AND id = $2",
+                     max_attempts = $9, retry_at = $10, quarantined = $11, started_at = $12 WHERE cluster_id = $1 AND id = $2",
                     &[
                         cluster,
                         &id,
@@ -392,6 +398,7 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
                         &(*max_attempts as i32),
                         retry_at,
                         quarantined,
+                        started,
                     ],
                 )
                 .await?;

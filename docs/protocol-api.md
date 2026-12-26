@@ -256,6 +256,58 @@ Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quar
 
 Returns the 10 most recent jobs in the same format. Used by the dashboard.
 
+## Job history
+
+Read in parts, for operators only. Times are milliseconds since the Unix epoch.
+
+### `GET /v1/history`
+
+One page of jobs, newest first. All parameters are optional.
+
+| Parameter | Meaning |
+|---|---|
+| `limit` | Page size, 1 to 100. Default 50. |
+| `cursor` | `next_cursor` of the page before. |
+| `order` | `asc` for oldest first. |
+| `status` | `running`, `queued`, `done` or `failed`. |
+| `search` | Part of the job id. |
+| `workflow` | A job id, or the part before its last `-`. |
+| `node` | Name of a node that ran a task of the job. |
+| `from`, `to` | Creation period. |
+| `min_ms`, `max_ms` | Duration. |
+| `since` | `created_ms:id` of a job. `newer` counts the jobs created after it, up to 1000. |
+
+```json
+{
+  "items": [
+    {
+      "id": "wf-1798252103000-test", "status": "running",
+      "total": 8, "completed": 7, "running": 1, "failed": 0, "queued": 0,
+      "created_ms": 1798252103000, "started_ms": 1798252104000, "finished_ms": null
+    }
+  ],
+  "next_cursor": null, "total": 1, "newer": 0, "now": 1798252116000
+}
+```
+
+`total` counts every job the server holds for the cluster. Finished jobs leave after the retention period.
+
+### `GET /v1/history/{job}`
+
+One job in the format of `items`, with `now`. `404` when the server no longer holds it.
+
+### `GET /v1/history/{job}/tasks`
+
+`limit`, `cursor` and `status` as above. Returns `{ "items": [...], "next_cursor": 42 }`, where each item is a task as in `GET /v1/jobs/{id}`.
+
+### `GET /v1/history/{job}/tasks/{id}`
+
+One task.
+
+### `GET /v1/history/{job}/tasks/{id}/log`
+
+The last lines of a log. `bytes` sets the size, up to 128 KiB (default 32 KiB). `before` reads what ends before that position. Returns `{ "start": 0, "end": 120, "first": 0, "text": "..." }`, where `first` is the oldest position the server keeps.
+
 ## Dashboard
 
 ### `GET /`
