@@ -36,7 +36,7 @@ The server refuses admin tokens shorter than 32 characters or with little variet
 
 ## Node identity
 
-Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The server keeps the accepted keys of each cluster in `~/.synapse/nodes.json` and forgets a key 30 days after it was last seen or revoked.
+Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The server keeps the accepted keys of each cluster in `~/.synapse/nodes.json`, or in its database, and forgets a key 30 days after it was last seen or revoked.
 
 ```bash
 synapse nodes --token "$ADMIN"
@@ -75,7 +75,7 @@ These are real limitations of the current build.
 6. **No result verification.** The server trusts what an agent reports, so a compromised agent can return wrong results.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
 8. **No limit per person.** The quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits. There is no rate limit per address.
-9. **Memory-only state.** A restart loses the queue and results (accepted node keys are kept), which is not a confidentiality problem but is worth knowing.
+9. **State is not encrypted at rest.** With a [database](deployment.md#keeping-the-state-in-postgresql), commands, environment variables, inputs and results are stored as sent until the job is deleted. Tokens are never stored. Whoever can read the database can read the data of every cluster. Without a database, a restart loses the queue and results.
 10. **Containers and shell commands of one agent share a machine.** Isolation between clusters is on the server. A machine that joins two clusters runs the work of both.
 
 ## Recommendations for now

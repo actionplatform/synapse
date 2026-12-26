@@ -1,0 +1,60 @@
+CREATE TABLE IF NOT EXISTS synapse_server (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    generation BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS clusters (
+    id TEXT PRIMARY KEY,
+    next_task BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS nodes (
+    cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    revoked BOOLEAN NOT NULL,
+    seen_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (cluster_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS modules (
+    cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
+    sha TEXT NOT NULL,
+    used_at TIMESTAMPTZ NOT NULL,
+    data BYTEA NOT NULL,
+    PRIMARY KEY (cluster_id, sha)
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+    cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (cluster_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    cluster_id TEXT NOT NULL,
+    id BIGINT NOT NULL,
+    job_id TEXT NOT NULL,
+    spec JSON NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('staging', 'pending', 'running', 'done', 'failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    node TEXT,
+    elapsed_ms BIGINT,
+    outcome TEXT,
+    changed_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (cluster_id, id),
+    FOREIGN KEY (cluster_id, job_id) REFERENCES jobs (cluster_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS tasks_job ON tasks (cluster_id, job_id);
+
+CREATE TABLE IF NOT EXISTS blobs (
+    cluster_id TEXT NOT NULL,
+    task_id BIGINT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+    name TEXT NOT NULL,
+    data BYTEA NOT NULL,
+    PRIMARY KEY (cluster_id, task_id, direction, name),
+    FOREIGN KEY (cluster_id, task_id) REFERENCES tasks (cluster_id, id) ON DELETE CASCADE
+);

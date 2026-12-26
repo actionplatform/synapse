@@ -52,5 +52,5 @@ The page itself (`GET /`) is served without authentication, but contains no data
 ## Limits
 
 - The token is kept in the browser's `localStorage`. Do not use the dashboard on a shared computer.
-- There is no history. Finished jobs are deleted after the retention time and all jobs disappear when the server restarts. Also, only the 10 most recent are listed.
+- There is no history. Finished jobs are deleted after the retention time and without a [database](deployment.md#keeping-the-state-in-postgresql) all jobs disappear when the server restarts. Also, only the 10 most recent are listed.
 - The dashboard is read-only. It cannot submit or cancel jobs.

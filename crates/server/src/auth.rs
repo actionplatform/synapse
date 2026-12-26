@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, SIGNATURE_HEADER, TIME_HEADER};
 
+use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits, JSON_BYTES, REGISTER_BYTES};
 use crate::App;
 
@@ -59,6 +60,7 @@ impl Nodes {
 
 pub struct Registry {
     path: Option<PathBuf>,
+    journal: Journal,
     nodes: Mutex<Nodes>,
 }
 
@@ -71,8 +73,30 @@ impl Registry {
 
         Ok(Self {
             path,
+            journal: Journal::default(),
             nodes: Mutex::new(nodes),
         })
+    }
+
+    pub fn durable(journal: Journal) -> Self {
+        Self {
+            path: None,
+            journal,
+            nodes: Mutex::default(),
+        }
+    }
+
+    pub fn restore(&self, cluster: String, key: String, revoked: bool, seen: u64) {
+        self.lock().clusters.entry(cluster).or_default().insert(key, Node { revoked, seen });
+    }
+
+    fn record(&self, cluster: &str, key: &str, revoked: bool, seen: u64) {
+        self.journal.record(|| Change::Node {
+            cluster: cluster.to_string(),
+            key: key.to_string(),
+            revoked,
+            seen,
+        });
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Nodes> {
@@ -118,6 +142,9 @@ impl Registry {
             }
 
             nodes.forget_old(now);
+            self.journal.record(|| Change::ForgetNodes {
+                before: now.saturating_sub(FORGET_KEY_SECS),
+            });
 
             let known = nodes.clusters.get(cluster).map_or(0, BTreeMap::len);
             let total: usize = nodes.clusters.values().map(BTreeMap::len).sum();
@@ -133,6 +160,8 @@ impl Registry {
                 .insert(key.to_string(), Node { revoked: false, seen: now });
         }
 
+        self.record(cluster, key, false, now);
+
         self.save(&nodes)
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry"))
     }
@@ -147,13 +176,10 @@ impl Registry {
             return Err(missing);
         };
 
-        keys.insert(
-            key.clone(),
-            Node {
-                revoked: true,
-                seen: identity::now(),
-            },
-        );
+        let seen = identity::now();
+
+        keys.insert(key.clone(), Node { revoked: true, seen });
+        self.record(cluster, key, true, seen);
 
         self.save(&nodes)
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry"))?;

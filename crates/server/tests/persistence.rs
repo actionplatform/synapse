@@ -1,0 +1,319 @@
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::{admin, agent, database, enroll, finish, node, query, spec, status, submit, Server};
+use synapse_protocol::{cluster, Client, NewTask};
+use synapse_server::Limits;
+
+fn at(base: &str, client: &Client) -> Client {
+    let moved = Client::new(base, client.token()).unwrap();
+
+    match client.identity() {
+        Some(identity) => moved.with_identity(identity),
+        None => moved,
+    }
+}
+
+fn start(database: &str) -> Server {
+    Server::start(Some(database.to_string()), Limits::default())
+}
+
+fn command(job: &str) -> NewTask {
+    NewTask {
+        command: Some("true".into()),
+        input_names: Vec::new(),
+        ..spec(job, "")
+    }
+}
+
+macro_rules! database_or_skip {
+    () => {
+        match database() {
+            Some(database) => database,
+            None => {
+                eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
+                return;
+            }
+        }
+    };
+}
+
+#[test]
+fn results_and_queued_work_survive_a_crash() {
+    let database = database_or_skip!();
+    let server = start(&database);
+    let owner = admin(&server.base);
+    let (worker, id) = agent(&server.base, &owner);
+
+    let (finished, _) = submit(&owner, "finished", b"one");
+    let assignment = worker.next(&id).unwrap().unwrap();
+    worker.put_output(finished, "out.txt", b"result".to_vec()).unwrap();
+    finish(&worker, &id, &assignment).unwrap();
+
+    let (queued, sha) = submit(&owner, "queued", b"two");
+    let staged = owner.create_task(&spec("staged", &sha)).unwrap().task_id;
+    let used = owner.cluster().unwrap().storage_bytes;
+
+    server.kill();
+
+    let server = start(&database);
+    let owner = at(&server.base, &owner);
+    let worker = at(&server.base, &worker);
+
+    let job = owner.job("finished").unwrap();
+    assert_eq!(job.done, 1);
+    assert_eq!(job.tasks[0].agent.as_deref(), Some("node"));
+    assert_eq!(job.tasks[0].elapsed_ms, Some(1));
+    assert_eq!(owner.get_output(finished, "out.txt").unwrap(), b"result");
+    assert_eq!(status(owner.get_input(finished, "in.txt")), 404);
+    assert_eq!(owner.job("queued").unwrap().pending, 1);
+    assert!(owner.cluster().unwrap().storage_bytes.abs_diff(used) < 1024);
+
+    owner.put_input(staged, "in.txt", b"three".to_vec()).unwrap();
+    owner.ready(staged).unwrap();
+
+    assert_eq!(status(worker.next(&id)), 404);
+
+    let id = enroll(&worker, "node");
+    let assignment = worker.next(&id).unwrap().unwrap();
+
+    assert_eq!(assignment.task_id, queued);
+    assert_eq!(worker.get_module(&sha).unwrap(), b"two");
+    assert_eq!(worker.get_input(queued, "in.txt").unwrap(), b"two");
+
+    finish(&worker, &id, &assignment).unwrap();
+
+    assert_eq!(owner.create_task(&command("next")).unwrap().task_id, staged + 1);
+    server.stop();
+}
+
+#[test]
+fn running_tasks_go_back_to_the_queue_after_a_restart() {
+    let database = database_or_skip!();
+    let mut server = start(&database);
+    let owner = admin(&server.base);
+    let (worker, _) = agent(&server.base, &owner);
+    let (task, _) = submit(&owner, "job", b"payload");
+
+    for attempt in 1..=3 {
+        let owner = at(&server.base, &owner);
+        let worker = at(&server.base, &worker);
+        let id = enroll(&worker, "node");
+        let assignment = worker.next(&id).unwrap().unwrap();
+
+        assert_eq!((assignment.task_id, assignment.attempt_id), (task, attempt));
+        assert_eq!(worker.get_input(task, "in.txt").unwrap(), b"payload");
+
+        worker.put_output(task, "partial.txt", b"half".to_vec()).unwrap();
+        server.stop();
+        server = start(&database);
+
+        let owner = at(&server.base, &owner);
+        let worker = at(&server.base, &worker);
+        let job = owner.job("job").unwrap();
+
+        assert_eq!(job.running, 0);
+        assert_eq!(job.pending, usize::from(attempt < 3));
+        assert_eq!(job.failed, usize::from(attempt == 3));
+
+        if attempt < 3 {
+            assert!(job.tasks[0].outputs.is_empty());
+        }
+
+        let id = enroll(&worker, "node");
+        assert_eq!(status(finish(&worker, &id, &assignment)), 409);
+    }
+
+    server.stop();
+}
+
+#[test]
+fn an_interrupted_command_does_not_run_twice() {
+    let database = database_or_skip!();
+    let server = start(&database);
+    let owner = admin(&server.base);
+    let (worker, id) = agent(&server.base, &owner);
+    let task = owner.create_task(&command("job")).unwrap().task_id;
+
+    owner.ready(task).unwrap();
+    worker.next(&id).unwrap().unwrap();
+    server.kill();
+
+    let server = start(&database);
+    let job = at(&server.base, &owner).job("job").unwrap();
+
+    assert_eq!((job.failed, job.pending), (1, 0));
+    server.stop();
+}
+
+#[test]
+fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
+    let database = database_or_skip!();
+    let server = start(&database);
+    let one = admin(&server.base);
+    let two = admin(&server.base);
+    let (worker, _) = agent(&server.base, &one);
+    let identity = worker.identity().unwrap();
+    let elsewhere = Client::new(&server.base, &cluster::join_token(two.token())).unwrap().with_identity(identity.clone());
+
+    enroll(&elsewhere, "node");
+
+    let (first, _) = submit(&one, "job", b"one");
+    let (second, _) = submit(&two, "job", b"two");
+    assert_eq!(first, second);
+
+    one.revoke(&identity.public_key()).unwrap();
+    server.stop();
+
+    let server = start(&database);
+    let (one, two) = (at(&server.base, &one), at(&server.base, &two));
+
+    assert_eq!(one.get_input(first, "in.txt").unwrap(), b"one");
+    assert_eq!(two.get_input(second, "in.txt").unwrap(), b"two");
+    assert_eq!(one.job("job").unwrap().total, 1);
+    assert_eq!(admin(&server.base).job("job").unwrap().total, 0);
+
+    let request = synapse_protocol::RegisterRequest {
+        name: "node".into(),
+        os: "linux".into(),
+        arch: "x86_64".into(),
+        cpus: 1,
+        memory_mb: 1,
+        shell: false,
+        labels: Vec::new(),
+    };
+
+    assert_eq!(status(at(&server.base, &worker).register(&request)), 401);
+    assert_eq!(status(at(&server.base, &elsewhere).register(&request)), 200);
+    server.stop();
+}
+
+#[test]
+fn no_token_is_stored() {
+    let database = database_or_skip!();
+    let server = start(&database);
+    let owner = admin(&server.base);
+
+    agent(&server.base, &owner);
+    submit(&owner, "job", b"payload");
+    server.stop();
+
+    let dump = query(
+        &database,
+        "SELECT to_json(c)::text FROM clusters c UNION ALL SELECT to_json(n)::text FROM nodes n \
+         UNION ALL SELECT to_json(t)::text FROM tasks t UNION ALL SELECT to_json(j)::text FROM jobs j",
+    );
+    let dump: Vec<String> = dump.into_iter().flatten().collect();
+
+    assert_eq!(dump.len(), 4);
+
+    for row in dump {
+        assert!(!row.contains("syn_admin_") && !row.contains("syn_join_"), "{row}");
+        assert!(!row.contains(&owner.token()[10..]), "{row}");
+    }
+}
+
+#[test]
+fn expired_state_leaves_the_database() {
+    let database = database_or_skip!();
+    let server = Server::start(
+        Some(database.clone()),
+        Limits {
+            retention: Duration::from_secs(1),
+            ..Limits::default()
+        },
+    );
+    let owner = admin(&server.base);
+
+    submit(&owner, "job", b"payload");
+    std::thread::sleep(Duration::from_secs(5));
+    server.stop();
+
+    for table in ["clusters", "modules", "jobs", "tasks", "blobs"] {
+        assert_eq!(query(&database, &format!("SELECT count(*) FROM {table}")), [Some("0".into())], "{table}");
+    }
+}
+
+#[test]
+fn a_lost_connection_is_recovered_without_losing_changes() {
+    let database = database_or_skip!();
+    let server = start(&database);
+    let owner = admin(&server.base);
+
+    owner.create_task(&command("before")).unwrap();
+    let ended = query(
+        &database,
+        "SELECT pg_terminate_backend(pid) FROM pg_locks \
+         WHERE locktype = 'advisory' AND objid::bigint = hashtext('synapse ' || current_schema())::bigint & 4294967295",
+    );
+    assert_eq!(ended, [Some("t".into())]);
+
+    owner.create_task(&command("after")).unwrap();
+    server.kill();
+
+    let server = start(&database);
+    let owner = at(&server.base, &owner);
+
+    assert_eq!(owner.job("before").unwrap().total, 1);
+    assert_eq!(owner.job("after").unwrap().total, 1);
+    server.stop();
+}
+
+#[test]
+fn a_second_server_waits_for_the_first_one() {
+    let database = database_or_skip!();
+    let first = start(&database);
+    let owner = admin(&first.base);
+    let second = start(&database);
+
+    owner.create_task(&command("job")).unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    owner.create_task(&command("job")).unwrap();
+    first.stop();
+
+    let started = Instant::now();
+
+    assert_eq!(at(&second.base, &owner).job("job").unwrap().total, 2);
+    assert!(started.elapsed() < Duration::from_secs(10));
+    second.stop();
+}
+
+#[test]
+fn text_with_a_null_character_does_not_stop_the_server() {
+    let database = database_or_skip!();
+    let server = start(&database);
+    let owner = admin(&server.base);
+
+    assert_eq!(status(owner.create_task(&command("a\0b"))), 400);
+
+    let odd = NewTask {
+        args: vec!["a\0b".into()],
+        ..command("job")
+    };
+    let task = owner.create_task(&odd).unwrap().task_id;
+    owner.ready(task).unwrap();
+
+    let worker = node(&server.base, &cluster::join_token(owner.token()));
+    let id = enroll(&worker, "no\0de");
+    let assignment = worker.next(&id).unwrap().unwrap();
+
+    assert_eq!(assignment.args, ["a\0b"]);
+
+    finish(&worker, &id, &assignment).unwrap();
+    server.kill();
+
+    let server = start(&database);
+    let job = at(&server.base, &owner).job("job").unwrap();
+
+    assert_eq!(job.done, 1);
+    assert_eq!(job.tasks[0].agent.as_deref(), Some("node"));
+    server.stop();
+}
+
+#[test]
+fn an_unreachable_database_address_is_an_error() {
+    let server = Server::start(Some("not an address".into()), Limits::default());
+
+    assert!(server.wait().is_err());
+}

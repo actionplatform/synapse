@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [master]
+    paths: [Cargo.toml, Cargo.lock, crates/**, .github/workflows/tests.yml]
+  push:
+    branches: [master]
+    paths: [Cargo.toml, Cargo.lock, crates/**, .github/workflows/tests.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: check
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: State in memory
+        run: cargo test --workspace --locked
+
+      - name: State in PostgreSQL
+        run: cargo test --locked -p synapse-server
+        env:
+          SYNAPSE_TEST_DATABASE_URL: postgres://postgres:check@127.0.0.1:5432/postgres

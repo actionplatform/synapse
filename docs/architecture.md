@@ -38,7 +38,7 @@ sequenceDiagram
 
 ### Server (`crates/server`)
 
-An axum HTTP server with all state in memory. Each cluster has its own separate set of agents, modules, tasks and ids, found by a hash of the caller's token:
+An axum HTTP server that works on state held in memory and can save it in PostgreSQL. Each cluster has its own separate set of agents, modules, tasks and ids, found by a hash of the caller's token:
 
 - **Agents**: registered nodes with their last-seen time and completed counter.
 - **Modules**: WebAssembly binaries, keyed by their SHA-256.
@@ -46,8 +46,9 @@ An axum HTTP server with all state in memory. Each cluster has its own separate 
 - **Reaper**: a background loop that runs every second, releases tasks whose lease expired and deletes old jobs, unused modules and empty clusters.
 - **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
 - **Notifier**: wakes long-polling agents when a task becomes available.
+- **Journal**: with `DATABASE_URL` set, sends each change to PostgreSQL in order. A request that changes the state is answered after its changes are saved.
 
-State is lost when the server restarts. Agents notice (the server answers `404` for their unknown id) and register again. Persistence is on the [roadmap](roadmap.md).
+Without a database, state is lost when the server restarts. With one, the server loads it back: see [Server restarts](scheduling-and-reliability.md#server-restarts). In both cases agents notice (the server answers `404` for their unknown id) and register again.
 
 ### Agent (`crates/agent`)
 
