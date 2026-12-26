@@ -8,7 +8,7 @@ The server serves a built-in web dashboard. There is nothing to install: it is a
 http://SERVER_ADDRESS:7878/
 ```
 
-The first visit shows a login box. Enter the server token. The browser stores it in `localStorage` and the page uses it to call the API. An invalid token shows an error and asks again.
+The first visit shows a login box. Enter the admin token of your cluster (create one with `synapse token`). The page shows only that cluster. The browser stores it in `localStorage` and the page uses it to call the API. A value that is not an admin token shows an error and asks again. A new admin token opens an empty cluster, so check the token if your nodes are missing.
 
 ## What it shows
 
@@ -52,5 +52,5 @@ The page itself (`GET /`) is served without authentication, but contains no data
 ## Limits
 
 - The token is kept in the browser's `localStorage`. Do not use the dashboard on a shared computer.
-- There is no history. Jobs disappear when the server restarts, and only the 10 most recent are listed.
+- There is no history. Finished jobs are deleted after the retention time and all jobs disappear when the server restarts. Also, only the 10 most recent are listed.
 - The dashboard is read-only. It cannot submit or cancel jobs.

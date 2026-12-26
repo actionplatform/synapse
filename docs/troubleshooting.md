@@ -11,7 +11,15 @@ Symptom: the agent prints `register failed: ... retrying in Ns`.
 
 ## `server answered 401 Unauthorized`
 
-The token is wrong or missing. It must match the `--token` the server started with. Check for typos and stray whitespace.
+The token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that its key was revoked.
+
+## The cluster is empty
+
+Every admin token opens its own cluster, so a mistyped token shows an empty one instead of an error. Compare the join token on both sides with `synapse join-token`.
+
+## `server answered 413`, `429` or `507`
+
+A [limit](deployment.md#limits) was reached: `413` is the size of one request, `429` the number of nodes, jobs or tasks, `507` the storage. The message says which one. Finished jobs make room 10 minutes after they end.
 
 ## Agent registered but takes no work
 
@@ -65,7 +73,7 @@ The browser cannot reach the server. Confirm the address and port, and that the 
 
 ## Dashboard keeps asking for the token
 
-The token was rejected. Re-enter it exactly as the server was started.
+The value is not an admin token. Use the one printed by `synapse token`, not the join token.
 
 ## Results look wrong or missing
 

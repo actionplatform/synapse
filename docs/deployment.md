@@ -59,7 +59,7 @@ Description=Synapse agent
 After=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/synapse agent --server http://192.168.1.10:7878 --token my-secret --name pi --concurrency 2
+ExecStart=/usr/local/bin/synapse agent --server http://192.168.1.10:7878 --token syn_join_... --name pi --concurrency 2
 Restart=always
 RestartSec=5
 
@@ -73,14 +73,33 @@ Passing the token on the command line exposes it in the process list. Prefer the
 
 ## Running the server in a container
 
-Every release publishes `ghcr.io/actionplatform/synapse:<version>` for `linux/amd64`. The container listens on port `7878` and does not start without `SYNAPSE_TOKEN`:
+Every release publishes `ghcr.io/actionplatform/synapse:<version>` for `linux/amd64`. The container listens on port `7878` and needs no configuration:
 
 ```bash
-docker run -d -p 7878:7878 -e SYNAPSE_TOKEN -e SYNAPSE_JOIN_TOKEN \
+docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse ghcr.io/actionplatform/synapse:<version>
 ```
 
-The volume keeps the registry of admitted agents. Without it, every new container starts with an empty registry. Set the tokens in the environment of the host that runs the container, never in the image or the repository.
+The volume keeps the registry of node keys. Without it, every new container starts with an empty registry: agents enroll again on their own, but revoked nodes that still know the join token can come back.
+
+## Limits
+
+Everything lives in memory, so the server limits what clusters can use. Each option also reads an environment variable.
+
+| Option | Variable | Default | Limits |
+|---|---|---|---|
+| `--max-upload-mb` | `SYNAPSE_MAX_UPLOAD_MB` | 64 | One module, input or output file |
+| `--max-inflight-mb` | `SYNAPSE_MAX_INFLIGHT_MB` | 256 | Requests being received at once. One cluster gets at most half |
+| `--max-cluster-mb` | `SYNAPSE_MAX_CLUSTER_MB` | 256 | Stored modules, inputs and results of one cluster |
+| `--max-total-mb` | `SYNAPSE_MAX_TOTAL_MB` | 1024 | The same, for all clusters |
+| `--max-cluster-nodes` | `SYNAPSE_MAX_CLUSTER_NODES` | 50 | Connected agents of one cluster |
+| `--max-total-nodes` | `SYNAPSE_MAX_TOTAL_NODES` | 2000 | Connected agents of all clusters |
+| `--max-cluster-jobs` | `SYNAPSE_MAX_CLUSTER_JOBS` | 100 | Jobs kept for one cluster |
+| `--max-cluster-tasks` | `SYNAPSE_MAX_CLUSTER_TASKS` | 2000 | Tasks kept for one cluster |
+| `--max-total-tasks` | `SYNAPSE_MAX_TOTAL_TASKS` | 50000 | Tasks kept for all clusters |
+| `--retention-hours` | `SYNAPSE_RETENTION_HOURS` | 24 | Age at which finished jobs, unused modules and waiting tasks are dropped |
+
+When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
 
 ## Choosing concurrency
 
@@ -135,7 +154,7 @@ The server keeps state in memory, so upgrading it discards queued work. Wait for
 
 ## Checklist before real use
 
-- Run the server on a trusted network only. See [Security](security.md).
-- Use a long random token.
+- Read [Security](security.md): traffic is not encrypted.
+- Create the cluster with `synapse token` and store the admin token in a password manager.
 - Confirm agents appear in `synapse nodes` or the dashboard.
 - Run a small job first and check the result.

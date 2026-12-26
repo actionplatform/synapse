@@ -40,12 +40,12 @@ A failed task keeps the last outcome message so you can see why. There is curren
 
 ## Deduplication
 
-An attempt that overruns its lease can still be running when the task is reassigned, so the same task may produce two results. Synapse accepts the **first** `complete` with `completed: true` and discards the rest:
+An attempt that overruns its lease can still be running when the task is reassigned, so the same task may produce two results. Synapse accepts results only from the agent and attempt that hold the lease:
 
-- A later `complete` for a task that is already `done` returns `409` and is logged as a duplicate.
-- Output uploads for a `done` task are rejected with `409`.
+- A `complete` or an output upload from an attempt that lost its lease returns `409` and is discarded.
+- Files left by a failed attempt are deleted before the task is retried.
 
-Output files are keyed by name, so tasks should write the same names deterministically. If two attempts both upload before the first completion lands, the files they write have the same names and should have the same content for a deterministic task. Write tasks as idempotent.
+A task may still run more than once, so write tasks as idempotent.
 
 ## Node states
 
@@ -66,7 +66,7 @@ A long-polling idle agent refreshes its last-seen time on every poll, so a healt
 
 State lives in memory. After a restart:
 
-- Queued and running tasks, modules and results are gone.
+- Queued and running tasks, modules and results are gone, in every cluster.
 - Agents get `404` on their next poll, register again and continue.
 - Clients must resubmit.
 
@@ -77,7 +77,7 @@ Persistent state is [planned](roadmap.md).
 | Scenario | What happens |
 |---|---|
 | Agent process killed mid-task | Lease expires within 30 s, task is retried on another agent |
-| Agent loses network briefly | Heartbeats fail but the task keeps running. If the network returns before the lease expires, nothing is lost. After expiry the task may run twice, and the first result wins |
+| Agent loses network briefly | Heartbeats fail but the task keeps running. If the network returns before the lease expires, nothing is lost. After expiry the task may run twice, and only the attempt that holds the lease can finish it |
 | Task exceeds fuel, memory or time | The sandbox stops it, the agent reports the failure, the task is retried |
 | Module that always fails | Fails 3 times, then the task is `failed`. The rest of the job continues |
 | Server unreachable from an agent | The agent logs the error and retries; registration retries use exponential backoff from 1 s to 15 s |

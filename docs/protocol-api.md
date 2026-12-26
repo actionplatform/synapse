@@ -4,13 +4,43 @@ All endpoints live under `/v1` on the server (default port `7878`). Bodies are J
 
 ## Authentication
 
-Every `/v1` endpoint requires a bearer token:
+Every `/v1` endpoint belongs to one cluster, found from the credentials of the request. See [Security](security.md#clusters-and-tokens).
+
+**Clients** send the admin token:
 
 ```http
-Authorization: Bearer <token>
+Authorization: Bearer syn_admin_<64 hex characters>
 ```
 
-A missing or wrong token returns `401 Unauthorized`. The dashboard page at `GET /` is the only unauthenticated route; it contains no data and asks for the token in the browser.
+Any random token of 32 to 256 visible ASCII characters works, except one that starts with `syn_join_`. A cluster needs no sign-up: a new token answers with empty lists.
+
+**Agents** sign each request with their Ed25519 key:
+
+| Header | Content |
+|---|---|
+| `x-synapse-cluster` | Cluster id: SHA-256, in hex, of `synapse cluster v1`, a newline and the join token |
+| `x-synapse-key` | Public key, 64 lowercase hex characters |
+| `x-synapse-time` | Unix time in seconds |
+| `x-synapse-signature` | Signature of method, path with query, time and SHA-256 of the body, separated by newlines |
+| `x-synapse-join` | Join token. Only for `POST /v1/agents/register` |
+
+The join token is `syn_join_` plus the HMAC-SHA256, in hex, of `synapse join v1` with the admin token as the key.
+
+The dashboard page at `GET /` is the only unauthenticated route; it contains no data and asks for the token in the browser.
+
+## Errors
+
+Errors carry a short plain-text reason.
+
+| Status | Meaning |
+|---|---|
+| `401` | Bad token, bad signature, or a node that is not admitted or was revoked |
+| `403` | The route is for the other kind of caller |
+| `404` | Not found in this cluster |
+| `413` | The request body is larger than allowed |
+| `429` | Limit of nodes, jobs or tasks reached |
+| `503` | Too many uploads in progress. Try again |
+| `507` | Storage of the cluster or of the server is full |
 
 ## Constants
 
@@ -20,7 +50,23 @@ A missing or wrong token returns `401 Unauthorized`. The dashboard page at `GET 
 | Heartbeat interval | 10 s | How often an agent renews its lease |
 | Long-poll wait | 25 s | Default wait for `/tasks/next` (server caps at 50 s) |
 | Max attempts | 3 | Attempts per task before it is marked failed |
-| Max body | 1 GiB | Largest request body the server accepts |
+| Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
+| Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register` |
+
+## Cluster
+
+### `GET /v1/cluster`
+
+Describes the caller's cluster. The interface uses it to show the join token.
+
+```json
+{
+  "id": "1f0c5a7be2d4", "join_token": "syn_join_...",
+  "nodes": 2, "max_nodes": 50,
+  "storage_bytes": 1048576, "max_storage_bytes": 268435456,
+  "max_upload_bytes": 67108864, "retention_secs": 86400
+}
+```
 
 ## Agents and nodes
 
@@ -58,7 +104,7 @@ Uploads a WebAssembly module as the raw request body. Response: `{ "sha": "<sha2
 
 ### `GET /v1/modules/{sha}`
 
-Returns the module bytes, or `404`.
+Returns the module bytes, or `404`. An agent gets a module only while it holds a task that uses it.
 
 ## Tasks
 
@@ -80,11 +126,11 @@ Response: `{ "task_id": 7 }`. Returns `422` if `module_sha` was never uploaded.
 
 ### `PUT /v1/tasks/{id}/inputs/{name}`
 
-Uploads one input file as the raw body. Returns `404` for an unknown task.
+Uploads one input file as the raw body. Returns `404` for an unknown task, `400` for a name that is not in `input_names` and `409` once the task was sent.
 
 ### `POST /v1/tasks/{id}/ready`
 
-Moves the task from `staging` to `pending` so agents can claim it. Returns `422` if any name in `input_names` has not been uploaded, and `404` for an unknown task.
+Moves the task from `staging` to `pending` so agents can claim it. Returns `422` if any name in `input_names` has not been uploaded, `409` if the task was already sent and `404` for an unknown task.
 
 ### `GET /v1/tasks/next?agent_id={id}&wait={seconds}`
 
@@ -109,7 +155,7 @@ Assignment:
 
 ### `GET /v1/tasks/{id}/inputs/{name}`
 
-Returns an input file, or `404`.
+Returns an input file, or `404`. An agent gets the inputs only of a task it holds.
 
 ### `POST /v1/tasks/{id}/heartbeat?agent_id={id}&attempt_id={n}`
 
@@ -123,7 +169,7 @@ Renews the lease of a running task.
 
 ### `PUT /v1/tasks/{id}/outputs/{name}`
 
-Uploads one output file as the raw body. Returns `409` once the task is already `done`.
+Uploads one output file as the raw body. Only the agent that holds the task can call it; others get `409`.
 
 ### `POST /v1/tasks/{id}/complete`
 
@@ -140,7 +186,8 @@ Reports the end of an attempt.
 | Status | Meaning |
 |---|---|
 | `200` | Recorded |
-| `409` | The task was already completed. This result is discarded |
+| `403` | The agent id belongs to another node |
+| `409` | The task is not leased to this agent and attempt. This result is discarded |
 | `404` | Unknown task |
 
 When `completed` is `true` the task becomes `done` and the result is final. When it is `false` the task is requeued, or marked `failed` after the third attempt.
@@ -184,7 +231,7 @@ Serves the single-page dashboard (HTML). No authentication.
 ## Example with curl
 
 ```bash
-TOKEN=my-secret
+TOKEN=syn_admin_...
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:7878/v1/nodes
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:7878/v1/jobs
 ```

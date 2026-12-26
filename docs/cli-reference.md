@@ -1,6 +1,6 @@
 # CLI reference
 
-The `synapse` binary has eight subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
+The `synapse` binary has ten subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
 
 ## Common options
 
@@ -13,35 +13,41 @@ Commands that talk to a server share two options:
 
 ## `synapse server`
 
-Starts the server.
+Starts the server. It needs no token: each cluster brings its own.
 
 ```bash
-synapse server --bind 0.0.0.0:7878 --token my-secret
+synapse server --bind 0.0.0.0:7878
 ```
 
 | Option | Default | Description |
 |---|---|---|
 | `--bind` | `0.0.0.0:7878` | Address and port to listen on |
-| `--token` | required (`SYNAPSE_TOKEN`) | Admin token that clients must present |
+| `--nodes-file` | `~/.synapse/nodes.json` | Where accepted and revoked node keys are kept |
 
-The server logs agent registrations, completed tasks, failed attempts and discarded duplicates to standard output.
+The options that limit what a cluster can use are in [Deployment](deployment.md#limits).
 
-The server also accepts `--join-token` (env `SYNAPSE_JOIN_TOKEN`), the secret agents use to register (the admin token when not set), and `--nodes-file` (default `~/.synapse/nodes.json`), where accepted keys are kept. See [Security](security.md#node-identity).
+## `synapse token`
+
+Creates a cluster: prints a random admin token and its join token. It does not contact a server. Save the admin token, because it cannot be recovered.
+
+## `synapse join-token`
+
+Prints the join token of the admin token in `--token` or `SYNAPSE_TOKEN`.
 
 ## `synapse agent`
 
 Starts an agent that pulls and runs tasks.
 
 ```bash
-synapse agent --server http://192.168.1.10:7878 --token my-secret --name laptop --concurrency 2
+synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --concurrency 2
 ```
 
 | Option | Default | Description |
 |---|---|---|
 | `--server` | see above | Server URL |
-| `--token` | required | Join token, used to register |
+| `--token` | required | Join token, used to register. Given an admin token, the agent derives the join token and sends only that |
 | `--name` | hostname | Name shown in the dashboard and node list |
-| `--allow-shell` | off | Accept `synapse run` commands. Needs a token (the one the agent is given) of 24 characters or more |
+| `--allow-shell` | off | Accept `synapse run` commands. |
 | `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
 | `--label` | none | Extra label for `runs-on`, repeatable |
 | `--concurrency` | CPU count | Number of tasks to run in parallel |
@@ -55,7 +61,7 @@ The agent runs until you stop it (Ctrl+C).
 Lists registered agents.
 
 ```bash
-synapse nodes --server http://127.0.0.1:7878 --token my-secret
+synapse nodes --server http://127.0.0.1:7878 --token "$ADMIN"
 ```
 
 Columns: `ID`, `KEY`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (tasks running now), `DONE` (tasks completed).
@@ -65,7 +71,7 @@ Columns: `ID`, `KEY`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (ta
 Runs a shell command on one agent started with `--allow-shell` and prints its combined output when it finishes.
 
 ```bash
-synapse run --server http://192.168.1.10:7878 --token "$TOKEN" docker version
+synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 ```
 
 | Flag | Default | Description |
