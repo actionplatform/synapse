@@ -36,7 +36,7 @@ flowchart TD
 | Crate | Notable dependencies |
 |---|---|
 | `synapse-runtime` | `wasmtime`, `wasmtime-wasi` |
-| `synapse-protocol` | `reqwest` (blocking, no TLS), `serde` |
+| `synapse-protocol` | `reqwest` (blocking, with rustls), `serde` |
 | `synapse-server` | `axum`, `tokio`, `sha2` |
 | `synapse-agent` | `sysinfo`, `reqwest` through protocol |
 | `synapse-cli` | `clap`, `image` (for `gen-images`) |
