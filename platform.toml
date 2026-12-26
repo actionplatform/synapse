@@ -43,3 +43,10 @@ kind = "github-release"
 run_by = "github_actions"
 workflow = "release-downloads.yml"
 stages = ["release-production"]
+
+[[deploy.targets]]
+name = "android"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "android.yml"
+stages = ["release-production"]

@@ -7,8 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release tag, vX.Y.Z
+        description: Release version, X.Y.Z or vX.Y.Z
         required: true
+        type: string
+      registry:
+        description: Sent by the platform
+        required: false
         type: string
 
 permissions:
@@ -22,16 +26,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      TAG: ${{ inputs.version }}
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - name: Check the tag
+      - name: Tag
+        id: tag
         if: github.event_name == 'workflow_dispatch'
-        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release tag"; exit 1; }'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          tag="v${VERSION#v}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
+          ref: ${{ steps.tag.outputs.ref || github.ref }}
           persist-credentials: false
 
       - uses: actions/setup-java@v5
@@ -64,13 +75,12 @@ jobs:
         working-directory: apps/android
         run: |
           gradle --no-daemon testDebugUnitTest lintRelease assembleRelease
-          version="${TAG#v}"
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Synapse-Android-${version:-check}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Synapse-Android.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: Synapse-Android-*.apk
+          path: Synapse-Android.apk
           if-no-files-found: error
 
       - name: Server and example task
@@ -110,7 +120,5 @@ jobs:
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.version }}
-        run: |
-          cp "Synapse-Android-${TAG#v}.apk" Synapse-Android.apk
-          gh release upload "$TAG" Synapse-Android-*.apk Synapse-Android.apk --clobber --repo "$GITHUB_REPOSITORY"
+          TAG: ${{ needs.build.outputs.tag }}
+        run: gh release upload "$TAG" Synapse-Android.apk --clobber --repo "$GITHUB_REPOSITORY"

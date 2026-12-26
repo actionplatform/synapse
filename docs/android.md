@@ -54,7 +54,7 @@ While paused, the app lets the phone sleep and wakes it every 15 minutes, or a l
 
 ## Building
 
-The APK is built by the **Android** workflow. On a pull request the workflow builds it, runs the tests, joins a real server from an emulator and keeps the APK as an artifact of the run. Started by hand with a release tag, it does the same and attaches the APK to that release.
+The APK is built by the **Android** workflow. On a pull request the workflow builds it, runs the tests, joins a real server from an emulator and keeps the APK as an artifact of the run. When the platform deploys a release, it does the same from the release tag and attaches `Synapse-Android.apk` to that release.
 
 To build on your own machine you need the Android SDK, NDK r27 or newer, JDK 17 or newer and Gradle 9.9:
 
