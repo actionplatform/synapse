@@ -1,0 +1,77 @@
+import { Download } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { LogBox } from "@/components/ui/copy-button";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Td, Tr } from "@/components/ui/table";
+import { api, type Task } from "@/lib/api";
+
+export function TaskRow({ task }: { task: Task }) {
+  const [log, setLog] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const report = (action: Promise<unknown>) => {
+    setError("");
+    action.catch((failure: Error) => setError(failure.message));
+  };
+
+  const hasLog = task.outputs.includes("output.log");
+  const files = task.outputs.filter((name) => name !== "output.log");
+
+  const toggle = () => {
+    if (log !== null) {
+      setLog(null);
+      return;
+    }
+
+    report(api.log(task.task_id).then(setLog));
+  };
+
+  return (
+    <>
+      <Tr>
+        <Td className="font-mono text-muted-foreground">#{task.task_id}</Td>
+        <Td>
+          <StatusBadge value={task.status} />
+        </Td>
+        <Td className="text-ellipsis">{task.agent ?? "-"}</Td>
+        <Td numeric hideBelow="sm">
+          {task.elapsed_ms == null ? "-" : `${task.elapsed_ms} ms`}
+        </Td>
+        <Td numeric hideBelow="md">
+          {task.attempts}
+        </Td>
+        <Td align="right">
+          {hasLog && (
+            <Button size="sm" variant="ghost" onClick={toggle}>
+              {log === null ? "View log" : "Close log"}
+            </Button>
+          )}
+        </Td>
+      </Tr>
+
+      {(log !== null || files.length > 0 || error || task.status === "failed") && (
+        <tr>
+          <td colSpan={6} className="space-y-2 px-5 py-2">
+            {task.status === "failed" && <p className="text-[13px] text-status-bad">{task.outcome}</p>}
+
+            {error && <p className="text-[13px] text-status-bad">{error}</p>}
+
+            {files.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {files.map((name) => (
+                  <Button size="sm" variant="outline" key={name} onClick={() => report(api.download(task.task_id, name))}>
+                    <Download /> {name}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            {log !== null && <LogBox text={log || "(no output)"} />}
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
