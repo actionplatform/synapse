@@ -94,7 +94,7 @@ These are real limitations of the current build.
 2. **No TLS in the server itself.** At an `http://` address, tokens and all data travel in clear text, and anyone on the network path can read or alter them. Put a proxy that adds TLS in front and use its `https://` address.
 3. **The operator of the server can read everything.** Tokens, inputs and results reach the server in clear text.
 4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. Treat that token as the right to run code on all the machines of the cluster.
-5. **The dashboard stores the admin token in `localStorage`**, and the browser worker, on the same address, stores its key there.
+5. **The browser worker stores its key in `localStorage`** of the server's address.
 6. **Results are trusted by default.** Without `--validate` the server accepts what an agent reports, so a compromised agent can return wrong results. See [Wrong results](#wrong-results) for what validation leaves open.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
 8. **No limit per person.** The quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits. There is no rate limit per address.

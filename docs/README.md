@@ -18,7 +18,6 @@ Documentation reflects the current code (early spike). Anything not implemented 
 | Document | What it covers |
 |---|---|
 | [Deployment](deployment.md) | Multi-machine setup, firewall, Windows, cross-compiling |
-| [Dashboard](dashboard.md) | The built-in web UI |
 | [Android agent](android.md) | Run tasks on a phone under battery, heat and network rules |
 | [Browser worker](browser-worker.md) | Join a cluster from a web page |
 | [Writing tasks](writing-tasks.md) | The task contract and how to build a WebAssembly task |

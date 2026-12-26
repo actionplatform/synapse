@@ -12,7 +12,6 @@
       { "slug": "deployment", "title": "Deployment", "description": "Multi-machine setup, firewall rules, Windows and cross-compiling." },
       { "slug": "android", "title": "Android agent", "description": "Run tasks on an Android phone under battery, temperature and network rules." },
       { "slug": "browser-worker", "title": "Browser worker", "description": "Join a cluster from a web page and run WebAssembly tasks while it is open." },
-      { "slug": "dashboard", "title": "Dashboard", "description": "The built-in web UI for nodes, jobs and tasks." },
       { "slug": "workflows", "title": "Workflows", "description": "Run multi-job pipelines across your agents." },
       { "slug": "writing-tasks", "title": "Writing tasks", "description": "The task contract and how to build a WebAssembly task." },
       { "slug": "python-sdk", "title": "Python SDK", "description": "Submit tasks from Python and read the results as futures." },

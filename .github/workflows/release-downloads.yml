@@ -1,0 +1,123 @@
+name: Release downloads
+
+on:
+  pull_request:
+    branches: [master]
+    paths: [Cargo.toml, Cargo.lock, .github/workflows/release-downloads.yml, .github/workflows/windows-installer.yml]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version, X.Y.Z or vX.Y.Z
+        required: true
+        type: string
+      registry:
+        description: Sent by the platform
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-downloads-${{ inputs.version || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Tag
+        id: tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          tag="v${VERSION#v}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  cli:
+    needs: release
+    name: cli (${{ matrix.asset }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { asset: linux-x86_64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { asset: linux-aarch64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { asset: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin }
+          - { asset: macos-x86_64, runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { asset: windows-x86_64, runner: windows-2022, target: x86_64-pc-windows-msvc }
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      TARGET: ${{ matrix.target }}
+      ASSET: synapse-${{ matrix.asset }}
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked --target "$TARGET" -p synapse-cli
+
+      - name: Archive
+        run: |
+          mkdir dist package
+          cp LICENSE package/
+
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp "target/$TARGET/release/synapse.exe" package/
+            package/synapse.exe --version
+            (cd package && 7z a "../dist/$ASSET.zip" synapse.exe LICENSE)
+          else
+            cp "target/$TARGET/release/synapse" package/
+            package/synapse --version
+            tar -C package -czf "dist/$ASSET.tar.gz" synapse LICENSE
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ASSET }}
+          path: dist/*
+          if-no-files-found: error
+
+  installer:
+    needs: release
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      version: ${{ needs.release.outputs.tag }}
+
+  publish:
+    needs: [release, cli, installer]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Attach to the release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
