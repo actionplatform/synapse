@@ -20,7 +20,7 @@ export interface Module {
   timeoutSecs: number;
 }
 
-interface Stage extends Command {
+export interface Stage extends Command {
   needs: string[];
 }
 
@@ -137,24 +137,29 @@ export function parseWorkflow(text: string) {
       .join(" && ");
 
     if (!/^[\w-]+$/.test(name)) {
-      throw new Error(`invalid job name: ${name}`);
+      throw new Error(`Stage "${name}" has an invalid name.`);
     }
 
     if (!command) {
-      throw new Error(`${name}: no steps`);
+      throw new Error(`Stage "${name}" has no steps.`);
     }
 
     const needs = many(job.needs);
     const unknown = needs.find((need) => !names.includes(need));
+    const shards = Number(job.shards ?? 1);
 
     if (unknown) {
-      throw new Error(`${name}: needs unknown job ${unknown}`);
+      throw new Error(`Stage "${name}" depends on unknown stage "${unknown}".`);
+    }
+
+    if (!Number.isInteger(shards) || shards < 0) {
+      throw new Error(`Stage "${name}" has an invalid number of shards.`);
     }
 
     stages.set(name, {
       command,
       needs,
-      shards: Math.max(1, Number(job.shards ?? 1)),
+      shards: Math.max(1, shards),
       runsOn: many(job["runs-on"]),
       image: job.image ?? "",
       memoryMb: megabytes(job.memory),
@@ -179,7 +184,7 @@ export function parseWorkflow(text: string) {
 
 export type StageState = "waiting" | "running" | "done" | "failed" | "skipped";
 
-export async function runWorkflow(text: string, report: (states: Record<string, StageState>) => void) {
+export async function runWorkflow(text: string, report: (states: Record<string, StageState>, stamp: number) => void) {
   const stages = parseWorkflow(text);
   const nodes = await api.nodes();
 
@@ -203,7 +208,7 @@ export async function runWorkflow(text: string, report: (states: Record<string, 
       }
     }
 
-    report({ ...states });
+    report({ ...states }, stamp);
 
     await new Promise((resolve) => setTimeout(resolve, 500));
 
@@ -219,6 +224,6 @@ export async function runWorkflow(text: string, report: (states: Record<string, 
       }
     }
 
-    report({ ...states });
+    report({ ...states }, stamp);
   }
 }
