@@ -14,7 +14,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 5 | Queue, lease, retries, deduplication | Done. Backoff and jitter, graceful `unknown` window pending |
 | 6 | Input and output storage | Done, in memory or in PostgreSQL |
 | 7 | CLI for submitting tasks | Done (PNG inputs only) |
-| 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Pending |
+| 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Done in the [SDK](python-sdk.md). Server-side rejection, CPU limits and server-side keys pending |
 | 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Pending |
 | 10 | Device revocation and threat model for third-party nodes | Revocation and isolated clusters done. Threat model pending |
 | 11 | Dashboard | Basic read-only dashboard done |
@@ -31,7 +31,6 @@ Highest value, in order:
 4. **Generic inputs** in `submit` instead of PNG only, and configurable task splitting.
 5. **Capacity-aware placement:** match each task's memory limit against a node's declared memory, and fail fast at submit time when no node can run it.
 6. **Retry backoff and jitter**, and a quarantine for tasks that repeatedly fail.
-7. **Python SDK.**
 
 ## Spike success criterion
 
