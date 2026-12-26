@@ -15,7 +15,7 @@ clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
-synapse-agent = { path = "../agent" }
-synapse-protocol = { path = "../protocol" }
-synapse-server = { path = "../server" }
+synapse-agent = { path = "../../crates/agent" }
+synapse-protocol = { path = "../../crates/protocol" }
+synapse-server = { path = "../../crates/server" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

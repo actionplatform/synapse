@@ -5,7 +5,7 @@ members = [
     "crates/runtime",
     "crates/server",
     "crates/agent",
-    "crates/cli",
+    "apps/cli",
     "crates/bench",
 ]
 exclude = ["examples/image-resize"]
