@@ -3,7 +3,7 @@ name: Android
 on:
   pull_request:
     branches: [master]
-    paths: [android/**, crates/android/**, crates/agent/**, crates/runtime/**, crates/protocol/**, Cargo.lock, .github/workflows/android.yml]
+    paths: [apps/android/**, crates/android/**, crates/agent/**, crates/runtime/**, crates/protocol/**, Cargo.lock, .github/workflows/android.yml]
   workflow_dispatch:
     inputs:
       version:
@@ -44,7 +44,7 @@ jobs:
           gradle-version: 9.9.4
 
       - name: Native library
-        run: android/build-native.sh
+        run: apps/android/build-native.sh
 
       - name: Signing key
         env:
@@ -61,7 +61,7 @@ jobs:
           echo "ANDROID_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
 
       - name: App
-        working-directory: android
+        working-directory: apps/android
         run: |
           gradle --no-daemon testDebugUnitTest lintRelease assembleRelease
           version="${TAG#v}"
@@ -93,7 +93,7 @@ jobs:
           target: google_apis
           ram-size: 4096M
           disable-animations: true
-          script: android/test-on-emulator.sh
+          script: apps/android/test-on-emulator.sh
 
   publish:
     needs: build

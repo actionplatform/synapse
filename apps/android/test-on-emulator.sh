@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 synapse="$root/target/debug/synapse"
 
@@ -20,7 +20,7 @@ join="$("$synapse" join-token)"
   --input "$work/in" --out "$work/out" --batch 2 &
 submit=$!
 
-cd "$root/android"
+cd "$root/apps/android"
 gradle --no-daemon connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.server=http://10.0.2.2:7878 \
   "-Pandroid.testInstrumentationRunnerArguments.token=$join"

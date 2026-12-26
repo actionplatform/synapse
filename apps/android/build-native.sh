@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 target="${CARGO_TARGET_DIR:-$root/target}"
 tools="$(echo "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to an NDK r27 or newer}"/toolchains/llvm/prebuilt/*/bin)"
 api=26
@@ -20,8 +20,8 @@ build() {
     "CARGO_TARGET_$(echo "$name" | tr '[:lower:]' '[:upper:]')_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384" \
     cargo build --release --locked --manifest-path "$root/Cargo.toml" -p synapse-android --target "$triple"
 
-  install -d "$root/android/app/src/main/jniLibs/$abi"
-  cp "$target/$triple/release/libsynapse_android.so" "$root/android/app/src/main/jniLibs/$abi/"
+  install -d "$root/apps/android/app/src/main/jniLibs/$abi"
+  cp "$target/$triple/release/libsynapse_android.so" "$root/apps/android/app/src/main/jniLibs/$abi/"
 }
 
 build aarch64-linux-android arm64-v8a

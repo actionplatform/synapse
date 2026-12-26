@@ -64,7 +64,7 @@ Without a database, state is lost when the server restarts. With one, the server
 - Sends the new output of a shell or Docker task every second.
 - Re-registers automatically if the server forgets it, and retries registration with backoff (1 s up to 15 s).
 
-### Android agent (`android` and `crates/android`)
+### Android agent (`apps/android` and `crates/android`)
 
 A Kotlin app around the same agent and runtime, built as a native library. A foreground service reads the battery, the network and the screen, and pauses the agent while a rule is broken. See [Android agent](android.md).
 

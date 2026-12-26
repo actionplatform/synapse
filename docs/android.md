@@ -60,8 +60,8 @@ To build on your own machine you need the Android SDK, NDK r27 or newer, JDK 17 
 
 ```bash
 export ANDROID_NDK_HOME=/path/to/ndk
-android/build-native.sh
-cd android && gradle assembleDebug
+apps/android/build-native.sh
+cd apps/android && gradle assembleDebug
 ```
 
 ### Signing key

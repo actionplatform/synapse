@@ -13,7 +13,8 @@
 │   ├── android/            The agent as a native library for the app
 │   ├── cli/                The `synapse` binary
 │   └── bench/              Local benchmark harness (`synapse-bench`)
-├── android/                Android app (Kotlin, Gradle)
+├── apps/
+│   └── android/            Android app (Kotlin, Gradle)
 ├── examples/
 │   └── image-resize/       WebAssembly task (separate workspace)
 ├── docs/                   This documentation
@@ -112,7 +113,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 | New CLI command | `Command` enum and function in `crates/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
 | Dashboard change | `crates/server/src/dashboard.html` (embedded at build time) |
-| Android rule | `Rules.kt`, `Sensors.kt` and `Settings.kt` in `android/app/src/main/kotlin` |
+| Android rule | `Rules.kt`, `Sensors.kt` and `Settings.kt` in `apps/android/app/src/main/kotlin` |
 | Browser worker | `crates/server/src/worker/`. List new files in `crates/server/src/worker.rs` |
 | Agent behaviour | `crates/agent/src/lib.rs` |
 

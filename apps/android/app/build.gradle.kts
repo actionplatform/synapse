@@ -3,7 +3,7 @@ plugins {
 }
 
 val release = Regex("""(?m)^version = "((\d+)\.(\d+)\.(\d+)[^"]*)"""")
-    .find(rootDir.resolve("../Cargo.toml").readText())!!
+    .find(rootDir.resolve("../../Cargo.toml").readText())!!
     .groupValues
 
 val keystore = providers.environmentVariable("ANDROID_KEYSTORE")
