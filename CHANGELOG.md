@@ -20,6 +20,7 @@
 - **website:** point links to FernandoCelmer/synapse
 
 ### Docs
+- add Apache-2.0 license and fix stale security and CLI docs (#10)
 - rewrite README for accuracy and discoverability (#7) (#8)
 - remove links to untracked planning notes
 - add documentation set
