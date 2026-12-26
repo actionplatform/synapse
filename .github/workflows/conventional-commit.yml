@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: ["main", "master", "develop"]
 
+permissions:
+  contents: read
+
 jobs:
   conventional-commit:
     name: conventional-commit
