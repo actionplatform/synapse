@@ -2207,7 +2207,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-agent"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "synapse-protocol",
@@ -2226,7 +2226,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-bench"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "image",
  "synapse-runtime",
@@ -2234,7 +2234,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2249,7 +2249,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-protocol"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
@@ -2263,7 +2263,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-runtime"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "wasmtime",
  "wasmtime-wasi",
@@ -2271,7 +2271,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",

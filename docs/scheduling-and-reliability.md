@@ -90,6 +90,7 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 | Scenario | What happens |
 |---|---|
 | Agent process killed mid-task | Lease expires within 30 s, task is retried on another agent |
+| Browser page closed mid-task | Same as a killed agent. A page that is only hidden finishes its tasks and takes no new ones |
 | Agent loses network briefly | Heartbeats fail but the task keeps running. If the network returns before the lease expires, nothing is lost. After expiry the task may run twice, and only the attempt that holds the lease can finish it |
 | Task exceeds fuel, memory or time | The sandbox stops it, the agent reports the failure, the task is retried |
 | Module that always fails | Fails 3 times, then the task is `failed`. The rest of the job continues |
@@ -101,4 +102,4 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 - Backoff and jitter between retries
 - A distinct "poisoned task" detector (a task that repeatedly kills agents)
 - Capacity-aware placement (the server does not yet match task limits against a node's declared memory)
-- Automatic cancellation of a running task when its lease is lost
+- Automatic cancellation of a running task when its lease is lost (the browser worker does it, the native agent does not)

@@ -70,7 +70,7 @@ The agent compiles a module once per SHA-256 and reuses it across tasks. Compile
 
 ## Choosing a runtime backend
 
-Today every agent uses Wasmtime with the Cranelift JIT. Planned: a `Runtime` trait with a Wasmi interpreter backend for devices without JIT (iOS, very small devices) and a native backend for work that cannot compile to WebAssembly. See [Roadmap](roadmap.md) and [Decisions](decisions.md).
+Today every native agent uses Wasmtime with the Cranelift JIT. The [browser worker](browser-worker.md#limits-of-a-task) uses the engine of the browser, with memory and time limits and no fuel. Planned: a `Runtime` trait with a Wasmi interpreter backend for devices without JIT (iOS, very small devices) and a native backend for work that cannot compile to WebAssembly. See [Roadmap](roadmap.md) and [Decisions](decisions.md).
 
 ## Platform support
 

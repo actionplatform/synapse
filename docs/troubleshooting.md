@@ -27,6 +27,13 @@ A [limit](deployment.md#limits) was reached: `413` is the size of one request, `
 - Confirm a job exists: tasks only become available after `POST /ready`, which `submit` does after uploading all inputs.
 - If you restarted the server, agents re-register on their next poll. Wait a few seconds.
 
+## A browser does not join
+
+- `The server refused this browser`: the join token is from another cluster, the clock of the device is wrong by more than five minutes, or its key was revoked.
+- The state shows `paused, page hidden`: the page takes tasks only while it is visible.
+- `runtime error: the module needs more memory than the task allows`: raise the memory to share, or lower the number of tasks at once.
+- Behind a proxy, `/join`, `/worker/` and `/v1/` must all reach the server.
+
 ## Tasks stay `pending`
 
 No agent is claiming them. Check agents are online and not all busy. Increase `--concurrency` or add machines.
@@ -54,9 +61,9 @@ The sandbox stopped it. See [Runtime and sandbox](runtime-and-sandbox.md#outcome
 
 `--args` is split on whitespace and passed to the module in order. The first element is `argv[0]`. For the example task the value is `image-resize /in /out 256`.
 
-## `no .png files in <dir>`
+## `no files in <dir>`
 
-`submit` currently selects only `.png` inputs. Rename or convert your files, or wait for generic input support.
+The input directory has no files that `submit` can send. Check the path, and the filter if you gave one.
 
 ## `failed to compile module` or invalid module
 

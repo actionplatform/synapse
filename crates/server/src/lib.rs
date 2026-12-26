@@ -4,6 +4,7 @@ mod journal;
 mod limits;
 mod live;
 mod store;
+mod worker;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -170,6 +171,8 @@ pub async fn serve_until(
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
         .route("/", get(dashboard))
+        .route("/join", get(worker::page))
+        .route("/worker/{*path}", get(worker::file))
         .with_state(shared);
 
     tokio::select! {

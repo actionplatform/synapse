@@ -1,0 +1,37 @@
+name: Browser worker
+
+on:
+  pull_request:
+    branches: [master]
+    paths: [Cargo.lock, crates/server/**, crates/protocol/**, .github/workflows/browser-worker.yml]
+  push:
+    branches: [master]
+    paths: [Cargo.lock, crates/server/**, crates/protocol/**, .github/workflows/browser-worker.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  node-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build
+        run: |
+          rustup target add wasm32-wasip1
+          cargo build --locked -p synapse-cli
+          cargo build --release --locked --target wasm32-wasip1 --manifest-path examples/image-resize/Cargo.toml
+
+      - name: Test
+        run: node --test crates/server/tests/worker/*.test.mjs
+        env:
+          SYNAPSE_BIN: ${{ github.workspace }}/target/debug/synapse
+          EXAMPLE_WASM: ${{ github.workspace }}/examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm
