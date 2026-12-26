@@ -14,6 +14,7 @@ function Links({ onClick }: { onClick?: () => void }) {
   return (
     <>
       <Link href="/#how" onClick={onClick} className={link}>How it works</Link>
+      <Link href="/#download" onClick={onClick} className={link}>Download</Link>
       <Link href="/docs/" onClick={onClick} className={link}>Docs</Link>
       <a href={REPO} target="_blank" rel="noopener noreferrer" onClick={onClick} className={link}>GitHub <ArrowUpRight aria-hidden className="size-4" strokeWidth={1.75} /></a>
     </>

@@ -5,7 +5,7 @@ import { AgentsRouter, Cluster, DistributedJob, StepFiles, StepMachines, StepSer
 import { DashboardWindow, Processor, Retries, Sandbox, WasmCube } from "@/components/illustrations/objects";
 import { SiteFooter } from "@/components/site-footer";
 import { button } from "@/components/ui/button";
-import { LandingHeader, Motion, Reveal, Terminal } from "@/features/landing";
+import { Downloads, LandingHeader, Motion, Reveal, Terminal } from "@/features/landing";
 import { REPO } from "@/lib/docs";
 import { cn } from "@/lib/utils";
 
@@ -105,6 +105,13 @@ export default function Home() {
               </ul>
             </Motion>
           </Reveal>
+        </section>
+
+        <section id="download" className="page section scroll-mt-[72px] border-t border-border">
+          <Heading eyebrow="Download" title="One binary for every machine">Each file comes from the latest release.</Heading>
+          <div className="mt-10">
+            <Downloads />
+          </div>
         </section>
 
         <section className="page section border-t border-border">
