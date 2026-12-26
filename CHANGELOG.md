@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0 — 2026-12-26
+
+### Features
+- **server:** keep the state in PostgreSQL when DATABASE_URL is set (#16)
+
+### CI
+- build and publish the Windows installer (#17) (#18)
+
 ## v0.2.0 — 2026-12-26
 
 ### Breaking Changes
