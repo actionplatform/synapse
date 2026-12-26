@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.1 — 2026-12-26
+
+### Features
+- **dashboard:** send a content security policy and HSTS (#71) (#73)
+
+### Bug Fixes
+- **server:** account for the real use of uploads, node keys and task lists (#70) (#80)
+- **agent:** send only regular files of the output directory and keep work directories private (#69) (#75)
+
+### CI
+- limit workflow permissions and pin third-party actions (#72) (#74)
+
 ## v0.5.0 — 2026-12-26
 
 ### Features
