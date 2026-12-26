@@ -1,10 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use axum::body::{to_bytes, Body};
+use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{Request, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, Method, StatusCode};
@@ -17,13 +18,17 @@ use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, SIGNATURE_HEADER
 
 use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits, JSON_BYTES, REGISTER_BYTES};
-use crate::App;
+use crate::{address, App};
 
 const CLUSTER_KEYS: usize = 500;
 const TOTAL_KEYS: usize = 20_000;
 const FORGET_KEY_SECS: u64 = 30 * 24 * 3600;
 const REFRESH_KEY_SECS: u64 = 24 * 3600;
+const DAY_SECS: u64 = 24 * 3600;
+const ADDRESS_KEYS: usize = 500;
 const READ_TIMEOUT: Duration = Duration::from_secs(900);
+const READ_START: Duration = Duration::from_secs(30);
+const READ_BYTES_PER_SEC: u64 = 32 << 10;
 const DISCARD_TIMEOUT: Duration = Duration::from_secs(30);
 
 const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token");
@@ -62,6 +67,25 @@ pub struct Registry {
     path: Option<PathBuf>,
     journal: Journal,
     nodes: Mutex<Nodes>,
+    joins: Mutex<Joins>,
+}
+
+/// New keys per address since `since`.
+#[derive(Default)]
+struct Joins {
+    since: u64,
+    counts: HashMap<IpAddr, usize>,
+}
+
+impl Joins {
+    fn full(&mut self, address: IpAddr, now: u64) -> bool {
+        if now.saturating_sub(self.since) >= DAY_SECS {
+            self.since = now;
+            self.counts = HashMap::new();
+        }
+
+        self.counts.get(&address).is_some_and(|count| *count >= ADDRESS_KEYS)
+    }
 }
 
 impl Registry {
@@ -75,6 +99,7 @@ impl Registry {
             path,
             journal: Journal::default(),
             nodes: Mutex::new(nodes),
+            joins: Mutex::default(),
         })
     }
 
@@ -83,6 +108,7 @@ impl Registry {
             path: None,
             journal,
             nodes: Mutex::default(),
+            joins: Mutex::default(),
         }
     }
 
@@ -122,7 +148,7 @@ impl Registry {
         self.lock().clusters.get(cluster)?.get(key).map(|node| node.revoked)
     }
 
-    fn admit(&self, cluster: &str, key: &str, joining: bool) -> Result<(), Denied> {
+    fn admit(&self, cluster: &str, key: &str, joining: bool, address: Option<IpAddr>) -> Result<(), Denied> {
         let mut nodes = self.lock();
         let now = identity::now();
 
@@ -141,6 +167,12 @@ impl Registry {
                 return Err(BAD_NODE);
             }
 
+            let mut joins = self.joins.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+            if address.is_some_and(|address| joins.full(address, now)) {
+                return Err((StatusCode::TOO_MANY_REQUESTS, "too many new node keys from this address today"));
+            }
+
             nodes.forget_old(now);
             self.journal.record(|| Change::ForgetNodes {
                 before: now.saturating_sub(FORGET_KEY_SECS),
@@ -151,6 +183,10 @@ impl Registry {
 
             if known >= CLUSTER_KEYS || total >= TOTAL_KEYS {
                 return Err((StatusCode::TOO_MANY_REQUESTS, "too many node keys"));
+            }
+
+            if let Some(address) = address {
+                *joins.counts.entry(address).or_default() += 1;
             }
 
             nodes
@@ -295,6 +331,32 @@ async fn discard(mut body: Body, mut left: u64) {
     let _ = tokio::time::timeout(DISCARD_TIMEOUT, read).await;
 }
 
+/// A body must keep arriving: a slow client gives its room back long before the longest upload ends.
+fn read_timeout(size: u64) -> Duration {
+    (READ_START + Duration::from_secs(size / READ_BYTES_PER_SEC)).min(READ_TIMEOUT)
+}
+
+/// Joins the body in one buffer, so that many small pieces take no more memory than their bytes.
+async fn receive(mut body: Body, size: u64) -> Option<Bytes> {
+    let mut received = Vec::new();
+
+    while let Some(frame) = body.frame().await {
+        let Ok(data) = frame.ok()?.into_data() else {
+            continue;
+        };
+
+        if (received.len() + data.len()) as u64 > size {
+            return None;
+        }
+
+        received.extend_from_slice(&data);
+    }
+
+    received.shrink_to_fit();
+
+    Some(received.into())
+}
+
 async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
     let caller = if parts.headers.contains_key(KEY_HEADER) {
         agent(app, &parts)?
@@ -307,7 +369,7 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
 
     let size = match text(&parts.headers, header::CONTENT_LENGTH.as_str()) {
         Some(value) => value.parse().map_err(|_| (StatusCode::BAD_REQUEST, "bad content length"))?,
-        None => limit,
+        None => body.size_hint().exact().unwrap_or(limit),
     };
 
     if size > limit {
@@ -316,7 +378,9 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         return Err(too_large);
     }
 
-    let _reservation = match app.uploads.reserve(&app.limits, &caller.cluster, size) {
+    let address = address::of(&parts);
+
+    let _reservation = match app.uploads.reserve(&app.limits, &caller.cluster, address, size) {
         Ok(reservation) => reservation,
         Err(denied) => {
             discard(body, size).await;
@@ -325,17 +389,17 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         }
     };
 
-    let body = tokio::time::timeout(READ_TIMEOUT, to_bytes(body, size as usize))
+    let body = tokio::time::timeout(read_timeout(size), receive(body, size))
         .await
         .map_err(|_| (StatusCode::REQUEST_TIMEOUT, "the upload took too long"))?
-        .map_err(|_| too_large)?;
+        .ok_or(too_large)?;
 
     if let Some(key) = &caller.key {
         if !signed(&parts, key, &body) {
             return Err(BAD_NODE);
         }
 
-        app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty())?;
+        app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty(), address)?;
     }
 
     parts.extensions.insert(caller);
@@ -359,15 +423,15 @@ mod tests {
         let key = "ab".repeat(32);
 
         let registry = Registry::load(Some(path.clone())).unwrap();
-        registry.admit("one", &key, true).unwrap();
-        registry.admit("two", &key, true).unwrap();
+        registry.admit("one", &key, true, None).unwrap();
+        registry.admit("two", &key, true, None).unwrap();
         registry.revoke("one", "abab").unwrap();
 
         let registry = Registry::load(Some(path.clone())).unwrap();
 
-        assert!(registry.admit("one", &key, true).is_err());
-        assert!(registry.admit("two", &key, false).is_ok());
-        assert!(registry.admit("three", &key, false).is_err());
+        assert!(registry.admit("one", &key, true, None).is_err());
+        assert!(registry.admit("two", &key, false, None).is_ok());
+        assert!(registry.admit("three", &key, false, None).is_err());
 
         fs::remove_file(path).unwrap();
     }
@@ -379,8 +443,31 @@ mod tests {
 
         let registry = Registry::load(Some(path.clone())).unwrap();
 
-        assert!(registry.admit("one", "abc", false).is_err());
+        assert!(registry.admit("one", "abc", false, None).is_err());
 
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn one_address_cannot_fill_the_registry() {
+        let registry = Registry::load(None).unwrap();
+        let join = |number: usize, last| {
+            registry.admit(&format!("cluster-{number}"), "key", true, Some(IpAddr::from([1, 1, 1, last])))
+        };
+
+        for number in 0..ADDRESS_KEYS {
+            join(number, 1).unwrap();
+        }
+
+        assert!(join(ADDRESS_KEYS, 1).is_err());
+        assert!(join(0, 1).is_ok());
+        assert!(join(ADDRESS_KEYS, 2).is_ok());
+    }
+
+    #[test]
+    fn a_body_has_the_time_its_size_needs() {
+        assert_eq!(read_timeout(0), READ_START);
+        assert_eq!(read_timeout(1 << 20), READ_START + Duration::from_secs(32));
+        assert_eq!(read_timeout(1 << 30), READ_TIMEOUT);
     }
 }
