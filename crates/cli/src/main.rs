@@ -243,6 +243,9 @@ fn main() -> Result<()> {
             allow_shell,
             labels,
             key_file,
+            work_dir: None,
+            memory_mb: None,
+            control: Default::default(),
         }),
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;
