@@ -63,6 +63,7 @@ pub fn spec(job: &str, module_sha: &str) -> NewTask {
         command: None,
         runs_on: Vec::new(),
         image: None,
+        shell: None,
         env: Default::default(),
         wait_for_node: false,
         validate: false,
