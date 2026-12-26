@@ -1,5 +1,8 @@
+mod workflow;
+
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -33,6 +36,12 @@ enum Command {
 
         #[arg(long, env = "SYNAPSE_TOKEN")]
         token: String,
+
+        #[arg(long, env = "SYNAPSE_JOIN_TOKEN")]
+        join_token: Option<String>,
+
+        #[arg(long)]
+        nodes_file: Option<PathBuf>,
     },
     Agent {
         #[command(flatten)]
@@ -46,6 +55,18 @@ enum Command {
 
         #[arg(long)]
         allow_shell: bool,
+
+        #[arg(long = "label")]
+        labels: Vec<String>,
+
+        #[arg(long)]
+        key_file: Option<PathBuf>,
+    },
+    Workflow {
+        #[command(flatten)]
+        connection: Connection,
+
+        file: PathBuf,
     },
     Run {
         #[command(flatten)]
@@ -60,6 +81,12 @@ enum Command {
     Nodes {
         #[command(flatten)]
         connection: Connection,
+    },
+    Revoke {
+        #[command(flatten)]
+        connection: Connection,
+
+        key: String,
     },
     GenImages {
         #[arg(long)]
@@ -103,9 +130,22 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::Server { bind, token } => {
+        Command::Server {
+            bind,
+            token,
+            join_token,
+            nodes_file,
+        } => {
+            let registry = nodes_file.or_else(|| std::env::home_dir().map(|home| home.join(".synapse").join("nodes.json")));
             let runtime = tokio::runtime::Runtime::new()?;
-            runtime.block_on(synapse_server::serve(&bind, &token))?;
+            runtime.block_on(synapse_server::serve(
+                &bind,
+                synapse_server::Options {
+                    token,
+                    join_token,
+                    registry,
+                },
+            ))?;
             Ok(())
         }
         Command::Agent {
@@ -113,13 +153,25 @@ fn main() -> Result<()> {
             name,
             concurrency,
             allow_shell,
+            labels,
+            key_file,
         } => synapse_agent::run(synapse_agent::Config {
             server: connection.server,
             token: connection.token,
             name,
             concurrency,
             allow_shell,
+            labels,
+            key_file,
         }),
+        Command::Revoke { connection, key } => {
+            Client::new(&connection.server, &connection.token)?.revoke(&key)?;
+            println!("revoked {key}");
+            Ok(())
+        }
+        Command::Workflow { connection, file } => {
+            workflow::run(&Client::new(&connection.server, &connection.token)?, &file)
+        }
         Command::Run {
             connection,
             timeout_secs,
@@ -159,14 +211,15 @@ fn nodes(connection: &Connection) -> Result<()> {
     let list = client.nodes()?;
 
     println!(
-        "{:<6} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5}",
-        "ID", "NAME", "OS", "ARCH", "CPU", "RAM(MB)", "STATE", "RUN", "DONE"
+        "{:<6} {:<12} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5}",
+        "ID", "KEY", "NAME", "OS", "ARCH", "CPU", "RAM(MB)", "STATE", "RUN", "DONE"
     );
 
     for node in list {
         println!(
-            "{:<6} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5}",
+            "{:<6} {:<12} {:<18} {:<8} {:<8} {:>4} {:>8}  {:<8} {:>5} {:>5}",
             node.agent_id,
+            node.key,
             node.name,
             node.os,
             node.arch,
@@ -238,6 +291,9 @@ fn run_command(connection: &Connection, line: &str, timeout_secs: u64) -> Result
             timeout_secs,
         },
         command: Some(line.to_string()),
+        runs_on: Vec::new(),
+        image: None,
+        env: Default::default(),
     })?;
 
     client.ready(task.task_id)?;
@@ -325,6 +381,9 @@ fn submit(
             args: args.clone(),
             input_names: names.clone(),
             command: None,
+            runs_on: Vec::new(),
+            image: None,
+            env: Default::default(),
             limits: LimitsSpec {
                 memory_mb,
                 fuel: u64::MAX / 2,
@@ -351,9 +410,11 @@ fn submit(
         let info = client.job(&job_id)?;
 
         print!(
-            "\rpending {:>3}  running {:>3}  done {:>3}  failed {:>3}   ",
-            info.pending, info.running, info.done, info.failed
+            "\r{}/{} done, {} running, {} failed   ",
+            info.done, info.total, info.running, info.failed
         );
+
+        std::io::stdout().flush()?;
 
         if info.done + info.failed == info.total {
             println!();
@@ -385,6 +446,10 @@ fn submit(
         entry.1 += task.elapsed_ms.unwrap_or(0);
 
         for name in &task.outputs {
+            if !synapse_protocol::identity::safe_name(name) {
+                bail!("the server sent an unsafe file name {name:?}");
+            }
+
             fs::write(out.join(name), client.get_output(task.task_id, name)?)?;
             downloaded += 1;
         }
