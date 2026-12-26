@@ -1,3 +1,4 @@
+mod follow;
 mod shell;
 
 use std::collections::HashMap;
@@ -291,8 +292,22 @@ impl Agent {
 
         fs::create_dir_all(&work)?;
 
+        let ran = Arc::new(AtomicBool::new(false));
+        let following = self.follow(
+            follow::Follow {
+                log: log.clone(),
+                task_id,
+                agent_id: agent_id.clone(),
+                attempt_id: assignment.attempt_id,
+            },
+            ran.clone(),
+        );
+
         let result = shell::run(&script, &work, &log, timeout);
         let elapsed_ms = started.elapsed().as_millis() as u64;
+
+        ran.store(true, Ordering::Relaxed);
+        let _ = following.join();
 
         let mut outcome = result.unwrap_or_else(|error| format!("could not start: {error:#}"));
         let mut completed = outcome == "Completed";
@@ -442,12 +457,7 @@ impl Agent {
         attempt_id: u64,
         stop: Arc<AtomicBool>,
     ) -> thread::JoinHandle<()> {
-        let identity = self.client.identity();
-        let client = Client::new(&self.client_base(), &self.client_token()).map(|client| match identity {
-            Some(identity) => client.with_identity(identity),
-            None => client,
-        });
-
+        let client = self.side_client();
         let agent_id = agent_id.to_string();
 
         thread::spawn(move || {
@@ -469,6 +479,25 @@ impl Agent {
                     }
                 }
             }
+        })
+    }
+
+    fn follow(&self, follow: follow::Follow, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
+        let client = self.side_client();
+
+        thread::spawn(move || {
+            if let Ok(client) = client {
+                follow.run(&client, stop);
+            }
+        })
+    }
+
+    fn side_client(&self) -> Result<Client> {
+        let client = Client::new(&self.client_base(), &self.client_token())?;
+
+        Ok(match self.client.identity() {
+            Some(identity) => client.with_identity(identity),
+            None => client,
         })
     }
 

@@ -42,6 +42,12 @@ No agent is claiming them. Check agents are online and not all busy. Increase `-
 
 The lease expired. The agent was stopped, lost the network or hung for more than 30 seconds without heartbeats. The task is retried automatically, up to 3 attempts.
 
+## The log of a running task stays empty
+
+- The agent is older than the server. Update it: live output needs a current agent.
+- The program holds its output in a buffer when it does not write to a terminal. Python, for example, needs `PYTHONUNBUFFERED=1`.
+- WebAssembly tasks have no live log.
+
 ## Task failed with `OutOfFuel`, `TimedOut` or `Trapped`
 
 The sandbox stopped it. See [Runtime and sandbox](runtime-and-sandbox.md#outcomes).

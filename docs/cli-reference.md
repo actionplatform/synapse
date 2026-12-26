@@ -79,7 +79,7 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 |---|---|---|
 | `--timeout-secs` | `3600` | The process tree is killed after this time |
 
-The command runs through `sh -c` on macOS and Linux and `cmd /C` on Windows, in a temporary directory that is deleted afterwards. A failed command is not retried.
+The command runs through `sh -c` on macOS and Linux and `cmd /C` on Windows, in a temporary directory that is deleted afterwards. A failed command is not retried. The command prints the output when the task finishes; while it runs, the output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 
 ## `synapse workflow <file>`
 
@@ -135,7 +135,7 @@ Behaviour:
 5. Prints a per-node summary and the overall throughput.
 6. Exits with an error if any task failed.
 
-Current limitation: `submit` only picks up files ending in `.png` from `--input`. The first argument in `--args` is the program name the module sees as `argv[0]`.
+`submit` sends every file in `--input`, skipping hidden files and subdirectories. The first argument in `--args` is the program name the module sees as `argv[0]`.
 
 ## `synapse-bench`
 

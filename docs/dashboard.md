@@ -32,6 +32,8 @@ The 10 most recent jobs. For each job:
 - Counts such as `8/8 completed`
 - A chip per task showing id, status, which node ran it, how long it took and the attempt number when a task was retried
 
+The dashboard does not show task logs. Read them with [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
+
 Chip colours: green is done, amber is running, blue is pending or staging, red is failed.
 
 ## Refresh
