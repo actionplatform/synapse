@@ -3,10 +3,10 @@ name: Python SDK
 on:
   pull_request:
     branches: [master]
-    paths: [sdk/python/**, crates/**, Cargo.toml, Cargo.lock, examples/image-resize/**, .github/workflows/python-sdk.yml]
+    paths: [sdk/python/**, crates/**, apps/cli/**, Cargo.toml, Cargo.lock, examples/image-resize/**, .github/workflows/python-sdk.yml]
   push:
     branches: [master]
-    paths: [sdk/python/**, crates/**, Cargo.toml, Cargo.lock, examples/image-resize/**, .github/workflows/python-sdk.yml]
+    paths: [sdk/python/**, crates/**, apps/cli/**, Cargo.toml, Cargo.lock, examples/image-resize/**, .github/workflows/python-sdk.yml]
 
 permissions:
   contents: read
