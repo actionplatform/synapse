@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.5.0 — 2026-12-26
+
+### Features
+- **server:** compare the results of a task between nodes on request (#28) (#52)
+- reach a server over HTTPS from the agent and the CLI (#44) (#46)
+- **server:** wait between retries, keep silent nodes and quarantine failing tasks (#27) (#39)
+- **server:** place tasks by the memory each node declares (#26) (#34)
+- **server:** join a cluster from a web page (#32)
+
+### Refactoring
+- move the CLI crate to apps/cli (#42)
+- **githubpage:** rename apps/website to apps/githubpage (#43)
+- **website:** move the site to apps/website (#37)
+
+### Docs
+- **examples:** add pipeline examples with GitHub Actions and Jenkins (#54)
+- **readme:** present the project with the logo and tested examples (#58)
+
+### Build
+- declare the python-sdk and githubpage components (#45) (#47)
+
+### CI
+- attach downloads for every client platform to each release (#57)
+
 ## v0.4.0 — 2026-12-26
 
 ### Features
