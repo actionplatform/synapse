@@ -56,6 +56,14 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Cost:** tasks must be safe to run more than once, and the work of a dead machine waits a minute so that a short network drop costs nothing. See [Scheduling and reliability](scheduling-and-reliability.md).
 
+## Results are compared one node at a time
+
+**Chosen:** a validated task runs on one node, then on another, and on a third only if the first two differ. The server keeps a digest of each result and the files of the last one. Trusted nodes are checked at random.
+
+**Why:** a task keeps a single lease, so placement, retries and limits work as for any other task. Digests take no storage, and equal digests mean that the last files are the right ones. A node is never told that it is being checked.
+
+**Cost:** one validated task takes at least twice as long. A job of many tasks loses only the extra work, because the nodes stay busy with other tasks.
+
 ## State in memory, saved in PostgreSQL when asked
 
 **Chosen:** the server works on state held in memory. With `DATABASE_URL` set, it also writes every change to PostgreSQL before answering the request, and reads everything back on startup.

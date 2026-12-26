@@ -26,6 +26,7 @@ class Result:
     agent: str
     elapsed_ms: int
     attempts: int
+    validated: bool = False
 
     @property
     def log(self):
@@ -111,6 +112,7 @@ class Future:
             agent=task["agent"],
             elapsed_ms=task["elapsed_ms"],
             attempts=task["attempts"],
+            validated=task.get("validated", False),
         )
         self._inputs = None
 

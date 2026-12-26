@@ -94,10 +94,13 @@ Lists registered agents.
   {
     "agent_id": "a-1", "name": "desktop", "os": "macos", "arch": "x86_64",
     "cpus": 12, "memory_mb": 16384,
-    "state": "online", "running": 0, "completed": 0, "last_seen_secs": 0
+    "state": "online", "running": 0, "completed": 0, "last_seen_secs": 0,
+    "reputation": [{ "module_sha": "772c7d1f06a0...", "valid": 12, "invalid": 0 }]
   }
 ]
 ```
+
+`reputation` lists the modules whose results were [compared](scheduling-and-reliability.md#validating-results): `valid` counts the results confirmed in a row and `invalid` all the wrong ones. It belongs to the key of the node.
 
 `state` is one of `online`, `busy`, `unknown`, `lost`. See [Scheduling and reliability](scheduling-and-reliability.md#node-states).
 
@@ -138,6 +141,7 @@ Optional fields:
 | `image` | none | Container image of the command |
 | `env` | `{}` | Environment variables of the command |
 | `wait_for_node` | `false` | Queue the task even if no node can run it yet |
+| `validate` | `false` | [Compare the results](scheduling-and-reliability.md#validating-results) of different nodes. Not for commands |
 
 ### `PUT /v1/tasks/{id}/inputs/{name}`
 
@@ -223,7 +227,7 @@ Reports the end of an attempt.
 | `409` | The task is not leased to this agent and attempt. This result is discarded |
 | `404` | Unknown task |
 
-When `completed` is `true` the task becomes `done` and the result is final. When it is `false` the task is queued again after a wait, or marked `failed` after the last attempt.
+When `completed` is `true` the task becomes `done` and the result is final, unless the task is validated and waits for another node to confirm it. The answer is the same in both cases. When it is `false` the task is queued again after a wait, or marked `failed` after the last attempt.
 
 ### `GET /v1/tasks/{id}/outputs/{name}`
 
@@ -244,13 +248,14 @@ A job is just a label (`job_id`) shared by several tasks.
       "task_id": 1, "status": "done", "attempts": 1,
       "agent": "agent-a", "elapsed_ms": 855,
       "outcome": "Completed", "outputs": ["img-0000.png"], "log": false,
-      "quarantined": false, "retry_in_secs": null
+      "quarantined": false, "retry_in_secs": null,
+      "results": 0, "validated": false
     }
   ]
 }
 ```
 
-Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quarantined` marks a failed task that `POST /v1/tasks/{id}/release` can queue again, and `retry_in_secs` is the wait left before the next attempt. `log` is `true` when [the log of the task](#get-v1tasksidlog) has content.
+Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quarantined` marks a failed task that `POST /v1/tasks/{id}/release` can queue again, and `retry_in_secs` is the wait left before the next attempt. For a task sent with `validate`, `results` counts the results received and `validated` is `true` when two of them were equal. A task that is `done` with one result came from a trusted node. `log` is `true` when [the log of the task](#get-v1tasksidlog) has content.
 
 ### `GET /v1/jobs`
 

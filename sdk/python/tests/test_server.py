@@ -184,6 +184,17 @@ class ServerTest(unittest.TestCase):
 
         self.assertEqual(future.result(timeout=60).outcome, "Completed")
 
+    def test_validation_compares_the_results_of_two_nodes(self):
+        self.agent("second")
+
+        result = self.cluster.submit(EMPTY, ("a", b"checked"), validate=True).result(timeout=60)
+
+        self.assertTrue(result.validated)
+        self.assertFalse(self.cluster.submit(EMPTY, ("a", b"checked")).result(timeout=60).validated)
+
+        with self.assertRaises(Unschedulable):
+            self.cluster.submit(EMPTY, runs_on="second", validate=True)
+
     def test_refuses_a_bad_token(self):
         with self.assertRaises(ServerError) as raised:
             Cluster(self.url, "short").nodes()

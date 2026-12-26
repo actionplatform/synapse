@@ -263,6 +263,7 @@ fn submit(client: &Client, job_id: &str, job: &Job) -> Result<()> {
             image: job.image.clone(),
             env,
             wait_for_node: false,
+            validate: false,
         })?;
 
         client.ready(task.task_id)?;

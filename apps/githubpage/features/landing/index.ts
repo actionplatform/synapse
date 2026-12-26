@@ -1,2 +1,4 @@
+export { Downloads } from "./downloads";
 export { LandingHeader } from "./header";
-export { Reveal, Terminal as TerminalDemo } from "./reveal";
+export { Motion, Reveal } from "./motion";
+export { Terminal } from "./terminal";
