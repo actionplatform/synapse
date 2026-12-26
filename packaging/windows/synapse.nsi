@@ -100,9 +100,9 @@ Section
   SetOutPath "$INSTDIR"
   File "${BINARY}"
   File "${MODULE}"
-  File "${SHELL}\busybox.exe"
-  File "${SHELL}\busybox-LICENSE.txt"
-  File "${SHELL}\busybox-NOTICE.txt"
+  File "busybox\busybox.exe"
+  File "busybox\busybox-LICENSE.txt"
+  File "busybox\busybox-NOTICE.txt"
 
   StrCpy $1 ""
 

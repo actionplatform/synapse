@@ -39,12 +39,10 @@ jobs:
 
       - name: Installer
         run: |
-          packaging/windows/shell.sh "$RUNNER_TEMP/shell"
           makensis \
             -DOUTFILE="$GITHUB_WORKSPACE/Synapse-Setup.exe" \
             -DBINARY="$GITHUB_WORKSPACE/target/x86_64-pc-windows-gnu/release/synapse.exe" \
             -DMODULE="$GITHUB_WORKSPACE/examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm" \
-            -DSHELL="$RUNNER_TEMP/shell" \
             packaging/windows/synapse.nsi
 
       - uses: actions/upload-artifact@v4

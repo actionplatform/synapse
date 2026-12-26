@@ -168,7 +168,7 @@ An agent up to 0.4.0 runs commands with `cmd` and does not update itself. To mov
 2. Run the new [installer](https://github.com/actionplatform/synapse/releases/latest/download/Synapse-Setup.exe) over the old one. Enter the join token again, and tick the box that allows remote commands.
 3. Start the agent. The node keeps its key and its name in the cluster.
 
-From the Windows archive instead, replace `synapse.exe` and keep `busybox.exe` in the same directory. When you build Synapse yourself, `packaging/windows/shell.sh <directory>` downloads the pinned `busybox.exe` and checks its SHA-256.
+From the Windows archive instead, replace `synapse.exe` and keep `busybox.exe` in the same directory. When you build Synapse yourself, copy `packaging/windows/busybox/busybox.exe` beside `synapse.exe`.
 
 `busybox.exe` is [busybox-w32](https://github.com/rmyorston/busybox-w32), a separate program under the GPL version 2. Its licence is installed with it and its source is published with each release. Synapse stays under the Apache License 2.0.
 
