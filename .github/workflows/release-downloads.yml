@@ -3,7 +3,7 @@ name: Release downloads
 on:
   pull_request:
     branches: [master]
-    paths: [Cargo.toml, Cargo.lock, .github/workflows/release-downloads.yml, .github/workflows/windows-installer.yml]
+    paths: [Cargo.toml, Cargo.lock, .github/workflows/release-downloads.yml, .github/workflows/windows-installer.yml, packaging/windows/busybox/**]
   workflow_dispatch:
     inputs:
       version:
@@ -80,7 +80,11 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then
             cp "target/$TARGET/release/synapse.exe" package/
             package/synapse.exe --version
-            (cd package && 7z a "../dist/$ASSET.zip" synapse.exe LICENSE)
+            cp packaging/windows/busybox/busybox{.exe,-LICENSE.txt,-NOTICE.txt} package/
+            curl -sSfL --retry 5 -o dist/busybox-w32-source.tar.gz \
+              https://github.com/rmyorston/busybox-w32/archive/5f09fb446adf81d005f0aad9dc47eca19ac3b74c.tar.gz
+            (cd dist && sha256sum -c ../packaging/windows/busybox/SHA256SUMS --ignore-missing)
+            (cd package && 7z a "../dist/$ASSET.zip" ./*)
           else
             cp "target/$TARGET/release/synapse" package/
             package/synapse --version

@@ -79,8 +79,9 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 | Flag | Default | Description |
 |---|---|---|
 | `--timeout-secs` | `3600` | The process tree is killed after this time |
+| `--shell` | `sh` | `cmd` sends the command to the command interpreter of a Windows agent |
 
-The command runs through `sh -c` on macOS and Linux and `cmd /C` on Windows, in a temporary directory that is deleted afterwards. A failed command is not retried. The command prints the output when the task finishes; while it runs, the output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
+The command runs through `sh -c` on every system, in a temporary directory that is deleted afterwards. A failed command is not retried. The command prints the output when the task finishes; while it runs, the output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 
 ## `synapse workflow <file>`
 

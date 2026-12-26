@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
+#[cfg(any(windows, test))]
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -12,6 +14,7 @@ pub const LOG_NAME: &str = "output.log";
 pub struct Script<'a> {
     pub line: &'a str,
     pub image: Option<&'a str>,
+    pub shell: Option<&'a str>,
     pub env: &'a BTreeMap<String, String>,
     pub container: String,
     pub memory_mb: u64,
@@ -26,9 +29,10 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration) -> Result
 
     let mut command = match script.image {
         Some(image) => docker(script, image, dir),
-        None => shell(script.line),
+        None => shell(script)?,
     };
 
+    prepare(dir);
     isolate(&mut command);
 
     command
@@ -40,6 +44,7 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration) -> Result
         .stderr(file);
 
     let mut child = command.spawn()?;
+    let tree = Tree::of(&child);
     let started = Instant::now();
 
     loop {
@@ -54,7 +59,7 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration) -> Result
         }
 
         if started.elapsed() >= timeout {
-            kill_tree(&mut child);
+            tree.kill(&mut child);
 
             if script.image.is_some() {
                 let _ = Command::new("docker")
@@ -91,23 +96,80 @@ fn docker(script: &Script, image: &str, dir: &Path) -> Command {
     command
 }
 
+fn shell(script: &Script) -> Result<Command> {
+    match script.shell {
+        None | Some("sh") => posix(script.line),
+        Some("cmd") => cmd(script.line),
+        Some(other) => bail!("unknown shell {other:?}"),
+    }
+}
+
 #[cfg(unix)]
-fn shell(line: &str) -> Command {
+pub fn posix(line: &str) -> Result<Command> {
     let mut command = Command::new("sh");
     command.arg("-c").arg(line);
 
-    command
+    Ok(command)
 }
 
 #[cfg(windows)]
-fn shell(line: &str) -> Command {
+pub fn posix(line: &str) -> Result<Command> {
+    let mut command = if let Some(busybox) = program("busybox.exe") {
+        let mut command = Command::new(busybox);
+        command.arg("sh");
+
+        command
+    } else if let Some(sh) = program("sh.exe") {
+        Command::new(sh)
+    } else {
+        bail!("no POSIX shell: install the agent again, or put busybox.exe beside synapse.exe");
+    };
+
+    command.arg("-c").arg(line);
+
+    Ok(command)
+}
+
+/// Looks beside the agent first, then in the PATH.
+#[cfg(windows)]
+fn program(name: &str) -> Option<PathBuf> {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf));
+    let path = std::env::var_os("PATH").unwrap_or_default();
+
+    beside
+        .into_iter()
+        .chain(std::env::split_paths(&path))
+        .map(|dir| dir.join(name))
+        .find(|file| file.is_file())
+}
+
+#[cfg(unix)]
+fn cmd(_line: &str) -> Result<Command> {
+    bail!("shell cmd needs a Windows agent")
+}
+
+#[cfg(windows)]
+fn cmd(line: &str) -> Result<Command> {
     use std::os::windows::process::CommandExt;
 
     let mut command = Command::new("cmd");
     command.arg("/C").raw_arg(line);
 
-    command
+    Ok(command)
 }
+
+/// Gives scripts the `/tmp` they expect, on the drive of the task.
+#[cfg(windows)]
+fn prepare(dir: &Path) {
+    if let Some(root) = dir.ancestors().last() {
+        let _ = std::fs::create_dir(root.join("tmp"));
+    }
+}
+
+#[cfg(unix)]
+fn prepare(_dir: &Path) {}
 
 #[cfg(unix)]
 fn isolate(command: &mut Command) {
@@ -119,22 +181,219 @@ fn isolate(command: &mut Command) {
 #[cfg(windows)]
 fn isolate(_command: &mut Command) {}
 
+/// The processes a command started, killed together.
 #[cfg(unix)]
-fn kill_tree(child: &mut Child) {
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &format!("-{}", child.id())])
-        .status();
+struct Tree;
 
-    let _ = child.kill();
-    let _ = child.wait();
+#[cfg(unix)]
+impl Tree {
+    fn of(_child: &Child) -> Self {
+        Self
+    }
+
+    fn kill(&self, child: &mut Child) {
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .status();
+
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
+/// The processes a command started, killed together. A job object also holds those whose parent has ended.
 #[cfg(windows)]
-fn kill_tree(child: &mut Child) {
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &child.id().to_string()])
-        .status();
+struct Tree(Option<std::os::windows::io::OwnedHandle>);
 
-    let _ = child.kill();
-    let _ = child.wait();
+#[cfg(windows)]
+impl Tree {
+    fn of(child: &Child) -> Self {
+        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
+
+        let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+
+        if job.is_null() {
+            return Self(None);
+        }
+
+        let job = unsafe { OwnedHandle::from_raw_handle(job) };
+        let held = unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) } != 0;
+
+        Self(held.then_some(job))
+    }
+
+    fn kill(&self, child: &mut Child) {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::TerminateJobObject;
+
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+
+        if let Some(job) = &self.0 {
+            unsafe { TerminateJobObject(job.as_raw_handle(), 1) };
+        }
+
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn work(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("synapse-shell-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        dir
+    }
+
+    fn execute(name: &str, line: &str, shell: Option<&str>, timeout_secs: u64) -> (String, String) {
+        let dir = work(name);
+        let log = std::env::temp_dir().join(format!("synapse-shell-{}-{name}.log", std::process::id()));
+        let env = BTreeMap::from([
+            ("SYNAPSE_SHARD".to_string(), "2".to_string()),
+            ("SYNAPSE_SHARDS".to_string(), "4".to_string()),
+        ]);
+        let script = Script {
+            line,
+            image: None,
+            shell,
+            env: &env,
+            container: String::new(),
+            memory_mb: 0,
+        };
+
+        let outcome = run(&script, &dir, &log, Duration::from_secs(timeout_secs)).unwrap();
+        let text = String::from_utf8_lossy(&std::fs::read(&log).unwrap()).replace("\r\n", "\n");
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&log);
+
+        (outcome, text.trim().to_string())
+    }
+
+    fn check(name: &str, line: &str, expected: &str) {
+        let (outcome, text) = execute(name, line, None, 60);
+
+        assert_eq!((outcome.as_str(), text.as_str()), ("Completed", expected), "{line}");
+    }
+
+    #[test]
+    fn sleeps() {
+        let started = Instant::now();
+
+        check("sleep", "sleep 1 && echo awake", "awake");
+        assert!(started.elapsed() >= Duration::from_secs(1));
+    }
+
+    #[test]
+    fn expands_variables() {
+        check(
+            "variables",
+            "echo \"shard $SYNAPSE_SHARD/${SYNAPSE_SHARDS} $((SYNAPSE_SHARD * 3))\"",
+            "shard 2/4 6",
+        );
+    }
+
+    #[test]
+    fn substitutes_commands() {
+        check("substitution", "name=$(hostname) && test -n \"$name\" && echo \"ok $(echo in)\"", "ok in");
+    }
+
+    #[test]
+    fn pipes_commands() {
+        check("pipe", "printf 'b\\na\\nc\\n' | sort | head -n 2 | tr '\\n' '-'", "a-b-");
+        check("large-pipe", "seq 1 200000 | while read -r n; do echo $n; done | tail -n 1", "200000");
+    }
+
+    #[test]
+    fn runs_the_usual_tools() {
+        check(
+            "text",
+            "echo 'one two' | grep -E 'o.e' | sed 's/two/2/' | awk '{print $2, $1}'",
+            "2 one",
+        );
+        check(
+            "files",
+            "mkdir -p d/e && touch d/e/a.txt && find d -name '*.txt' | xargs -n1 basename",
+            "a.txt",
+        );
+        check("null", "echo hidden > /dev/null && echo seen", "seen");
+        check(
+            "tmp",
+            "f=/tmp/synapse-check-$$ && echo kept > $f && cat $f && rm $f",
+            "kept",
+        );
+        check("gzip", "echo packed > g && gzip g && gunzip g.gz && cat g", "packed");
+    }
+
+    #[test]
+    fn runs_scripts_and_extends_the_path() {
+        check(
+            "path",
+            "mkdir bin && printf '#!/bin/sh\\necho mine $1\\n' > bin/mine && chmod +x bin/mine && export PATH=\"$PWD/bin:$PATH\" && mine x && ./bin/mine y | cat",
+            "mine x\nmine y",
+        );
+    }
+
+    #[test]
+    fn reports_exit_codes() {
+        assert_eq!(execute("exit", "exit 7", None, 60).0, "exit code 7");
+        assert_eq!(execute("nested-exit", "sh -c 'exit 3'", None, 60).0, "exit code 3");
+        assert_eq!(execute("missing", "synapse-no-such-command", None, 60).0, "exit code 127");
+        assert_eq!(execute("and", "false && echo no", None, 60), ("exit code 1".into(), "".into()));
+    }
+
+    #[test]
+    fn kills_the_whole_tree_on_timeout() {
+        let marker = std::env::temp_dir().join(format!("synapse-tree-{}", std::process::id()));
+        let _ = std::fs::remove_file(&marker);
+        let path = marker.display().to_string().replace('\\', "/");
+        let line = format!("(sh -c 'sleep 6; echo late > \"{path}\"' &); sh -c 'sleep 60 | cat'");
+        let started = Instant::now();
+
+        assert_eq!(execute("timeout", &line, None, 2).0, "TimedOut");
+        assert!(started.elapsed() < Duration::from_secs(6));
+
+        thread::sleep(Duration::from_secs(8));
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn refuses_an_unknown_shell() {
+        let env = BTreeMap::new();
+        let script = Script {
+            line: "true",
+            image: None,
+            shell: Some("fish"),
+            env: &env,
+            container: String::new(),
+            memory_mb: 0,
+        };
+
+        assert!(shell(&script).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn keeps_the_windows_interpreter_on_request() {
+        assert_eq!(
+            execute("cmd", "if defined SYNAPSE_SHARD echo %SYNAPSE_SHARD%", Some("cmd"), 60),
+            ("Completed".into(), "2".into())
+        );
+        assert_eq!(execute("cmd-exit", "exit 5", Some("cmd"), 60).0, "exit code 5");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_the_windows_interpreter_elsewhere() {
+        assert!(cmd("dir").is_err());
+    }
 }

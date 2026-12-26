@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
-use synapse_protocol::{Client, LimitsSpec, NewTask, NodeInfo, TaskInfo};
+use synapse_protocol::{Client, LimitsSpec, NewTask, NodeInfo, TaskInfo, SHELLS};
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -24,6 +24,7 @@ struct Job {
     #[serde(default = "default_timeout")]
     timeout_secs: u64,
     image: Option<String>,
+    shell: Option<String>,
     memory: Option<String>,
     #[serde(default = "default_shards")]
     shards: u32,
@@ -89,6 +90,10 @@ impl Job {
             labels.push("docker".into());
         }
 
+        if self.shell.as_deref() == Some("cmd") {
+            labels.push("windows".into());
+        }
+
         labels
     }
 }
@@ -118,6 +123,16 @@ fn parse(text: &str) -> Result<Workflow> {
         }
 
         job.memory_mb()?;
+
+        if let Some(shell) = &job.shell {
+            if !SHELLS.contains(&shell.as_str()) {
+                bail!("job {name}: unknown shell {shell:?}, use one of {SHELLS:?}");
+            }
+
+            if job.image.is_some() {
+                bail!("job {name}: a job with image always runs in sh");
+            }
+        }
 
         if job.script().is_empty() {
             bail!("job {name} has no steps");
@@ -261,6 +276,7 @@ fn submit(client: &Client, job_id: &str, job: &Job) -> Result<()> {
             command: Some(job.script()),
             runs_on: job.labels(),
             image: job.image.clone(),
+            shell: job.shell.clone(),
             env,
             wait_for_node: false,
             validate: false,
@@ -297,6 +313,19 @@ mod tests {
         let workflow = parse("jobs:\n  a:\n    steps:\n      - run: echo 1\n      - run: |\n          echo 2\n          echo 3\n").unwrap();
 
         assert_eq!(workflow.jobs["a"].script(), "echo 1 && echo 2 && echo 3");
+    }
+
+    #[test]
+    fn sends_cmd_jobs_to_windows() {
+        let workflow = parse("jobs:\n  a:\n    shell: cmd\n    steps:\n      - run: dir\n").unwrap();
+
+        assert_eq!(workflow.jobs["a"].labels(), ["windows"]);
+    }
+
+    #[test]
+    fn rejects_a_shell_it_cannot_run() {
+        assert!(parse("jobs:\n  a:\n    shell: fish\n    steps:\n      - run: ls\n").is_err());
+        assert!(parse("jobs:\n  a:\n    shell: cmd\n    image: alpine\n    steps:\n      - run: ls\n").is_err());
     }
 
     #[test]

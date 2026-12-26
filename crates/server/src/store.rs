@@ -449,6 +449,7 @@ impl Cluster {
             limits: spec.limits,
             command: spec.command,
             image: spec.image,
+            shell: spec.shell,
             env: spec.env,
         })
     }
@@ -1197,6 +1198,7 @@ mod tests {
             command: command.map(String::from),
             runs_on: Vec::new(),
             image: None,
+            shell: None,
             env: Default::default(),
             wait_for_node: false,
             validate: false,

@@ -1,0 +1,13 @@
+jobs:
+  shard:
+    shards: 2
+    steps:
+      - run: echo "node $(hostname) shard $SYNAPSE_SHARD/$SYNAPSE_SHARDS"
+      - run: sleep 1
+      - run: printf 'b\na\n' | sort | tr '\n' '-' && echo
+      - run: echo kept > /tmp/synapse-$SYNAPSE_SHARD && cat /tmp/synapse-$SYNAPSE_SHARD
+
+  after:
+    needs: shard
+    steps:
+      - run: for i in 1 2 3; do printf "$i "; done; echo done
