@@ -52,7 +52,7 @@ Function ConfigPage
   ${NSD_CreateText} 0 11u 100% 12u "$Server"
   Pop $ServerInput
 
-  ${NSD_CreateLabel} 0 28u 100% 10u "Token"
+  ${NSD_CreateLabel} 0 28u 100% 10u "Join token (syn_join_...)"
   Pop $0
   ${NSD_CreatePassword} 0 39u 100% 12u "$Token"
   Pop $TokenInput

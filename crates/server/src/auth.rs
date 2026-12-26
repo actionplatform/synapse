@@ -2,35 +2,71 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use axum::body::{to_bytes, Body};
 use axum::extract::{Request, State};
+use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
+use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, SIGNATURE_HEADER, TIME_HEADER};
 
-use crate::{App, MAX_BODY};
+use crate::limits::{Denied, Limits, JSON_BYTES, REGISTER_BYTES};
+use crate::App;
+
+const CLUSTER_KEYS: usize = 500;
+const TOTAL_KEYS: usize = 20_000;
+const FORGET_KEY_SECS: u64 = 30 * 24 * 3600;
+const REFRESH_KEY_SECS: u64 = 24 * 3600;
+const READ_TIMEOUT: Duration = Duration::from_secs(900);
+const DISCARD_TIMEOUT: Duration = Duration::from_secs(30);
+
+const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token");
+const BAD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this node is not admitted");
 
 #[derive(Clone)]
-pub struct Caller(pub Option<String>);
+pub struct Caller {
+    pub cluster: String,
+    pub key: Option<String>,
+    pub join_token: String,
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Node {
     revoked: bool,
+    seen: u64,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct Nodes {
+    #[serde(default)]
+    clusters: BTreeMap<String, BTreeMap<String, Node>>,
+}
+
+impl Nodes {
+    fn forget_old(&mut self, now: u64) {
+        for nodes in self.clusters.values_mut() {
+            nodes.retain(|_, node| now.saturating_sub(node.seen) < FORGET_KEY_SECS);
+        }
+
+        self.clusters.retain(|_, nodes| !nodes.is_empty());
+    }
 }
 
 pub struct Registry {
     path: Option<PathBuf>,
-    nodes: Mutex<BTreeMap<String, Node>>,
+    nodes: Mutex<Nodes>,
 }
 
 impl Registry {
     pub fn load(path: Option<PathBuf>) -> std::io::Result<Self> {
         let nodes = match &path {
             Some(path) if path.is_file() => serde_json::from_slice(&fs::read(path)?)?,
-            _ => BTreeMap::new(),
+            _ => Nodes::default(),
         };
 
         Ok(Self {
@@ -39,11 +75,11 @@ impl Registry {
         })
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Node>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Nodes> {
         self.nodes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn save(&self, nodes: &BTreeMap<String, Node>) -> std::io::Result<()> {
+    fn save(&self, nodes: &Nodes) -> std::io::Result<()> {
         let Some(path) = &self.path else {
             return Ok(());
         };
@@ -52,106 +88,273 @@ impl Registry {
             fs::create_dir_all(parent)?;
         }
 
-        fs::write(path, serde_json::to_vec_pretty(nodes)?)
+        let next = path.with_extension("tmp");
+
+        fs::write(&next, serde_json::to_vec(nodes)?)?;
+        fs::rename(next, path)
     }
 
-    fn admit(&self, key: &str, may_join: bool) -> bool {
-        let mut nodes = self.lock();
-
-        if let Some(node) = nodes.get(key) {
-            return !node.revoked;
-        }
-
-        if !may_join {
-            return false;
-        }
-
-        nodes.insert(key.to_string(), Node { revoked: false });
-
-        self.save(&nodes).is_ok()
+    fn revoked(&self, cluster: &str, key: &str) -> Option<bool> {
+        self.lock().clusters.get(cluster)?.get(key).map(|node| node.revoked)
     }
 
-    pub fn revoke(&self, prefix: &str) -> Result<String, StatusCode> {
+    fn admit(&self, cluster: &str, key: &str, joining: bool) -> Result<(), Denied> {
         let mut nodes = self.lock();
-        let matches: Vec<String> = nodes.keys().filter(|key| key.starts_with(prefix)).cloned().collect();
+        let now = identity::now();
+
+        if let Some(node) = nodes.clusters.get_mut(cluster).and_then(|keys| keys.get_mut(key)) {
+            if node.revoked {
+                return Err(BAD_NODE);
+            }
+
+            if now.saturating_sub(node.seen) < REFRESH_KEY_SECS {
+                return Ok(());
+            }
+
+            node.seen = now;
+        } else {
+            if !joining {
+                return Err(BAD_NODE);
+            }
+
+            nodes.forget_old(now);
+
+            let known = nodes.clusters.get(cluster).map_or(0, BTreeMap::len);
+            let total: usize = nodes.clusters.values().map(BTreeMap::len).sum();
+
+            if known >= CLUSTER_KEYS || total >= TOTAL_KEYS {
+                return Err((StatusCode::TOO_MANY_REQUESTS, "too many node keys"));
+            }
+
+            nodes
+                .clusters
+                .entry(cluster.to_string())
+                .or_default()
+                .insert(key.to_string(), Node { revoked: false, seen: now });
+        }
+
+        self.save(&nodes)
+            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry"))
+    }
+
+    pub fn revoke(&self, cluster: &str, prefix: &str) -> Result<String, Denied> {
+        let mut nodes = self.lock();
+        let missing: Denied = (StatusCode::NOT_FOUND, "no single node has this key");
+        let keys = nodes.clusters.get_mut(cluster).ok_or(missing)?;
+        let matches: Vec<String> = keys.keys().filter(|key| key.starts_with(prefix)).cloned().collect();
 
         let [key] = matches.as_slice() else {
-            return Err(StatusCode::NOT_FOUND);
+            return Err(missing);
         };
 
-        nodes.insert(key.clone(), Node { revoked: true });
-        self.save(&nodes).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        keys.insert(
+            key.clone(),
+            Node {
+                revoked: true,
+                seen: identity::now(),
+            },
+        );
+
+        self.save(&nodes)
+            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry"))?;
 
         Ok(key.clone())
     }
 }
 
-fn agent_route(method: &Method, path: &str) -> bool {
-    let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
+fn segments(path: &str) -> Vec<&str> {
+    path.trim_matches('/').split('/').collect()
+}
 
-    match parts.as_slice() {
+fn agent_only(method: &Method, path: &str) -> bool {
+    match segments(path).as_slice() {
         ["v1", "agents", "register"] => method == Method::POST,
-        ["v1", "tasks", "next"] | ["v1", "modules", _] => method == Method::GET,
-        ["v1", "tasks", _, "inputs", _] => method == Method::GET,
+        ["v1", "tasks", "next"] => method == Method::GET,
         ["v1", "tasks", _, "outputs", _] => method == Method::PUT,
         ["v1", "tasks", _, "heartbeat" | "complete"] => method == Method::POST,
         _ => false,
     }
 }
 
+fn agent_route(method: &Method, path: &str) -> bool {
+    agent_only(method, path)
+        || (method == Method::GET
+            && matches!(
+                segments(path).as_slice(),
+                ["v1", "modules", _] | ["v1", "tasks", _, "inputs", _]
+            ))
+}
+
 fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|value| value.to_str().ok())
 }
 
-pub async fn auth(State(app): State<App>, request: Request, next: Next) -> Response {
-    if request.headers().contains_key(KEY_HEADER) {
-        return agent_auth(app, request, next).await;
-    }
-
-    let admin = text(request.headers(), header::AUTHORIZATION.as_str())
+fn operator(parts: &Parts) -> Result<Caller, Denied> {
+    let token = text(&parts.headers, header::AUTHORIZATION.as_str())
         .and_then(|value| value.strip_prefix("Bearer "))
-        .is_some_and(|token| token == app.token);
+        .filter(|token| cluster::valid_admin(token))
+        .ok_or(BAD_TOKEN)?;
 
-    let operator_route = request.uri().path() != "/v1/tasks/next" && !request.uri().path().starts_with("/v1/agents/");
-
-    if !admin || !operator_route {
-        return StatusCode::UNAUTHORIZED.into_response();
+    if agent_only(&parts.method, parts.uri.path()) {
+        return Err((StatusCode::FORBIDDEN, "only an agent can call this route"));
     }
 
-    let mut request = request;
-    request.extensions_mut().insert(Caller(None));
+    let join_token = cluster::join_token(token);
 
-    next.run(request).await
+    Ok(Caller {
+        cluster: cluster::id(&join_token),
+        key: None,
+        join_token,
+    })
 }
 
-async fn agent_auth(app: App, request: Request, next: Next) -> Response {
-    let (mut parts, body) = request.into_parts();
-
+fn agent(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     if !agent_route(&parts.method, parts.uri.path()) {
-        return StatusCode::FORBIDDEN.into_response();
+        return Err((StatusCode::FORBIDDEN, "an agent cannot call this route"));
     }
 
-    let Ok(body) = to_bytes(body, MAX_BODY).await else {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    let key = text(&parts.headers, KEY_HEADER).filter(|key| cluster::lower_hex(key)).ok_or(BAD_NODE)?;
+
+    let join_token = text(&parts.headers, JOIN_HEADER)
+        .filter(|token| cluster::valid_join(token) && parts.uri.path() == "/v1/agents/register")
+        .unwrap_or_default();
+
+    let cluster = match join_token {
+        "" => text(&parts.headers, CLUSTER_HEADER).unwrap_or_default().to_string(),
+        token => cluster::id(token),
     };
 
-    let key = text(&parts.headers, KEY_HEADER).unwrap_or_default().to_string();
+    match app.registry.revoked(&cluster, key) {
+        Some(false) => {}
+        None if !join_token.is_empty() => {}
+        _ => return Err(BAD_NODE),
+    }
+
+    Ok(Caller {
+        cluster,
+        key: Some(key.to_string()),
+        join_token: join_token.to_string(),
+    })
+}
+
+fn signed(parts: &Parts, key: &str, body: &[u8]) -> bool {
     let signature = text(&parts.headers, SIGNATURE_HEADER).unwrap_or_default();
     let time = text(&parts.headers, TIME_HEADER).and_then(|value| value.parse().ok()).unwrap_or(0);
     let target = parts.uri.path_and_query().map_or("/", |target| target.as_str());
 
-    if !identity::verify(&key, signature, parts.method.as_str(), target, time, &body) {
-        return StatusCode::UNAUTHORIZED.into_response();
+    identity::verify(key, signature, parts.method.as_str(), target, time, body)
+}
+
+fn body_limit(limits: &Limits, parts: &Parts) -> u64 {
+    match (&parts.method, parts.uri.path()) {
+        (&Method::GET, _) => 0,
+        (&Method::PUT, _) => limits.upload_bytes,
+        (_, "/v1/agents/register") => REGISTER_BYTES,
+        _ => JSON_BYTES,
+    }
+}
+
+/// Reads a refused body without keeping it, so the client gets the answer and not a closed connection.
+async fn discard(mut body: Body, mut left: u64) {
+    let read = async {
+        while let Some(Ok(frame)) = body.frame().await {
+            left = left.saturating_sub(frame.data_ref().map_or(0, |data| data.len() as u64));
+
+            if left == 0 {
+                break;
+            }
+        }
+    };
+
+    let _ = tokio::time::timeout(DISCARD_TIMEOUT, read).await;
+}
+
+async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
+    let caller = if parts.headers.contains_key(KEY_HEADER) {
+        agent(app, &parts)?
+    } else {
+        operator(&parts)?
+    };
+
+    let too_large: Denied = (StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large");
+    let limit = body_limit(&app.limits, &parts);
+
+    let size = match text(&parts.headers, header::CONTENT_LENGTH.as_str()) {
+        Some(value) => value.parse().map_err(|_| (StatusCode::BAD_REQUEST, "bad content length"))?,
+        None => limit,
+    };
+
+    if size > limit {
+        discard(body, (limit + app.limits.upload_bytes) * 2).await;
+
+        return Err(too_large);
     }
 
-    let may_join = parts.uri.path() == "/v1/agents/register"
-        && text(&parts.headers, JOIN_HEADER).is_some_and(|token| token == app.join_token);
+    let _reservation = match app.uploads.reserve(&app.limits, &caller.cluster, size) {
+        Ok(reservation) => reservation,
+        Err(denied) => {
+            discard(body, size).await;
 
-    if !app.registry.admit(&key, may_join) {
-        return StatusCode::UNAUTHORIZED.into_response();
+            return Err(denied);
+        }
+    };
+
+    let body = tokio::time::timeout(READ_TIMEOUT, to_bytes(body, size as usize))
+        .await
+        .map_err(|_| (StatusCode::REQUEST_TIMEOUT, "the upload took too long"))?
+        .map_err(|_| too_large)?;
+
+    if let Some(key) = &caller.key {
+        if !signed(&parts, key, &body) {
+            return Err(BAD_NODE);
+        }
+
+        app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty())?;
     }
 
-    parts.extensions.insert(Caller(Some(key)));
+    parts.extensions.insert(caller);
 
-    next.run(Request::from_parts(parts, Body::from(body))).await
+    Ok(next.run(Request::from_parts(parts, Body::from(body))).await)
+}
+
+pub async fn auth(State(app): State<App>, request: Request, next: Next) -> Response {
+    let (parts, body) = request.into_parts();
+
+    admit(&app, parts, body, next).await.unwrap_or_else(IntoResponse::into_response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_keeps_revocations_per_cluster_across_restarts() {
+        let path = std::env::temp_dir().join(format!("synapse-nodes-{}.json", std::process::id()));
+        let key = "ab".repeat(32);
+
+        let registry = Registry::load(Some(path.clone())).unwrap();
+        registry.admit("one", &key, true).unwrap();
+        registry.admit("two", &key, true).unwrap();
+        registry.revoke("one", "abab").unwrap();
+
+        let registry = Registry::load(Some(path.clone())).unwrap();
+
+        assert!(registry.admit("one", &key, true).is_err());
+        assert!(registry.admit("two", &key, false).is_ok());
+        assert!(registry.admit("three", &key, false).is_err());
+
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn registry_ignores_the_format_without_clusters() {
+        let path = std::env::temp_dir().join(format!("synapse-old-nodes-{}.json", std::process::id()));
+        fs::write(&path, r#"{"abc":{"revoked":false}}"#).unwrap();
+
+        let registry = Registry::load(Some(path.clone())).unwrap();
+
+        assert!(registry.admit("one", "abc", false).is_err());
+
+        fs::remove_file(path).unwrap();
+    }
 }

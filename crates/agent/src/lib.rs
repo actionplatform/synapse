@@ -10,14 +10,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
+use synapse_protocol::cluster;
 use synapse_protocol::identity::{safe_name, Identity};
 use synapse_protocol::{
     Assignment, Client, Completion, RegisterRequest, Rejected, HEARTBEAT_SECS,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
-
-const MIN_SHELL_TOKEN: usize = 24;
 
 pub struct Config {
     pub server: String,
@@ -45,6 +44,18 @@ fn slots(requested: Option<usize>) -> usize {
         .max(1)
 }
 
+fn join_token(token: &str) -> Result<String> {
+    if cluster::valid_join(token) {
+        return Ok(token.to_string());
+    }
+
+    if cluster::valid_admin(token) {
+        return Ok(cluster::join_token(token));
+    }
+
+    bail!("not a cluster token: use the join token shown by `synapse join-token` or by the web interface")
+}
+
 fn labels(config: &Config) -> Vec<String> {
     let mut labels = config.labels.clone();
     labels.push(std::env::consts::OS.into());
@@ -69,9 +80,7 @@ fn has_docker() -> bool {
 }
 
 pub fn run(config: Config) -> Result<()> {
-    if config.allow_shell && config.token.len() < MIN_SHELL_TOKEN {
-        bail!("--allow-shell needs a token of at least {MIN_SHELL_TOKEN} characters");
-    }
+    let token = join_token(&config.token)?;
 
     let mut system = System::new();
     system.refresh_memory();
@@ -105,7 +114,7 @@ pub fn run(config: Config) -> Result<()> {
     println!("node key {}", &identity.public_key()[..12]);
 
     let agent = Arc::new(Agent {
-        client: Client::new(&config.server, &config.token)?.with_identity(identity),
+        client: Client::new(&config.server, &token)?.with_identity(identity),
         request,
         agent_id: Mutex::new(String::new()),
         registrations: Mutex::new(0),
@@ -204,7 +213,7 @@ impl Agent {
                 Err(error) => {
                     let unknown = error
                         .downcast_ref::<Rejected>()
-                        .is_some_and(|rejected| rejected.0.as_u16() == 404);
+                        .is_some_and(|rejected| rejected.status.as_u16() == 404);
 
                     if unknown {
                         self.register_again(seen);

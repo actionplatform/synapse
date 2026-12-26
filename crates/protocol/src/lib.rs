@@ -1,5 +1,7 @@
+pub mod cluster;
 pub mod identity;
 
+use std::thread;
 use std::time::Duration;
 
 use anyhow::{anyhow, Result};
@@ -13,6 +15,7 @@ pub const LEASE_SECS: u64 = 30;
 pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
 const TRANSFER_SECS: u64 = 900;
+const BUSY_RETRIES: u64 = 5;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RegisterRequest {
@@ -135,16 +138,49 @@ pub struct JobInfo {
     pub tasks: Vec<TaskInfo>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ClusterInfo {
+    pub id: String,
+    pub join_token: String,
+    pub nodes: usize,
+    pub max_nodes: usize,
+    pub storage_bytes: u64,
+    pub max_storage_bytes: u64,
+    pub max_upload_bytes: u64,
+    pub retention_secs: u64,
+}
+
 #[derive(Debug)]
-pub struct Rejected(pub StatusCode);
+pub struct Rejected {
+    pub status: StatusCode,
+    pub reason: String,
+}
 
 impl std::fmt::Display for Rejected {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "server answered {}", self.0)
+        write!(f, "server answered {}", self.status)?;
+
+        if !self.reason.is_empty() {
+            write!(f, ": {}", self.reason)?;
+        }
+
+        Ok(())
     }
 }
 
 impl std::error::Error for Rejected {}
+
+fn accepted(response: Response) -> Result<Response> {
+    let status = response.status();
+
+    if status.is_success() {
+        return Ok(response);
+    }
+
+    let reason = response.text().unwrap_or_default().trim().to_string();
+
+    Err(anyhow!(Rejected { status, reason }))
+}
 
 pub struct Client {
     base: String,
@@ -191,6 +227,7 @@ impl Client {
         let registering = url.path().ends_with("/v1/agents/register");
         let headers = request.headers_mut();
 
+        headers.insert(cluster::CLUSTER_HEADER, cluster::id(&self.token).parse()?);
         headers.insert(identity::KEY_HEADER, identity.public_key().parse()?);
         headers.insert(identity::TIME_HEADER, time.to_string().parse()?);
         headers.insert(identity::SIGNATURE_HEADER, signature.parse()?);
@@ -224,16 +261,32 @@ impl Client {
     }
 
     fn send(&self, request: RequestBuilder) -> Result<Response> {
-        let response = match &self.identity {
-            Some(identity) => self.signed(identity, request)?,
-            None => request.bearer_auth(&self.token).send()?,
-        };
+        for attempt in 1..=BUSY_RETRIES {
+            let Some(copy) = request.try_clone() else {
+                break;
+            };
 
-        if response.status().is_success() {
-            Ok(response)
-        } else {
-            Err(anyhow!(Rejected(response.status())))
+            let response = self.attempt(copy)?;
+
+            if response.status() != StatusCode::SERVICE_UNAVAILABLE {
+                return accepted(response);
+            }
+
+            thread::sleep(Duration::from_secs(attempt));
         }
+
+        accepted(self.attempt(request)?)
+    }
+
+    fn attempt(&self, request: RequestBuilder) -> Result<Response> {
+        match &self.identity {
+            Some(identity) => self.signed(identity, request),
+            None => Ok(request.bearer_auth(&self.token).send()?),
+        }
+    }
+
+    pub fn cluster(&self) -> Result<ClusterInfo> {
+        Ok(self.send(self.http.get(self.url("/v1/cluster")))?.json()?)
     }
 
     pub fn register(&self, request: &RegisterRequest) -> Result<RegisterResponse> {
