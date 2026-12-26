@@ -2,7 +2,7 @@
 name = "synapse"
 type = "cli"
 ci = "github"
-language = ""
+language = "rust"
 
 [source_host]
 kind = "github"
@@ -11,3 +11,14 @@ repo = "actionplatform/synapse"
 [release]
 strategy = "semver"
 changelog = "conventional"
+
+[deploy]
+
+[[deploy.targets]]
+name = "dokploy"
+kind = "dokploy"
+run_by = "platform"
+stages = ["server-production"]
+image = "ghcr.io/actionplatform/synapse"
+port = 7878
+health = "/"
