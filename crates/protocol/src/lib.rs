@@ -59,6 +59,9 @@ pub struct NewTask {
     pub image: Option<String>,
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
+    /// Queues the task even when no node of the cluster can run it yet.
+    #[serde(default)]
+    pub wait_for_node: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

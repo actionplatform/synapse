@@ -264,7 +264,7 @@ fn counts_are_limited_per_cluster_and_in_total() {
             arch: "x86_64".into(),
             cpus: 1,
             memory_mb: 1,
-            shell: false,
+            shell: true,
             labels: Vec::new(),
         })
     };

@@ -31,6 +31,15 @@ A [limit](deployment.md#limits) was reached: `413` is the size of one request, `
 
 No agent is claiming them. Check agents are online and not all busy. Increase `--concurrency` or add machines.
 
+Each task reserves its memory limit, so a node with 4 GB runs at most eight tasks of 512 MB. Lower `--memory-mb` of the job, or raise it on the agent if it was set.
+
+## `no node of this cluster ...`
+
+The task was refused with `422` because no node could ever run it. The message says what is missing:
+
+- `has the memory this task asks for`: lower the memory limit of the task or add a larger machine.
+- `accepts this task`: no node has the labels, or none was started with `--allow-shell` for a command.
+
 ## Tasks stay `running` then return to `pending`
 
 The lease expired. The agent was stopped, lost the network or hung for more than 30 seconds without heartbeats. The task is retried automatically, up to 3 attempts.

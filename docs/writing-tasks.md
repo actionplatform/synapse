@@ -16,7 +16,7 @@ A Synapse task is a WebAssembly module that reads files from `/in` and writes fi
 | Network | None |
 | Other filesystem | None |
 | Threads | One core per task. Do not rely on threads |
-| Memory | Up to `memory_mb` (default 512 MB) |
+| Memory | Up to `memory_mb` (default 512 MB), reserved on the node while the task runs |
 | Time | Up to `timeout_secs` (default 300 s) |
 
 Design tasks to be **idempotent and deterministic**: the same inputs should always produce the same output files. Synapse may run a task more than once and keeps only the first successful result.

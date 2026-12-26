@@ -52,6 +52,7 @@ synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --
 | `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
 | `--label` | none | Extra label for `runs-on`, repeatable |
 | `--concurrency` | CPU count | Number of tasks to run in parallel |
+| `--memory-mb` | total memory | Memory offered to tasks. The limits of the tasks running at once never add up to more |
 
 The agent detects OS, architecture, CPU count and total memory automatically. By default it runs one task per core. Lower `--concurrency` on a machine you also use; roughly half your core count is a reasonable start.
 
@@ -123,7 +124,7 @@ synapse submit --module image-resize.wasm --input ./imgs --out ./resized --batch
 | `--out` | required | Directory for downloaded results (created if missing) |
 | `--batch` | `4` | Input files per task |
 | `--args` | `image-resize /in /out 256` | Command line given to the module, split on whitespace |
-| `--memory-mb` | `512` | Memory limit per task |
+| `--memory-mb` | `512` | Memory limit per task. Refused when no node has that much |
 | `--timeout-secs` | `300` | Wall-clock limit per task |
 
 Behaviour:

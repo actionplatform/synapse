@@ -79,7 +79,7 @@ The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, 
 ## Design principles
 
 1. **Agents initiate every connection.** Nothing connects inward to a device, so NAT and home routers need no configuration.
-2. **Pull, not push.** An agent asks for work when it has capacity. Fast machines naturally take more.
+2. **Pull, not push.** An agent asks for work when it has capacity. Fast machines naturally take more. The server offers only tasks that fit the node.
 3. **The runtime enforces limits.** A task cannot exceed its memory, CPU budget or time, regardless of what the module does.
 4. **Tasks are idempotent units.** The server may run a task more than once, and only the result of the current attempt counts.
 5. **One artifact everywhere.** A WebAssembly module runs unchanged on every OS and CPU the agent supports.

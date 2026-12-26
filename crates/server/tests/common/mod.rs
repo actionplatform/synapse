@@ -27,7 +27,11 @@ pub fn node(base: &str, join: &str) -> Client {
 }
 
 pub fn enroll(client: &Client, name: &str) -> String {
-    let request = RegisterRequest {
+    client.register(&machine(name)).unwrap().agent_id
+}
+
+pub fn machine(name: &str) -> RegisterRequest {
+    RegisterRequest {
         name: name.into(),
         os: "linux".into(),
         arch: "x86_64".into(),
@@ -35,9 +39,7 @@ pub fn enroll(client: &Client, name: &str) -> String {
         memory_mb: 1024,
         shell: true,
         labels: Vec::new(),
-    };
-
-    client.register(&request).unwrap().agent_id
+    }
 }
 
 pub fn agent(base: &str, owner: &Client) -> (Client, String) {
@@ -62,6 +64,7 @@ pub fn spec(job: &str, module_sha: &str) -> NewTask {
         runs_on: Vec::new(),
         image: None,
         env: Default::default(),
+        wait_for_node: false,
     }
 }
 

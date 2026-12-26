@@ -9,12 +9,12 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 0 | **Spike:** minimal server, agent, Wasmtime with limits, one real task, measurement | Core loop done. Speed-up measurement across real machines pending |
 | 1 | Server and agent in Rust | Done |
 | 2 | Device registration and heartbeat | Done, with a key pair per node |
-| 3 | CPU and RAM detection, declared capacity | Detection done. Capacity-aware placement pending |
+| 3 | CPU and RAM detection, declared capacity | Done. Tasks are [placed](scheduling-and-reliability.md#placement) by declared memory and refused at submission when no node can run them |
 | 4 | Isolated WebAssembly execution with limits | Done |
 | 5 | Queue, lease, retries, deduplication | Done. Backoff and jitter, graceful `unknown` window pending |
 | 6 | Input and output storage | Done, in memory or in PostgreSQL |
 | 7 | CLI for submitting tasks | Done |
-| 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Done in the [SDK](python-sdk.md). Server-side rejection, CPU limits and server-side keys pending |
+| 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Done in the [SDK](python-sdk.md). CPU limits and server-side keys pending |
 | 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Pending |
 | 10 | Device revocation and threat model for third-party nodes | Revocation and isolated clusters done. Threat model pending |
 | 11 | Dashboard | Basic read-only dashboard done |
@@ -29,8 +29,7 @@ Highest value, in order:
 2. **Tests** for lease expiry, deduplication and an end-to-end multi-agent run.
 3. **TLS** (see [Security](security.md)).
 4. **Configurable task splitting** in `submit`.
-5. **Capacity-aware placement:** match each task's memory limit against a node's declared memory, and fail fast at submit time when no node can run it.
-6. **Retry backoff and jitter**, and a quarantine for tasks that repeatedly fail.
+5. **Retry backoff and jitter**, and a quarantine for tasks that repeatedly fail.
 
 ## Spike success criterion
 

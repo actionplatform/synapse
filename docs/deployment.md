@@ -130,7 +130,7 @@ When a cluster is full, its oldest jobs that finished more than 10 minutes ago a
 | Daily-use laptop | Half the cores |
 | Raspberry Pi | 2 to 3 |
 
-Also consider memory: each running task can use up to its `memory_mb` limit.
+Memory also limits it: the server reserves the `memory_mb` limit of each running task and stops at the memory the agent declared. An agent offers all the memory of the machine. Pass `--memory-mb` to keep some for yourself.
 
 ## Building for another platform
 

@@ -24,6 +24,7 @@ pub struct Config {
     pub token: String,
     pub name: Option<String>,
     pub concurrency: Option<usize>,
+    pub memory_mb: Option<u64>,
     pub allow_shell: bool,
     pub labels: Vec<String>,
     pub key_file: Option<PathBuf>,
@@ -43,6 +44,10 @@ fn slots(requested: Option<usize>) -> usize {
     requested
         .unwrap_or_else(|| thread::available_parallelism().map_or(1, |cores| cores.get()))
         .max(1)
+}
+
+fn declared_memory(requested: Option<u64>, total: u64) -> u64 {
+    requested.map_or(total, |requested| requested.min(total))
 }
 
 fn join_token(token: &str) -> Result<String> {
@@ -95,7 +100,7 @@ pub fn run(config: Config) -> Result<()> {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
-        memory_mb: system.total_memory() / (1024 * 1024),
+        memory_mb: declared_memory(config.memory_mb, system.total_memory() / (1024 * 1024)),
         shell: config.allow_shell,
         labels: labels(&config),
     };
