@@ -135,7 +135,7 @@ Behaviour:
 5. Prints a per-node summary and the overall throughput.
 6. Exits with an error if any task failed.
 
-Current limitation: `submit` only picks up files ending in `.png` from `--input`. The first argument in `--args` is the program name the module sees as `argv[0]`.
+`submit` sends every file in `--input`, skipping hidden files and subdirectories. The first argument in `--args` is the program name the module sees as `argv[0]`.
 
 ## `synapse-bench`
 
