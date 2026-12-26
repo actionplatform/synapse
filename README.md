@@ -41,7 +41,7 @@ You need Rust 1.98 or newer on each machine that builds the binary.
 ```bash
 git clone https://github.com/actionplatform/synapse.git
 cd synapse
-cargo install --path crates/cli
+cargo install --path apps/cli
 ```
 
 ### 1. Start the server

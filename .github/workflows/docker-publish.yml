@@ -3,7 +3,7 @@ name: Package Docker
 on:
   pull_request:
     branches: [master]
-    paths: [Dockerfile, .dockerignore, Cargo.toml, Cargo.lock, crates/**, .github/workflows/docker-publish.yml]
+    paths: [Dockerfile, .dockerignore, Cargo.toml, Cargo.lock, crates/**, apps/cli/**, .github/workflows/docker-publish.yml]
   release:
     types: [published]
   workflow_dispatch:
