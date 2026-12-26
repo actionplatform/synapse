@@ -139,6 +139,7 @@ Optional fields:
 | `command` | none | Shell command to run in place of a module |
 | `runs_on` | `[]` | Labels the node must have |
 | `image` | none | Container image of the command |
+| `shell` | `sh` | Shell of the command, `sh` or `cmd`. `cmd` needs a Windows node |
 | `env` | `{}` | Environment variables of the command |
 | `wait_for_node` | `false` | Queue the task even if no node can run it yet |
 | `validate` | `false` | [Compare the results](scheduling-and-reliability.md#validating-results) of different nodes. Not for commands |

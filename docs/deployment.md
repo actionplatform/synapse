@@ -160,6 +160,18 @@ cargo build --release -p synapse-cli
 
 The tasks (`.wasm` files) need no rebuilding. They run unchanged on every platform. Only the `synapse` binary is platform specific.
 
+### Updating a Windows agent
+
+An agent up to 0.4.0 runs commands with `cmd` and does not update itself. To move it to a newer version:
+
+1. Close the Synapse Agent window. Windows does not replace a program that is running.
+2. Run the new [installer](https://github.com/actionplatform/synapse/releases/latest/download/Synapse-Setup.exe) over the old one. Enter the join token again, and tick the box that allows remote commands.
+3. Start the agent. The node keeps its key and its name in the cluster.
+
+From the Windows archive instead, replace `synapse.exe` and keep `busybox.exe` in the same directory. When you build Synapse yourself, `packaging/windows/shell.sh <directory>` downloads the pinned `busybox.exe` and checks its SHA-256.
+
+`busybox.exe` is [busybox-w32](https://github.com/rmyorston/busybox-w32), a separate program under the GPL version 2. Its licence is installed with it and its source is published with each release. Synapse stays under the Apache License 2.0.
+
 ### Cross-compiling to Windows from macOS or Linux
 
 Homebrew no longer provides bottles for Intel Macs, so the simplest route is the prebuilt [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) toolchain with Rust's `x86_64-pc-windows-gnullvm` target.

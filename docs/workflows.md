@@ -33,6 +33,7 @@ synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 | `needs` | none | Job or list of jobs that must succeed first |
 | `runs-on` | any | Label or list of labels the agent must have |
 | `image` | none | Container image. The job runs inside it with `sh -ec`, on an agent with Docker |
+| `shell` | `sh` | `sh`, or `cmd` for commands written for the Windows command interpreter. `cmd` jobs go only to Windows agents and cannot have `image` |
 | `memory` | none | Memory the job needs, `512m` or `8g`. Only agents with that much free run it; with `image` it is also the container limit |
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
@@ -49,7 +50,40 @@ jobs:
       - run: npx jest --shard=$SYNAPSE_SHARD/$SYNAPSE_SHARDS
 ```
 
-With `image` the same job behaves the same on Windows, macOS and Linux. Without it the command runs on the host shell, where Windows uses `%SYNAPSE_SHARD%` instead of `$SYNAPSE_SHARD`.
+With `image` a job uses the same tools on Windows, macOS and Linux.
+
+## One workflow on every system
+
+Without `image` each agent picks the shell of its system, with nothing to configure:
+
+| Agent | Shell | Tools |
+|---|---|---|
+| Linux | `sh` of the system | The ones installed, GNU on most distributions |
+| macOS | `sh` of the system | The BSD ones of macOS |
+| Windows | `busybox.exe`, installed beside `synapse.exe` | The ones in BusyBox: `sleep`, `grep`, `sed`, `awk`, `find`, `tar`, `gzip` and many more |
+
+Variables, `$(...)`, pipes, loops, redirections, `/dev/null`, `/tmp` and exit codes work the same on all three. On Windows the agent creates `\tmp` on the drive of its temporary directory, normally `C:\tmp`.
+
+What stays different:
+
+- Options that only GNU tools have. On macOS `sed -i` needs a suffix (`sed -i ''`), `date -d`, `readlink -f` on old versions, `stat -c` and `grep -P` are missing. BusyBox has the common options only. Options from the POSIX standard work everywhere.
+- Bash syntax, such as arrays. The shell is `sh`; on Windows `bash` also starts the BusyBox shell.
+- Programs. The shell does not bring `git`, `node`, `python` or `docker`: the machine must have them.
+- On Windows `uname -s` prints `Windows_NT`, `chmod` does not change who can use a file, and paths look like `C:/Users/you`.
+
+Use `image` when a job needs the exact same tools everywhere, or `runs-on` to choose the system.
+
+A job written for the Windows command interpreter says so:
+
+```yaml
+jobs:
+  legacy:
+    shell: cmd
+    steps:
+      - run: echo %SYNAPSE_SHARD% of %SYNAPSE_SHARDS%
+```
+
+The server must know the field too: an older server drops it, and the job runs in `sh`.
 
 ## Labels
 
