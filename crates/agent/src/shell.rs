@@ -5,7 +5,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 
 pub const LOG_NAME: &str = "output.log";
 
@@ -18,6 +18,10 @@ pub struct Script<'a> {
 }
 
 pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration) -> Result<String> {
+    if let Some(image) = script.image.filter(|image| image.starts_with('-')) {
+        bail!("{image:?} is not an image name");
+    }
+
     let file = File::create(log)?;
 
     let mut command = match script.image {
