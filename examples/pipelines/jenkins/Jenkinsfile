@@ -1,0 +1,32 @@
+pipeline {
+    agent { label 'docker' }
+
+    options {
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    environment {
+        SYNAPSE_TOKEN = credentials('synapse-admin-token')
+    }
+
+    stages {
+        stage('Render') {
+            steps {
+                sh '''
+                    repository=$(echo "$GIT_URL" | sed -E 's#^.*github\\.com[:/]##; s#\\.git$##')
+                    sed -e "s|@REPOSITORY@|$repository|g" -e "s|@COMMIT@|$GIT_COMMIT|g" \
+                        examples/pipelines/ci/commit.yml > synapse-ci.yml
+                '''
+            }
+        }
+
+        stage('Run on the cluster') {
+            steps {
+                sh '''
+                    docker run --rm -e SYNAPSE_SERVER -e SYNAPSE_TOKEN -v "$PWD:/work:ro" -w /work \
+                        ghcr.io/actionplatform/synapse:0.4.0 workflow synapse-ci.yml
+                '''
+            }
+        }
+    }
+}

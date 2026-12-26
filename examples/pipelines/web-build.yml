@@ -1,0 +1,12 @@
+jobs:
+  web:
+    image: node:22
+    memory: 2g
+    timeout-secs: 900
+    steps:
+      - run: git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
+      - run: cd src/apps/githubpage
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: test -f out/index.html
+      - run: du -sh out

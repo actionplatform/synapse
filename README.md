@@ -15,11 +15,19 @@ One Rust binary runs WebAssembly, shell and Docker work across macOS, Linux and 
 [![Latest release](https://img.shields.io/github/v/release/actionplatform/synapse)](https://github.com/actionplatform/synapse/releases/latest)
 [![License](https://img.shields.io/github/license/actionplatform/synapse)](LICENSE)
 
-[Website](https://actionplatform.github.io/synapse/) · [Documentation](https://actionplatform.github.io/synapse/docs/) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
+[Website](https://actionplatform.github.io/synapse/) · [Documentation](https://actionplatform.github.io/synapse/docs/) · [Pipeline examples](#pipeline-examples) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
 
 </div>
 
 ---
+
+## Pipeline examples
+
+[`examples/pipelines`](examples/pipelines) has pipelines you can run as they are: sharded tests, version and operating system matrices, a web build, a Docker image and a build, test and package chain. It also shows how to call Synapse from [GitHub Actions](examples/pipelines/github-actions/synapse.yml) and [Jenkins](examples/pipelines/jenkins/Jenkinsfile).
+
+```bash
+synapse workflow examples/pipelines/sharded-tests.yml
+```
 
 ## Why Synapse
 
