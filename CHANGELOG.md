@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0 — 2026-12-26
+
+### Features
+- **cli:** submit any input file, not only PNG (#24) (#25)
+- show the output of running tasks while they run (#22)
+- **sdk:** add the Python SDK (#23)
+
 ## v0.3.0 — 2026-12-26
 
 ### Features
