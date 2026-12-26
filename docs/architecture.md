@@ -58,6 +58,10 @@ Without a database, state is lost when the server restarts. With one, the server
 - Runs a heartbeat thread for each running task.
 - Re-registers automatically if the server forgets it, and retries registration with backoff (1 s up to 15 s).
 
+### Browser worker (`crates/server/src/worker`)
+
+Plain JavaScript modules embedded in the server and served at `/join` and `/worker/`. The page takes tasks with the same requests as the agent and runs each one in its own Web Worker. See [Browser worker](browser-worker.md).
+
 ### Runtime (`crates/runtime`)
 
 A thin wrapper over Wasmtime that enforces memory, fuel and wall-clock limits and exposes two directories to the guest. See [Runtime and sandbox](runtime-and-sandbox.md).
@@ -76,7 +80,7 @@ The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, 
 2. **Pull, not push.** An agent asks for work when it has capacity. Fast machines naturally take more.
 3. **The runtime enforces limits.** A task cannot exceed its memory, CPU budget or time, regardless of what the module does.
 4. **Tasks are idempotent units.** The server may run a task more than once, and only the result of the current attempt counts.
-5. **One artifact everywhere.** A WebAssembly module runs unchanged on every OS and CPU the agent supports.
+5. **One artifact everywhere.** A WebAssembly module runs unchanged on every OS and CPU the agent supports, and in a browser.
 
 ## Task lifecycle
 

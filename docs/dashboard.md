@@ -49,6 +49,10 @@ The dashboard uses the same authenticated API as the CLI:
 
 The page itself (`GET /`) is served without authentication, but contains no data. Everything sensitive is behind the token.
 
+## Joining from a browser
+
+The dashboard only shows the cluster. To make a browser work for it, open `/join` with the join token. See [Browser worker](browser-worker.md).
+
 ## Limits
 
 - The token is kept in the browser's `localStorage`. Do not use the dashboard on a shared computer.

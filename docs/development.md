@@ -8,7 +8,7 @@
 ├── crates/
 │   ├── runtime/            Wasmtime sandbox with limits
 │   ├── protocol/           API types and blocking HTTP client
-│   ├── server/             Queue, leases, API and dashboard (axum)
+│   ├── server/             Queue, leases, API, dashboard and browser worker (axum)
 │   ├── agent/              Long-poll worker
 │   ├── cli/                The `synapse` binary
 │   └── bench/              Local benchmark harness (`synapse-bench`)
@@ -109,8 +109,22 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 | New CLI command | `Command` enum and function in `crates/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
 | Dashboard change | `crates/server/src/dashboard.html` (embedded at build time) |
+| Browser worker | `crates/server/src/worker/`. List new files in `crates/server/src/worker.rs` |
 | Agent behaviour | `crates/agent/src/lib.rs` |
 
 ## Tests
 
-There is no automated test suite yet. Adding unit tests for the lease and retry logic in the server, and an end-to-end test that boots a server and two agents, are the highest-value next steps.
+```bash
+cargo test --workspace
+```
+
+The tests of the server run again on PostgreSQL when `SYNAPSE_TEST_DATABASE_URL` is set.
+
+The browser worker is tested with Node 24, without a browser. The tests compile a small task with `rustc`, run it under every limit, and join a real server:
+
+```bash
+cargo build -p synapse-cli
+SYNAPSE_BIN=target/debug/synapse node --test crates/server/tests/worker/*.test.mjs
+```
+
+The page itself (`index.html` and `page.js`) has no automated test. After changing it, open `/join` and run a job.
