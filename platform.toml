@@ -50,3 +50,20 @@ kind = "github-release"
 run_by = "github_actions"
 workflow = "android.yml"
 stages = ["release-production"]
+
+[[deploy.targets]]
+name = "dashboard"
+kind = "dokploy"
+run_by = "platform"
+stages = ["web-production"]
+image = "ghcr.io/actionplatform/synapse-dashboard"
+port = 3000
+health = "/nodes"
+
+[[deploy.targets]]
+name = "dashboard-image"
+kind = "docker"
+run_by = "github_actions"
+workflow = "dashboard-image.yml"
+image = "ghcr.io/actionplatform/synapse-dashboard"
+stages = ["release-production"]
