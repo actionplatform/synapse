@@ -44,6 +44,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
     lint {
         abortOnError = true
     }
