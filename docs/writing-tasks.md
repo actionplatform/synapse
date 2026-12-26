@@ -19,6 +19,8 @@ A Synapse task is a WebAssembly module that reads files from `/in` and writes fi
 | Memory | Up to `memory_mb` (default 512 MB), reserved on the node while the task runs |
 | Time | Up to `timeout_secs` (default 300 s) |
 
+A [browser](browser-worker.md#limits-of-a-task) may also run the task. It gives a task no more memory than its owner shares, 512 MB by default, and it does not count fuel. Keep tasks small if browsers are part of the cluster.
+
 Design tasks to be **idempotent and deterministic**: the same inputs should always produce the same output files. Synapse may run a task more than once and keeps only the first successful result.
 
 ## Example in Rust

@@ -26,7 +26,7 @@ Any random token of 32 to 256 visible ASCII characters works, except one that st
 
 The join token is `syn_join_` plus the HMAC-SHA256, in hex, of `synapse join v1` with the admin token as the key.
 
-The dashboard page at `GET /` is the only unauthenticated route; it contains no data and asks for the token in the browser.
+The dashboard at `GET /`, the browser worker at `GET /join` and its files under `GET /worker/` need no authentication. They contain no data and ask for the token in the browser.
 
 ## Errors
 

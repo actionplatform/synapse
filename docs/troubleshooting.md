@@ -27,6 +27,13 @@ A [limit](deployment.md#limits) was reached: `413` is the size of one request, `
 - Confirm a job exists: tasks only become available after `POST /ready`, which `submit` does after uploading all inputs.
 - If you restarted the server, agents re-register on their next poll. Wait a few seconds.
 
+## A browser does not join
+
+- `The server refused this browser`: the join token is from another cluster, the clock of the device is wrong by more than five minutes, or its key was revoked.
+- The state shows `paused, page hidden`: the page takes tasks only while it is visible.
+- `runtime error: the module needs more memory than the task allows`: raise the memory limit of the task.
+- Behind a proxy, `/join`, `/worker/` and `/v1/` must all reach the server.
+
 ## Tasks stay `pending`
 
 No agent is claiming them. Check agents are online and not all busy. Increase `--concurrency` or add machines.
