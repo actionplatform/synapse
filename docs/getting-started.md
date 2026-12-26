@@ -105,7 +105,13 @@ agent-b                   4        835ms
 
 ## 5. Watch it live
 
-Open `http://MACHINE_1_IP:7878/` in a browser and enter the admin token. See [Dashboard](dashboard.md).
+List the machines with `synapse nodes`, and read the progress of the recent jobs from the API:
+
+```bash
+curl -H "Authorization: Bearer $SYNAPSE_TOKEN" http://MACHINE_1_IP:7878/v1/jobs
+```
+
+See [HTTP API](protocol-api.md#get-v1jobs).
 
 ## Shortcuts
 

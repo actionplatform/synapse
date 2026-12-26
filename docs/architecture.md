@@ -4,7 +4,7 @@ Synapse has three roles that all ship in one binary, `synapse`:
 
 | Role | Command | Responsibility |
 |---|---|---|
-| Server | `synapse server` | Holds the queue, modules, inputs, outputs and node registry. Serves the API and dashboard |
+| Server | `synapse server` | Holds the queue, modules, inputs, outputs and node registry. Serves the API and the browser worker page |
 | Agent | `synapse agent` | Runs on each machine. Pulls tasks, executes them in a sandbox, uploads results |
 | Client | `synapse submit`, `synapse nodes` | Submits jobs and inspects the cluster |
 

@@ -10,7 +10,7 @@ const FEATURES = [
   { icon: Box, title: "WebAssembly tasks", text: "One task.wasm runs on x86, ARM, macOS, Linux and Windows. No per-OS builds and no container images." },
   { icon: Lock, title: "Sandboxed and capped", text: "Memory, fuel and wall-clock limits are enforced by Wasmtime. A task only sees the two folders you hand it." },
   { icon: RefreshCw, title: "Leases and retries", text: "A lost machine loses its lease and the task returns to the queue. The first valid result wins; duplicates are dropped." },
-  { icon: Gauge, title: "Built-in dashboard", text: "Nodes, jobs and per-task progress in one page served by the server itself. Nothing else to install." },
+  { icon: Gauge, title: "Plain HTTP API", text: "Nodes, jobs, per-task progress and live logs over HTTP, for your own tools and scripts." },
   { icon: Cpu, title: "One binary", text: "A single synapse executable is the server, the agent and the CLI. Cross-compiles to Windows." },
 ];
 
@@ -41,7 +41,7 @@ export default function Home() {
           <Reveal>
             <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Open source · self-hosted · early spike</div>
             <h1 className="mt-4 max-w-[18ch] text-4xl font-semibold leading-[1.05] tracking-tight md:text-6xl">Turn every idle machine into one private compute cluster.</h1>
-            <p className="mt-5 max-w-[58ch] text-base text-secondary md:text-lg">Old laptops, a Raspberry Pi, a home server, a Windows desktop. One binary, one dashboard, no Docker, no Kubernetes.</p>
+            <p className="mt-5 max-w-[58ch] text-base text-secondary md:text-lg">Old laptops, a Raspberry Pi, a home server, a Windows desktop. One binary, no Docker, no Kubernetes.</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/docs/getting-started/"><Button size="lg">Get started <ArrowRight className="size-4" strokeWidth={1.75} /></Button></Link>
               <a href="https://github.com/actionplatform/synapse" target="_blank" rel="noopener noreferrer"><Button size="lg" variant="outline">View on GitHub</Button></a>

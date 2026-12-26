@@ -18,14 +18,13 @@ Synapse turns the computers you already own into a private compute cluster for d
 - **Remote shell commands**, only on agents that opt in with `--allow-shell`.
 - **Live logs.** The output of a running shell or container task can be read while it runs.
 - **Node identity.** Each agent signs its requests with its own Ed25519 key. Keys can be revoked, and a join token derived from the admin token controls enrollment.
-- **Web dashboard**, read-only, showing machines, jobs and tasks.
+- **HTTP API** for machines, jobs, tasks and live logs.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     CLI["synapse submit · run · workflow"] --> S[Synapse server]
-    D["Web dashboard"] --> S
     A1["Agent: macOS"] -- long-poll --> S
     A2["Agent: Windows"] -- long-poll --> S
     A3["Agent: Linux"] -- long-poll --> S
@@ -95,7 +94,7 @@ synapse submit \
 synapse nodes
 ```
 
-`submit` shows progress, downloads the results to `./resized` and prints which machine ran what. Open `http://SERVER_IP:7878/` and enter the admin token to see the dashboard.
+`submit` shows progress, downloads the results to `./resized` and prints which machine ran what. The server is an API only and serves no web interface: follow machines with `synapse nodes` and jobs with [`GET /v1/jobs`](https://actionplatform.github.io/synapse/docs/protocol-api/).
 
 To run your own module, see [Writing tasks](https://actionplatform.github.io/synapse/docs/writing-tasks/).
 
@@ -171,7 +170,7 @@ Read the full [security model and known gaps](https://actionplatform.github.io/s
 - Results are temporary. Finished jobs are deleted after 24 hours by default, or earlier when a cluster runs out of space.
 - By default the queue, modules, inputs and results live in memory, and restarting the server loses them. Set `DATABASE_URL` to [keep them in PostgreSQL](docs/deployment.md#keeping-the-state-in-postgresql).
 - There is no TLS or time-based (cron) scheduling.
-- The dashboard cannot submit or cancel jobs.
+- There is no way to cancel a job.
 - Agents do not install themselves as services. An NSIS installer script for the Windows agent is in [`packaging/windows`](packaging/windows).
 
 Planned work is in the [roadmap](https://actionplatform.github.io/synapse/docs/roadmap/). Feedback is welcome in [issues](https://github.com/actionplatform/synapse/issues).

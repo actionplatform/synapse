@@ -12,7 +12,7 @@ To fill in the token, open `http://SERVER_ADDRESS:7878/join#syn_join_...`. The p
 
 | Setting | Meaning |
 |---|---|
-| Name | How the node appears in `synapse nodes` and in the dashboard |
+| Name | How the node appears in `synapse nodes` |
 | Tasks at once | Each task has its own Web Worker. The default is 1 and the maximum is the number of cores |
 | Memory to share | The server sends tasks while their memory limits add up to no more than this. The default is 512 MB, enough for one task with the default limit. Phones often close a page that uses more |
 
