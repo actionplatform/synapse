@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1 — 2026-12-26
+
+### Bug Fixes
+- hand the server address to the deploy target (#11) (#12)
+
 ## v0.2.0 — 2026-12-26
 
 ### Features
