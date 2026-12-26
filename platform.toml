@@ -38,13 +38,6 @@ image = "ghcr.io/actionplatform/synapse"
 stages = ["release-production"]
 
 [[deploy.targets]]
-name = "downloads"
-kind = "github-release"
-run_by = "github_actions"
-workflow = "release-downloads.yml"
-stages = ["release-production"]
-
-[[deploy.targets]]
 name = "dashboard"
 kind = "dokploy"
 run_by = "platform"
@@ -52,6 +45,7 @@ stages = ["web-production"]
 image = "ghcr.io/actionplatform/synapse-dashboard"
 port = 3000
 health = "/nodes"
+env = "{'SYNAPSE_API': 'https://synapse-server.actionplatform.io'}"
 
 [[deploy.targets]]
 name = "dashboard-image"
