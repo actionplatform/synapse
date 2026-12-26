@@ -170,7 +170,7 @@ The tasks (`.wasm` files) need no rebuilding. They run unchanged on every platfo
 
 ### Updating a Windows agent
 
-An agent up to 0.4.0 runs commands with `cmd` and does not update itself. To move it to a newer version:
+An agent up to 0.5.0 runs commands with `cmd`; the POSIX shell came with 0.5.1. Agents do not update themselves. To move one to a newer version:
 
 1. Close the Synapse Agent window. Windows does not replace a program that is running.
 2. Run the new [installer](https://github.com/actionplatform/synapse/releases/latest/download/Synapse-Setup.exe) over the old one. Enter the join token again, and tick the box that allows remote commands.
