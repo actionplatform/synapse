@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.0 — 2026-12-26
+
+### Features
+- show nodes in a compact table (#18) (#19)
+
+### Docs
+- describe the live task log (#17)
+
 ## v0.3.0 — 2026-12-26
 
 ### Features
