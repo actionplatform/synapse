@@ -1,0 +1,17 @@
+jobs:
+  python-3-9:
+    image: python:3.9
+    steps: &test
+      - run: |
+          git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
+          cd src/sdk/python
+          python --version
+          python -m unittest discover -s tests -t .
+
+  python-3-11:
+    image: python:3.11
+    steps: *test
+
+  python-3-13:
+    image: python:3.13
+    steps: *test
