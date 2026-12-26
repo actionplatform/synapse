@@ -1,0 +1,12 @@
+jobs:
+  test:
+    image: python:3.13
+    shards: 3
+    timeout-secs: 600
+    steps:
+      - run: |
+          git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
+          cd src/sdk/python
+          files=$(ls tests/test_*.py | awk -v shards="$SYNAPSE_SHARDS" -v shard="$SYNAPSE_SHARD" '(NR - 1) % shards == shard - 1')
+          echo "shard $SYNAPSE_SHARD of $SYNAPSE_SHARDS:" $files
+          python -m unittest $files

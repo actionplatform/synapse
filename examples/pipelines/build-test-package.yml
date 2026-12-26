@@ -1,0 +1,25 @@
+jobs:
+  build:
+    image: python:3.13
+    steps:
+      - run: git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
+      - run: python -m compileall -q src/sdk/python/synapse
+
+  test:
+    needs: build
+    image: python:3.13
+    shards: 2
+    steps:
+      - run: |
+          git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
+          cd src/sdk/python
+          files=$(ls tests/test_*.py | awk -v shards="$SYNAPSE_SHARDS" -v shard="$SYNAPSE_SHARD" '(NR - 1) % shards == shard - 1')
+          python -m unittest $files
+
+  package:
+    needs: [build, test]
+    image: python:3.13
+    steps:
+      - run: git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
+      - run: python -m pip wheel --quiet --no-deps --wheel-dir dist ./src/sdk/python
+      - run: sha256sum dist/*.whl
