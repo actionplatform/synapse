@@ -12,6 +12,12 @@ repo = "actionplatform/synapse"
 strategy = "semver"
 changelog = "conventional"
 
+[components.python-sdk]
+path = "sdk/python"
+
+[components.githubpage]
+path = "apps/githubpage"
+
 [deploy]
 
 [[deploy.targets]]
