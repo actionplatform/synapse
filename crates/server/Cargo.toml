@@ -1,0 +1,13 @@
+[package]
+name = "synapse-server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = "0.8"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+synapse-protocol = { path = "../protocol" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
