@@ -5,6 +5,7 @@ members = [
     "crates/runtime",
     "crates/server",
     "crates/agent",
+    "crates/android",
     "crates/cli",
     "crates/bench",
 ]
