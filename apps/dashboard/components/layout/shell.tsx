@@ -6,7 +6,6 @@ import { useEffect, type ReactNode } from "react";
 import { PageLoader } from "@/components/ui/loader";
 import { ClusterProvider, useCluster } from "@/lib/cluster";
 
-import { BottomNav } from "./bottom-nav";
 import { Login } from "./login";
 import { DESTINATIONS, pageActive } from "./nav";
 import { Sidebar } from "./sidebar";
@@ -33,13 +32,11 @@ function Frame({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-background md:flex">
       <Sidebar />
 
-      <main className="min-h-screen min-w-0 pb-[calc(88px+env(safe-area-inset-bottom))] md:flex-1 md:pb-0">
-        <div className="page-in w-full min-w-0 px-4 py-5 md:px-8 md:py-8 xl:px-9 xl:pt-9 xl:pb-16" key={pathname}>
+      <main className="min-h-screen min-w-0 md:flex-1">
+        <div className="page-in w-full min-w-0 px-4 py-5 md:px-6 md:py-6 xl:px-8 xl:py-8" key={pathname}>
           {children}
         </div>
       </main>
-
-      <BottomNav />
     </div>
   );
 }

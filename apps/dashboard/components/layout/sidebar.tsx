@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -51,12 +51,50 @@ function useRail() {
   return { expanded, toggle };
 }
 
+function Connection({ error, compact }: { error: string; compact?: boolean }) {
+  const label = error || "Connected";
+
+  return (
+    <span role="status" title={label} className={cn("flex items-center gap-2 text-xs", compact ? "justify-center py-1" : "px-3 py-1", error ? "text-status-bad" : "text-secondary")}>
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", error ? "bg-status-bad" : "bg-status-ok")} />
+      <span className={compact ? "sr-only" : "truncate"}>{label}</span>
+    </span>
+  );
+}
+
+function useDrawer(pathname: string) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return { open, setOpen };
+}
+
 export function Sidebar() {
   const pathname = usePathname();
   const { error, logout } = useCluster();
   const { expanded, toggle } = useRail();
+  const drawer = useDrawer(pathname);
 
-  const item = cn("relative flex shrink-0 items-center rounded-[10px] transition-colors", focus, expanded ? "h-10 w-full gap-3 px-3 text-sm" : "h-10 w-14 justify-center");
+  const item = cn("relative flex shrink-0 items-center rounded-lg transition-colors", focus, expanded ? "h-10 w-full gap-3 px-3 text-sm" : "h-10 w-14 justify-center");
   const Toggle = expanded ? PanelLeftClose : PanelLeftOpen;
 
   return (
@@ -94,8 +132,8 @@ export function Sidebar() {
             })}
           </nav>
 
-          <div className={cn("mt-3.5 flex flex-col gap-1.5", !expanded && "items-center")}>
-            {expanded && <span className={cn("px-3 font-mono text-[11px]", error ? "text-status-bad" : "text-muted-foreground")}>{error || "connected"}</span>}
+          <div className={cn("mt-3.5 flex flex-col gap-1.5 border-t border-border pt-3", !expanded && "items-center")}>
+            <Connection error={error} compact={!expanded} />
 
             <Tooltip label={expanded ? "Collapse menu" : "Expand menu"} shortcut={SHORTCUT} className={expanded ? "flex" : undefined}>
               <button type="button" aria-expanded={expanded} onClick={toggle} className={cn(item, idle)}>
@@ -112,15 +150,59 @@ export function Sidebar() {
         </div>
       </div>
 
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b border-border bg-sidebar pr-1.5 pl-4 md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b border-border bg-sidebar px-1.5 md:hidden">
+        <button type="button" aria-label="Open menu" aria-expanded={drawer.open} onClick={() => drawer.setOpen(true)} className={cn("flex size-11 items-center justify-center rounded-lg", idle, focus)}>
+          <Menu className="size-[18px]" strokeWidth={1.75} />
+        </button>
         <Logo />
         <span className="text-[15px] font-semibold">synapse</span>
-        <span className={cn("ml-auto font-mono text-[11px]", error ? "text-status-bad" : "text-muted-foreground")}>{error || "connected"}</span>
-
-        <button type="button" aria-label="Sign out" onClick={logout} className={cn("flex size-11 items-center justify-center rounded-md", idle, focus)}>
-          <LogOut className="size-[18px]" strokeWidth={1.75} />
-        </button>
+        <span className="ml-auto">
+          <Connection error={error} />
+        </span>
       </header>
+
+      {drawer.open && (
+        <div className="fixed inset-0 z-40 bg-background/80 md:hidden" onClick={() => drawer.setOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Menu" className="flex h-full w-[260px] flex-col border-r border-border bg-sidebar p-3" onClick={(event) => event.stopPropagation()}>
+            <div className="flex h-10 items-center justify-between pl-1.5">
+              <span className="flex items-center gap-2.5 text-[15px] font-semibold">
+                <Logo className="size-6" />
+                synapse
+              </span>
+
+              <button type="button" autoFocus aria-label="Close menu" onClick={() => drawer.setOpen(false)} className={cn("flex size-10 items-center justify-center rounded-lg", idle, focus)}>
+                <X className="size-[18px]" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <nav aria-label="Main" className="mt-3 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+              {DESTINATIONS.map(({ href, label, icon: Icon }) => {
+                const active = pageActive(pathname, href);
+
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => drawer.setOpen(false)}
+                    className={cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm", focus, active ? "bg-surface-selected text-foreground" : idle)}
+                  >
+                    <Icon className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <div className="flex flex-col gap-1.5 border-t border-border pt-3">
+              <button type="button" onClick={logout} className={cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm", idle, focus)}>
+                <LogOut className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

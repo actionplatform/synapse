@@ -46,25 +46,25 @@
 
 :root {
   color-scheme: dark;
-  --background: #0b0b0c;
-  --sidebar: #111112;
+  --background: #0c0c0e;
+  --sidebar: #101012;
   --app-sidebar: #0e0e0f;
-  --surface: #151516;
+  --surface: #141416;
   --surface-hover: #1c1c1e;
   --surface-selected: #242426;
   --surface-control: #19191b;
   --input: #0d0d0e;
-  --border: #303033;
+  --border: #29292d;
   --border-hover: #3c3c40;
   --border-subtle: #28282a;
   --text-primary: #f4f4f5;
-  --text-secondary: #b5b5b9;
+  --text-secondary: #a1a1aa;
   --text-muted: #99999f;
   --text-disabled: #5c5c62;
   --action-primary: #f4f4f5;
   --action-primary-hover: #e4e4e7;
   --action-primary-text: #0b0b0c;
-  --status-ok: #69db9a;
+  --status-ok: #4ade80;
   --status-warn: #f2ca71;
   --status-bad: #ff8d90;
   --status-run: #60a5fa;
