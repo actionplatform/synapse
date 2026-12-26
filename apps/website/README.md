@@ -2,7 +2,7 @@
 
 Landing page and documentation for Synapse. Next.js static export, Tailwind CSS 4.
 
-The docs are the Markdown files in `../docs`, read at build time. `../docs/index.json` defines the sidebar groups, page order, titles and descriptions. To add a page, create the `.md` file and list it in `index.json`.
+The docs are the Markdown files in `../../docs`, read at build time. `../../docs/index.json` defines the sidebar groups, page order, titles and descriptions. To add a page, create the `.md` file and list it in `index.json`.
 
 ```bash
 npm install
