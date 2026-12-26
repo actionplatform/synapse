@@ -5,16 +5,17 @@
 ```text
 .
 ├── Cargo.toml              Workspace
+├── apps/
+│   ├── android/            Android app (Kotlin, Gradle)
+│   ├── cli/                The `synapse` binary
+│   └── githubpage/         Documentation site
 ├── crates/
 │   ├── runtime/            Wasmtime sandbox with limits
 │   ├── protocol/           API types and blocking HTTP client
 │   ├── server/             Queue, leases, API, dashboard and browser worker (axum)
 │   ├── agent/              Long-poll worker
 │   ├── android/            The agent as a native library for the app
-│   ├── cli/                The `synapse` binary
 │   └── bench/              Local benchmark harness (`synapse-bench`)
-├── apps/
-│   └── android/            Android app (Kotlin, Gradle)
 ├── examples/
 │   └── image-resize/       WebAssembly task (separate workspace)
 ├── docs/                   This documentation
@@ -110,7 +111,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 | Task | Where |
 |---|---|
 | New API endpoint | Route and handler in `crates/server/src/lib.rs`, client method and types in `crates/protocol/src/lib.rs` |
-| New CLI command | `Command` enum and function in `crates/cli/src/main.rs` |
+| New CLI command | `Command` enum and function in `apps/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
 | Dashboard change | `crates/server/src/dashboard.html` (embedded at build time) |
 | Android rule | `Rules.kt`, `Sensors.kt` and `Settings.kt` in `apps/android/app/src/main/kotlin` |

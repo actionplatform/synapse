@@ -80,7 +80,7 @@ A thin wrapper over Wasmtime that enforces memory, fuel and wall-clock limits an
 
 Shared request and response types plus a blocking HTTP client used by the agent and the CLI. See [Protocol and API](protocol-api.md).
 
-### CLI (`crates/cli`)
+### CLI (`apps/cli`)
 
 The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `revoke`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
 

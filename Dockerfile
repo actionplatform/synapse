@@ -4,6 +4,7 @@ WORKDIR /src
 
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY apps/cli ./apps/cli
 RUN cargo build --release --locked -p synapse-cli
 
 FROM debian:bookworm-slim
