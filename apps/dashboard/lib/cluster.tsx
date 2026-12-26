@@ -29,6 +29,8 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     token.clear();
     setSession("");
+    setNodes([]);
+    setJobs([]);
   }, []);
 
   const login = useCallback((value: string) => {
@@ -38,13 +40,23 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
+    const current = token.get();
+
     try {
       const [nextNodes, nextJobs] = await Promise.all([api.nodes(), api.jobs()]);
+
+      if (token.get() !== current) {
+        return;
+      }
 
       setNodes(nextNodes);
       setJobs(nextJobs);
       setError("");
     } catch (failure) {
+      if (token.get() !== current) {
+        return;
+      }
+
       if (failure instanceof Unauthorized) {
         setDenied(failure.message);
         logout();

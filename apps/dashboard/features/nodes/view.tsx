@@ -1,6 +1,6 @@
 "use client";
 
-import { Monitor } from "lucide-react";
+import { Monitor, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/layout/page";
@@ -12,6 +12,8 @@ import { api, online, type Node } from "@/lib/api";
 import { useCluster } from "@/lib/cluster";
 import { cn } from "@/lib/utils";
 
+import { AddMachine } from "./add-machine";
+
 const DOTS: Record<string, string> = { online: "bg-status-ok", busy: "bg-status-run", unknown: "bg-status-warn", lost: "bg-status-bad" };
 
 const sum = (nodes: Node[], key: "cpus" | "memory_mb" | "running" | "completed") => nodes.reduce((total, node) => total + node[key], 0);
@@ -20,6 +22,7 @@ export function NodesView() {
   const { nodes, refresh } = useCluster();
   const active = nodes.filter(online);
 
+  const [adding, setAdding] = useState(false);
   const [target, setTarget] = useState<Node | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -44,9 +47,17 @@ export function NodesView() {
     }
   };
 
+  const add = (
+    <Button onClick={() => setAdding(true)}>
+      <Plus /> Add a machine
+    </Button>
+  );
+
   return (
     <>
-      <PageHeader title="Nodes" description="Computers connected to the server." />
+      <PageHeader title="Nodes" description="Computers connected to this cluster." actions={nodes.length ? add : undefined} />
+
+      <AddMachine open={adding} onClose={() => setAdding(false)} />
 
       <section aria-label="Summary" className="mb-section grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Tile label="Active nodes">
@@ -60,7 +71,7 @@ export function NodesView() {
         <Tile label="Completed">{sum(nodes, "completed")}</Tile>
       </section>
 
-      {!nodes.length && <EmptyState icon={Monitor} title="No agent connected" text="Start the agent on a computer, pointing at this server." />}
+      {!nodes.length && <EmptyState icon={Monitor} title="No machine yet" text="Add a computer to this cluster to start running work." action={add} />}
 
       <ul className="grid grid-cols-1 gap-4 md:grid-cols-[repeat(auto-fit,minmax(320px,1fr))]">
         {nodes.map((node) => (

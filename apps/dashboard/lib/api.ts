@@ -47,6 +47,17 @@ export interface NewTask {
   env?: Record<string, string>;
 }
 
+export interface ClusterInfo {
+  id: string;
+  join_token: string;
+  nodes: number;
+  max_nodes: number;
+  storage_bytes: number;
+  max_storage_bytes: number;
+  max_upload_bytes: number;
+  retention_secs: number;
+}
+
 export class Unauthorized extends Error {}
 
 const STORAGE = "synapse-token";
@@ -61,11 +72,13 @@ async function request(path: string, init: RequestInit = {}) {
   const response = await fetch(path, { ...init, headers: { ...init.headers, Authorization: "Bearer " + token.get() } });
 
   if (response.status === 401) {
-    throw new Unauthorized("invalid token");
+    throw new Unauthorized("This is not a valid admin token.");
   }
 
   if (!response.ok) {
-    throw new Error(`the server answered ${response.status}`);
+    const reason = (await response.text()).trim();
+
+    throw new Error(reason && reason.length < 200 ? reason : `the server answered ${response.status}`);
   }
 
   return response;
@@ -76,6 +89,7 @@ const json = <T,>(path: string, init?: RequestInit) => request(path, init).then(
 const output = (task: number, name: string) => request(`/v1/tasks/${task}/outputs/${encodeURIComponent(name)}`);
 
 export const api = {
+  cluster: () => json<ClusterInfo>("/v1/cluster"),
   nodes: () => json<Node[]>("/v1/nodes"),
   jobs: () => json<Job[]>("/v1/jobs"),
   job: (id: string) => json<Job>(`/v1/jobs/${encodeURIComponent(id)}`),
