@@ -1,0 +1,9 @@
+[package]
+name = "synapse-runtime"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+wasmtime = "52.0.1"
+wasmtime-wasi = "52.0.1"
