@@ -36,6 +36,43 @@ export interface Job {
   tasks: Task[];
 }
 
+export type JobStatus = "running" | "queued" | "done" | "failed";
+
+export interface JobSummary {
+  id: string;
+  status: JobStatus;
+  total: number;
+  completed: number;
+  running: number;
+  failed: number;
+  queued: number;
+  created_ms: number;
+  started_ms: number | null;
+  finished_ms: number | null;
+}
+
+export interface JobPage {
+  items: JobSummary[];
+  next_cursor: string | null;
+  total: number;
+  newer: number;
+  now: number;
+}
+
+export type JobDetail = JobSummary & { now: number };
+
+export interface TaskPage {
+  items: Task[];
+  next_cursor: number | null;
+}
+
+export interface LogChunk {
+  start: number;
+  end: number;
+  first: number;
+  text: string;
+}
+
 export interface NewTask {
   job_id: string;
   module_sha: string;
@@ -61,6 +98,15 @@ export interface ClusterInfo {
 
 export class Unauthorized extends Error {}
 
+export class Failed extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 const STORAGE = "synapse-token";
 
 export const token = {
@@ -79,7 +125,7 @@ async function request(path: string, init: RequestInit = {}) {
   if (!response.ok) {
     const reason = (await response.text()).trim();
 
-    throw new Error(reason && reason.length < 200 ? reason : `the server answered ${response.status}`);
+    throw new Failed(reason && reason.length < 200 ? reason : `the server answered ${response.status}`, response.status);
   }
 
   return response;
@@ -92,7 +138,7 @@ const output = (task: number, name: string) => request(`/v1/tasks/${task}/output
 export const api = {
   cluster: () => json<ClusterInfo>("/v1/cluster"),
   nodes: () => json<Node[]>("/v1/nodes"),
-  jobs: () => json<Job[]>("/v1/jobs"),
+  read: <T,>(path: string, signal: AbortSignal) => json<T>(path, { signal }),
   job: (id: string) => json<Job>(`/v1/jobs/${encodeURIComponent(id)}`),
   revoke: (key: string) => request(`/v1/nodes/${encodeURIComponent(key)}/revoke`, { method: "POST" }),
   putModule: (file: Blob) => json<{ sha: string }>("/v1/modules", { method: "PUT", body: file }),
@@ -105,7 +151,6 @@ export const api = {
   putInput: (task: number, name: string, file: Blob) =>
     request(`/v1/tasks/${task}/inputs/${encodeURIComponent(name)}`, { method: "PUT", body: file }),
   ready: (task: number) => request(`/v1/tasks/${task}/ready`, { method: "POST" }),
-  log: (task: number) => request(`/v1/tasks/${task}/log`).then((response) => response.text()),
   download: async (task: number, name: string) => {
     const url = URL.createObjectURL(await (await output(task, name)).blob());
     const link = document.createElement("a");

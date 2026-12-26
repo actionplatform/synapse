@@ -4,11 +4,13 @@ import Link from "next/link";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { online } from "@/lib/api";
+import { online, type JobPage } from "@/lib/api";
 import { useCluster } from "@/lib/cluster";
+import { usePoll } from "@/lib/use-poll";
 
 export function RunAside() {
-  const { nodes, jobs } = useCluster();
+  const { nodes } = useCluster();
+  const jobs = usePoll<JobPage>("/v1/history?limit=5", 2000).data?.items ?? [];
   const active = nodes.filter(online);
 
   return (
@@ -39,12 +41,12 @@ export function RunAside() {
         {!jobs.length && <EmptyState icon={ListChecks} title="No jobs yet" />}
 
         <ul className="divide-y divide-border-subtle">
-          {jobs.slice(0, 5).map((job) => (
-            <li key={job.job_id}>
-              <Link href={`/jobs?job=${encodeURIComponent(job.job_id)}`} className="flex items-center justify-between gap-3 px-card py-3 hover:bg-surface-hover">
-                <span className="min-w-0 truncate font-mono text-xs">{job.job_id}</span>
+          {jobs.map((job) => (
+            <li key={job.id}>
+              <Link href={`/jobs?job=${encodeURIComponent(job.id)}`} className="flex items-center justify-between gap-3 px-card py-3 hover:bg-surface-hover">
+                <span className="min-w-0 truncate font-mono text-xs">{job.id}</span>
                 <span className={job.failed ? "shrink-0 text-status-bad" : "shrink-0 text-secondary"}>
-                  {job.done}/{job.total}
+                  {job.completed}/{job.total}
                 </span>
               </Link>
             </li>

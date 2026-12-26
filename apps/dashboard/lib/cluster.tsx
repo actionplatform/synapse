@@ -2,14 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
-import { api, token, Unauthorized, type Job, type Node } from "@/lib/api";
+import { api, token, Unauthorized, type Node } from "@/lib/api";
 
 interface Cluster {
   ready: boolean;
   loaded: boolean;
   session: string;
   nodes: Node[];
-  jobs: Job[];
   error: string;
   denied: string;
   refresh: () => Promise<void>;
@@ -24,7 +23,6 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [session, setSession] = useState("");
   const [nodes, setNodes] = useState<Node[]>([]);
-  const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState("");
   const [denied, setDenied] = useState("");
 
@@ -32,7 +30,6 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
     token.clear();
     setSession("");
     setNodes([]);
-    setJobs([]);
     setLoaded(false);
   }, []);
 
@@ -46,14 +43,13 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
     const current = token.get();
 
     try {
-      const [nextNodes, nextJobs] = await Promise.all([api.nodes(), api.jobs()]);
+      const nextNodes = await api.nodes();
 
       if (token.get() !== current) {
         return;
       }
 
       setNodes(nextNodes);
-      setJobs(nextJobs);
       setLoaded(true);
       setError("");
     } catch (failure) {
@@ -89,7 +85,7 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   }, [session, refresh]);
 
   return (
-    <Context.Provider value={{ ready, loaded, session, nodes, jobs, error, denied, refresh, login, logout }}>{children}</Context.Provider>
+    <Context.Provider value={{ ready, loaded, session, nodes, error, denied, refresh, login, logout }}>{children}</Context.Provider>
   );
 }
 
