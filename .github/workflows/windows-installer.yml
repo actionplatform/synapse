@@ -50,3 +50,24 @@ jobs:
           name: windows-installer
           path: Synapse-Setup.exe
           if-no-files-found: error
+
+  check:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: setup
+
+      - name: Install and run a workflow written for Linux
+        shell: pwsh
+        run: packaging/windows/check.ps1 (Get-Item setup/Synapse-Setup.exe).FullName

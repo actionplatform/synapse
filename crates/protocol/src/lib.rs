@@ -4,10 +4,11 @@ pub mod identity;
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use identity::Identity;
 
@@ -16,6 +17,8 @@ pub const GRACE_SECS: u64 = 30;
 pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
+/// Shells a command may ask for. Without one the agent uses `sh`.
+pub const SHELLS: [&str; 2] = ["sh", "cmd"];
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
 const LOG_SECS: u64 = 10;
@@ -58,6 +61,8 @@ pub struct NewTask {
     pub runs_on: Vec<String>,
     #[serde(default)]
     pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell: Option<String>,
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
     /// Queues the task even when no node of the cluster can run it yet.
@@ -90,6 +95,8 @@ pub struct Assignment {
     pub command: Option<String>,
     #[serde(default)]
     pub image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell: Option<String>,
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
 }
@@ -340,10 +347,16 @@ impl Client {
     }
 
     pub fn get_module(&self, sha: &str) -> Result<Vec<u8>> {
-        Ok(self
+        let bytes = self
             .transfer(self.http.get(self.url(&format!("/v1/modules/{sha}"))))?
             .bytes()?
-            .to_vec())
+            .to_vec();
+
+        if hex::encode(Sha256::digest(&bytes)) != sha {
+            bail!("the module does not match its digest");
+        }
+
+        Ok(bytes)
     }
 
     pub fn create_task(&self, task: &NewTask) -> Result<NewTaskResponse> {

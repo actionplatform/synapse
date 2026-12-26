@@ -35,7 +35,7 @@ The command prints the log of each job and exits with an error when a job fails.
 
 The shard that gets `test_server.py` reports its tests as skipped, because they need a `synapse` binary in `SYNAPSE_BIN`.
 
-Every job with `image` also runs without Docker if you delete its `image` line. It then uses the tools installed on the agent (`git`, `python`, or `npm`) in a Unix shell, so Windows agents cannot run it that way.
+Every job with `image` also runs without Docker if you delete its `image` line. It then uses the tools installed on the agent (`git`, `python`, or `npm`) in the [shell of the agent](../../docs/workflows.md#one-workflow-on-every-system), on Linux, macOS and Windows.
 
 ## Call Synapse from your CI
 

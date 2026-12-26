@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, GRACE_SECS};
+use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, GRACE_SECS, SHELLS};
 use synapse_server::{Limits, MIB};
 
 #[derive(Parser)]
@@ -153,6 +153,10 @@ enum Command {
         #[arg(long, default_value_t = 3600)]
         timeout_secs: u64,
 
+        /// Shell that runs the command. `cmd` goes to a Windows agent
+        #[arg(long, value_parser = SHELLS)]
+        shell: Option<String>,
+
         #[arg(required = true, trailing_var_arg = true)]
         line: Vec<String>,
     },
@@ -289,8 +293,9 @@ fn main() -> Result<()> {
         Command::Run {
             connection,
             timeout_secs,
+            shell,
             line,
-        } => run_command(&connection, &line.join(" "), timeout_secs),
+        } => run_command(&connection, &line.join(" "), shell, timeout_secs),
         Command::Nodes { connection } => nodes(&connection),
         Command::GenImages {
             out,
@@ -387,16 +392,22 @@ fn is_hidden(path: &Path) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_command(connection: &Connection, line: &str, timeout_secs: u64) -> Result<()> {
+fn run_command(connection: &Connection, line: &str, shell: Option<String>, timeout_secs: u64) -> Result<()> {
     let client = Client::new(&connection.server, &connection.token)?;
+
+    let runs_on: Vec<String> = match shell.as_deref() {
+        Some("cmd") => vec!["windows".into()],
+        _ => Vec::new(),
+    };
 
     let available = client
         .nodes()?
         .iter()
-        .any(|node| node.shell && (node.state == "online" || node.state == "busy"));
+        .filter(|node| node.shell && (node.state == "online" || node.state == "busy"))
+        .any(|node| runs_on.iter().all(|label| node.labels.contains(label)));
 
     if !available {
-        bail!("no online agent was started with --allow-shell");
+        bail!("no online agent with --allow-shell and labels {runs_on:?}");
     }
 
     let job_id = format!(
@@ -415,8 +426,9 @@ fn run_command(connection: &Connection, line: &str, timeout_secs: u64) -> Result
             timeout_secs,
         },
         command: Some(line.to_string()),
-        runs_on: Vec::new(),
+        runs_on,
         image: None,
+        shell,
         env: Default::default(),
         wait_for_node: false,
         validate: false,
@@ -510,6 +522,7 @@ fn submit(
             command: None,
             runs_on: Vec::new(),
             image: None,
+            shell: None,
             env: Default::default(),
             wait_for_node: false,
             validate,

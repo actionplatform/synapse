@@ -120,7 +120,7 @@ The server works on state held in memory, with or without a database, so it limi
 | Option | Variable | Default | Limits |
 |---|---|---|---|
 | `--max-upload-mb` | `SYNAPSE_MAX_UPLOAD_MB` | 64 | One module, input or output file |
-| `--max-inflight-mb` | `SYNAPSE_MAX_INFLIGHT_MB` | 256 | Requests being received at once. One cluster gets at most half |
+| `--max-inflight-mb` | `SYNAPSE_MAX_INFLIGHT_MB` | 256 | Requests being received at once. One cluster, or one public address, gets at most half |
 | `--max-cluster-mb` | `SYNAPSE_MAX_CLUSTER_MB` | 256 | Stored modules, inputs, results and live logs of one cluster |
 | `--max-total-mb` | `SYNAPSE_MAX_TOTAL_MB` | 1024 | The same, for all clusters |
 | `--max-cluster-nodes` | `SYNAPSE_MAX_CLUSTER_NODES` | 50 | Connected agents of one cluster |
@@ -131,6 +131,10 @@ The server works on state held in memory, with or without a database, so it limi
 | `--retention-hours` | `SYNAPSE_RETENTION_HOURS` | 24 | Age at which finished jobs, unused modules and waiting tasks are dropped |
 | `--grace-secs` | `SYNAPSE_GRACE_SECS` | 30 | Time a silent node keeps its tasks after their lease ends |
 | `--retry-delay-secs` | `SYNAPSE_RETRY_DELAY_SECS` | 2 | Wait before the second attempt of a failed task. It doubles on each failure |
+
+An upload must arrive at 32 KiB per second or more, after the first 30 seconds. Long lists of arguments, labels or environment variables count for the memory they take, not only for their text.
+
+Limits per address need the address of the client. The server takes it from the connection or, when the connection comes from a private address, from the last entry of `X-Forwarded-For`, which the proxy writes. A client with a private address has no such limits.
 
 When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
 
@@ -163,6 +167,18 @@ cargo build --release -p synapse-cli
 ```
 
 The tasks (`.wasm` files) need no rebuilding. They run unchanged on every platform. Only the `synapse` binary is platform specific.
+
+### Updating a Windows agent
+
+An agent up to 0.4.0 runs commands with `cmd` and does not update itself. To move it to a newer version:
+
+1. Close the Synapse Agent window. Windows does not replace a program that is running.
+2. Run the new [installer](https://github.com/actionplatform/synapse/releases/latest/download/Synapse-Setup.exe) over the old one. Enter the join token again, and tick the box that allows remote commands.
+3. Start the agent. The node keeps its key and its name in the cluster.
+
+From the Windows archive instead, replace `synapse.exe` and keep `busybox.exe` in the same directory. When you build Synapse yourself, copy `packaging/windows/busybox/busybox.exe` beside `synapse.exe`.
+
+`busybox.exe` is [busybox-w32](https://github.com/rmyorston/busybox-w32), a separate program under the GPL version 2. Its licence is installed with it and its source is published with each release. Synapse stays under the Apache License 2.0.
 
 ### Cross-compiling to Windows from macOS or Linux
 

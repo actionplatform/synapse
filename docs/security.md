@@ -77,6 +77,8 @@ A task cannot:
 
 The agent also rejects input names that are empty, are `.` or `..`, or contain `/`, `\` or `:` before writing them to disk.
 
+It sends back only regular files of the output directory, of up to 1 GiB each. A link there fails the task, because it could point outside the sandbox. Task directories are created for each agent process and only its user can open them.
+
 ## Wrong results
 
 A task sent with `--validate` is [compared between nodes](scheduling-and-reliability.md#validating-results), which exposes a broken or tampered machine that acts alone. It does not protect against:
@@ -97,7 +99,7 @@ These are real limitations of the current build.
 5. **The browser worker stores its key in `localStorage`** of the server's address.
 6. **Results are trusted by default.** Without `--validate` the server accepts what an agent reports, so a compromised agent can return wrong results. See [Wrong results](#wrong-results) for what validation leaves open.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
-8. **No limit per person.** The quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits. There is no rate limit per address.
+8. **Few limits per person.** One public address can hold at most half of the uploads in progress and add at most 500 new node keys per day. The other quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits. There is no limit on the number of requests: add one in the proxy.
 9. **State is not encrypted at rest.** With a [database](deployment.md#keeping-the-state-in-postgresql), commands, environment variables, inputs and results are stored as sent until the job is deleted. Tokens are never stored. Whoever can read the database can read the data of every cluster. Without a database, a restart loses the queue and results.
 10. **Containers and shell commands of one agent share a machine.** Isolation between clusters is on the server. A machine that joins two clusters runs the work of both.
 
@@ -117,7 +119,7 @@ Planned, in rough order:
 2. **TLS in the server itself**, without a proxy.
 3. **Signed modules.** The operator signs each module with an offline key and agents verify the signature before executing.
 4. **Encrypted task payloads** addressed to the destination device.
-5. **Rate limits** per address.
+5. **More limits per address**, for storage, nodes and requests.
 
 For a deeper discussion of the threat model for untrusted nodes see [Research](research.md).
 

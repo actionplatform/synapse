@@ -1,0 +1,37 @@
+name: Windows shell
+
+on:
+  pull_request:
+    branches: [master]
+    paths: [Cargo.toml, Cargo.lock, crates/agent/**, crates/protocol/**, packaging/windows/busybox/**, .github/workflows/windows-shell.yml]
+  push:
+    branches: [master]
+    paths: [Cargo.toml, Cargo.lock, crates/agent/**, crates/protocol/**, packaging/windows/busybox/**, .github/workflows/windows-shell.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    name: agent (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Shell
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cd packaging/windows/busybox
+          sha256sum -c --ignore-missing SHA256SUMS
+          cygpath -w "$PWD" >> "$GITHUB_PATH"
+
+      - name: Test
+        run: cargo test --locked -p synapse-agent
