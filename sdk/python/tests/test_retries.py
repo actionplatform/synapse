@@ -1,0 +1,73 @@
+import unittest
+
+from synapse import Cluster, TaskFailed, TaskLost
+from synapse.futures import Future
+from synapse.spec import Spec
+
+
+class Retrying(Cluster):
+    def __init__(self, outcomes):
+        super().__init__(token="t" * 40, poll_interval=0.01)
+
+        self.outcomes = list(outcomes)
+        self.created = 0
+
+    def _job(self, job_id):
+        outcome = self.outcomes.pop(0)
+
+        if outcome is None:
+            return {"tasks": []}
+
+        return {
+            "tasks": [
+                {
+                    "task_id": self.created,
+                    "status": "done" if outcome == "Completed" else "failed",
+                    "outcome": outcome,
+                    "outputs": [],
+                    "agent": "a",
+                    "elapsed_ms": 1,
+                    "attempts": 1,
+                }
+            ]
+        }
+
+    def _create(self, spec, files, job_id):
+        self.created += 1
+
+        return self.created
+
+
+def future(cluster, retries, retry_exceptions=False):
+    return Future(cluster, Spec(), {}, "job", 0, retries, retry_exceptions, None)
+
+
+class RetryTest(unittest.TestCase):
+    def test_retries_crashes_and_expired_leases(self):
+        cluster = Retrying(["lease expired, attempts exhausted", None, "Completed"])
+
+        self.assertEqual(future(cluster, retries=2).result(timeout=5).outcome, "Completed")
+        self.assertEqual(cluster.created, 2)
+
+    def test_keeps_application_errors(self):
+        cluster = Retrying(["exit code 1"])
+
+        with self.assertRaises(TaskFailed):
+            future(cluster, retries=3).result(timeout=5)
+
+        self.assertEqual(cluster.created, 0)
+
+    def test_retries_application_errors_on_request(self):
+        cluster = Retrying(["exit code 1", "Completed"])
+
+        future(cluster, retries=1, retry_exceptions=True).result(timeout=5)
+
+        self.assertEqual(cluster.created, 1)
+
+    def test_reports_a_lost_task(self):
+        with self.assertRaises(TaskLost):
+            future(Retrying([None]), retries=0).result(timeout=5)
+
+
+if __name__ == "__main__":
+    unittest.main()
