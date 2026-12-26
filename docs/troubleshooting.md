@@ -1,0 +1,78 @@
+# Troubleshooting
+
+## Agent cannot connect
+
+Symptom: the agent prints `register failed: ... retrying in Ns`.
+
+- Check the server is running and listening on the address you gave. Start it with `--bind 0.0.0.0:7878` to accept other machines. `127.0.0.1` accepts only local connections.
+- Check you used the server machine's real address, not `localhost`, on the other machines.
+- Check the firewall allows TCP `7878` on the server machine. See [Deployment](deployment.md#network-requirements).
+- Test from the agent machine: `curl http://SERVER:7878/` should return HTML.
+
+## `server answered 401 Unauthorized`
+
+The token is wrong or missing. It must match the `--token` the server started with. Check for typos and stray whitespace.
+
+## Agent registered but takes no work
+
+- Run `synapse nodes`. The agent should be `online`.
+- Confirm a job exists: tasks only become available after `POST /ready`, which `submit` does after uploading all inputs.
+- If you restarted the server, agents re-register on their next poll. Wait a few seconds.
+
+## Tasks stay `pending`
+
+No agent is claiming them. Check agents are online and not all busy. Increase `--concurrency` or add machines.
+
+## Tasks stay `running` then return to `pending`
+
+The lease expired. The agent was stopped, lost the network or hung for more than 30 seconds without heartbeats. The task is retried automatically, up to 3 attempts.
+
+## Task failed with `OutOfFuel`, `TimedOut` or `Trapped`
+
+The sandbox stopped it. See [Runtime and sandbox](runtime-and-sandbox.md#outcomes).
+
+- `TimedOut`: raise `--timeout-secs` or use a smaller `--batch`.
+- `Trapped` with `forcing trap when growing memory`: raise `--memory-mb`.
+- `OutOfFuel`: only appears if you set a custom fuel limit.
+- `Exited(n)`: your module returned a non-zero exit code. Check its argument handling.
+
+## `unknown flag` or argument errors from the module
+
+`--args` is split on whitespace and passed to the module in order. The first element is `argv[0]`. For the example task the value is `image-resize /in /out 256`.
+
+## `no .png files in <dir>`
+
+`submit` currently selects only `.png` inputs. Rename or convert your files, or wait for generic input support.
+
+## `failed to compile module` or invalid module
+
+- Build for `wasm32-wasip1`, not `wasm32-unknown-unknown`.
+- Make sure the file is the final `.wasm` from `target/wasm32-wasip1/release/`.
+- Modules that use the Component Model or WASI preview 2 are not supported by the current contract.
+
+## Build errors
+
+| Error | Fix |
+|---|---|
+| `rustc 1.xx is not supported` | Install Rust 1.98 or newer with `rustup update` |
+| `can't find crate for std` when building the task | Run `rustup target add wasm32-wasip1` |
+| Very long first build | Normal. Wasmtime compiles for several minutes the first time |
+| Linker errors when cross-compiling | See [Deployment](deployment.md#cross-compiling-to-windows-from-macos-or-linux) |
+
+## Dashboard shows `no connection to the server`
+
+The browser cannot reach the server. Confirm the address and port, and that the server is running.
+
+## Dashboard keeps asking for the token
+
+The token was rejected. Re-enter it exactly as the server was started.
+
+## Results look wrong or missing
+
+- Check the job in the dashboard: a task marked `failed` has no outputs.
+- Output files are uploaded only when a task succeeds, and only files directly inside `/out` (not subdirectories).
+- If you cancel a job by stopping the server, state is lost. Resubmit.
+
+## Still stuck
+
+Collect the server log, the agent log and the output of `synapse nodes`, and open an issue.

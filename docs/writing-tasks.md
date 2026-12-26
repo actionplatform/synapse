@@ -1,0 +1,126 @@
+# Writing tasks
+
+A Synapse task is a WebAssembly module that reads files from `/in` and writes files to `/out`. This guide describes the contract and shows how to build one.
+
+## The contract
+
+| Aspect | Rule |
+|---|---|
+| Format | Core WebAssembly module, WASI preview 1 (`wasm32-wasip1`) |
+| Entry point | `_start`, which a normal `main` provides |
+| Arguments | The task's `args` list becomes the process arguments. `argv[0]` is the first element |
+| Input | Read only files under `/in`. Their names are the task's `input_names` |
+| Output | Write files under `/out`. Every file in `/out` is uploaded when the task succeeds |
+| Success | Return normally or exit with code 0 |
+| Failure | Exit with a non-zero code, panic or trap. The task is retried, up to 3 attempts |
+| Network | None |
+| Other filesystem | None |
+| Threads | One core per task. Do not rely on threads |
+| Memory | Up to `memory_mb` (default 512 MB) |
+| Time | Up to `timeout_secs` (default 300 s) |
+
+Design tasks to be **idempotent and deterministic**: the same inputs should always produce the same output files. Synapse may run a task more than once and keeps only the first successful result.
+
+## Example in Rust
+
+The bundled example is `examples/image-resize`. It takes an input directory, an output directory and a width:
+
+```rust
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::process::ExitCode;
+
+use image::imageops::FilterType;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().collect();
+
+    if args.len() != 4 {
+        eprintln!("usage: image-resize <in_dir> <out_dir> <width>");
+        return ExitCode::from(2);
+    }
+
+    let width: u32 = match args[3].parse() {
+        Ok(value) => value,
+        Err(_) => return ExitCode::from(2),
+    };
+
+    match run(Path::new(&args[1]), Path::new(&args[2]), width) {
+        Ok(count) => {
+            println!("resized {count}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(1)
+        }
+    }
+}
+```
+
+When submitted with `--args "image-resize /in /out 256"`, the module sees `/in` and `/out` as its directories.
+
+The same source also compiles natively, which is useful for testing and for benchmarking the cost of the sandbox.
+
+## Building
+
+```bash
+rustup target add wasm32-wasip1
+cargo build --release --target wasm32-wasip1
+```
+
+Recommended release settings in `Cargo.toml`:
+
+```toml
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+```
+
+The result is `target/wasm32-wasip1/release/<name>.wasm`.
+
+Keep the task crate outside the main workspace, or add an empty `[workspace]` table to its `Cargo.toml`, so Cargo does not try to build it for the host.
+
+## Running your own task
+
+```bash
+synapse submit --module my-task.wasm --input ./data --out ./results \
+  --batch 10 --args "my-task /in /out"
+```
+
+Current limitation: `submit` selects input files that end in `.png`. Support for arbitrary input files is on the [roadmap](roadmap.md).
+
+## Other languages
+
+Anything that compiles to `wasm32-wasip1` works.
+
+| Language | Notes |
+|---|---|
+| Rust | Best supported |
+| C and C++ | Use the WASI SDK |
+| Go | `GOOS=wasip1 GOARCH=wasm`. Binaries are large and run on one thread. TinyGo produces smaller output |
+| Python | Possible for simple scripts through a WASI build of CPython. Native packages such as NumPy and Pillow are not available |
+| Other | Zig, AssemblyScript and others that target WASI |
+
+Libraries that rely on native code are the main obstacle. Tesseract (OCR), FFmpeg and OpenCV, for example, have no official WASI builds. A native execution backend for such work is planned.
+
+## Testing a task locally
+
+Run it without any server using the benchmark harness:
+
+```bash
+synapse-bench limits my-task.wasm
+synapse-bench run my-task.wasm --images 16 --workers 1,2,4
+```
+
+`limits` shows how the task behaves under tight fuel, time and memory limits. `run` is built around image inputs, so for other kinds of tasks submit through a local server instead.
+
+## Debugging
+
+- Standard output and standard error from the module are currently discarded by the runtime. Report problems through the exit code and, for now, by writing a log file to `/out`.
+- A failed task keeps its outcome message. See it in the dashboard chip, in `GET /v1/jobs/{id}` (`outcome`), or in the server log.
+- `OutOfFuel`, `TimedOut` and `Trapped` mean a limit was hit. Raise `--memory-mb` or `--timeout-secs`, or reduce the batch size.

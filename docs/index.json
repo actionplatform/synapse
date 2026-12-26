@@ -1,0 +1,30 @@
+{
+  "title": "Synapse documentation",
+  "source": "docs",
+  "groups": [
+    { "title": "Start", "pages": [
+      { "slug": "README", "title": "Overview", "description": "What Synapse is and where to start in the documentation." },
+      { "slug": "getting-started", "title": "Getting started", "description": "Build Synapse, run a server and two agents, and submit your first job." },
+      { "slug": "architecture", "title": "Architecture", "description": "Components, data flow and the state model of a Synapse cluster." },
+      { "slug": "cli-reference", "title": "CLI reference", "description": "Every synapse command and flag." }
+    ]},
+    { "title": "Using Synapse", "pages": [
+      { "slug": "deployment", "title": "Deployment", "description": "Multi-machine setup, firewall rules, Windows and cross-compiling." },
+      { "slug": "dashboard", "title": "Dashboard", "description": "The built-in web UI for nodes, jobs and tasks." },
+      { "slug": "writing-tasks", "title": "Writing tasks", "description": "The task contract and how to build a WebAssembly task." },
+      { "slug": "troubleshooting", "title": "Troubleshooting", "description": "Common failures and how to fix them." }
+    ]},
+    { "title": "Internals", "pages": [
+      { "slug": "protocol-api", "title": "Protocol and API", "description": "Every HTTP endpoint, payload and status code." },
+      { "slug": "runtime-and-sandbox", "title": "Runtime and sandbox", "description": "Wasmtime setup, resource limits and task outcomes." },
+      { "slug": "scheduling-and-reliability", "title": "Scheduling and reliability", "description": "Leases, heartbeats, retries, deduplication and node states." },
+      { "slug": "security", "title": "Security", "description": "Current security model, known gaps and the hardening plan." }
+    ]},
+    { "title": "Project", "pages": [
+      { "slug": "development", "title": "Development", "description": "Repository layout, building, benchmarking and conventions." },
+      { "slug": "roadmap", "title": "Roadmap", "description": "Phases of the project and what is done." },
+      { "slug": "decisions", "title": "Decisions", "description": "Why the design looks the way it does." },
+      { "slug": "research", "title": "Research", "description": "Projects studied and what was taken from each." }
+    ]}
+  ]
+}

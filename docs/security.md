@@ -1,0 +1,69 @@
+# Security
+
+Synapse is an early spike built for a **trusted local network**. This page describes what protects you today, what does not, and how the model is meant to harden.
+
+## Current model
+
+| Area | Today |
+|---|---|
+| Authentication | One shared bearer token for every client and agent |
+| Transport | Plain HTTP, no TLS |
+| Task isolation | WebAssembly sandbox (Wasmtime) |
+| Resource limits | Memory, fuel and wall-clock enforced per task |
+| Filesystem | The task sees only `/in` (read only) and `/out` (read and write) |
+| Network from tasks | None |
+| Inbound exposure of devices | None. Agents only make outbound connections |
+| Module trust | No signing. The server runs any module a client uploads |
+
+## What the sandbox protects
+
+A task cannot:
+
+- Read or write files outside its own input and output directories
+- Open network connections
+- See environment variables or other processes
+- Consume more memory, instructions or time than its limits allow
+- Affect other tasks, which have separate stores and directories
+
+The agent also rejects input names that contain `/`, `\` or `..` before writing them to disk.
+
+## Known gaps
+
+These are real limitations of the current build.
+
+1. **Shared token.** Anyone holding the token can submit work, read results and register agents. There are no per-device or per-user identities, and no revocation of a single device.
+2. **No TLS.** The token and all data travel in clear text. Anyone on the network path can read or alter them.
+3. **Token comparison is not constant time.**
+4. **Unsigned modules.** A client with the token can run arbitrary WebAssembly on every agent. Treat the token as the right to run code on all your machines.
+5. **Dashboard stores the token in `localStorage`.**
+6. **No result verification.** The server trusts what an agent reports, so a compromised agent can return wrong results.
+7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
+8. **No rate limiting or request size policy** beyond a 1 GiB body cap.
+9. **Memory-only state.** A restart loses data, which is not a confidentiality problem but is worth knowing.
+
+## Recommendations for now
+
+- Run Synapse only on a private network or behind a VPN you control.
+- Do not expose port 7878 to the internet.
+- Use a long random token.
+- Run agents under a dedicated low-privilege user.
+- Do not send sensitive data to machines you do not own.
+
+## Hardening plan
+
+Planned, in rough order:
+
+1. **Per-device identity.** Each agent generates a key pair at registration using a short-lived registration token. The server stores the public key and issues short-lived session tokens signed by the device key, in the style of the GitHub Actions runner and the Buildkite agent.
+2. **TLS** between agents, clients and the server.
+3. **Revocation** of a single device without rotating everyone's secret.
+4. **Signed modules.** The operator signs each module with an offline key and agents verify the signature before executing.
+5. **Encrypted task payloads** addressed to the destination device.
+6. **Scoped task credentials** that expire with the task.
+7. **Optional result verification** for untrusted nodes: run a task on more than one node and compare, with an adaptive reputation counter so trusted nodes are checked less often, plus random spot checks.
+8. **Per-task caps** on the number of nodes a task may fail on before it is quarantined.
+
+For a deeper discussion of the threat model for untrusted nodes see [Research](research.md) and the Portuguese write-up in [../docs.md](../docs.md).
+
+## Reporting a vulnerability
+
+The project does not have a security contact yet. Until one is published, open a private report with the maintainers rather than a public issue.

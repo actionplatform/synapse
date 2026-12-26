@@ -1,0 +1,115 @@
+# Development
+
+## Repository layout
+
+```text
+.
+├── Cargo.toml              Workspace
+├── crates/
+│   ├── runtime/            Wasmtime sandbox with limits
+│   ├── protocol/           API types and blocking HTTP client
+│   ├── server/             Queue, leases, API and dashboard (axum)
+│   ├── agent/              Long-poll worker
+│   ├── cli/                The `synapse` binary
+│   └── bench/              Local benchmark harness (`synapse-bench`)
+├── examples/
+│   └── image-resize/       WebAssembly task (separate workspace)
+├── docs/                   This documentation
+├── docs.md                 Planning and research (Portuguese)
+└── README.md
+```
+
+### Crates and dependencies
+
+```mermaid
+flowchart TD
+    cli[synapse-cli] --> server[synapse-server]
+    cli --> agent[synapse-agent]
+    cli --> protocol[synapse-protocol]
+    server --> protocol
+    agent --> protocol
+    agent --> runtime[synapse-runtime]
+    bench[synapse-bench] --> runtime
+```
+
+| Crate | Notable dependencies |
+|---|---|
+| `synapse-runtime` | `wasmtime`, `wasmtime-wasi` |
+| `synapse-protocol` | `reqwest` (blocking, no TLS), `serde` |
+| `synapse-server` | `axum`, `tokio`, `sha2` |
+| `synapse-agent` | `sysinfo`, `reqwest` through protocol |
+| `synapse-cli` | `clap`, `image` (for `gen-images`) |
+
+The example task is excluded from the workspace and built separately for `wasm32-wasip1`.
+
+## Building
+
+```bash
+cargo build --release              # everything
+cargo build --release -p synapse-cli
+cargo check -p synapse-runtime     # fast type check of one crate
+```
+
+Build the example task:
+
+```bash
+cd examples/image-resize
+cargo build --release --target wasm32-wasip1    # WebAssembly
+cargo build --release                           # native, for benchmark baselines
+```
+
+The first build of the workspace takes about 10 minutes because of Wasmtime. Incremental builds of the server, agent and CLI take well under a minute.
+
+## Running locally
+
+```bash
+synapse server --bind 127.0.0.1:7878 --token dev &
+synapse agent --server http://127.0.0.1:7878 --token dev --name a --concurrency 2 &
+synapse agent --server http://127.0.0.1:7878 --token dev --name b --concurrency 2 &
+synapse gen-images --out /tmp/imgs --count 32
+synapse submit --server http://127.0.0.1:7878 --token dev \
+  --module examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm \
+  --input /tmp/imgs --out /tmp/out --batch 4
+```
+
+Two agents on one machine are enough to exercise scheduling, leases and the dashboard.
+
+## Benchmarking
+
+`synapse-bench` measures the runtime without a server:
+
+```bash
+synapse-bench limits <task.wasm>
+synapse-bench run <task.wasm> --native examples/image-resize/target/release/image-resize \
+  --images 64 --batch 4 --workers 1,2,4,8
+```
+
+`run` reports wall time, images per second and speedup for the WebAssembly build and, if given, a native build of the same task. Use it to see how much of the cost is the sandbox and how well work scales across workers on one machine.
+
+## Testing failure handling by hand
+
+- **Lease expiry:** start a job with a long task, kill one agent with `kill -9`, and watch the task return to `pending` after about 30 seconds and finish on the other agent.
+- **Server restart:** stop and restart the server while agents run. Agents re-register on their next poll.
+- **Limits:** run `synapse-bench limits` to see fuel, time and memory enforcement.
+
+## Conventions
+
+- Rust edition 2021. Format with `cargo fmt`.
+- Code should be readable without comments. Put reasons and history in commit messages and pull requests instead.
+- Separate logical blocks inside a function with blank lines: before and after `if`, `for`, `while`, `match`, and before a final `return` in a body of three or more statements.
+- Keep shared types in `synapse-protocol`. The server and the clients must agree on them.
+- Do not hold a mutex guard across an `.await` in the server.
+
+## Where to add things
+
+| Task | Where |
+|---|---|
+| New API endpoint | Route and handler in `crates/server/src/lib.rs`, client method and types in `crates/protocol/src/lib.rs` |
+| New CLI command | `Command` enum and function in `crates/cli/src/main.rs` |
+| New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
+| Dashboard change | `crates/server/src/dashboard.html` (embedded at build time) |
+| Agent behaviour | `crates/agent/src/lib.rs` |
+
+## Tests
+
+There is no automated test suite yet. Adding unit tests for the lease and retry logic in the server, and an end-to-end test that boots a server and two agents, are the highest-value next steps.

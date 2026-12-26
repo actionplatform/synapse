@@ -1,0 +1,97 @@
+# Architecture
+
+Synapse has three roles that all ship in one binary, `synapse`:
+
+| Role | Command | Responsibility |
+|---|---|---|
+| Server | `synapse server` | Holds the queue, modules, inputs, outputs and node registry. Serves the API and dashboard |
+| Agent | `synapse agent` | Runs on each machine. Pulls tasks, executes them in a sandbox, uploads results |
+| Client | `synapse submit`, `synapse nodes` | Submits jobs and inspects the cluster |
+
+## Data flow
+
+```mermaid
+sequenceDiagram
+    participant C as Client (submit)
+    participant S as Server
+    participant A as Agent
+
+    C->>S: PUT /v1/modules (task.wasm)
+    S-->>C: sha256
+    C->>S: POST /v1/tasks (args, input names, limits)
+    C->>S: PUT /v1/tasks/{id}/inputs/{name}
+    C->>S: POST /v1/tasks/{id}/ready
+    A->>S: GET /v1/tasks/next (long-poll)
+    S-->>A: assignment (task, attempt, module sha, args, limits)
+    A->>S: GET module and inputs
+    A->>A: run in Wasmtime sandbox
+    loop every 10 s
+        A->>S: POST /heartbeat
+    end
+    A->>S: PUT /outputs/{name}
+    A->>S: POST /complete
+    C->>S: GET /v1/jobs/{id} (poll)
+    C->>S: GET /outputs/{name}
+```
+
+## Components
+
+### Server (`crates/server`)
+
+An axum HTTP server with all state in memory:
+
+- **Agents**: registered nodes with their last-seen time and completed counter.
+- **Modules**: WebAssembly binaries, keyed by their SHA-256.
+- **Tasks**: arguments, limits, input files, output files, status and attempt count.
+- **Reaper**: a background loop that runs every second and releases tasks whose lease expired.
+- **Notifier**: wakes long-polling agents when a task becomes available.
+
+State is lost when the server restarts. Agents notice (the server answers `404` for their unknown id) and register again. Persistence is on the [roadmap](roadmap.md).
+
+### Agent (`crates/agent`)
+
+- Detects OS, architecture, CPU count and total memory, and registers with the server.
+- Starts `--concurrency` worker threads. Each thread long-polls for a task, runs it, and loops.
+- Caches compiled modules by SHA-256, so a module is downloaded and compiled once per agent.
+- Runs a heartbeat thread for each running task.
+- Re-registers automatically if the server forgets it, and retries registration with backoff (1 s up to 15 s).
+
+### Runtime (`crates/runtime`)
+
+A thin wrapper over Wasmtime that enforces memory, fuel and wall-clock limits and exposes two directories to the guest. See [Runtime and sandbox](runtime-and-sandbox.md).
+
+### Protocol (`crates/protocol`)
+
+Shared request and response types plus a blocking HTTP client used by the agent and the CLI. See [Protocol and API](protocol-api.md).
+
+### CLI (`crates/cli`)
+
+The `synapse` binary: `server`, `agent`, `nodes`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
+
+## Design principles
+
+1. **Agents initiate every connection.** Nothing connects inward to a device, so NAT and home routers need no configuration.
+2. **Pull, not push.** An agent asks for work when it has capacity. Fast machines naturally take more.
+3. **The runtime enforces limits.** A task cannot exceed its memory, CPU budget or time, regardless of what the module does.
+4. **Tasks are idempotent units.** The server may run a task more than once, and only the first result counts.
+5. **One artifact everywhere.** A WebAssembly module runs unchanged on every OS and CPU the agent supports.
+
+## Task lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Staging: POST /v1/tasks
+    Staging --> Pending: POST /ready (all inputs uploaded)
+    Pending --> Leased: agent claims (attempt n)
+    Leased --> Done: complete (success)
+    Leased --> Pending: failed attempt or lease expired (n < 3)
+    Leased --> Failed: failed attempt or lease expired (n >= 3)
+    Done --> [*]
+    Failed --> [*]
+```
+
+## Scope and limits
+
+- Each task runs on one machine, on one core, and must fit in that machine's memory.
+- Tasks are independent. There is no shared state or messaging between tasks.
+- The server is a single process. High availability is not provided.

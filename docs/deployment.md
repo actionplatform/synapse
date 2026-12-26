@@ -1,0 +1,130 @@
+# Deployment
+
+How to run Synapse across several machines, including Windows.
+
+## Topology
+
+One machine runs the server. Any number of machines, including the server's own, run agents.
+
+```mermaid
+flowchart LR
+    subgraph Server machine
+        S[synapse server :7878]
+        A0[synapse agent]
+    end
+    A1[Agent: laptop] --> S
+    A2[Agent: Windows desktop] --> S
+    A3[Agent: Raspberry Pi] --> S
+    A0 --> S
+    C[synapse submit] --> S
+```
+
+Agents connect to the server, never the other way around. Only the server machine needs to accept inbound connections, on a single TCP port.
+
+## Network requirements
+
+| Requirement | Detail |
+|---|---|
+| Server port | TCP `7878` by default. Change it with `--bind` |
+| Agents to server | Outbound HTTP to the server address |
+| Server to agents | Nothing. No inbound ports on agent machines |
+
+Make sure the server machine's firewall allows the port from the other machines.
+
+**macOS:** allow incoming connections for `synapse` when prompted, or in System Settings, Network, Firewall.
+
+**Linux (ufw):**
+
+```bash
+sudo ufw allow 7878/tcp
+```
+
+**Windows (PowerShell, as administrator):**
+
+```powershell
+New-NetFirewallRule -DisplayName "Synapse server" -Direction Inbound -Protocol TCP -LocalPort 7878 -Action Allow
+```
+
+Find the server's address with `ipconfig` (Windows), `ifconfig` or `ip addr` (macOS, Linux). Use that address as `--server http://ADDRESS:7878` on the agents.
+
+## Running as a long-lived process
+
+Synapse does not install itself as a service yet. For now, run it under whatever you already use.
+
+**Linux (systemd), agent example:**
+
+```ini
+[Unit]
+Description=Synapse agent
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/synapse agent --server http://192.168.1.10:7878 --token my-secret --name pi --concurrency 2
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+**Windows:** run it in a terminal, or register it with Task Scheduler ("At log on", action `synapse.exe agent ...`).
+
+Passing the token on the command line exposes it in the process list. Prefer the `SYNAPSE_TOKEN` environment variable for anything beyond a quick test.
+
+## Choosing concurrency
+
+`--concurrency` is the number of tasks an agent runs at the same time, one core each. Leave headroom on machines you also use:
+
+| Machine | Suggested value |
+|---|---|
+| Dedicated server | Number of physical cores |
+| Daily-use laptop | Half the cores |
+| Raspberry Pi | 2 to 3 |
+
+Also consider memory: each running task can use up to its `memory_mb` limit.
+
+## Building for another platform
+
+Build natively on the target machine whenever you can:
+
+```bash
+cargo build --release -p synapse-cli
+```
+
+The tasks (`.wasm` files) need no rebuilding. They run unchanged on every platform. Only the `synapse` binary is platform specific.
+
+### Cross-compiling to Windows from macOS or Linux
+
+Homebrew no longer provides bottles for Intel Macs, so the simplest route is the prebuilt [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) toolchain with Rust's `x86_64-pc-windows-gnullvm` target.
+
+```bash
+rustup target add x86_64-pc-windows-gnullvm
+
+# download and unpack an llvm-mingw release for your host, then:
+export PATH="/path/to/llvm-mingw/bin:$PATH"
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang
+export CC_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang
+export CXX_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang++
+export AR_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-ar
+
+cargo build --release --target x86_64-pc-windows-gnullvm -p synapse-cli
+```
+
+The result is `target/x86_64-pc-windows-gnullvm/release/synapse.exe`. Copy it to the Windows machine.
+
+The Windows build is cross-compiled from macOS and has not yet been run on a physical Windows machine. Report anything that behaves differently.
+
+### Linux and Raspberry Pi
+
+Build on the device, or use a cross toolchain for `aarch64-unknown-linux-gnu`. On a 64-bit Raspberry Pi OS the Wasmtime JIT is supported.
+
+## Upgrading
+
+The server keeps state in memory, so upgrading it discards queued work. Wait for jobs to finish, stop the server, replace the binary and start it again. Agents reconnect on their own. Upgrade agents in any order; use the same version across the cluster since the API is not yet versioned for compatibility.
+
+## Checklist before real use
+
+- Run the server on a trusted network only. See [Security](security.md).
+- Use a long random token.
+- Confirm agents appear in `synapse nodes` or the dashboard.
+- Run a small job first and check the result.

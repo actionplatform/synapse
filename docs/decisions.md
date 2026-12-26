@@ -1,0 +1,69 @@
+# Design decisions
+
+The decisions that shape Synapse, with the reason behind each. Each entry states what was chosen, why, and what it costs.
+
+## Agents pull work; the server never dials in
+
+**Chosen:** every agent opens an outbound HTTPS connection and long-polls `/v1/tasks/next`.
+
+**Why:** machines behind home routers, corporate NAT and mobile networks cannot accept inbound connections. A pull model needs no port forwarding, no VPN and no public address on the agent.
+
+**Cost:** latency is bounded by the poll window (25 s) when the queue is empty, and the server cannot push cancellation instantly. Heartbeats carry control signals instead.
+
+## Plain HTTP and JSON, not libp2p, NATS or WebRTC
+
+**Chosen:** an axum HTTP server with JSON bodies and raw bytes for modules and files.
+
+**Why:** HTTP passes through every proxy, is trivial to debug with `curl`, and needs no extra infrastructure. Peer-to-peer transports solve discovery and hole punching, which a private cluster with one known server does not need.
+
+**Cost:** the server is a single coordination point. Federation and multi-server setups are on the [roadmap](roadmap.md), not in the spike.
+
+## Tasks are WebAssembly modules (WASI preview1)
+
+**Chosen:** a task is a `wasm32-wasip1` module that reads `/in`, writes `/out` and takes arguments.
+
+**Why:** one binary runs on x86, ARM, Windows, Linux and macOS. The sandbox has no ambient authority: no network, no host filesystem beyond two preopened directories, hard memory and CPU limits.
+
+**Cost:** tasks are single-core, and code must compile to WASI. Libraries that need threads, sockets or system calls outside preview1 do not work. See [Writing tasks](writing-tasks.md).
+
+## Runtime behind a trait: Wasmtime first
+
+**Chosen:** a `Runtime` abstraction with Wasmtime as the default engine.
+
+**Why:** Wasmtime is Apache-2.0, mature, and supports fuel metering, epoch interruption and memory limits. Wasmi (interpreter, small footprint) and a native runner can slot in later for devices where JIT is unavailable or for trusted workloads.
+
+**Cost:** Android is a Tier 3 Wasmtime target, so phones may need Wasmi.
+
+## Three independent limits per task
+
+**Chosen:** memory cap, fuel budget and wall-clock timeout, all enforced together.
+
+**Why:** each catches a different failure. Fuel stops runaway computation deterministically, the timeout stops tasks blocked inside host calls, and the memory cap stops allocation bombs. Measured behaviour is in [Runtime and sandbox](runtime-and-sandbox.md).
+
+## Leases and first-complete-wins
+
+**Chosen:** a task is leased for 30 s and renewed by heartbeats. If the lease expires the task returns to the queue, up to 3 attempts. The first completion wins; later ones receive `409`.
+
+**Why:** machines vanish without notice. Lease expiry detects loss without trusting node state, and idempotent completion makes duplicate execution harmless.
+
+**Cost:** tasks must be safe to run more than once. See [Scheduling and reliability](scheduling-and-reliability.md).
+
+## In-memory state first
+
+**Chosen:** the spike keeps all state in server memory.
+
+**Why:** it keeps the protocol and scheduler easy to change while the design settles. Persistence is a planned phase.
+
+**Cost:** restarting the server loses queued and running work.
+
+## One shared bearer token
+
+**Chosen:** a single token for agents, the CLI and the dashboard.
+
+**Why:** the simplest model that still blocks unauthenticated access, enough for a private test cluster. Per-node credentials, enrolment and TLS are on the [roadmap](roadmap.md) and described in [Security](security.md).
+
+## Concepts borrowed, code not
+
+**Chosen:** study existing systems for ideas; write the implementation from scratch.
+
+**Why:** some of the most relevant projects use licences that would constrain Synapse (GPL, BSL). Ideas are free to reuse; code is not. See [Research](research.md).

@@ -1,0 +1,42 @@
+# Synapse documentation
+
+Synapse turns idle machines into one private compute cluster. Tasks are WebAssembly modules, agents dial out to the server, and every task runs in a resource-capped sandbox.
+
+Documentation reflects the current code (early spike). Anything not implemented yet is marked **Planned**.
+
+## Start here
+
+| Document | What it covers |
+|---|---|
+| [Getting started](getting-started.md) | Build, run a server and two agents, submit your first job |
+| [Architecture](architecture.md) | Components, data flow, state model |
+| [CLI reference](cli-reference.md) | Every `synapse` command and flag |
+
+## Using Synapse
+
+| Document | What it covers |
+|---|---|
+| [Deployment](deployment.md) | Multi-machine setup, firewall, Windows, cross-compiling |
+| [Dashboard](dashboard.md) | The built-in web UI |
+| [Writing tasks](writing-tasks.md) | The task contract and how to build a WebAssembly task |
+| [Troubleshooting](troubleshooting.md) | Common failures and fixes |
+
+## Internals
+
+| Document | What it covers |
+|---|---|
+| [Protocol and API](protocol-api.md) | Every HTTP endpoint, payload and status code |
+| [Runtime and sandbox](runtime-and-sandbox.md) | Wasmtime setup, limits, outcomes |
+| [Scheduling and reliability](scheduling-and-reliability.md) | Leases, heartbeats, retries, deduplication, node states |
+| [Security](security.md) | Current model, known gaps, hardening plan |
+
+## Project
+
+| Document | What it covers |
+|---|---|
+| [Development](development.md) | Repository layout, building, benchmarking, conventions |
+| [Roadmap](roadmap.md) | Phases and what is done |
+| [Decisions](decisions.md) | Why the design looks the way it does |
+| [Research](research.md) | Projects studied and what was taken from each |
+
+The original planning document, with the full research write-up in Portuguese, is [../docs.md](../docs.md).
