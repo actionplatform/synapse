@@ -15,12 +15,14 @@ use anyhow::{anyhow, bail, Result};
 use synapse_protocol::cluster;
 use synapse_protocol::identity::{safe_name, Identity};
 use synapse_protocol::{
-    Assignment, Client, Completion, RegisterRequest, Rejected, HEARTBEAT_SECS,
+    Assignment, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
 
 pub use control::{Control, Status};
+
+const RESEND_PAUSE: Duration = Duration::from_secs(3);
 
 pub struct Config {
     pub server: String,
@@ -50,6 +52,23 @@ fn slots(requested: Option<usize>) -> usize {
     requested
         .unwrap_or_else(|| thread::available_parallelism().map_or(1, |cores| cores.get()))
         .max(1)
+}
+
+/// Repeats a call that did not reach the server, for as long as the server keeps the task for a silent node.
+fn insist(mut call: impl FnMut() -> Result<()>) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(LEASE_SECS + GRACE_SECS);
+
+    loop {
+        let Err(error) = call() else {
+            return Ok(());
+        };
+
+        if error.is::<Rejected>() || Instant::now() + RESEND_PAUSE >= deadline {
+            return Err(error);
+        }
+
+        thread::sleep(RESEND_PAUSE);
+    }
 }
 
 fn declared_memory(requested: Option<u64>, total: u64) -> u64 {
@@ -356,7 +375,7 @@ impl Agent {
         if log.is_file() {
             let uploaded = fs::read(&log)
                 .map_err(Into::into)
-                .and_then(|bytes| self.client.put_output(task_id, shell::LOG_NAME, bytes));
+                .and_then(|bytes| insist(|| self.client.put_output(task_id, shell::LOG_NAME, bytes.clone())));
 
             if let Err(error) = uploaded {
                 completed = false;
@@ -369,17 +388,16 @@ impl Agent {
 
         println!("task {task_id}: {outcome} in {elapsed_ms} ms");
 
-        self.client.complete(
-            task_id,
-            &Completion {
-                agent_id,
-                attempt_id: assignment.attempt_id,
-                outcome,
-                completed,
-                fuel_used: 0,
-                elapsed_ms,
-            },
-        )?;
+        let completion = Completion {
+            agent_id,
+            attempt_id: assignment.attempt_id,
+            outcome,
+            completed,
+            fuel_used: 0,
+            elapsed_ms,
+        };
+
+        insist(|| self.client.complete(task_id, &completion))?;
 
         Ok(completed)
     }
@@ -449,17 +467,16 @@ impl Agent {
             assignment.attempt_id, outcome, elapsed_ms
         );
 
-        self.client.complete(
-            task_id,
-            &Completion {
-                agent_id,
-                attempt_id: assignment.attempt_id,
-                outcome,
-                completed,
-                fuel_used,
-                elapsed_ms,
-            },
-        )?;
+        let completion = Completion {
+            agent_id,
+            attempt_id: assignment.attempt_id,
+            outcome,
+            completed,
+            fuel_used,
+            elapsed_ms,
+        };
+
+        insist(|| self.client.complete(task_id, &completion))?;
 
         Ok(completed)
     }
@@ -493,7 +510,9 @@ impl Agent {
                 .ok_or_else(|| anyhow!("bad output name"))?
                 .to_string();
 
-            self.client.put_output(task_id, &name, fs::read(&path)?)?;
+            let bytes = fs::read(&path)?;
+
+            insist(|| self.client.put_output(task_id, &name, bytes.clone()))?;
         }
 
         Ok(())

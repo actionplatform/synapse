@@ -58,11 +58,11 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 ## Leases decide who can finish a task
 
-**Chosen:** a task is leased for 30 s and renewed by heartbeats. If the lease expires the task returns to the queue, up to 3 attempts. Only the agent and attempt that hold the lease can send results; others receive `409`.
+**Chosen:** a task is leased for 30 s and renewed by heartbeats. A node that stays silent for 30 s more loses the task, which returns to the queue after a wait, up to 3 attempts. Only the agent and attempt that hold the lease can send results; others receive `409`.
 
 **Why:** machines vanish without notice. Lease expiry detects loss without trusting node state, and an agent that lost its lease cannot change the result.
 
-**Cost:** tasks must be safe to run more than once. See [Scheduling and reliability](scheduling-and-reliability.md).
+**Cost:** tasks must be safe to run more than once, and the work of a dead machine waits a minute so that a short network drop costs nothing. See [Scheduling and reliability](scheduling-and-reliability.md).
 
 ## State in memory, saved in PostgreSQL when asked
 

@@ -56,7 +56,11 @@ The task was refused with `422` because no node could ever run it. The message s
 
 ## Tasks stay `running` then return to `pending`
 
-The lease expired. The agent was stopped, lost the network or hung for more than 30 seconds without heartbeats. The task is retried automatically, up to 3 attempts.
+The node was lost: the agent was stopped, lost the network or hung for more than 60 seconds without heartbeats. The task is retried automatically, up to 3 attempts, after a short wait.
+
+## A task is `quarantined`
+
+It failed 3 times or took 3 nodes down. Read its outcome in the dashboard or in `GET /v1/jobs/{id}`, fix the cause, such as a node without enough memory, and run `synapse release <task id>`. If the module itself is wrong, submit a new job.
 
 ## The log of a running task stays empty
 

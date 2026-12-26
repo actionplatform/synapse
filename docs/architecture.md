@@ -47,7 +47,7 @@ An axum HTTP server that works on state held in memory and can save it in Postgr
 - **Agents**: registered nodes with their last-seen time and completed counter.
 - **Modules**: WebAssembly binaries, keyed by their SHA-256.
 - **Tasks**: arguments, limits, input files, output files, status and attempt count.
-- **Reaper**: a background loop that runs every second, releases tasks whose lease expired and deletes old jobs, unused modules and empty clusters.
+- **Reaper**: a background loop that runs every second, releases the tasks of lost nodes and deletes old jobs, unused modules and empty clusters.
 - **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
 - **Live logs**: the last 64 KiB of output of each running command task, kept in memory only.
 - **Notifier**: wakes long-polling agents when a task becomes available.
@@ -82,7 +82,7 @@ Shared request and response types plus a blocking HTTP client used by the agent 
 
 ### CLI (`apps/cli`)
 
-The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `revoke`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
+The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `revoke`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
 
 ## Design principles
 
@@ -100,8 +100,9 @@ stateDiagram-v2
     Staging --> Pending: POST /ready (all inputs uploaded)
     Pending --> Leased: agent claims (attempt n)
     Leased --> Done: complete (success)
-    Leased --> Pending: failed attempt or lease expired (n < 3)
-    Leased --> Failed: failed attempt or lease expired (n >= 3)
+    Leased --> Pending: failed attempt or lost node (n < 3), after a wait
+    Leased --> Failed: failed attempt or lost node (n >= 3), in quarantine
+    Failed --> Pending: POST /release
     Done --> [*]
     Failed --> [*]
 ```

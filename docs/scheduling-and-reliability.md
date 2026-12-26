@@ -41,8 +41,11 @@ A queued task waits until a node can run it, or until the [retention time](deplo
 Claiming a task creates a **lease** lasting 30 seconds, bound to the agent and the attempt number.
 
 - The agent renews the lease with a heartbeat every 10 seconds while the task runs.
-- If the lease expires, a background reaper (running every second) releases the task.
-- A heartbeat for a lease that is no longer valid returns `409`.
+- If the lease expires, the node keeps the task for a **grace window** of 30 more seconds. A heartbeat or a result that arrives in the window counts, and the task goes on as if nothing had happened.
+- After the window the node is lost, and a background reaper (running every second) releases the task.
+- A heartbeat for a task that was released returns `409`.
+
+A machine that loses Wi-Fi for less than about a minute does not cause duplicate work. The cost is that work from a dead machine waits 60 seconds. Change the window with [`--grace-secs`](deployment.md#limits).
 
 This is how a machine that crashes, loses power or drops off the network gets its work reassigned, without the server having to detect the failure any other way.
 
@@ -53,12 +56,24 @@ Each claim increments the task's attempt counter. A task gets at most **3 attemp
 | Event | Result |
 |---|---|
 | Agent reports `completed: true` | Task is `done` |
-| Agent reports a failure and attempts < 3 | Task returns to `pending` |
-| Agent reports a failure and attempts = 3 | Task is `failed` |
-| Lease expires and attempts < 3 | Task returns to `pending` |
-| Lease expires and attempts = 3 | Task is `failed` |
+| Agent reports a failure or is lost, and attempts < 3 | Task returns to `pending` and waits before the next attempt |
+| Agent reports a failure or is lost, and attempts = 3 | Task is `failed`, in quarantine |
 
-A failed task keeps the last outcome message so you can see why. There is currently no backoff or jitter between attempts. A retried task is simply eligible again immediately. See the [Roadmap](roadmap.md).
+A shell command gets a single attempt and never goes to quarantine. A failed task keeps the last outcome message so you can see why.
+
+### Wait between attempts
+
+After a failure the task is not offered to any node for a while. The wait starts at 2 seconds, doubles on each failure up to 60 seconds, and a random part of its second half is taken, so tasks that failed together do not come back together. With the default values the second attempt starts 1 to 2 seconds after the first failure, and the third 2 to 4 seconds after the second. Other tasks run in the meantime. `retry_in_secs` in [`GET /v1/jobs/{id}`](protocol-api.md#get-v1jobsid) shows the time left, and `--retry-delay-secs` changes the first wait.
+
+### Quarantine
+
+A WebAssembly task that used all its attempts, whether it failed or took its nodes down with it, is set aside:
+
+- Its status is `failed`, with `quarantined` set to `true`. No node gets it again.
+- It keeps its inputs and its module, so it can run again without being sent again.
+- `synapse release <task id>` queues it once more, with 3 new attempts. Attempt numbers continue from where they stopped.
+
+It is deleted with its job, like any finished task.
 
 ## Deduplication
 
@@ -86,10 +101,10 @@ While a shell or Docker task runs, its agent sends the new output every second, 
 |---|---|
 | `online` | Seen within the last 15 seconds, not running a task |
 | `busy` | Online and holding at least one lease |
-| `unknown` | Seen between 15 and 30 seconds ago |
-| `lost` | Not seen for more than 30 seconds and still holding a task. Without one, the node is removed from the list |
+| `unknown` | Not seen for more than 15 seconds. It keeps its tasks while the lease and the grace window last |
+| `lost` | Not seen for longer than the lease and the grace window together, 60 seconds by default |
 
-Node state is informational today. Reassignment is driven by lease expiry, not by node state. A node marked `unknown` keeps its tasks until the lease runs out.
+A node that holds no task is removed from the list 30 seconds after it was last seen.
 
 A long-polling idle agent refreshes its last-seen time on every poll, so a healthy idle agent stays `online`.
 
@@ -101,9 +116,11 @@ Agents get `404` on their next poll, register again and continue. What happens t
 
 **In [PostgreSQL](deployment.md#keeping-the-state-in-postgresql):** jobs, modules, inputs and results are loaded back. A task that was running loses its lease, as if the lease had expired:
 
-- It returns to `pending` and its partial outputs are deleted. The interrupted attempt counts towards the 3 attempts.
-- If that was the last attempt, it is `failed`.
+- It returns to `pending`, without a wait, and its partial outputs are deleted. The interrupted attempt counts towards the 3 attempts.
+- If that was the last attempt, it is `failed`, in quarantine.
 - A shell command gets a single attempt, so an interrupted one is `failed` and never runs twice.
+
+Quarantined tasks, and the waits of tasks that failed, continue as they were.
 
 An agent that was still working on the interrupted attempt gets `403` or `409` and drops its result.
 
@@ -111,17 +128,17 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 
 | Scenario | What happens |
 |---|---|
-| Agent process killed mid-task | Lease expires within 30 s, task is retried on another agent |
+| Agent process killed mid-task | The task is retried on another agent after the lease and the grace window, about 60 s |
 | Phone breaks a rule mid-task | The task waits, with heartbeats. After a minute the phone gives it up and the task is retried |
 | Browser page closed mid-task | Same as a killed agent. A page that is only hidden finishes its tasks and takes no new ones |
-| Agent loses network briefly | Heartbeats fail but the task keeps running. If the network returns before the lease expires, nothing is lost. After expiry the task may run twice, and only the attempt that holds the lease can finish it |
+| Agent loses network briefly | Heartbeats fail but the task keeps running, and the native agent repeats an upload or a result that did not arrive. If the network returns before the grace window ends, nothing is lost. After that the task may run twice, and only the attempt that holds the lease can finish it |
 | Task exceeds fuel, memory or time | The sandbox stops it, the agent reports the failure, the task is retried |
-| Module that always fails | Fails 3 times, then the task is `failed`. The rest of the job continues |
+| Module that always fails, or that takes its nodes down | Fails 3 times, then the task is `failed`, in quarantine. The rest of the job continues |
 | Server unreachable from an agent | The agent logs the error and retries; registration retries use exponential backoff from 1 s to 15 s |
 | Unknown task or stale attempt | The server answers `404` or `409` and the agent drops the result |
 
 ## Not yet handled
 
-- Backoff and jitter between retries
-- A distinct "poisoned task" detector (a task that repeatedly kills agents)
+- Skipping the retries of a failure that will repeat, such as an invalid module
+- A heartbeat interval that grows with the size of the cluster
 - Automatic cancellation of a running task when its lease is lost (the browser worker does it, the native agent does not)

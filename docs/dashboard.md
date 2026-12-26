@@ -30,7 +30,7 @@ The 10 most recent jobs. For each job:
 
 - A progress bar split into done, running, pending and failed
 - Counts such as `8/8 completed`
-- A chip per task showing id, status, which node ran it, how long it took and the attempt number when a task was retried
+- A chip per task showing id, status, which node ran it, how long it took and the attempt number when a task was retried. A task that waits for its next attempt shows the time left, a quarantined one says so, and the last outcome appears when you point at the chip
 
 The dashboard does not show task logs. Read them with [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cluster, Client, LimitsSpec, NewTask};
+use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, GRACE_SECS};
 use synapse_server::{Limits, MIB};
 
 #[derive(Parser)]
@@ -65,6 +65,14 @@ struct ServerLimits {
     /// How long finished jobs and unused modules are kept
     #[arg(long, env = "SYNAPSE_RETENTION_HOURS", default_value_t = 24)]
     retention_hours: u64,
+
+    /// How long a silent node keeps its tasks after their lease ends
+    #[arg(long, env = "SYNAPSE_GRACE_SECS", default_value_t = GRACE_SECS)]
+    grace_secs: u64,
+
+    /// Wait before the second attempt of a failed task. It doubles on each failure
+    #[arg(long, env = "SYNAPSE_RETRY_DELAY_SECS", default_value_t = 2)]
+    retry_delay_secs: u64,
 }
 
 impl From<ServerLimits> for Limits {
@@ -80,6 +88,8 @@ impl From<ServerLimits> for Limits {
             cluster_tasks: limits.max_cluster_tasks,
             total_tasks: limits.max_total_tasks,
             retention: Duration::from_secs(limits.retention_hours * 3600),
+            grace: Duration::from_secs(limits.grace_secs),
+            retry_delay: Duration::from_secs(limits.retry_delay_secs),
         }
     }
 }
@@ -155,6 +165,13 @@ enum Command {
         connection: Connection,
 
         key: String,
+    },
+    /// Queue a quarantined task again
+    Release {
+        #[command(flatten)]
+        connection: Connection,
+
+        task_id: u64,
     },
     GenImages {
         #[arg(long)]
@@ -255,6 +272,11 @@ fn main() -> Result<()> {
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;
             println!("revoked {key}");
+            Ok(())
+        }
+        Command::Release { connection, task_id } => {
+            Client::new(&connection.server, &connection.token)?.release(task_id)?;
+            println!("released task {task_id}");
             Ok(())
         }
         Command::Workflow { connection, file } => {
@@ -530,6 +552,11 @@ fn submit(
                 task.status,
                 task.outcome.clone().unwrap_or_default()
             );
+
+            if task.quarantined {
+                println!("  in quarantine: `synapse release {}` tries it again", task.task_id);
+            }
+
             continue;
         }
 

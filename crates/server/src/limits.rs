@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use synapse_protocol::GRACE_SECS;
 
 pub type Denied = (StatusCode, &'static str);
 
@@ -22,6 +23,8 @@ pub struct Limits {
     pub cluster_tasks: usize,
     pub total_tasks: usize,
     pub retention: Duration,
+    pub grace: Duration,
+    pub retry_delay: Duration,
 }
 
 impl Default for Limits {
@@ -37,6 +40,8 @@ impl Default for Limits {
             cluster_tasks: 2000,
             total_tasks: 50_000,
             retention: Duration::from_secs(24 * 3600),
+            grace: Duration::from_secs(GRACE_SECS),
+            retry_delay: Duration::from_secs(2),
         }
     }
 }
