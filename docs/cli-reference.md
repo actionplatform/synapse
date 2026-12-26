@@ -1,6 +1,6 @@
 # CLI reference
 
-The `synapse` binary has five subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
+The `synapse` binary has eight subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
 
 ## Common options
 
@@ -9,7 +9,7 @@ Commands that talk to a server share two options:
 | Option | Environment variable | Default | Description |
 |---|---|---|---|
 | `--server` | `SYNAPSE_SERVER` | `http://127.0.0.1:7878` | Server base URL |
-| `--token` | `SYNAPSE_TOKEN` | none (required) | Shared secret |
+| `--token` | `SYNAPSE_TOKEN` | none (required) | Admin token. For `synapse agent`, the join token |
 
 ## `synapse server`
 
@@ -22,11 +22,11 @@ synapse server --bind 0.0.0.0:7878 --token my-secret
 | Option | Default | Description |
 |---|---|---|
 | `--bind` | `0.0.0.0:7878` | Address and port to listen on |
-| `--token` | required (`SYNAPSE_TOKEN`) | Shared secret that clients and agents must present |
+| `--token` | required (`SYNAPSE_TOKEN`) | Admin token that clients must present |
 
 The server logs agent registrations, completed tasks, failed attempts and discarded duplicates to standard output.
 
-The server also accepts `--join-token` (env `SYNAPSE_JOIN_TOKEN`), the secret agents use to register, and `--nodes-file` (default `~/.synapse/nodes.json`), where accepted keys are kept. See [Security](security.md#node-identity).
+The server also accepts `--join-token` (env `SYNAPSE_JOIN_TOKEN`), the secret agents use to register (the admin token when not set), and `--nodes-file` (default `~/.synapse/nodes.json`), where accepted keys are kept. See [Security](security.md#node-identity).
 
 ## `synapse agent`
 
@@ -39,9 +39,9 @@ synapse agent --server http://192.168.1.10:7878 --token my-secret --name laptop 
 | Option | Default | Description |
 |---|---|---|
 | `--server` | see above | Server URL |
-| `--token` | required | Shared secret |
+| `--token` | required | Join token, used to register |
 | `--name` | hostname | Name shown in the dashboard and node list |
-| `--allow-shell` | off | Accept `synapse run` commands. Needs a token of 24 characters or more |
+| `--allow-shell` | off | Accept `synapse run` commands. Needs a token (the one the agent is given) of 24 characters or more |
 | `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
 | `--label` | none | Extra label for `runs-on`, repeatable |
 | `--concurrency` | CPU count | Number of tasks to run in parallel |
@@ -58,7 +58,7 @@ Lists registered agents.
 synapse nodes --server http://127.0.0.1:7878 --token my-secret
 ```
 
-Columns: `ID`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (tasks running now), `DONE` (tasks completed).
+Columns: `ID`, `KEY`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (tasks running now), `DONE` (tasks completed).
 
 ## `synapse run`
 
