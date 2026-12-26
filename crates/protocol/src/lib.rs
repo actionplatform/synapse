@@ -14,8 +14,10 @@ use identity::Identity;
 pub const LEASE_SECS: u64 = 30;
 pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
+pub const LOG_TAIL_BYTES: usize = 64 << 10;
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
+const LOG_SECS: u64 = 10;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RegisterRequest {
@@ -124,6 +126,8 @@ pub struct TaskInfo {
     pub elapsed_ms: Option<u64>,
     pub outcome: Option<String>,
     pub outputs: Vec<String>,
+    #[serde(default)]
+    pub log: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -358,6 +362,23 @@ impl Client {
             "/v1/tasks/{task_id}/heartbeat?agent_id={agent_id}&attempt_id={attempt_id}"
         ))))?;
         Ok(())
+    }
+
+    pub fn append_log(&self, task_id: u64, agent_id: &str, attempt_id: u64, offset: u64, bytes: Vec<u8>) -> Result<()> {
+        let url = self.url(&format!(
+            "/v1/tasks/{task_id}/log?agent_id={agent_id}&attempt_id={attempt_id}&offset={offset}"
+        ));
+
+        self.send(self.http.post(url).body(bytes).timeout(Duration::from_secs(LOG_SECS)))?;
+
+        Ok(())
+    }
+
+    pub fn get_log(&self, task_id: u64) -> Result<Vec<u8>> {
+        Ok(self
+            .transfer(self.http.get(self.url(&format!("/v1/tasks/{task_id}/log"))))?
+            .bytes()?
+            .to_vec())
     }
 
     pub fn put_output(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {

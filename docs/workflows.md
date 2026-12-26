@@ -59,5 +59,5 @@ Every agent has its operating system as a label (`windows`, `linux`, `macos`). A
 
 - The CLI drives the workflow. If you stop it, queued jobs stay on the server and later jobs are not sent.
 - Each job starts in an empty temporary directory that is deleted afterwards. Files do not pass between jobs.
-- Logs are printed when a job finishes.
+- The CLI prints logs when a job finishes. While a task runs, its output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 - A failed job is not retried, and jobs that need it are skipped.

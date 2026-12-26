@@ -265,6 +265,9 @@ fn a_second_server_waits_for_the_first_one() {
     let database = database_or_skip!();
     let first = start(&database);
     let owner = admin(&first.base);
+
+    owner.nodes().unwrap();
+
     let second = start(&database);
 
     owner.create_task(&command("job")).unwrap();

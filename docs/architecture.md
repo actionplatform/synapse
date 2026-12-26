@@ -28,6 +28,10 @@ sequenceDiagram
     loop every 10 s
         A->>S: POST /heartbeat
     end
+    loop every 1 s, shell and Docker tasks only
+        A->>S: POST /log (new output)
+        C->>S: GET /v1/tasks/{id}/log
+    end
     A->>S: PUT /outputs/{name}
     A->>S: POST /complete
     C->>S: GET /v1/jobs/{id} (poll)
@@ -45,6 +49,7 @@ An axum HTTP server that works on state held in memory and can save it in Postgr
 - **Tasks**: arguments, limits, input files, output files, status and attempt count.
 - **Reaper**: a background loop that runs every second, releases tasks whose lease expired and deletes old jobs, unused modules and empty clusters.
 - **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
+- **Live logs**: the last 64 KiB of output of each running command task, kept in memory only.
 - **Notifier**: wakes long-polling agents when a task becomes available.
 - **Journal**: with `DATABASE_URL` set, sends each change to PostgreSQL in order. A request that changes the state is answered after its changes are saved.
 
@@ -56,6 +61,7 @@ Without a database, state is lost when the server restarts. With one, the server
 - Starts `--concurrency` worker threads. Each thread long-polls for a task, runs it, and loops.
 - Caches compiled modules by SHA-256, so a module is downloaded and compiled once per agent.
 - Runs a heartbeat thread for each running task.
+- Sends the new output of a shell or Docker task every second.
 - Re-registers automatically if the server forgets it, and retries registration with backoff (1 s up to 15 s).
 
 ### Runtime (`crates/runtime`)
