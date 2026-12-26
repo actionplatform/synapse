@@ -173,4 +173,4 @@ Planned work is in the [roadmap](https://actionplatform.github.io/synapse/docs/r
 
 ## License
 
-To be decided. The repository does not contain a license file yet.
+Synapse is licensed under the [Apache License 2.0](LICENSE).
