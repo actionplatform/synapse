@@ -26,7 +26,7 @@ Any random token of 32 to 256 visible ASCII characters works, except one that st
 
 The join token is `syn_join_` plus the HMAC-SHA256, in hex, of `synapse join v1` with the admin token as the key.
 
-The dashboard at `GET /`, the browser worker at `GET /join` and its files under `GET /worker/` need no authentication. They contain no data and ask for the token in the browser.
+`GET /`, the browser worker at `GET /join` and its files under `GET /worker/` need no authentication. They contain no data, and the browser worker asks for the token in the browser.
 
 ## Errors
 
@@ -259,13 +259,17 @@ Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quar
 
 ### `GET /v1/jobs`
 
-Returns the 10 most recent jobs in the same format. Used by the dashboard.
+Returns the 10 most recent jobs in the same format.
 
-## Dashboard
+## Service
 
 ### `GET /`
 
-Serves the single-page dashboard (HTML). No authentication.
+Names the service and its version. No authentication. Use it as a health check.
+
+```json
+{ "service": "synapse-server", "version": "0.4.0" }
+```
 
 ## Example with curl
 
