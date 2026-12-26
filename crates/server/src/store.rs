@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Bytes;
 use axum::http::StatusCode;
 use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, TaskInfo, LEASE_SECS};
 use tokio::sync::Notify;
 
+use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits};
 
 pub const MAX_ATTEMPTS: u32 = 3;
@@ -15,6 +16,10 @@ const ITEM_BYTES: u64 = 1024;
 const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
 const KEEP_FINISHED: Duration = Duration::from_secs(600);
+
+fn idle(since: SystemTime) -> Duration {
+    since.elapsed().unwrap_or_default()
+}
 
 pub enum Status {
     Staging,
@@ -28,6 +33,28 @@ pub enum Status {
     Failed,
 }
 
+impl Status {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Staging => "staging",
+            Self::Pending => "pending",
+            Self::Leased { .. } => "running",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+pub struct SavedTask {
+    pub spec: String,
+    pub status: String,
+    pub attempts: u32,
+    pub node: Option<String>,
+    pub elapsed_ms: Option<u64>,
+    pub outcome: Option<String>,
+    pub changed: SystemTime,
+}
+
 pub struct Task {
     pub spec: NewTask,
     pub inputs: HashMap<String, Bytes>,
@@ -38,7 +65,7 @@ pub struct Task {
     pub elapsed_ms: Option<u64>,
     pub outcome: Option<String>,
     spec_bytes: u64,
-    changed: Instant,
+    changed: SystemTime,
 }
 
 impl Task {
@@ -53,7 +80,7 @@ impl Task {
             elapsed_ms: None,
             outcome: None,
             spec_bytes,
-            changed: Instant::now(),
+            changed: SystemTime::now(),
         }
     }
 
@@ -63,7 +90,7 @@ impl Task {
 
     pub fn set(&mut self, status: Status) {
         self.status = status;
-        self.changed = Instant::now();
+        self.changed = SystemTime::now();
 
         if self.finished() {
             self.inputs = HashMap::new();
@@ -104,11 +131,13 @@ pub struct Agent {
 
 struct Module {
     bytes: Bytes,
-    used: Instant,
+    used: SystemTime,
 }
 
 #[derive(Default)]
 pub struct Cluster {
+    id: String,
+    journal: Journal,
     next_task: u64,
     next_agent: u64,
     pub tasks: BTreeMap<u64, Task>,
@@ -119,6 +148,58 @@ pub struct Cluster {
 }
 
 impl Cluster {
+    fn new(id: &str, journal: &Journal) -> Self {
+        Self {
+            id: id.to_string(),
+            journal: journal.clone(),
+            ..Self::default()
+        }
+    }
+
+    pub fn record_task(&self, id: u64) {
+        let Some(task) = self.tasks.get(&id) else {
+            return;
+        };
+
+        self.journal.record(|| Change::Task {
+            cluster: self.id.clone(),
+            id,
+            status: task.status.label(),
+            attempts: task.attempts,
+            node: task.agent.clone(),
+            elapsed_ms: task.elapsed_ms,
+            outcome: task.outcome.clone(),
+            changed: task.changed,
+        });
+    }
+
+    pub fn record_file(&self, task: u64, direction: &'static str, name: &str, bytes: &Bytes) {
+        self.journal.record(|| Change::File {
+            cluster: self.id.clone(),
+            task,
+            direction,
+            name: name.to_string(),
+            bytes: bytes.clone(),
+        });
+    }
+
+    fn use_module(&mut self, sha: &str) -> bool {
+        let Some(module) = self.modules.get_mut(sha) else {
+            return false;
+        };
+
+        let used = SystemTime::now();
+        module.used = used;
+
+        self.journal.record(|| Change::UseModule {
+            cluster: self.id.clone(),
+            sha: sha.to_string(),
+            used,
+        });
+
+        true
+    }
+
     pub fn recount(&mut self) {
         let modules: u64 = self.modules.values().map(|module| ITEM_BYTES + module.bytes.len() as u64).sum();
 
@@ -184,10 +265,13 @@ impl Cluster {
             expires: Instant::now() + Duration::from_secs(LEASE_SECS),
         });
 
+        let id = *id;
         let spec = task.spec.clone();
 
+        self.record_task(id);
+
         Some(Assignment {
-            task_id: *id,
+            task_id: id,
             attempt_id: attempt,
             module_sha: spec.module_sha,
             args: spec.args,
@@ -199,12 +283,42 @@ impl Cluster {
         })
     }
 
+    /// Forgets the agents of a revoked key and fails the tasks they hold.
+    pub fn expel(&mut self, key: &str) {
+        let gone: Vec<String> = self
+            .agents
+            .iter()
+            .filter(|(_, agent)| agent.key == key)
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        let mut failed = Vec::new();
+
+        for (id, task) in &mut self.tasks {
+            if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
+                task.outcome = Some("node revoked".into());
+                task.set(Status::Failed);
+                failed.push(*id);
+            }
+        }
+
+        for id in failed {
+            self.record_task(id);
+        }
+
+        for id in gone {
+            self.agents.remove(&id);
+        }
+
+        self.recount();
+    }
+
     fn jobs(&self) -> HashSet<&str> {
         self.tasks.values().map(|task| task.spec.job_id.as_str()).collect()
     }
 
-    fn drop_finished_job(&mut self, idle: Duration) -> bool {
-        let mut jobs: HashMap<&str, (bool, Instant)> = HashMap::new();
+    fn drop_finished_job(&mut self, age: Duration) -> bool {
+        let mut jobs: HashMap<&str, (bool, SystemTime)> = HashMap::new();
 
         for task in self.tasks.values() {
             let entry = jobs.entry(&task.spec.job_id).or_insert((true, task.changed));
@@ -215,7 +329,7 @@ impl Cluster {
 
         let oldest = jobs
             .into_iter()
-            .filter(|(_, (finished, changed))| *finished && changed.elapsed() >= idle)
+            .filter(|(_, (finished, changed))| *finished && idle(*changed) >= age)
             .min_by_key(|(_, (_, changed))| *changed)
             .map(|(job_id, _)| job_id.to_string());
 
@@ -226,10 +340,15 @@ impl Cluster {
         self.tasks.retain(|_, task| task.spec.job_id != job_id);
         self.recount();
 
+        self.journal.record(|| Change::DropJob {
+            cluster: self.id.clone(),
+            job: job_id,
+        });
+
         true
     }
 
-    fn drop_unused_module(&mut self, idle: Duration) -> bool {
+    fn drop_unused_module(&mut self, age: Duration) -> bool {
         let used: HashSet<&str> = self
             .tasks
             .values()
@@ -240,7 +359,7 @@ impl Cluster {
         let oldest = self
             .modules
             .iter()
-            .filter(|(sha, module)| !used.contains(sha.as_str()) && module.used.elapsed() >= idle)
+            .filter(|(sha, module)| !used.contains(sha.as_str()) && idle(module.used) >= age)
             .min_by_key(|(_, module)| module.used)
             .map(|(sha, _)| sha.clone());
 
@@ -251,18 +370,24 @@ impl Cluster {
         self.modules.remove(&sha);
         self.recount();
 
+        self.journal.record(|| Change::DropModule {
+            cluster: self.id.clone(),
+            sha,
+        });
+
         true
     }
 
-    fn release(&mut self, idle: Duration) -> bool {
-        self.drop_finished_job(idle) || self.drop_unused_module(idle)
+    fn release(&mut self, age: Duration) -> bool {
+        self.drop_finished_job(age) || self.drop_unused_module(age)
     }
 
     fn reap(&mut self, retention: Duration) {
         let now = Instant::now();
         let mut requeued = false;
+        let mut changed = Vec::new();
 
-        for task in self.tasks.values_mut() {
+        for (id, task) in &mut self.tasks {
             match task.status {
                 Status::Leased { expires, .. } if expires < now => {
                     if task.last_attempt() {
@@ -272,13 +397,20 @@ impl Cluster {
                         task.retry();
                         requeued = true;
                     }
+
+                    changed.push(*id);
                 }
-                Status::Staging | Status::Pending if task.changed.elapsed() >= retention => {
+                Status::Staging | Status::Pending if idle(task.changed) >= retention => {
                     task.outcome = Some("expired before an agent took it".into());
                     task.set(Status::Failed);
+                    changed.push(*id);
                 }
                 _ => {}
             }
+        }
+
+        for id in changed {
+            self.record_task(id);
         }
 
         let gone: Vec<String> = self
@@ -320,12 +452,12 @@ impl Cluster {
         for (task_id, task) in self.tasks.iter().filter(|(_, task)| task.spec.job_id == id) {
             info.total += 1;
 
-            let (label, count) = match task.status {
-                Status::Staging => ("staging", &mut info.staging),
-                Status::Pending => ("pending", &mut info.pending),
-                Status::Leased { .. } => ("running", &mut info.running),
-                Status::Done => ("done", &mut info.done),
-                Status::Failed => ("failed", &mut info.failed),
+            let count = match task.status {
+                Status::Staging => &mut info.staging,
+                Status::Pending => &mut info.pending,
+                Status::Leased { .. } => &mut info.running,
+                Status::Done => &mut info.done,
+                Status::Failed => &mut info.failed,
             };
 
             *count += 1;
@@ -335,7 +467,7 @@ impl Cluster {
 
             info.tasks.push(TaskInfo {
                 task_id: *task_id,
-                status: label.into(),
+                status: task.status.label().into(),
                 attempts: task.attempts,
                 agent: task.agent.clone(),
                 elapsed_ms: task.elapsed_ms,
@@ -350,14 +482,99 @@ impl Cluster {
 
 pub struct Store {
     pub limits: Limits,
+    journal: Journal,
     clusters: HashMap<String, Cluster>,
 }
 
 impl Store {
-    pub fn new(limits: Limits) -> Self {
+    pub fn new(limits: Limits, journal: Journal) -> Self {
         Self {
             limits,
+            journal,
             clusters: HashMap::new(),
+        }
+    }
+
+    fn open(&mut self, id: &str) -> &mut Cluster {
+        self.clusters
+            .entry(id.to_string())
+            .or_insert_with(|| Cluster::new(id, &self.journal))
+    }
+
+    pub fn restore_cluster(&mut self, id: &str, next_task: u64) {
+        self.open(id).next_task = next_task;
+    }
+
+    pub fn restore_module(&mut self, id: &str, sha: String, bytes: Bytes, used: SystemTime) {
+        self.open(id).modules.insert(sha, Module { bytes, used });
+    }
+
+    pub fn restore_task(&mut self, id: &str, task_id: u64, saved: SavedTask) {
+        let spec = match serde_json::from_str(&saved.spec) {
+            Ok(spec) => spec,
+            Err(error) => {
+                eprintln!("database: task {task_id} was skipped: {error}");
+
+                return;
+            }
+        };
+
+        let mut task = Task::new(spec, saved.spec.len() as u64);
+
+        task.status = match saved.status.as_str() {
+            "staging" => Status::Staging,
+            "pending" => Status::Pending,
+            "running" => Status::Leased {
+                agent: String::new(),
+                attempt: u64::from(saved.attempts),
+                expires: Instant::now(),
+            },
+            "done" => Status::Done,
+            _ => Status::Failed,
+        };
+
+        task.attempts = saved.attempts;
+        task.agent = saved.node;
+        task.elapsed_ms = saved.elapsed_ms;
+        task.outcome = saved.outcome;
+        task.changed = saved.changed;
+
+        self.open(id).tasks.insert(task_id, task);
+    }
+
+    pub fn restore_file(&mut self, id: &str, task_id: u64, output: bool, name: String, bytes: Bytes) {
+        if let Some(task) = self.open(id).tasks.get_mut(&task_id) {
+            let files = if output { &mut task.outputs } else { &mut task.inputs };
+
+            files.insert(name, bytes);
+        }
+    }
+
+    /// Ends the leases of the previous run: their agents are unknown to this one.
+    pub fn requeue_interrupted(&mut self) {
+        for cluster in self.clusters.values_mut() {
+            let mut interrupted = Vec::new();
+
+            for (id, task) in &mut cluster.tasks {
+                if !matches!(task.status, Status::Leased { .. }) {
+                    continue;
+                }
+
+                if task.last_attempt() {
+                    task.outcome = Some("the server restarted while the task was running, attempts exhausted".into());
+                    task.set(Status::Failed);
+                } else {
+                    task.retry();
+                }
+
+                interrupted.push(*id);
+            }
+
+            for id in interrupted {
+                cluster.record_task(id);
+            }
+
+            cluster.recount();
         }
     }
 
@@ -419,7 +636,7 @@ impl Store {
             return Err((StatusCode::TOO_MANY_REQUESTS, "this server has reached its node limit"));
         }
 
-        let cluster = self.clusters.entry(id.to_string()).or_default();
+        let cluster = self.open(id);
         cluster.next_agent += 1;
 
         let agent_id = format!("a-{}", cluster.next_agent);
@@ -438,21 +655,27 @@ impl Store {
     }
 
     pub fn put_module(&mut self, id: &str, sha: &str, bytes: Bytes) -> Result<(), Denied> {
-        if let Some(module) = self.get_mut(id).and_then(|cluster| cluster.modules.get_mut(sha)) {
-            module.used = Instant::now();
-
+        if self.get_mut(id).is_some_and(|cluster| cluster.use_module(sha)) {
             return Ok(());
         }
 
         self.make_room(id, file_size("", &bytes))?;
 
-        let cluster = self.clusters.entry(id.to_string()).or_default();
+        let cluster = self.open(id);
+        let used = SystemTime::now();
+
+        cluster.journal.record(|| Change::Module {
+            cluster: id.to_string(),
+            sha: sha.to_string(),
+            bytes: bytes.clone(),
+            used,
+        });
 
         cluster.modules.insert(
             sha.to_string(),
             Module {
                 bytes,
-                used: Instant::now(),
+                used,
             },
         );
         cluster.recount();
@@ -461,14 +684,8 @@ impl Store {
     }
 
     pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<u64, Denied> {
-        if spec.command.is_none() {
-            let module = self.get_mut(id).and_then(|cluster| cluster.modules.get_mut(&spec.module_sha));
-
-            let Some(module) = module else {
-                return Err((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded"));
-            };
-
-            module.used = Instant::now();
+        if spec.command.is_none() && !self.get_mut(id).is_some_and(|cluster| cluster.use_module(&spec.module_sha)) {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded"));
         }
 
         loop {
@@ -496,12 +713,21 @@ impl Store {
 
         self.make_room(id, ITEM_BYTES + spec_bytes)?;
 
-        let cluster = self.clusters.entry(id.to_string()).or_default();
+        let cluster = self.open(id);
         cluster.next_task += 1;
 
         let task_id = cluster.next_task;
+        let task = Task::new(spec, spec_bytes);
 
-        cluster.tasks.insert(task_id, Task::new(spec, spec_bytes));
+        cluster.journal.record(|| Change::NewTask {
+            cluster: id.to_string(),
+            id: task_id,
+            job: task.spec.job_id.clone(),
+            spec: serde_json::to_string(&task.spec).unwrap_or_default(),
+            changed: task.changed,
+        });
+
+        cluster.tasks.insert(task_id, task);
         cluster.recount();
 
         Ok(task_id)
@@ -514,6 +740,12 @@ impl Store {
             cluster.reap(retention);
         }
 
-        self.clusters.retain(|_, cluster| !cluster.empty());
+        self.clusters.retain(|id, cluster| {
+            if cluster.empty() {
+                self.journal.record(|| Change::DropCluster { cluster: id.clone() });
+            }
+
+            !cluster.empty()
+        });
     }
 }

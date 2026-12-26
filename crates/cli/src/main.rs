@@ -93,6 +93,10 @@ enum Command {
         #[arg(long, env = "SYNAPSE_NODES_FILE")]
         nodes_file: Option<PathBuf>,
 
+        /// PostgreSQL address that keeps the state. Without it the state lives in memory
+        #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
+        database_url: Option<String>,
+
         #[command(flatten)]
         limits: ServerLimits,
     },
@@ -193,6 +197,7 @@ fn main() -> Result<()> {
         Command::Server {
             bind,
             nodes_file,
+            database_url,
             limits,
         } => {
             let registry = nodes_file.or_else(|| std::env::home_dir().map(|home| home.join(".synapse").join("nodes.json")));
@@ -201,6 +206,7 @@ fn main() -> Result<()> {
                 &bind,
                 synapse_server::Options {
                     registry,
+                    database: database_url.filter(|url| !url.is_empty()),
                     limits: limits.into(),
                 },
             ))?;

@@ -1,4 +1,6 @@
 mod auth;
+mod database;
+mod journal;
 mod limits;
 mod store;
 
@@ -21,8 +23,11 @@ use synapse_protocol::{
     RegisterResponse, LEASE_SECS,
 };
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 
 use auth::{Caller, Registry};
+use database::Database;
+use journal::Journal;
 use limits::{Denied, Uploads};
 use store::{file_size, Status, Store};
 
@@ -41,6 +46,7 @@ const NOT_YOURS: Denied = (StatusCode::FORBIDDEN, "this agent id belongs to anot
 struct Shared {
     limits: Limits,
     registry: Registry,
+    journal: Journal,
     uploads: Uploads,
     store: Mutex<Store>,
 }
@@ -56,6 +62,7 @@ impl Shared {
 #[derive(Default)]
 pub struct Options {
     pub registry: Option<PathBuf>,
+    pub database: Option<String>,
     pub limits: Limits,
 }
 
@@ -63,16 +70,75 @@ pub async fn serve(bind: &str, options: Options) -> std::io::Result<()> {
     let listener = TcpListener::bind(bind).await?;
     println!("synapse server listening on {}", listener.local_addr()?);
 
-    serve_on(listener, options).await
+    let (stop, stopped) = oneshot::channel();
+
+    tokio::spawn(async move {
+        terminated().await;
+        let _ = stop.send(());
+    });
+
+    serve_until(listener, options, stopped).await
 }
 
-pub async fn serve_on(listener: TcpListener, options: Options) -> std::io::Result<()> {
+#[cfg(unix)]
+async fn terminated() {
+    use tokio::signal::unix::{signal, SignalKind};
+
+    match signal(SignalKind::terminate()) {
+        Ok(mut terminate) => {
+            terminate.recv().await;
+        }
+        Err(_) => std::future::pending().await,
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminated() {
+    std::future::pending().await
+}
+
+/// Serves until `stop` receives a message, then waits for the last changes to be saved.
+pub async fn serve_until(
+    listener: TcpListener,
+    options: Options,
+    stop: oneshot::Receiver<()>,
+) -> std::io::Result<()> {
+    let (journal, registry, store, writer) = match &options.database {
+        Some(url) => {
+            let (journal, inbox) = Journal::open();
+            let registry = Registry::durable(journal.clone());
+            let mut store = Store::new(options.limits.clone(), journal.clone());
+
+            let database = Database::open(url).await?;
+            database.load(&registry, &mut store).await?;
+            println!("state is kept in PostgreSQL");
+
+            (journal, registry, store, Some(tokio::spawn(database.write_all(inbox))))
+        }
+        None => {
+            println!("state is kept in memory");
+
+            let journal = Journal::default();
+            let store = Store::new(options.limits.clone(), journal.clone());
+
+            (journal, Registry::load(options.registry)?, store, None)
+        }
+    };
+
     let shared: App = Arc::new(Shared {
-        registry: Registry::load(options.registry)?,
+        registry,
+        journal: journal.clone(),
         uploads: Uploads::default(),
-        store: Mutex::new(Store::new(options.limits.clone())),
+        store: Mutex::new(store),
         limits: options.limits,
     });
+
+    let writing = async {
+        match writer {
+            Some(writer) => writer.await.unwrap_or_else(|error| Err(std::io::Error::other(error))),
+            None => std::future::pending().await,
+        }
+    };
 
     let reaper = shared.clone();
 
@@ -104,7 +170,15 @@ pub async fn serve_on(listener: TcpListener, options: Options) -> std::io::Resul
         .route("/", get(dashboard))
         .with_state(shared);
 
-    axum::serve(listener, app).await
+    tokio::select! {
+        served = axum::serve(listener, app) => served,
+        written = writing => written,
+        Ok(()) = stop => {
+            let _ = journal.saved().await;
+
+            Ok(())
+        }
+    }
 }
 
 async fn dashboard() -> Html<&'static str> {
@@ -136,6 +210,8 @@ async fn register(
 ) -> Result<Json<RegisterResponse>, Denied> {
     let key = caller.key.unwrap_or_default();
     let agent_id = app.lock().register(&caller.cluster, &key, request)?;
+
+    app.journal.saved().await?;
 
     println!("cluster {}: agent {agent_id} registered", &caller.cluster[..12]);
 
@@ -191,31 +267,12 @@ async fn revoke(
     Path(prefix): Path<String>,
 ) -> Result<StatusCode, Denied> {
     let key = app.registry.revoke(&caller.cluster, &prefix)?;
-    let mut store = app.lock();
 
-    let Some(cluster) = store.get_mut(&caller.cluster) else {
-        return Ok(StatusCode::OK);
-    };
-
-    let gone: Vec<String> = cluster
-        .agents
-        .iter()
-        .filter(|(_, agent)| agent.key == key)
-        .map(|(id, _)| id.clone())
-        .collect();
-
-    for task in cluster.tasks.values_mut() {
-        if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
-            task.outcome = Some("node revoked".into());
-            task.set(Status::Failed);
-        }
+    if let Some(cluster) = app.lock().get_mut(&caller.cluster) {
+        cluster.expel(&key);
     }
 
-    for id in gone {
-        cluster.agents.remove(&id);
-    }
-
-    cluster.recount();
+    app.journal.saved().await?;
 
     Ok(StatusCode::OK)
 }
@@ -228,6 +285,7 @@ async fn put_module(
     let sha = hex::encode(Sha256::digest(&body));
 
     app.lock().put_module(&caller.cluster, &sha, body)?;
+    app.journal.saved().await?;
 
     Ok(Json(ModuleResponse { sha }))
 }
@@ -251,7 +309,7 @@ async fn create_task(
     let spec: NewTask =
         serde_json::from_slice(&body).map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "not a valid task"))?;
 
-    if spec.job_id.is_empty() || spec.job_id.len() > MAX_NAME {
+    if spec.job_id.is_empty() || spec.job_id.len() > MAX_NAME || spec.job_id.contains('\0') {
         return Err((StatusCode::BAD_REQUEST, "bad job id"));
     }
 
@@ -261,11 +319,13 @@ async fn create_task(
 
     let task_id = app.lock().create_task(&caller.cluster, spec, body.len() as u64)?;
 
+    app.journal.saved().await?;
+
     Ok(Json(NewTaskResponse { task_id }))
 }
 
 fn good_name(name: &str) -> bool {
-    safe_name(name) && name.len() <= MAX_NAME
+    safe_name(name) && name.len() <= MAX_NAME && !name.contains('\0')
 }
 
 async fn put_input(
@@ -274,24 +334,29 @@ async fn put_input(
     Path((id, name)): Path<(u64, String)>,
     body: Bytes,
 ) -> Result<StatusCode, Denied> {
-    let mut store = app.lock();
-    let task = store.get(&caller.cluster).and_then(|cluster| cluster.tasks.get(&id)).ok_or(NO_TASK)?;
+    {
+        let mut store = app.lock();
+        let task = store.get(&caller.cluster).and_then(|cluster| cluster.tasks.get(&id)).ok_or(NO_TASK)?;
 
-    if !matches!(task.status, Status::Staging) {
-        return Err((StatusCode::CONFLICT, "the task no longer takes inputs"));
+        if !matches!(task.status, Status::Staging) {
+            return Err((StatusCode::CONFLICT, "the task no longer takes inputs"));
+        }
+
+        if !task.spec.input_names.contains(&name) {
+            return Err((StatusCode::BAD_REQUEST, "the task does not declare this input"));
+        }
+
+        store.make_room(&caller.cluster, file_size(&name, &body))?;
+
+        let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+        cluster.record_file(id, "in", &name, &body);
+
+        let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
+        task.inputs.insert(name, body);
+        cluster.recount();
     }
 
-    if !task.spec.input_names.contains(&name) {
-        return Err((StatusCode::BAD_REQUEST, "the task does not declare this input"));
-    }
-
-    store.make_room(&caller.cluster, file_size(&name, &body))?;
-
-    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
-    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
-
-    task.inputs.insert(name, body);
-    cluster.recount();
+    app.journal.saved().await?;
 
     Ok(StatusCode::OK)
 }
@@ -317,20 +382,25 @@ async fn ready(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
 ) -> Result<StatusCode, Denied> {
-    let mut store = app.lock();
-    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
-    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
+    {
+        let mut store = app.lock();
+        let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+        let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
 
-    if !matches!(task.status, Status::Staging) {
-        return Err((StatusCode::CONFLICT, "the task was already sent"));
+        if !matches!(task.status, Status::Staging) {
+            return Err((StatusCode::CONFLICT, "the task was already sent"));
+        }
+
+        if !task.spec.input_names.iter().all(|name| task.inputs.contains_key(name)) {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, "an input is missing"));
+        }
+
+        task.set(Status::Pending);
+        cluster.record_task(id);
+        cluster.notify.notify_waiters();
     }
 
-    if !task.spec.input_names.iter().all(|name| task.inputs.contains_key(name)) {
-        return Err((StatusCode::UNPROCESSABLE_ENTITY, "an input is missing"));
-    }
-
-    task.set(Status::Pending);
-    cluster.notify.notify_waiters();
+    app.journal.saved().await?;
 
     Ok(StatusCode::OK)
 }
@@ -358,7 +428,7 @@ async fn next_task(
         tokio::pin!(notified);
         notified.as_mut().enable();
 
-        {
+        let assignment = {
             let mut store = app.lock();
 
             let cluster = store
@@ -369,9 +439,14 @@ async fn next_task(
                 return (StatusCode::NOT_FOUND, "no such agent").into_response();
             };
 
-            if let Some(assignment) = cluster.claim(&query.agent_id) {
-                return Json(assignment).into_response();
-            }
+            cluster.claim(&query.agent_id)
+        };
+
+        if let Some(assignment) = assignment {
+            return match app.journal.saved().await {
+                Ok(()) => Json(assignment).into_response(),
+                Err(denied) => denied.into_response(),
+            };
         }
 
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -432,21 +507,27 @@ async fn put_output(
     }
 
     let key = caller.key.unwrap_or_default();
-    let mut store = app.lock();
-    let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
-    let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
 
-    if !cluster.leased_to(task, &key) {
-        return Err(NOT_LEASED);
+    {
+        let mut store = app.lock();
+        let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
+        let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
+
+        if !cluster.leased_to(task, &key) {
+            return Err(NOT_LEASED);
+        }
+
+        store.make_room(&caller.cluster, file_size(&name, &body))?;
+
+        let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+        cluster.record_file(id, "out", &name, &body);
+
+        let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
+        task.outputs.insert(name, body);
+        cluster.recount();
     }
 
-    store.make_room(&caller.cluster, file_size(&name, &body))?;
-
-    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
-    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
-
-    task.outputs.insert(name, body);
-    cluster.recount();
+    app.journal.saved().await?;
 
     Ok(StatusCode::OK)
 }
@@ -463,49 +544,58 @@ async fn get_output(
         .ok_or((StatusCode::NOT_FOUND, "no such output"))
 }
 
+fn text(value: &str) -> String {
+    value.chars().filter(|letter| *letter != '\0').take(MAX_OUTCOME).collect()
+}
+
 async fn complete(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
     Json(completion): Json<Completion>,
 ) -> Result<StatusCode, Denied> {
-    let mut store = app.lock();
-    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+    {
+        let mut store = app.lock();
+        let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
 
-    if !cluster.owns(caller.key.as_deref(), &completion.agent_id) {
-        return Err(NOT_YOURS);
+        if !cluster.owns(caller.key.as_deref(), &completion.agent_id) {
+            return Err(NOT_YOURS);
+        }
+
+        let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
+
+        let leased = matches!(
+            &task.status,
+            Status::Leased { agent, attempt, .. } if *agent == completion.agent_id && *attempt == completion.attempt_id
+        );
+
+        if !leased {
+            return Err(NOT_LEASED);
+        }
+
+        task.outcome = Some(text(&completion.outcome));
+        task.elapsed_ms = Some(completion.elapsed_ms);
+
+        if let Some(agent) = cluster.agents.get_mut(&completion.agent_id) {
+            task.agent = Some(text(&agent.request.name));
+            agent.last_seen = Instant::now();
+            agent.completed += u64::from(completion.completed);
+        }
+
+        if completion.completed {
+            task.set(Status::Done);
+        } else if task.last_attempt() {
+            task.set(Status::Failed);
+        } else {
+            task.retry();
+        }
+
+        cluster.record_task(id);
+        cluster.recount();
+        cluster.notify.notify_waiters();
     }
 
-    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
-
-    let leased = matches!(
-        &task.status,
-        Status::Leased { agent, attempt, .. } if *agent == completion.agent_id && *attempt == completion.attempt_id
-    );
-
-    if !leased {
-        return Err(NOT_LEASED);
-    }
-
-    task.outcome = Some(completion.outcome.chars().take(MAX_OUTCOME).collect());
-    task.elapsed_ms = Some(completion.elapsed_ms);
-
-    if let Some(agent) = cluster.agents.get_mut(&completion.agent_id) {
-        task.agent = Some(agent.request.name.clone());
-        agent.last_seen = Instant::now();
-        agent.completed += u64::from(completion.completed);
-    }
-
-    if completion.completed {
-        task.set(Status::Done);
-    } else if task.last_attempt() {
-        task.set(Status::Failed);
-    } else {
-        task.retry();
-    }
-
-    cluster.recount();
-    cluster.notify.notify_waiters();
+    app.journal.saved().await?;
 
     Ok(StatusCode::OK)
 }

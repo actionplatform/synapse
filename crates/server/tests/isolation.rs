@@ -1,111 +1,11 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+mod common;
+
 use std::time::Duration;
 
+use common::{admin, agent, enroll, finish, node, spec, start, status, submit};
 use reqwest::blocking::Client as Http;
-use synapse_protocol::identity::Identity;
-use synapse_protocol::{cluster, Assignment, Client, Completion, LimitsSpec, NewTask, RegisterRequest, Rejected};
-use synapse_server::{Limits, Options};
-
-static KEYS: AtomicUsize = AtomicUsize::new(0);
-
-fn start(limits: Limits) -> String {
-    let (send, receive) = std::sync::mpsc::channel();
-
-    std::thread::spawn(move || {
-        tokio::runtime::Runtime::new().unwrap().block_on(async {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            send.send(listener.local_addr().unwrap()).unwrap();
-
-            synapse_server::serve_on(listener, Options { registry: None, limits }).await.unwrap();
-        });
-    });
-
-    format!("http://{}", receive.recv().unwrap())
-}
-
-fn admin(base: &str) -> Client {
-    Client::new(base, &cluster::create_token()).unwrap()
-}
-
-fn node(base: &str, join: &str) -> Client {
-    let number = KEYS.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("synapse-test-{}-{number}.key", std::process::id()));
-    let identity = Identity::load_or_create(&path).unwrap();
-
-    std::fs::remove_file(path).unwrap();
-
-    Client::new(base, join).unwrap().with_identity(identity)
-}
-
-fn enroll(client: &Client, name: &str) -> String {
-    let request = RegisterRequest {
-        name: name.into(),
-        os: "linux".into(),
-        arch: "x86_64".into(),
-        cpus: 1,
-        memory_mb: 1024,
-        shell: true,
-        labels: Vec::new(),
-    };
-
-    client.register(&request).unwrap().agent_id
-}
-
-fn agent(base: &str, owner: &Client) -> (Client, String) {
-    let client = node(base, &cluster::join_token(owner.token()));
-    let id = enroll(&client, "node");
-
-    (client, id)
-}
-
-fn spec(job: &str, module_sha: &str) -> NewTask {
-    NewTask {
-        job_id: job.into(),
-        module_sha: module_sha.into(),
-        args: Vec::new(),
-        input_names: vec!["in.txt".into()],
-        limits: LimitsSpec {
-            memory_mb: 1,
-            fuel: 1,
-            timeout_secs: 1,
-        },
-        command: None,
-        runs_on: Vec::new(),
-        image: None,
-        env: Default::default(),
-    }
-}
-
-fn submit(owner: &Client, job: &str, secret: &[u8]) -> (u64, String) {
-    let sha = owner.put_module(secret.to_vec()).unwrap().sha;
-    let task = owner.create_task(&spec(job, &sha)).unwrap().task_id;
-
-    owner.put_input(task, "in.txt", secret.to_vec()).unwrap();
-    owner.ready(task).unwrap();
-
-    (task, sha)
-}
-
-fn finish(client: &Client, id: &str, assignment: &Assignment) -> anyhow::Result<()> {
-    client.complete(
-        assignment.task_id,
-        &Completion {
-            agent_id: id.into(),
-            attempt_id: assignment.attempt_id,
-            outcome: "Completed".into(),
-            completed: true,
-            fuel_used: 0,
-            elapsed_ms: 1,
-        },
-    )
-}
-
-fn status<T>(result: anyhow::Result<T>) -> u16 {
-    match result {
-        Ok(_) => 200,
-        Err(error) => error.downcast_ref::<Rejected>().expect("a server answer").status.as_u16(),
-    }
-}
+use synapse_protocol::{cluster, Client, NewTask, RegisterRequest};
+use synapse_server::Limits;
 
 fn poll(base: &str, client: &Client, id: &str) -> u16 {
     let target = format!("/v1/tasks/next?agent_id={id}&wait=0");
