@@ -5,6 +5,7 @@ mod history;
 mod journal;
 mod limits;
 mod live;
+mod rate;
 mod store;
 mod worker;
 
@@ -35,6 +36,7 @@ use database::Database;
 use history::{ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
 use journal::Journal;
 use limits::{Denied, Uploads};
+use rate::Rates;
 use store::{file_size, Status, Store, LOG_NAME};
 
 pub use limits::{Limits, MIB};
@@ -56,6 +58,7 @@ struct Shared {
     registry: Registry,
     journal: Journal,
     uploads: Uploads,
+    rates: Rates,
     store: Mutex<Store>,
 }
 
@@ -137,6 +140,7 @@ pub async fn serve_until(
         registry,
         journal: journal.clone(),
         uploads: Uploads::default(),
+        rates: Rates::new(&options.limits),
         store: Mutex::new(store),
         limits: options.limits,
     });
@@ -154,6 +158,7 @@ pub async fn serve_until(
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
             reaper.lock().reap();
+            reaper.rates.forget_full();
         }
     });
 

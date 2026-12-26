@@ -359,11 +359,21 @@ async fn receive(mut body: Body, size: u64) -> Option<Bytes> {
 
 async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
     let caller = if parts.headers.contains_key(KEY_HEADER) {
-        agent(app, &parts)?
+        agent(app, &parts)
     } else {
-        operator(&parts)?
+        operator(&parts)
     };
 
+    let node = caller.as_ref().is_ok_and(|caller| caller.key.is_some() && caller.join_token.is_empty());
+    let address = address::of(&parts, &app.limits.dashboards);
+
+    if let Err(denied) = app.rates.address(address, node) {
+        discard(body, body_limit(&app.limits, &parts)).await;
+
+        return Err(denied);
+    }
+
+    let caller = caller?;
     let too_large: Denied = (StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large");
     let limit = body_limit(&app.limits, &parts);
 
@@ -377,8 +387,6 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
 
         return Err(too_large);
     }
-
-    let address = address::of(&parts);
 
     let _reservation = match app.uploads.reserve(&app.limits, &caller.cluster, address, size) {
         Ok(reservation) => reservation,
@@ -402,6 +410,7 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty(), address)?;
     }
 
+    app.rates.cluster(&caller.cluster, node)?;
     parts.extensions.insert(caller);
 
     Ok(next.run(Request::from_parts(parts, Body::from(body))).await)
