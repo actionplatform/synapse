@@ -1,3 +1,5 @@
+pub mod identity;
+
 use std::time::Duration;
 
 use anyhow::{anyhow, Result};
@@ -5,9 +7,12 @@ use reqwest::blocking::{Client as Http, RequestBuilder, Response};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
+use identity::Identity;
+
 pub const LEASE_SECS: u64 = 30;
 pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
+const TRANSFER_SECS: u64 = 900;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RegisterRequest {
@@ -18,6 +23,8 @@ pub struct RegisterRequest {
     pub memory_mb: u64,
     #[serde(default)]
     pub shell: bool,
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -41,6 +48,12 @@ pub struct NewTask {
     pub limits: LimitsSpec,
     #[serde(default)]
     pub command: Option<String>,
+    #[serde(default)]
+    pub runs_on: Vec<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -63,6 +76,10 @@ pub struct Assignment {
     pub limits: LimitsSpec,
     #[serde(default)]
     pub command: Option<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -89,6 +106,10 @@ pub struct NodeInfo {
     pub last_seen_secs: u64,
     #[serde(default)]
     pub shell: bool,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    #[serde(default)]
+    pub key: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -128,6 +149,7 @@ impl std::error::Error for Rejected {}
 pub struct Client {
     base: String,
     token: String,
+    identity: Option<Identity>,
     http: Http,
 }
 
@@ -140,8 +162,49 @@ impl Client {
         Ok(Self {
             base: base.trim_end_matches('/').to_string(),
             token: token.to_string(),
+            identity: None,
             http,
         })
+    }
+
+    pub fn with_identity(mut self, identity: Identity) -> Self {
+        self.identity = Some(identity);
+        self
+    }
+
+    pub fn identity(&self) -> Option<Identity> {
+        self.identity.clone()
+    }
+
+    fn signed(&self, identity: &Identity, request: RequestBuilder) -> Result<Response> {
+        let mut request = request.build()?;
+        let time = identity::now();
+        let url = request.url();
+
+        let target = match url.query() {
+            Some(query) => format!("{}?{query}", url.path()),
+            None => url.path().to_string(),
+        };
+
+        let body = request.body().and_then(|body| body.as_bytes()).unwrap_or_default();
+        let signature = identity.sign(request.method().as_str(), &target, time, body);
+        let registering = url.path().ends_with("/v1/agents/register");
+        let headers = request.headers_mut();
+
+        headers.insert(identity::KEY_HEADER, identity.public_key().parse()?);
+        headers.insert(identity::TIME_HEADER, time.to_string().parse()?);
+        headers.insert(identity::SIGNATURE_HEADER, signature.parse()?);
+
+        if registering {
+            headers.insert(identity::JOIN_HEADER, self.token.parse()?);
+        }
+
+        Ok(self.http.execute(request)?)
+    }
+
+    pub fn revoke(&self, key: &str) -> Result<()> {
+        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/revoke"))))?;
+        Ok(())
     }
 
     pub fn base(&self) -> &str {
@@ -156,8 +219,15 @@ impl Client {
         format!("{}{}", self.base, path)
     }
 
+    fn transfer(&self, request: RequestBuilder) -> Result<Response> {
+        self.send(request.timeout(Duration::from_secs(TRANSFER_SECS)))
+    }
+
     fn send(&self, request: RequestBuilder) -> Result<Response> {
-        let response = request.bearer_auth(&self.token).send()?;
+        let response = match &self.identity {
+            Some(identity) => self.signed(identity, request)?,
+            None => request.bearer_auth(&self.token).send()?,
+        };
 
         if response.status().is_success() {
             Ok(response)
@@ -177,13 +247,13 @@ impl Client {
 
     pub fn put_module(&self, bytes: Vec<u8>) -> Result<ModuleResponse> {
         Ok(self
-            .send(self.http.put(self.url("/v1/modules")).body(bytes))?
+            .transfer(self.http.put(self.url("/v1/modules")).body(bytes))?
             .json()?)
     }
 
     pub fn get_module(&self, sha: &str) -> Result<Vec<u8>> {
         Ok(self
-            .send(self.http.get(self.url(&format!("/v1/modules/{sha}"))))?
+            .transfer(self.http.get(self.url(&format!("/v1/modules/{sha}"))))?
             .bytes()?
             .to_vec())
     }
@@ -195,7 +265,7 @@ impl Client {
     }
 
     pub fn put_input(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {
-        self.send(
+        self.transfer(
             self.http
                 .put(self.url(&format!("/v1/tasks/{task_id}/inputs/{name}")))
                 .body(bytes),
@@ -222,7 +292,7 @@ impl Client {
 
     pub fn get_input(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
         Ok(self
-            .send(
+            .transfer(
                 self.http
                     .get(self.url(&format!("/v1/tasks/{task_id}/inputs/{name}"))),
             )?
@@ -238,7 +308,7 @@ impl Client {
     }
 
     pub fn put_output(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {
-        self.send(
+        self.transfer(
             self.http
                 .put(self.url(&format!("/v1/tasks/{task_id}/outputs/{name}")))
                 .body(bytes),
@@ -257,7 +327,7 @@ impl Client {
 
     pub fn get_output(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
         Ok(self
-            .send(
+            .transfer(
                 self.http
                     .get(self.url(&format!("/v1/tasks/{task_id}/outputs/{name}"))),
             )?

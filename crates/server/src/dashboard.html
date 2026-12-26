@@ -175,7 +175,7 @@ function renderNodes(nodes) {
         '<div class="node"><div class="top"><span class="name">' + esc(n.name) +
         ' <span class="id">' + esc(n.agent_id) + '</span></span><span class="badge ' + esc(n.state) + '">' + esc(n.state) + "</span></div>" +
         '<div class="meta">' + esc(n.os) + " · " + esc(n.arch) + " · " + n.cpus + " núcleos · " +
-        (n.memory_mb / 1024).toFixed(1) + " GB" + (n.shell ? " · shell" : "") + "</div>" +
+        (n.memory_mb / 1024).toFixed(1) + " GB" + (n.shell ? " · shell" : "") + (n.labels.length ? " · " + esc(n.labels.join(", ")) : "") + "</div>" +
         '<div class="meta">rodando ' + n.running + " · concluídas " + n.completed +
         " · visto há " + n.last_seen_secs + "s</div></div>"
     )
@@ -189,8 +189,6 @@ function renderJobs(jobs) {
   }
 
   $("jobs").innerHTML = jobs
-    .slice()
-    .reverse()
     .map((job) => {
       const total = Math.max(job.total, 1);
       const pct = (value) => ((value / total) * 100).toFixed(1) + "%";

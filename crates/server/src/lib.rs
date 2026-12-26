@@ -1,11 +1,14 @@
+mod auth;
+
 use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
-use axum::http::{header, StatusCode};
-use axum::middleware::{self, Next};
+use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
+use axum::http::StatusCode;
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -17,6 +20,9 @@ use synapse_protocol::{
 };
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
+
+use auth::{Caller, Registry};
+use synapse_protocol::identity::safe_name;
 
 const MAX_ATTEMPTS: u32 = 3;
 const ONLINE_SECS: u64 = 15;
@@ -50,12 +56,16 @@ struct Task {
     elapsed_ms: Option<u64>,
     outcome: Option<String>,
     command: Option<String>,
+    runs_on: Vec<String>,
+    image: Option<String>,
+    env: BTreeMap<String, String>,
 }
 
 struct Agent {
     request: RegisterRequest,
     last_seen: Instant,
     completed: u64,
+    key: String,
 }
 
 #[derive(Default)]
@@ -69,6 +79,8 @@ struct Inner {
 
 struct Shared {
     token: String,
+    join_token: String,
+    registry: Registry,
     inner: Mutex<Inner>,
     notify: Notify,
 }
@@ -87,11 +99,26 @@ impl Shared {
         agent.last_seen = Instant::now();
 
         let shell = agent.request.shell;
+        let labels = agent.request.labels.clone();
+
+        let total = agent.request.memory_mb;
+        let reserved: u64 = inner
+            .tasks
+            .values()
+            .filter(|task| task.command.is_some())
+            .filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id))
+            .map(|task| task.limits.memory_mb)
+            .sum();
 
         let (id, task) = inner
             .tasks
             .iter_mut()
-            .find(|(_, task)| matches!(task.status, Status::Pending) && (shell || task.command.is_none()))?;
+            .find(|(_, task)| {
+                matches!(task.status, Status::Pending)
+                    && (shell || task.command.is_none())
+                    && task.runs_on.iter().all(|label| labels.contains(label))
+                    && (task.command.is_none() || reserved + task.limits.memory_mb <= total)
+            })?;
 
         task.attempts += 1;
 
@@ -111,6 +138,8 @@ impl Shared {
             input_names: task.input_names.clone(),
             limits: task.limits.clone(),
             command: task.command.clone(),
+            image: task.image.clone(),
+            env: task.env.clone(),
         })
     }
 
@@ -143,9 +172,17 @@ impl Shared {
     }
 }
 
-pub async fn serve(bind: &str, token: &str) -> std::io::Result<()> {
+pub struct Options {
+    pub token: String,
+    pub join_token: Option<String>,
+    pub registry: Option<PathBuf>,
+}
+
+pub async fn serve(bind: &str, options: Options) -> std::io::Result<()> {
     let shared: App = Arc::new(Shared {
-        token: token.to_string(),
+        join_token: options.join_token.unwrap_or_else(|| options.token.clone()),
+        token: options.token,
+        registry: Registry::load(options.registry)?,
         inner: Mutex::new(Inner::default()),
         notify: Notify::new(),
     });
@@ -162,6 +199,7 @@ pub async fn serve(bind: &str, token: &str) -> std::io::Result<()> {
     let app = Router::new()
         .route("/v1/agents/register", post(register))
         .route("/v1/nodes", get(nodes))
+        .route("/v1/nodes/{key}/revoke", post(revoke))
         .route("/v1/modules", put(put_module))
         .route("/v1/modules/{sha}", get(get_module))
         .route("/v1/tasks", post(create_task))
@@ -174,7 +212,7 @@ pub async fn serve(bind: &str, token: &str) -> std::io::Result<()> {
         .route("/v1/jobs/{id}", get(job))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .route("/v1/jobs", get(jobs))
-        .layer(middleware::from_fn_with_state(shared.clone(), auth))
+        .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
         .route("/", get(dashboard))
         .with_state(shared);
 
@@ -184,25 +222,15 @@ pub async fn serve(bind: &str, token: &str) -> std::io::Result<()> {
     axum::serve(listener, app).await
 }
 
-async fn auth(State(app): State<App>, request: Request, next: Next) -> Response {
-    let allowed = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .is_some_and(|token| token == app.token);
-
-    if allowed {
-        next.run(request).await
-    } else {
-        StatusCode::UNAUTHORIZED.into_response()
-    }
-}
-
-async fn register(State(app): State<App>, Json(request): Json<RegisterRequest>) -> Json<RegisterResponse> {
+async fn register(
+    State(app): State<App>,
+    Extension(Caller(key)): Extension<Caller>,
+    Json(request): Json<RegisterRequest>,
+) -> Json<RegisterResponse> {
+    let key = key.unwrap_or_default();
     let mut inner = app.lock();
 
-    drop_stale(&mut inner, &request);
+    drop_stale(&mut inner, &request, &key);
 
     inner.next_agent += 1;
 
@@ -217,6 +245,7 @@ async fn register(State(app): State<App>, Json(request): Json<RegisterRequest>) 
         agent_id.clone(),
         Agent {
             request,
+            key,
             last_seen: Instant::now(),
             completed: 0,
         },
@@ -233,14 +262,13 @@ fn running(inner: &Inner, agent_id: &str) -> usize {
         .count()
 }
 
-fn drop_stale(inner: &mut Inner, request: &RegisterRequest) {
+fn drop_stale(inner: &mut Inner, request: &RegisterRequest, key: &str) {
     let stale: Vec<String> = inner
         .agents
         .iter()
         .filter(|(id, agent)| {
-            agent.request.name == request.name
-                && agent.request.os == request.os
-                && agent.request.arch == request.arch
+            agent.key == key
+                && agent.request.name == request.name
                 && agent.last_seen.elapsed().as_secs() >= REPLACE_SECS
                 && running(inner, id) == 0
         })
@@ -285,6 +313,8 @@ async fn nodes(State(app): State<App>) -> Json<Vec<NodeInfo>> {
                 completed: agent.completed,
                 last_seen_secs: idle,
                 shell: agent.request.shell,
+                key: agent.key.chars().take(12).collect(),
+                labels: agent.request.labels.clone(),
             }
         })
         .collect();
@@ -329,6 +359,9 @@ async fn create_task(State(app): State<App>, Json(request): Json<NewTask>) -> Re
             input_names: request.input_names,
             limits: request.limits,
             command: request.command,
+            runs_on: request.runs_on,
+            image: request.image,
+            env: request.env,
             inputs: HashMap::new(),
             outputs: HashMap::new(),
             status: Status::Staging,
@@ -347,6 +380,10 @@ async fn put_input(
     Path((id, name)): Path<(u64, String)>,
     body: Bytes,
 ) -> StatusCode {
+    if !safe_name(&name) {
+        return StatusCode::BAD_REQUEST;
+    }
+
     match app.lock().tasks.get_mut(&id) {
         Some(task) => {
             task.inputs.insert(name, body);
@@ -392,8 +429,49 @@ struct NextQuery {
     wait: Option<u64>,
 }
 
-async fn next_task(State(app): State<App>, Query(query): Query<NextQuery>) -> Response {
-    if !app.lock().agents.contains_key(&query.agent_id) {
+fn owns(app: &App, caller: &Caller, agent_id: &str) -> bool {
+    app.lock()
+        .agents
+        .get(agent_id)
+        .is_some_and(|agent| caller.0.as_deref() == Some(agent.key.as_str()))
+}
+
+async fn revoke(State(app): State<App>, Path(prefix): Path<String>) -> StatusCode {
+    let key = match app.registry.revoke(&prefix) {
+        Ok(key) => key,
+        Err(status) => return status,
+    };
+
+    let mut inner = app.lock();
+    let inner = &mut *inner;
+
+    let gone: Vec<String> = inner
+        .agents
+        .iter()
+        .filter(|(_, agent)| agent.key == key)
+        .map(|(id, _)| id.clone())
+        .collect();
+
+    for task in inner.tasks.values_mut() {
+        if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
+            task.status = Status::Failed;
+            task.outcome = Some("node revoked".into());
+        }
+    }
+
+    for id in gone {
+        inner.agents.remove(&id);
+    }
+
+    StatusCode::OK
+}
+
+async fn next_task(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<NextQuery>,
+) -> Response {
+    if !owns(&app, &caller, &query.agent_id) {
         return StatusCode::NOT_FOUND.into_response();
     }
 
@@ -426,9 +504,14 @@ struct HeartbeatQuery {
 
 async fn heartbeat(
     State(app): State<App>,
+    Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
     Query(query): Query<HeartbeatQuery>,
 ) -> StatusCode {
+    if !owns(&app, &caller, &query.agent_id) {
+        return StatusCode::FORBIDDEN;
+    }
+
     let mut inner = app.lock();
 
     if let Some(agent) = inner.agents.get_mut(&query.agent_id) {
@@ -454,6 +537,10 @@ async fn put_output(
     Path((id, name)): Path<(u64, String)>,
     body: Bytes,
 ) -> StatusCode {
+    if !safe_name(&name) {
+        return StatusCode::BAD_REQUEST;
+    }
+
     match app.lock().tasks.get_mut(&id) {
         Some(task) if !matches!(task.status, Status::Done) => {
             task.outputs.insert(name, body);
@@ -475,9 +562,14 @@ async fn get_output(State(app): State<App>, Path((id, name)): Path<(u64, String)
 
 async fn complete(
     State(app): State<App>,
+    Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
     Json(completion): Json<Completion>,
 ) -> StatusCode {
+    if !owns(&app, &caller, &completion.agent_id) {
+        return StatusCode::FORBIDDEN;
+    }
+
     let status = {
         let mut inner = app.lock();
 
@@ -493,12 +585,12 @@ async fn complete(
         }
 
         task.outcome = Some(completion.outcome.clone());
+        task.agent = Some(completion.agent_id.clone());
+        task.elapsed_ms = Some(completion.elapsed_ms);
 
         if completion.completed {
+            task.inputs.clear();
             task.status = Status::Done;
-            task.agent = Some(completion.agent_id.clone());
-            task.elapsed_ms = Some(completion.elapsed_ms);
-
             if let Some(agent) = inner.agents.get_mut(&completion.agent_id) {
                 agent.completed += 1;
             }

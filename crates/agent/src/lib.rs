@@ -3,12 +3,14 @@ mod shell;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
+use synapse_protocol::identity::{safe_name, Identity};
 use synapse_protocol::{
     Assignment, Client, Completion, RegisterRequest, Rejected, HEARTBEAT_SECS,
 };
@@ -23,12 +25,15 @@ pub struct Config {
     pub name: Option<String>,
     pub concurrency: Option<usize>,
     pub allow_shell: bool,
+    pub labels: Vec<String>,
+    pub key_file: Option<PathBuf>,
 }
 
 struct Agent {
     client: Client,
     request: RegisterRequest,
     agent_id: Mutex<String>,
+    registrations: Mutex<u64>,
     runtime: Runtime,
     modules: Mutex<HashMap<String, Module>>,
     work_dir: PathBuf,
@@ -38,6 +43,29 @@ fn slots(requested: Option<usize>) -> usize {
     requested
         .unwrap_or_else(|| thread::available_parallelism().map_or(1, |cores| cores.get()))
         .max(1)
+}
+
+fn labels(config: &Config) -> Vec<String> {
+    let mut labels = config.labels.clone();
+    labels.push(std::env::consts::OS.into());
+
+    if config.allow_shell && has_docker() {
+        labels.push("docker".into());
+    }
+
+    labels.sort();
+    labels.dedup();
+
+    labels
+}
+
+fn has_docker() -> bool {
+    Command::new("docker")
+        .arg("version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 pub fn run(config: Config) -> Result<()> {
@@ -59,15 +87,28 @@ pub fn run(config: Config) -> Result<()> {
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
         memory_mb: system.total_memory() / (1024 * 1024),
         shell: config.allow_shell,
+        labels: labels(&config),
     };
 
     let work_dir = std::env::temp_dir().join(format!("synapse-agent-{}", std::process::id()));
     fs::create_dir_all(&work_dir)?;
 
+    let key_file = match &config.key_file {
+        Some(path) => path.clone(),
+        None => std::env::home_dir()
+            .ok_or_else(|| anyhow!("no home directory, pass --key-file"))?
+            .join(".synapse")
+            .join("node.key"),
+    };
+    let identity = Identity::load_or_create(&key_file)?;
+
+    println!("node key {}", &identity.public_key()[..12]);
+
     let agent = Arc::new(Agent {
-        client: Client::new(&config.server, &config.token)?,
+        client: Client::new(&config.server, &config.token)?.with_identity(identity),
         request,
         agent_id: Mutex::new(String::new()),
+        registrations: Mutex::new(0),
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
         modules: Mutex::new(HashMap::new()),
         work_dir,
@@ -127,8 +168,28 @@ impl Agent {
         }
     }
 
+    fn registration(&self) -> u64 {
+        *self
+            .registrations
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn register_again(&self, seen: u64) {
+        let mut current = self
+            .registrations
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        if *current == seen {
+            self.register();
+            *current += 1;
+        }
+    }
+
     fn work(&self) {
         loop {
+            let seen = self.registration();
             let agent_id = self.agent_id();
 
             match self.client.next(&agent_id) {
@@ -146,7 +207,7 @@ impl Agent {
                         .is_some_and(|rejected| rejected.0.as_u16() == 404);
 
                     if unknown {
-                        self.register();
+                        self.register_again(seen);
                     } else {
                         eprintln!("poll failed: {error:#}");
                         thread::sleep(Duration::from_secs(3));
@@ -210,11 +271,19 @@ impl Agent {
 
         let started = Instant::now();
         let timeout = Duration::from_secs(assignment.limits.timeout_secs);
-        let result = shell::run(line, output, &log, timeout);
-        let elapsed_ms = started.elapsed().as_millis() as u64;
+        let script = shell::Script {
+            line,
+            image: assignment.image.as_deref(),
+            env: &assignment.env,
+            memory_mb: assignment.limits.memory_mb,
+            container: format!("synapse-{}-{}-{}", std::process::id(), task_id, assignment.attempt_id),
+        };
+        let work = output.with_file_name("work");
 
-        stop.store(true, Ordering::Relaxed);
-        let _ = beat.join();
+        fs::create_dir_all(&work)?;
+
+        let result = shell::run(&script, &work, &log, timeout);
+        let elapsed_ms = started.elapsed().as_millis() as u64;
 
         let mut outcome = result.unwrap_or_else(|error| format!("could not start: {error:#}"));
         let mut completed = outcome == "Completed";
@@ -229,6 +298,9 @@ impl Agent {
                 outcome = format!("upload failed: {error:#}");
             }
         }
+
+        stop.store(true, Ordering::Relaxed);
+        let _ = beat.join();
 
         println!("task {task_id}: {outcome} in {elapsed_ms} ms");
 
@@ -253,13 +325,13 @@ impl Agent {
         let agent_id = self.agent_id();
         let task_id = assignment.task_id;
 
+        let stop = Arc::new(AtomicBool::new(false));
+        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone());
+
         let prepared = self.prepare(assignment, input);
 
         let (outcome, completed, fuel_used, elapsed_ms) = match prepared {
             Ok(module) => {
-                let stop = Arc::new(AtomicBool::new(false));
-                let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone());
-
                 let spec = TaskSpec {
                     args: assignment.args.clone(),
                     input_dir: input.to_path_buf(),
@@ -274,9 +346,6 @@ impl Agent {
                 let started = Instant::now();
                 let result = self.runtime.run(&module, &spec);
                 let elapsed = started.elapsed().as_millis() as u64;
-
-                stop.store(true, Ordering::Relaxed);
-                let _ = beat.join();
 
                 match result {
                     Ok(report) => (
@@ -301,6 +370,9 @@ impl Agent {
             }
         }
 
+        stop.store(true, Ordering::Relaxed);
+        let _ = beat.join();
+
         println!(
             "task {task_id} attempt {}: {} in {} ms",
             assignment.attempt_id, outcome, elapsed_ms
@@ -323,7 +395,9 @@ impl Agent {
         let module = self.module(&assignment.module_sha)?;
 
         for name in &assignment.input_names {
-            safe_name(name)?;
+            if !safe_name(name) {
+                bail!("unsafe file name {name:?}");
+            }
 
             let bytes = self.client.get_input(assignment.task_id, name)?;
             fs::write(input.join(name), bytes)?;
@@ -359,10 +433,11 @@ impl Agent {
         attempt_id: u64,
         stop: Arc<AtomicBool>,
     ) -> thread::JoinHandle<()> {
-        let client = Client::new(
-            &self.client_base(),
-            &self.client_token(),
-        );
+        let identity = self.client.identity();
+        let client = Client::new(&self.client_base(), &self.client_token()).map(|client| match identity {
+            Some(identity) => client.with_identity(identity),
+            None => client,
+        });
 
         let agent_id = agent_id.to_string();
 
@@ -395,12 +470,4 @@ impl Agent {
     fn client_token(&self) -> String {
         self.client.token().to_string()
     }
-}
-
-fn safe_name(name: &str) -> Result<()> {
-    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
-        bail!("unsafe file name {name:?}");
-    }
-
-    Ok(())
 }
