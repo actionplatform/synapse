@@ -1,4 +1,4 @@
-# Synapse website
+# Synapse GitHub Pages site
 
 Landing page and documentation for Synapse. Next.js static export, Tailwind CSS 4.
 
