@@ -75,6 +75,8 @@ synapse agent --server http://SERVER_IP:7878 --token "$JOIN" --name laptop --con
 
 The agent creates its key in `~/.synapse/node.key` on first run.
 
+To try it without a server of your own, use the [hosted one](docs/deployment.md#hosted-server) at `https://synapse-server.actionplatform.io`.
+
 A phone or a computer with only a browser can join too: open `http://SERVER_IP:7878/join` and paste the join token. See [Browser worker](docs/browser-worker.md).
 
 ### 4. Run a WebAssembly job
@@ -159,7 +161,7 @@ It does not fit tightly coupled workloads that need shared memory or communicati
 
 Know the limits before you use it:
 
-- **No TLS.** Tokens and data can be read on the network, and a captured agent request can be replayed for five minutes. Whoever captures the admin token controls the cluster. Use a trusted network, your own VPN or a proxy that adds TLS, and send nothing sensitive through a public server. The operator of a server can read the data it holds. Machine clocks must agree within five minutes.
+- **No TLS in the server itself.** At an `http://` address, tokens and data can be read on the network, and a captured agent request can be replayed for five minutes. Whoever captures the admin token controls the cluster. Use a trusted network, your own VPN or a proxy that adds TLS, and send nothing sensitive through a public server. The operator of a server can read the data it holds. Machine clocks must agree within five minutes.
 - **The admin token can run code on your machines**, including shell commands on agents started with `--allow-shell`.
 - **A revoked machine that still knows the join token can enroll a new key.** The join token is fixed for each admin token, so move to a new cluster to shut that machine out.
 - **Modules are not signed and results are not verified.** Enroll only machines you own and trust.
@@ -170,7 +172,7 @@ Read the full [security model and known gaps](https://actionplatform.github.io/s
 
 - Results are temporary. Finished jobs are deleted after 24 hours by default, or earlier when a cluster runs out of space.
 - By default the queue, modules, inputs and results live in memory, and restarting the server loses them. Set `DATABASE_URL` to [keep them in PostgreSQL](docs/deployment.md#keeping-the-state-in-postgresql).
-- There is no TLS or time-based (cron) scheduling.
+- The server has no TLS of its own and no time-based (cron) scheduling.
 - The dashboard cannot submit or cancel jobs.
 - Agents do not install themselves as services. An NSIS installer script for the Windows agent is in [`packaging/windows`](packaging/windows).
 

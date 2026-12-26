@@ -26,7 +26,7 @@ Agents connect to the server, never the other way around. Only the server machin
 | Requirement | Detail |
 |---|---|
 | Server port | TCP `7878` by default. Change it with `--bind` |
-| Agents to server | Outbound HTTP to the server address |
+| Agents to server | Outbound HTTP or HTTPS to the server address |
 | Server to agents | Nothing. No inbound ports on agent machines |
 
 Make sure the server machine's firewall allows the port from the other machines.
@@ -46,6 +46,18 @@ New-NetFirewallRule -DisplayName "Synapse server" -Direction Inbound -Protocol T
 ```
 
 Find the server's address with `ipconfig` (Windows), `ifconfig` or `ip addr` (macOS, Linux). Use that address as `--server http://ADDRESS:7878` on the agents.
+
+## Hosted server
+
+A public server runs at `https://synapse-server.actionplatform.io`:
+
+```bash
+synapse agent --server https://synapse-server.actionplatform.io --token "$JOIN" --name laptop
+```
+
+- Use the `https://` address. Plain HTTP is redirected, and the redirect drops the token.
+- Agents up to 0.4.0 do not speak HTTPS. Update them before moving them to this address.
+- The operator of the server can read what it holds. See [Security](security.md).
 
 ## Running as a long-lived process
 
