@@ -44,7 +44,7 @@ export default function Home() {
             <p className="mt-5 max-w-[58ch] text-base text-secondary md:text-lg">Old laptops, a Raspberry Pi, a home server, a Windows desktop. One binary, one dashboard, no Docker, no Kubernetes.</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/docs/getting-started/"><Button size="lg">Get started <ArrowRight className="size-4" strokeWidth={1.75} /></Button></Link>
-              <a href="https://github.com/FernandoCelmer/synapse" target="_blank" rel="noopener noreferrer"><Button size="lg" variant="outline">View on GitHub</Button></a>
+              <a href="https://github.com/actionplatform/synapse" target="_blank" rel="noopener noreferrer"><Button size="lg" variant="outline">View on GitHub</Button></a>
             </div>
           </Reveal>
           <Reveal delay={150} className="mt-12 overflow-hidden rounded-lg border border-border bg-surface">

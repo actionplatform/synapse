@@ -11,7 +11,7 @@ export function SiteFooter() {
         <div className="flex flex-wrap gap-4">
           <Link href="/docs/" className="hover:text-foreground">Docs</Link>
           <Link href="/docs/roadmap/" className="hover:text-foreground">Roadmap</Link>
-          <a href="https://github.com/FernandoCelmer/synapse" target="_blank" rel="noopener noreferrer" className="hover:text-foreground">GitHub</a>
+          <a href="https://github.com/actionplatform/synapse" target="_blank" rel="noopener noreferrer" className="hover:text-foreground">GitHub</a>
         </div>
       </div>
     </footer>
