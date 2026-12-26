@@ -27,7 +27,7 @@ Highest value, in order:
 
 1. **Measure real speed-up** on two or more physical machines, including data transfer, against one machine alone. This decides whether the rest is worth building.
 2. **Tests** with several real agents running one job end to end.
-3. **TLS** (see [Security](security.md)).
+3. **TLS in the server itself**; agents and the CLI already reach it over HTTPS through a proxy (see [Security](security.md)).
 4. **Configurable task splitting** in `submit`.
 
 ## Spike success criterion

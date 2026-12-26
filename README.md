@@ -107,7 +107,7 @@ Use the same version for the server and the agents. To keep jobs and results acr
 
 <br>
 
-A public server runs at `https://synapse-server.actionplatform.io`. Release 0.4.0 and older clients speak plain HTTP only and cannot use it: support for HTTPS addresses in the agent and the command line is [being added](https://github.com/actionplatform/synapse/pull/46). Until then, run your own server as above.
+A public server runs at `https://synapse-server.actionplatform.io`. Pass that `https://` address to `--server`. It needs a client newer than release 0.4.0, which speaks plain HTTP only: until the next release, install from the repository as above. See [Hosted server](docs/deployment.md#hosted-server).
 
 </details>
 
