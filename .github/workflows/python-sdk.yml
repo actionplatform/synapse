@@ -1,0 +1,44 @@
+name: Python SDK
+
+on:
+  pull_request:
+    branches: [master]
+    paths: [sdk/python/**, crates/**, Cargo.toml, Cargo.lock, examples/image-resize/**, .github/workflows/python-sdk.yml]
+  push:
+    branches: [master]
+    paths: [sdk/python/**, crates/**, Cargo.toml, Cargo.lock, examples/image-resize/**, .github/workflows/python-sdk.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  python-sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Build the server and the task module
+        run: |
+          cargo build --locked -p synapse-cli
+          rustup target add wasm32-wasip1
+          cargo build --release --target wasm32-wasip1 --manifest-path examples/image-resize/Cargo.toml
+
+      - name: Install the package
+        run: python -m pip install ./sdk/python
+
+      - name: Test against a real server
+        working-directory: sdk/python
+        run: python -m unittest -v
+        env:
+          SYNAPSE_BIN: ${{ github.workspace }}/target/debug/synapse
+          SYNAPSE_TEST_RESIZE: ${{ github.workspace }}/examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm
