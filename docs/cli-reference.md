@@ -66,7 +66,7 @@ Lists registered agents.
 synapse nodes --server http://127.0.0.1:7878 --token "$ADMIN"
 ```
 
-Columns: `ID`, `KEY`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (tasks running now), `DONE` (tasks completed).
+Columns: `ID`, `KEY`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (tasks running now), `DONE` (tasks completed), `WRONG` (results that [validation](scheduling-and-reliability.md#validating-results) refused).
 
 ## `synapse run`
 
@@ -133,6 +133,7 @@ synapse submit --module image-resize.wasm --input ./imgs --out ./resized --batch
 | `--batch` | `4` | Input files per task |
 | `--args` | `image-resize /in /out 256` | Command line given to the module, split on whitespace |
 | `--memory-mb` | `512` | Memory limit per task. Refused when no node has that much |
+| `--validate` | off | Run each task on more nodes until two [return the same result](scheduling-and-reliability.md#validating-results) |
 | `--timeout-secs` | `300` | Wall-clock limit per task |
 
 Behaviour:

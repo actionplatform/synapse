@@ -127,11 +127,21 @@ impl Database {
             store.restore_module(row.get(0), row.get(1), Bytes::copy_from_slice(row.get(2)), row.get(3));
         }
 
+        for row in self.client.query("SELECT cluster_id, node, module, valid, invalid FROM trust", &[]).await? {
+            store.restore_trust(
+                row.get(0),
+                row.get(1),
+                row.get(2),
+                row.get::<_, i64>(3) as u64,
+                row.get::<_, i64>(4) as u64,
+            );
+        }
+
         let tasks = self
             .client
             .query(
                 "SELECT cluster_id, id, spec::text, status, attempts, node, elapsed_ms, outcome, changed_at, \
-                 max_attempts, retry_at, quarantined, started_at FROM tasks",
+                 max_attempts, retry_at, quarantined, votes, started_at FROM tasks",
                 &[],
             )
             .await?;
@@ -151,7 +161,8 @@ impl Database {
                     max_attempts: row.get::<_, i32>(9) as u32,
                     retry_at: row.get(10),
                     quarantined: row.get(11),
-                    started: row.get(12),
+                    votes: row.get(12),
+                    started: row.get(13),
                 },
             );
         }
@@ -374,6 +385,7 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             max_attempts,
             retry_at,
             quarantined,
+            votes,
             node,
             elapsed_ms,
             outcome,
@@ -385,7 +397,8 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             transaction
                 .execute(
                     "UPDATE tasks SET status = $3, attempts = $4, node = $5, elapsed_ms = $6, outcome = $7, changed_at = $8, \
-                     max_attempts = $9, retry_at = $10, quarantined = $11, started_at = $12 WHERE cluster_id = $1 AND id = $2",
+                     max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13 \
+                     WHERE cluster_id = $1 AND id = $2",
                     &[
                         cluster,
                         &id,
@@ -398,6 +411,7 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
                         &(*max_attempts as i32),
                         retry_at,
                         quarantined,
+                        votes,
                         started,
                     ],
                 )
@@ -431,6 +445,25 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
                     &[cluster, &number(*task), direction, name, &bytes.as_ref()],
                 )
                 .await?;
+        }
+        Change::Trust {
+            cluster,
+            node,
+            module,
+            valid,
+            invalid,
+        } => {
+            transaction
+                .execute(
+                    "INSERT INTO trust (cluster_id, node, module, valid, invalid) \
+                     SELECT cluster_id, $2::text, sha, $4::bigint, $5::bigint FROM modules WHERE cluster_id = $1 AND sha = $3 \
+                     ON CONFLICT (cluster_id, node, module) DO UPDATE SET valid = excluded.valid, invalid = excluded.invalid",
+                    &[cluster, node, module, &number(*valid), &number(*invalid)],
+                )
+                .await?;
+        }
+        Change::DropTrust { cluster, node } => {
+            transaction.execute("DELETE FROM trust WHERE cluster_id = $1 AND node = $2", &[cluster, node]).await?;
         }
         Change::DropJob { cluster, job } => {
             transaction.execute("DELETE FROM jobs WHERE cluster_id = $1 AND id = $2", &[cluster, job]).await?;

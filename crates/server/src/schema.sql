@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS max_attempts INTEGER NOT NULL DEFAULT 3;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS retry_at TIMESTAMPTZ;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS quarantined BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS votes TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS tasks_job ON tasks (cluster_id, job_id);
@@ -62,4 +63,14 @@ CREATE TABLE IF NOT EXISTS blobs (
     data BYTEA NOT NULL,
     PRIMARY KEY (cluster_id, task_id, direction, name),
     FOREIGN KEY (cluster_id, task_id) REFERENCES tasks (cluster_id, id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS trust (
+    cluster_id TEXT NOT NULL,
+    node TEXT NOT NULL,
+    module TEXT NOT NULL,
+    valid BIGINT NOT NULL,
+    invalid BIGINT NOT NULL,
+    PRIMARY KEY (cluster_id, node, module),
+    FOREIGN KEY (cluster_id, module) REFERENCES modules (cluster_id, sha) ON DELETE CASCADE
 );

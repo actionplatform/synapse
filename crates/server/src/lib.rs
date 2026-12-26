@@ -266,6 +266,7 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
                 shell: agent.request.shell,
                 key: agent.key.chars().take(12).collect(),
                 labels: agent.request.labels.clone(),
+                reputation: cluster.reputation(&agent.key),
             }
         })
         .collect();
@@ -545,6 +546,14 @@ async fn put_output(
 
     let key = caller.key.unwrap_or_default();
 
+    let validated = app
+        .lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.tasks.get(&id))
+        .is_some_and(|task| task.spec.validate);
+
+    let digest = validated.then(|| hex::encode(Sha256::digest(&body)));
+
     {
         let mut store = app.lock();
         let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
@@ -567,7 +576,7 @@ async fn put_output(
             task.live = Default::default();
         }
 
-        task.outputs.insert(name, body);
+        task.keep(name, body, digest);
         cluster.recount();
     }
 
@@ -686,7 +695,7 @@ async fn complete(
         }
 
         if completion.completed {
-            task.set(Status::Done);
+            cluster.accept(id, &caller.key.unwrap_or_default());
         } else {
             task.fail(app.limits.retry_delay);
         }

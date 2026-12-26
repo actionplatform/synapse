@@ -34,6 +34,7 @@ Details:
 
 - **Memory:** growing linear memory past the limit raises a trap, so the run ends instead of the host running out of memory. Other limits per store: 1 instance, 1 memory, 10 tables.
 - **Fuel:** Wasmtime consumes fuel as instructions execute. When it reaches zero the run stops with `OutOfFuel`. Fuel is deterministic, which makes it suitable for CPU budgets.
+- **Same results everywhere:** relaxed SIMD instructions run in their deterministic form. The bits of a NaN can still differ between processors, because making them equal cost about a third of the speed of the example task.
 - **Wall clock:** a background thread advances the engine epoch every 10 ms. The deadline is `timeout / 10 ms` ticks. When exceeded, the run stops with `TimedOut`.
 
 Killing a module mid-run is safe: the trap unwinds and the store is dropped.

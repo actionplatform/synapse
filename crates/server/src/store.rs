@@ -5,7 +5,9 @@ use std::time::{Duration, Instant, SystemTime};
 use axum::body::Bytes;
 use axum::http::StatusCode;
 use rand_core::{OsRng, RngCore};
-use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, TaskInfo, LEASE_SECS};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, Reputation, TaskInfo, LEASE_SECS};
 use tokio::sync::Notify;
 
 use crate::history::{self, millis, Jobs, TaskPage, TaskQuery};
@@ -14,6 +16,9 @@ use crate::limits::{Denied, Limits};
 use crate::live::LiveLog;
 
 pub const MAX_ATTEMPTS: u32 = 3;
+pub const QUORUM: usize = 2;
+pub const MAX_RESULTS: usize = 3;
+pub const TRUSTED: u64 = 10;
 pub const LOG_NAME: &str = "output.log";
 
 const MAX_DELAY: Duration = Duration::from_secs(60);
@@ -26,6 +31,10 @@ const SETTLE: Duration = Duration::from_secs(60);
 const NO_NODE: Denied = (
     StatusCode::UNPROCESSABLE_ENTITY,
     "no node of this cluster accepts this task: check its labels and --allow-shell",
+);
+const NO_PAIR: Denied = (
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "no two nodes of this cluster can run this task, and validation compares the results of two",
 );
 const NO_MEMORY: Denied = (
     StatusCode::UNPROCESSABLE_ENTITY,
@@ -41,11 +50,30 @@ fn chance() -> f64 {
     f64::from(OsRng.next_u32()) / f64::from(u32::MAX)
 }
 
+/// Decides if the first result of a node is final. A node with a short record never gets this, and a trusted one
+/// is still checked at random, less often as its record grows.
+fn spared(valid: u64) -> bool {
+    valid >= TRUSTED && chance() >= 1.0 / valid as f64
+}
+
 /// Doubles the delay on each failure, then takes a random part of its second half.
 fn backoff(delay: Duration, failures: u32) -> Duration {
     let full = delay.saturating_mul(1 << failures.saturating_sub(1).min(16)).min(MAX_DELAY);
 
     full.mul_f64(0.5 + chance() / 2.0)
+}
+
+/// The digest of the result of one node.
+#[derive(Serialize, Deserialize, Clone)]
+struct Vote {
+    node: String,
+    digest: String,
+}
+
+#[derive(Default)]
+struct Trust {
+    valid: u64,
+    invalid: u64,
 }
 
 pub enum Status {
@@ -89,6 +117,7 @@ pub struct SavedTask {
     pub max_attempts: u32,
     pub retry_at: Option<SystemTime>,
     pub quarantined: bool,
+    pub votes: String,
     pub node: Option<String>,
     pub elapsed_ms: Option<u64>,
     pub outcome: Option<String>,
@@ -109,6 +138,8 @@ pub struct Task {
     max_attempts: u32,
     retry_at: Option<SystemTime>,
     quarantined: bool,
+    votes: Vec<Vote>,
+    digests: BTreeMap<String, String>,
     spec_bytes: u64,
     changed: SystemTime,
     started: Option<SystemTime>,
@@ -121,6 +152,8 @@ impl Task {
             max_attempts: if spec.command.is_some() { 1 } else { MAX_ATTEMPTS },
             retry_at: None,
             quarantined: false,
+            votes: Vec::new(),
+            digests: BTreeMap::new(),
             spec,
             inputs: HashMap::new(),
             outputs: HashMap::new(),
@@ -152,6 +185,7 @@ impl Task {
 
     fn requeue(&mut self, wait: Duration) {
         self.outputs = HashMap::new();
+        self.digests = BTreeMap::new();
         self.live = LiveLog::default();
         self.retry_at = (!wait.is_zero()).then(|| SystemTime::now() + wait);
         self.set(Status::Pending);
@@ -173,6 +207,31 @@ impl Task {
         let failures = (self.attempts + MAX_ATTEMPTS).saturating_sub(self.max_attempts);
 
         self.requeue(backoff(delay, failures));
+    }
+
+    /// Keeps an output. Its digest is needed only when the task is validated.
+    pub fn keep(&mut self, name: String, bytes: Bytes, digest: Option<String>) {
+        if let Some(digest) = digest {
+            self.digests.insert(name.clone(), digest);
+        }
+
+        self.outputs.insert(name, bytes);
+    }
+
+    fn digest(&self) -> String {
+        let mut all = Sha256::new();
+
+        for (name, digest) in &self.digests {
+            all.update((name.len() as u64).to_be_bytes());
+            all.update(name);
+            all.update(digest);
+        }
+
+        hex::encode(all.finalize())
+    }
+
+    fn voted(&self, node: &str) -> bool {
+        self.votes.iter().any(|vote| vote.node == node)
     }
 
     fn waiting(&self) -> Option<Duration> {
@@ -231,6 +290,7 @@ pub struct Cluster {
     pub tasks: BTreeMap<u64, Task>,
     pub agents: HashMap<String, Agent>,
     modules: HashMap<String, Module>,
+    trust: HashMap<(String, String), Trust>,
     settles: Option<Instant>,
     pub bytes: u64,
     pub notify: Arc<Notify>,
@@ -273,6 +333,7 @@ impl Cluster {
             max_attempts: task.max_attempts,
             retry_at: task.retry_at,
             quarantined: task.quarantined,
+            votes: serde_json::to_string(&task.votes).unwrap_or_else(|_| "[]".into()),
             node: task.agent.clone(),
             elapsed_ms: task.elapsed_ms,
             outcome: task.outcome.clone(),
@@ -351,7 +412,7 @@ impl Cluster {
             .fold(0u64, |sum, task| sum.saturating_add(task.spec.limits.memory_mb));
 
         let (id, task) = self.tasks.iter_mut().find(|(_, task)| {
-            task.claimable() && agent.accepts(&task.spec) && agent.holds(&task.spec, reserved)
+            task.claimable() && !task.voted(&agent.key) && agent.accepts(&task.spec) && agent.holds(&task.spec, reserved)
         })?;
 
         task.attempts += 1;
@@ -384,12 +445,99 @@ impl Cluster {
         })
     }
 
+    /// Takes the outputs of a successful attempt. The task is done, or goes on to another node that must confirm them.
+    pub fn accept(&mut self, id: u64, node: &str) {
+        let Some(task) = self.tasks.get_mut(&id) else {
+            return;
+        };
+
+        if !task.spec.validate {
+            task.set(Status::Done);
+
+            return;
+        }
+
+        let module = task.spec.module_sha.clone();
+        let digest = task.digest();
+        let alone = task.votes.is_empty();
+        let confirmed = task.votes.iter().any(|vote| vote.digest == digest);
+
+        task.votes.push(Vote {
+            node: node.to_string(),
+            digest: digest.clone(),
+        });
+
+        if confirmed {
+            task.set(Status::Done);
+
+            for vote in task.votes.clone() {
+                self.judge(&vote.node, &module, vote.digest == digest);
+            }
+
+            return;
+        }
+
+        let valid = self.trust.get(&(node.to_string(), module)).map_or(0, |trust| trust.valid);
+
+        if alone && spared(valid) {
+            task.set(Status::Done);
+        } else if task.votes.len() >= MAX_RESULTS {
+            task.outcome = Some("three nodes returned three different results".into());
+            task.quarantined = true;
+            task.set(Status::Failed);
+        } else {
+            task.outcome = Some("waiting for another node to confirm the result".into());
+            task.max_attempts += 1;
+            task.requeue(Duration::ZERO);
+        }
+    }
+
+    fn judge(&mut self, node: &str, module: &str, valid: bool) {
+        let trust = self.trust.entry((node.to_string(), module.to_string())).or_default();
+
+        if valid {
+            trust.valid += 1;
+        } else {
+            trust.valid = 0;
+            trust.invalid += 1;
+        }
+
+        let (valid, invalid) = (trust.valid, trust.invalid);
+
+        self.journal.record(|| Change::Trust {
+            cluster: self.id.clone(),
+            node: node.to_string(),
+            module: module.to_string(),
+            valid,
+            invalid,
+        });
+    }
+
+    pub fn reputation(&self, node: &str) -> Vec<Reputation> {
+        let mut list: Vec<Reputation> = self
+            .trust
+            .iter()
+            .filter(|((known, _), _)| known == node)
+            .map(|((_, module), trust)| Reputation {
+                module_sha: module.clone(),
+                valid: trust.valid,
+                invalid: trust.invalid,
+            })
+            .collect();
+
+        list.sort_by(|a, b| a.module_sha.cmp(&b.module_sha));
+
+        list
+    }
+
+    fn settling(&self) -> bool {
+        self.settles.is_some_and(|settles| Instant::now() < settles)
+    }
+
     /// Refuses a task that no known node can run. A cluster without nodes accepts any task, and so does one
     /// restored a moment ago, because its nodes are still coming back.
     fn place(&self, spec: &NewTask) -> Result<(), Denied> {
-        let settling = self.settles.is_some_and(|settles| Instant::now() < settles);
-
-        if spec.wait_for_node || settling || self.agents.is_empty() {
+        if spec.wait_for_node || self.settling() || self.agents.is_empty() {
             return Ok(());
         }
 
@@ -399,14 +547,20 @@ impl Cluster {
             return Err(NO_NODE);
         }
 
-        if !accepting.any(|agent| agent.holds(spec, 0)) {
+        let able: HashSet<&str> = accepting.filter(|agent| agent.holds(spec, 0)).map(|agent| agent.key.as_str()).collect();
+
+        if able.is_empty() {
             return Err(NO_MEMORY);
+        }
+
+        if spec.validate && able.len() < QUORUM {
+            return Err(NO_PAIR);
         }
 
         Ok(())
     }
 
-    /// Forgets the agents of a revoked key and fails the tasks they hold.
+    /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and fails the tasks it holds.
     pub fn expel(&mut self, key: &str) {
         let gone: Vec<String> = self
             .agents
@@ -415,19 +569,28 @@ impl Cluster {
             .map(|(id, _)| id.clone())
             .collect();
 
-        let mut failed = Vec::new();
+        let mut changed = Vec::new();
 
         for (id, task) in &mut self.tasks {
             if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
                 task.outcome = Some("node revoked".into());
                 task.set(Status::Failed);
-                failed.push(*id);
+                changed.push(*id);
+            } else if !task.finished() && task.voted(key) {
+                task.votes.retain(|vote| vote.node != key);
+                changed.push(*id);
             }
         }
 
-        for id in failed {
+        for id in changed {
             self.record_task(id);
         }
+
+        self.trust.retain(|(node, _), _| node != key);
+        self.journal.record(|| Change::DropTrust {
+            cluster: self.id.clone(),
+            node: key.to_string(),
+        });
 
         for id in gone {
             self.agents.remove(&id);
@@ -488,6 +651,7 @@ impl Cluster {
         };
 
         self.modules.remove(&sha);
+        self.trust.retain(|(_, module), _| *module != sha);
         self.recount();
 
         self.journal.record(|| Change::DropModule {
@@ -509,6 +673,7 @@ impl Cluster {
         };
 
         task.quarantined = false;
+        task.votes = Vec::new();
         task.max_attempts = task.attempts + MAX_ATTEMPTS;
         task.requeue(Duration::ZERO);
 
@@ -521,6 +686,8 @@ impl Cluster {
 
     fn reap(&mut self, limits: &Limits) {
         let now = Instant::now();
+        let judging = !self.settling() && !self.agents.is_empty();
+        let patience = Duration::from_secs(LEASE_SECS) + limits.grace;
         let mut changed = Vec::new();
 
         for (id, task) in &mut self.tasks {
@@ -534,6 +701,19 @@ impl Cluster {
 
                     task.outcome = Some(outcome.into());
                     task.fail(limits.retry_delay);
+                    changed.push(*id);
+                }
+                Status::Pending
+                    if judging
+                        && task.votes.len() >= QUORUM
+                        && idle(task.changed) >= patience
+                        && !self.agents.values().any(|agent| {
+                            !task.voted(&agent.key) && agent.accepts(&task.spec) && agent.holds(&task.spec, 0)
+                        }) =>
+                {
+                    task.outcome = Some("two nodes returned different results and no third node can decide".into());
+                    task.quarantined = true;
+                    task.set(Status::Failed);
                     changed.push(*id);
                 }
                 Status::Staging | Status::Pending if idle(task.changed) >= limits.retention => {
@@ -658,6 +838,8 @@ fn task_info(id: u64, task: &Task) -> TaskInfo {
         elapsed_ms: task.elapsed_ms,
         outcome: task.outcome.clone(),
         quarantined: task.quarantined,
+        results: task.votes.len(),
+        validated: matches!(task.status, Status::Done) && task.votes.len() >= QUORUM,
         retry_in_secs: task.waiting().map(|wait| wait.as_secs() + 1),
         log: !task.live.is_empty() || task.outputs.contains_key(LOG_NAME),
         outputs,
@@ -724,6 +906,7 @@ impl Store {
         task.max_attempts = if task.spec.command.is_some() { 1 } else { saved.max_attempts };
         task.retry_at = saved.retry_at;
         task.quarantined = saved.quarantined;
+        task.votes = serde_json::from_str(&saved.votes).unwrap_or_default();
         task.agent = saved.node;
         task.elapsed_ms = saved.elapsed_ms;
         task.outcome = saved.outcome;
@@ -741,6 +924,10 @@ impl Store {
         if let Some(cluster) = self.get_mut(id) {
             cluster.jobs.created_at(job, millis(created));
         }
+    }
+
+    pub fn restore_trust(&mut self, id: &str, node: String, module: String, valid: u64, invalid: u64) {
+        self.open(id).trust.insert((node, module), Trust { valid, invalid });
     }
 
     pub fn restore_file(&mut self, id: &str, task_id: u64, output: bool, name: String, bytes: Bytes) {
@@ -884,6 +1071,10 @@ impl Store {
     }
 
     pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<u64, Denied> {
+        if spec.validate && spec.command.is_some() {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, "only WebAssembly tasks can be validated"));
+        }
+
         if spec.command.is_none() && !self.get_mut(id).is_some_and(|cluster| cluster.use_module(&spec.module_sha)) {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded"));
         }
@@ -1000,6 +1191,7 @@ mod tests {
             image: None,
             env: Default::default(),
             wait_for_node: false,
+            validate: false,
         };
         let id = store.create_task("c", spec, 0).unwrap();
         let task = task(store, id);
@@ -1115,5 +1307,44 @@ mod tests {
         assert!(matches!(task(&mut store, id).status, Status::Failed));
         assert!(!store.get_mut("c").unwrap().free(id));
         assert!(task(&mut store, id).inputs.is_empty());
+    }
+
+    #[test]
+    fn a_trusted_node_is_checked_less_often_as_its_record_grows() {
+        let checks = |valid| (0..5000).filter(|_| !spared(valid)).count();
+
+        assert_eq!(checks(TRUSTED - 1), 5000);
+        assert!((350..650).contains(&checks(TRUSTED)));
+        assert!((20..90).contains(&checks(100)));
+    }
+
+    #[test]
+    fn a_dispute_without_a_third_node_ends_after_the_grace_window() {
+        let mut store = store();
+        let nodes = [join(&mut store, NODE), join(&mut store, "other")];
+        let id = queue(&mut store, None);
+
+        task(&mut store, id).spec.validate = true;
+
+        for (agent, key) in nodes.iter().zip([NODE, "other"]) {
+            claim(&mut store, agent).unwrap();
+            task(&mut store, id).keep("out".into(), Bytes::new(), Some(key.into()));
+            store.get_mut("c").unwrap().accept(id, key);
+        }
+
+        store.reap();
+
+        assert!(matches!(task(&mut store, id).status, Status::Pending));
+
+        task(&mut store, id).changed = SystemTime::now() - Duration::from_secs(61);
+        join(&mut store, "third");
+        store.reap();
+
+        assert!(matches!(task(&mut store, id).status, Status::Pending));
+
+        store.get_mut("c").unwrap().expel("third");
+        store.reap();
+
+        assert!(task(&mut store, id).quarantined);
     }
 }

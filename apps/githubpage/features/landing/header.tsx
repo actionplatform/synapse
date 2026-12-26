@@ -1,28 +1,33 @@
 "use client";
 
-import { Menu as MenuIcon, X } from "lucide-react";
+import { ArrowUpRight, Menu as MenuIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/logo";
-import { Button } from "@/components/ui/button";
+import { button } from "@/components/ui/button";
+import { REPO } from "@/lib/docs";
+import { cn } from "@/lib/utils";
 
-const LINKS = [
-  { label: "How it works", href: "/#how" },
-  { label: "Docs", href: "/docs/" },
-  { label: "GitHub", href: "https://github.com/actionplatform/synapse" },
-];
+const link = "flex h-11 items-center gap-1 rounded-md px-3 text-[15px] text-secondary transition-colors duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground";
 
-const internal = (href: string) => href.startsWith("/");
-
-const mobile = "flex h-11 items-center rounded-md px-2 text-sm text-secondary hover:bg-surface-hover hover:text-foreground";
-const link = "inline-flex h-9 items-center rounded-md px-3 text-sm text-secondary transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground";
+function Links({ onClick }: { onClick?: () => void }) {
+  return (
+    <>
+      <Link href="/#how" onClick={onClick} className={link}>How it works</Link>
+      <Link href="/#download" onClick={onClick} className={link}>Download</Link>
+      <Link href="/docs/" onClick={onClick} className={link}>Docs</Link>
+      <a href={REPO} target="_blank" rel="noopener noreferrer" onClick={onClick} className={link}>GitHub <ArrowUpRight aria-hidden className="size-4" strokeWidth={1.75} /></a>
+    </>
+  );
+}
 
 export function LandingHeader() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
     document.addEventListener("keydown", onKey);
 
     return () => document.removeEventListener("keydown", onKey);
@@ -30,27 +35,23 @@ export function LandingHeader() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/95">
-      <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2.5 px-5 md:h-16 md:px-8">
-        <Link href="/" className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground"><Logo className="size-5" /><span className="text-[15px] font-semibold">synapse</span></Link>
-        <nav aria-label="Main" className="ml-auto hidden items-center gap-1 lg:flex">
-          {LINKS.map((l) => internal(l.href) ? <Link key={l.label} href={l.href} className={link}>{l.label}</Link> : <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className={link}>{l.label}</a>)}
-          <span aria-hidden className="mx-2 h-5 w-px bg-border" />
-          <Link href="/docs/getting-started/"><Button size="sm" className="h-9">Get started</Button></Link>
+      <div className="page flex h-[72px] items-center">
+        <Link href="/" className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground">
+          <Logo className="size-6" />
+          <span className="text-xl font-semibold tracking-tight">synapse</span>
+        </Link>
+        <nav aria-label="Main" className="ml-auto hidden items-center gap-3 md:flex">
+          <Links />
+          <Link href="/docs/getting-started/" className={cn(button({ size: "lg" }), "ml-3")}>Get started</Link>
         </nav>
-        <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="landing-menu" onClick={() => setOpen((v) => !v)} className="ml-auto flex size-11 items-center justify-center rounded-md text-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground lg:hidden">
+        <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="landing-menu" onClick={() => setOpen((value) => !value)} className="ml-auto flex size-11 items-center justify-center rounded-md text-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground md:hidden">
           {open ? <X className="size-5" strokeWidth={1.75} /> : <MenuIcon className="size-5" strokeWidth={1.75} />}
         </button>
       </div>
       {open && (
-        <nav id="landing-menu" aria-label="Main" className="border-t border-border bg-background px-5 py-3 lg:hidden">
-          <ul className="space-y-1">
-            {LINKS.map((l) => (
-              <li key={l.label}>{internal(l.href) ? <Link href={l.href} onClick={() => setOpen(false)} className={mobile}>{l.label}</Link> : <a href={l.href} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)} className={mobile}>{l.label}</a>}</li>
-            ))}
-          </ul>
-          <div className="mt-3 border-t border-border pt-3">
-            <Link href="/docs/getting-started/"><Button className="h-11 w-full">Get started</Button></Link>
-          </div>
+        <nav id="landing-menu" aria-label="Main" className="page border-t border-border py-3 md:hidden">
+          <Links onClick={() => setOpen(false)} />
+          <Link href="/docs/getting-started/" className={cn(button({ size: "lg" }), "mt-3 w-full")}>Get started</Link>
         </nav>
       )}
     </header>
