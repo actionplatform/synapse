@@ -99,11 +99,11 @@ export interface ClusterInfo {
 export class Unauthorized extends Error {}
 
 export class Failed extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
     super(message);
+    this.status = status;
   }
 }
 
