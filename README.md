@@ -15,6 +15,7 @@ Synapse turns the computers you already own into a private compute cluster for d
 - **Pull-based scheduling.** Agents take work when they have free capacity. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts.
 - **Workflows.** YAML jobs with dependencies (`needs`), machine labels (`runs-on`), memory requirements, container images and shards.
 - **Remote shell commands**, only on agents that opt in with `--allow-shell`.
+- **Live logs.** The output of a running shell or container task can be read while it runs.
 - **Node identity.** Each agent signs its requests with its own Ed25519 key. Keys can be revoked, and a join token derived from the admin token controls enrollment.
 - **Web dashboard**, read-only, showing machines, jobs and tasks.
 

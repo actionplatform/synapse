@@ -219,13 +219,13 @@ A job is just a label (`job_id`) shared by several tasks.
     {
       "task_id": 1, "status": "done", "attempts": 1,
       "agent": "agent-a", "elapsed_ms": 855,
-      "outcome": "Completed", "outputs": ["img-0000.png"]
+      "outcome": "Completed", "outputs": ["img-0000.png"], "log": false
     }
   ]
 }
 ```
 
-Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`.
+Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `log` is `true` when [the log of the task](#get-v1tasksidlog) has content.
 
 ### `GET /v1/jobs`
 

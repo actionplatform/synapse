@@ -109,7 +109,7 @@ The server works on state held in memory, with or without a database, so it limi
 |---|---|---|---|
 | `--max-upload-mb` | `SYNAPSE_MAX_UPLOAD_MB` | 64 | One module, input or output file |
 | `--max-inflight-mb` | `SYNAPSE_MAX_INFLIGHT_MB` | 256 | Requests being received at once. One cluster gets at most half |
-| `--max-cluster-mb` | `SYNAPSE_MAX_CLUSTER_MB` | 256 | Stored modules, inputs and results of one cluster |
+| `--max-cluster-mb` | `SYNAPSE_MAX_CLUSTER_MB` | 256 | Stored modules, inputs, results and live logs of one cluster |
 | `--max-total-mb` | `SYNAPSE_MAX_TOTAL_MB` | 1024 | The same, for all clusters |
 | `--max-cluster-nodes` | `SYNAPSE_MAX_CLUSTER_NODES` | 50 | Connected agents of one cluster |
 | `--max-total-nodes` | `SYNAPSE_MAX_TOTAL_NODES` | 2000 | Connected agents of all clusters |
