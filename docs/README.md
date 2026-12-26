@@ -18,6 +18,7 @@ Documentation reflects the current code (early spike). Anything not implemented 
 |---|---|
 | [Deployment](deployment.md) | Multi-machine setup, firewall, Windows, cross-compiling |
 | [Dashboard](dashboard.md) | The built-in web UI |
+| [Browser worker](browser-worker.md) | Join a cluster from a web page |
 | [Writing tasks](writing-tasks.md) | The task contract and how to build a WebAssembly task |
 | [Python SDK](python-sdk.md) | Submit tasks from Python and read the results as futures |
 | [Troubleshooting](troubleshooting.md) | Common failures and fixes |

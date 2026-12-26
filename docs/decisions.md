@@ -34,6 +34,14 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Cost:** Android is a Tier 3 Wasmtime target, so phones may need Wasmi.
 
+## The browser worker is plain JavaScript inside the server
+
+**Chosen:** the page at `/join` is a set of JavaScript modules embedded in the binary, with its own WASI preview 1 host. A task runs in one Web Worker, which is ended when the time is over.
+
+**Why:** the page and the API share an address, so there is no cross-origin setup, no build step and nothing to host. Ending the worker stops any loop, and lowering the maximum memory in the module makes the browser enforce the limit.
+
+**Cost:** there are two WASI hosts to keep equal, and fuel is not counted, because the engine of the browser has no such counter.
+
 ## Three independent limits per task
 
 **Chosen:** memory cap, fuel budget and wall-clock timeout, all enforced together.

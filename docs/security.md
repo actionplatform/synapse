@@ -47,6 +47,15 @@ A revoked key is refused in that cluster. That PC could still enroll a new key w
 
 Signatures do not encrypt. Over plain HTTP the tokens can be read on the network, and a captured request can be replayed for five minutes. Machine clocks must agree within that window.
 
+## Browser nodes
+
+The page at `/join` makes a browser a node with the rules above: the join token only, its own key and revocation. A few points are different:
+
+- The private key is in the `localStorage` of the browser and the join token in its `sessionStorage`. Any page served from the same address could read them.
+- The page can run only what the server sends. Whoever controls the server, or the network path without TLS, controls that code, inside the sandbox of the browser.
+- Tasks run in a Web Worker with a content policy that blocks the network, and they get only the WASI functions. The page cannot be framed by other sites, and it takes no task until its owner presses the button.
+- Requests are signed in JavaScript with [noble-ed25519 and noble-hashes](https://github.com/paulmillr/noble-ed25519), because browsers do not offer their own signatures to pages without HTTPS.
+
 ## Shell commands
 
 `synapse run` does **not** use the sandbox. An agent started with `--allow-shell` executes, with its own user's permissions, any command sent by anyone holding the admin token. Traffic is plain HTTP, so the token can be read on the network. Use it only on machines you own, on a network you trust.
@@ -71,7 +80,7 @@ These are real limitations of the current build.
 2. **No TLS.** Tokens and all data travel in clear text. Anyone on the network path can read or alter them.
 3. **The operator of the server can read everything.** Tokens, inputs and results reach the server in clear text.
 4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. Treat that token as the right to run code on all the machines of the cluster.
-5. **Dashboard stores the token in `localStorage`.**
+5. **The dashboard stores the admin token in `localStorage`**, and the browser worker, on the same address, stores its key there.
 6. **No result verification.** The server trusts what an agent reports, so a compromised agent can return wrong results.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
 8. **No limit per person.** The quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits. There is no rate limit per address.
