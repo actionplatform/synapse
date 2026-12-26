@@ -107,6 +107,12 @@ fn has_docker() -> bool {
 pub fn run(config: Config) -> Result<()> {
     let token = join_token(&config.token)?;
 
+    if config.allow_shell {
+        if let Err(error) = shell::posix("true") {
+            eprintln!("{error:#}");
+        }
+    }
+
     let mut system = System::new();
     system.refresh_memory();
 
@@ -308,6 +314,7 @@ impl Agent {
         let script = shell::Script {
             line,
             image: assignment.image.as_deref(),
+            shell: assignment.shell.as_deref(),
             env: &assignment.env,
             memory_mb: assignment.limits.memory_mb,
             container: format!("synapse-{}-{}-{}", std::process::id(), task_id, assignment.attempt_id),
