@@ -41,8 +41,21 @@ enum Command {
         #[arg(long)]
         name: Option<String>,
 
-        #[arg(long, default_value_t = 1)]
-        concurrency: usize,
+        #[arg(long)]
+        concurrency: Option<usize>,
+
+        #[arg(long)]
+        allow_shell: bool,
+    },
+    Run {
+        #[command(flatten)]
+        connection: Connection,
+
+        #[arg(long, default_value_t = 3600)]
+        timeout_secs: u64,
+
+        #[arg(required = true, trailing_var_arg = true)]
+        line: Vec<String>,
     },
     Nodes {
         #[command(flatten)]
@@ -99,12 +112,19 @@ fn main() -> Result<()> {
             connection,
             name,
             concurrency,
+            allow_shell,
         } => synapse_agent::run(synapse_agent::Config {
             server: connection.server,
             token: connection.token,
             name,
             concurrency,
+            allow_shell,
         }),
+        Command::Run {
+            connection,
+            timeout_secs,
+            line,
+        } => run_command(&connection, &line.join(" "), timeout_secs),
         Command::Nodes { connection } => nodes(&connection),
         Command::GenImages {
             out,
@@ -190,6 +210,66 @@ fn gen_images(out: &Path, count: usize, width: u32, height: u32) -> Result<()> {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn run_command(connection: &Connection, line: &str, timeout_secs: u64) -> Result<()> {
+    let client = Client::new(&connection.server, &connection.token)?;
+
+    let available = client
+        .nodes()?
+        .iter()
+        .any(|node| node.shell && (node.state == "online" || node.state == "busy"));
+
+    if !available {
+        bail!("no online agent was started with --allow-shell");
+    }
+
+    let job_id = format!(
+        "run-{}",
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis()
+    );
+
+    let task = client.create_task(&NewTask {
+        job_id: job_id.clone(),
+        module_sha: String::new(),
+        args: Vec::new(),
+        input_names: Vec::new(),
+        limits: LimitsSpec {
+            memory_mb: 0,
+            fuel: 0,
+            timeout_secs,
+        },
+        command: Some(line.to_string()),
+    })?;
+
+    client.ready(task.task_id)?;
+
+    println!("sent ({job_id}), waiting...");
+
+    let info = loop {
+        let info = client.job(&job_id)?;
+
+        if info.done + info.failed == info.total {
+            break info;
+        }
+
+        thread::sleep(Duration::from_millis(500));
+    };
+
+    let Some(result) = info.tasks.first() else {
+        bail!("the server lost the task");
+    };
+
+    if result.outputs.iter().any(|name| name == "output.log") {
+        let log = client.get_output(result.task_id, "output.log")?;
+        print!("{}", String::from_utf8_lossy(&log));
+    }
+
+    if info.failed > 0 {
+        bail!("command failed: {}", result.outcome.clone().unwrap_or_default());
+    }
+
+    Ok(())
+}
+
 fn submit(
     connection: &Connection,
     module: &Path,
@@ -244,6 +324,7 @@ fn submit(
             module_sha: sha.clone(),
             args: args.clone(),
             input_names: names.clone(),
+            command: None,
             limits: LimitsSpec {
                 memory_mb,
                 fuel: u64::MAX / 2,

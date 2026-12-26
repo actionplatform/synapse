@@ -1,3 +1,5 @@
+mod shell;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,11 +15,14 @@ use synapse_protocol::{
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
 
+const MIN_SHELL_TOKEN: usize = 24;
+
 pub struct Config {
     pub server: String,
     pub token: String,
     pub name: Option<String>,
-    pub concurrency: usize,
+    pub concurrency: Option<usize>,
+    pub allow_shell: bool,
 }
 
 struct Agent {
@@ -29,7 +34,17 @@ struct Agent {
     work_dir: PathBuf,
 }
 
+fn slots(requested: Option<usize>) -> usize {
+    requested
+        .unwrap_or_else(|| thread::available_parallelism().map_or(1, |cores| cores.get()))
+        .max(1)
+}
+
 pub fn run(config: Config) -> Result<()> {
+    if config.allow_shell && config.token.len() < MIN_SHELL_TOKEN {
+        bail!("--allow-shell needs a token of at least {MIN_SHELL_TOKEN} characters");
+    }
+
     let mut system = System::new();
     system.refresh_memory();
 
@@ -43,6 +58,7 @@ pub fn run(config: Config) -> Result<()> {
         arch: std::env::consts::ARCH.into(),
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
         memory_mb: system.total_memory() / (1024 * 1024),
+        shell: config.allow_shell,
     };
 
     let work_dir = std::env::temp_dir().join(format!("synapse-agent-{}", std::process::id()));
@@ -59,7 +75,7 @@ pub fn run(config: Config) -> Result<()> {
 
     agent.register();
 
-    let workers: Vec<_> = (0..config.concurrency.max(1))
+    let workers: Vec<_> = (0..slots(config.concurrency))
         .map(|_| {
             let agent = agent.clone();
             thread::spawn(move || agent.work())
@@ -178,7 +194,62 @@ impl Agent {
         result
     }
 
+    fn run_command(&self, assignment: &Assignment, line: &str, output: &Path) -> Result<()> {
+        if !self.request.shell {
+            bail!("shell task refused: agent started without --allow-shell");
+        }
+
+        let agent_id = self.agent_id();
+        let task_id = assignment.task_id;
+        let log = output.join(shell::LOG_NAME);
+
+        println!("task {task_id}: running command: {line}");
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone());
+
+        let started = Instant::now();
+        let timeout = Duration::from_secs(assignment.limits.timeout_secs);
+        let result = shell::run(line, output, &log, timeout);
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+
+        stop.store(true, Ordering::Relaxed);
+        let _ = beat.join();
+
+        let mut outcome = result.unwrap_or_else(|error| format!("could not start: {error:#}"));
+        let mut completed = outcome == "Completed";
+
+        if log.is_file() {
+            let uploaded = fs::read(&log)
+                .map_err(Into::into)
+                .and_then(|bytes| self.client.put_output(task_id, shell::LOG_NAME, bytes));
+
+            if let Err(error) = uploaded {
+                completed = false;
+                outcome = format!("upload failed: {error:#}");
+            }
+        }
+
+        println!("task {task_id}: {outcome} in {elapsed_ms} ms");
+
+        self.client.complete(
+            task_id,
+            &Completion {
+                agent_id,
+                attempt_id: assignment.attempt_id,
+                outcome,
+                completed,
+                fuel_used: 0,
+                elapsed_ms,
+            },
+        )
+    }
+
     fn run_task(&self, assignment: &Assignment, input: &Path, output: &Path) -> Result<()> {
+        if let Some(line) = &assignment.command {
+            return self.run_command(assignment, line, output);
+        }
+
         let agent_id = self.agent_id();
         let task_id = assignment.task_id;
 

@@ -15,6 +15,10 @@ Synapse is an early spike built for a **trusted local network**. This page descr
 | Inbound exposure of devices | None. Agents only make outbound connections |
 | Module trust | No signing. The server runs any module a client uploads |
 
+## Shell commands
+
+`synapse run` does **not** use the sandbox. An agent started with `--allow-shell` executes, with its own user's permissions, any command sent by anyone holding the token. Traffic is plain HTTP, so the token can be read on the network. Use it only on machines you own, on a network you trust.
+
 ## What the sandbox protects
 
 A task cannot:

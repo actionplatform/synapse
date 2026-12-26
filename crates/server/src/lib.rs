@@ -19,8 +19,9 @@ use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
 const MAX_ATTEMPTS: u32 = 3;
-const ONLINE_SECS: u64 = 25;
-const UNKNOWN_SECS: u64 = 90;
+const ONLINE_SECS: u64 = 15;
+const GONE_SECS: u64 = 30;
+const REPLACE_SECS: u64 = 3;
 const MAX_BODY: usize = 1 << 30;
 
 enum Status {
@@ -48,6 +49,7 @@ struct Task {
     agent: Option<String>,
     elapsed_ms: Option<u64>,
     outcome: Option<String>,
+    command: Option<String>,
 }
 
 struct Agent {
@@ -84,10 +86,12 @@ impl Shared {
         let agent = inner.agents.get_mut(agent_id)?;
         agent.last_seen = Instant::now();
 
+        let shell = agent.request.shell;
+
         let (id, task) = inner
             .tasks
             .iter_mut()
-            .find(|(_, task)| matches!(task.status, Status::Pending))?;
+            .find(|(_, task)| matches!(task.status, Status::Pending) && (shell || task.command.is_none()))?;
 
         task.attempts += 1;
 
@@ -106,6 +110,7 @@ impl Shared {
             args: task.args.clone(),
             input_names: task.input_names.clone(),
             limits: task.limits.clone(),
+            command: task.command.clone(),
         })
     }
 
@@ -121,7 +126,7 @@ impl Shared {
                 continue;
             }
 
-            if task.attempts >= MAX_ATTEMPTS {
+            if task.attempts >= MAX_ATTEMPTS || task.command.is_some() {
                 task.status = Status::Failed;
                 task.outcome = Some("lease expired, attempts exhausted".into());
             } else {
@@ -197,6 +202,8 @@ async fn auth(State(app): State<App>, request: Request, next: Next) -> Response 
 async fn register(State(app): State<App>, Json(request): Json<RegisterRequest>) -> Json<RegisterResponse> {
     let mut inner = app.lock();
 
+    drop_stale(&mut inner, &request);
+
     inner.next_agent += 1;
 
     let agent_id = format!("a-{}", inner.next_agent);
@@ -218,6 +225,33 @@ async fn register(State(app): State<App>, Json(request): Json<RegisterRequest>) 
     Json(RegisterResponse { agent_id })
 }
 
+fn running(inner: &Inner, agent_id: &str) -> usize {
+    inner
+        .tasks
+        .values()
+        .filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id))
+        .count()
+}
+
+fn drop_stale(inner: &mut Inner, request: &RegisterRequest) {
+    let stale: Vec<String> = inner
+        .agents
+        .iter()
+        .filter(|(id, agent)| {
+            agent.request.name == request.name
+                && agent.request.os == request.os
+                && agent.request.arch == request.arch
+                && agent.last_seen.elapsed().as_secs() >= REPLACE_SECS
+                && running(inner, id) == 0
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+
+    for id in stale {
+        inner.agents.remove(&id);
+    }
+}
+
 async fn nodes(State(app): State<App>) -> Json<Vec<NodeInfo>> {
     let inner = app.lock();
     let now = Instant::now();
@@ -225,20 +259,19 @@ async fn nodes(State(app): State<App>) -> Json<Vec<NodeInfo>> {
     let mut list: Vec<NodeInfo> = inner
         .agents
         .iter()
+        .filter(|(id, agent)| {
+            now.duration_since(agent.last_seen).as_secs() <= GONE_SECS || running(&inner, id) > 0
+        })
         .map(|(id, agent)| {
             let idle = now.duration_since(agent.last_seen).as_secs();
 
             let state = match idle {
                 s if s <= ONLINE_SECS => "online",
-                s if s <= UNKNOWN_SECS => "unknown",
+                s if s <= GONE_SECS => "unknown",
                 _ => "lost",
             };
 
-            let running = inner
-                .tasks
-                .values()
-                .filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == id))
-                .count();
+            let running = running(&inner, id);
 
             NodeInfo {
                 agent_id: id.clone(),
@@ -251,6 +284,7 @@ async fn nodes(State(app): State<App>) -> Json<Vec<NodeInfo>> {
                 running,
                 completed: agent.completed,
                 last_seen_secs: idle,
+                shell: agent.request.shell,
             }
         })
         .collect();
@@ -278,7 +312,7 @@ async fn get_module(State(app): State<App>, Path(sha): Path<String>) -> Response
 async fn create_task(State(app): State<App>, Json(request): Json<NewTask>) -> Response {
     let mut inner = app.lock();
 
-    if !inner.modules.contains_key(&request.module_sha) {
+    if request.command.is_none() && !inner.modules.contains_key(&request.module_sha) {
         return StatusCode::UNPROCESSABLE_ENTITY.into_response();
     }
 
@@ -294,6 +328,7 @@ async fn create_task(State(app): State<App>, Json(request): Json<NewTask>) -> Re
             args: request.args,
             input_names: request.input_names,
             limits: request.limits,
+            command: request.command,
             inputs: HashMap::new(),
             outputs: HashMap::new(),
             status: Status::Staging,
@@ -472,7 +507,7 @@ async fn complete(
                 "task {id}: done by {} in {} ms",
                 completion.agent_id, completion.elapsed_ms
             );
-        } else if task.attempts >= MAX_ATTEMPTS {
+        } else if task.attempts >= MAX_ATTEMPTS || task.command.is_some() {
             task.status = Status::Failed;
             println!("task {id}: failed ({})", completion.outcome);
         } else {
@@ -556,8 +591,10 @@ fn job_info(inner: &Inner, id: &str) -> JobInfo {
         let agent = task
             .agent
             .as_ref()
-            .and_then(|agent_id| inner.agents.get(agent_id))
-            .map(|agent| agent.request.name.clone());
+            .map(|agent_id| match inner.agents.get(agent_id) {
+                Some(agent) => agent.request.name.clone(),
+                None => agent_id.clone(),
+            });
 
         let mut outputs: Vec<String> = task.outputs.keys().cloned().collect();
         outputs.sort();

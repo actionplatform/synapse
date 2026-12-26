@@ -53,10 +53,10 @@ Output files are keyed by name, so tasks should write the same names determinist
 
 | State | Condition |
 |---|---|
-| `online` | Seen within the last 25 seconds, not running a task |
+| `online` | Seen within the last 15 seconds, not running a task |
 | `busy` | Online and holding at least one lease |
-| `unknown` | Seen between 25 and 90 seconds ago |
-| `lost` | Not seen for more than 90 seconds |
+| `unknown` | Seen between 15 and 30 seconds ago |
+| `lost` | Not seen for more than 30 seconds and still holding a task. Without one, the node is removed from the list |
 
 Node state is informational today. Reassignment is driven by lease expiry, not by node state. A node marked `unknown` keeps its tasks until the lease runs out.
 

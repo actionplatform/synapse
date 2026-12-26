@@ -39,9 +39,10 @@ synapse agent --server http://192.168.1.10:7878 --token my-secret --name laptop 
 | `--server` | see above | Server URL |
 | `--token` | required | Shared secret |
 | `--name` | hostname | Name shown in the dashboard and node list |
-| `--concurrency` | `1` | Number of tasks to run in parallel |
+| `--allow-shell` | off | Accept `synapse run` commands. Needs a token of 24 characters or more |
+| `--concurrency` | CPU count | Number of tasks to run in parallel |
 
-The agent detects OS, architecture, CPU count and total memory automatically. Use `--concurrency` to control how much of the machine you give to Synapse; a value of roughly half your core count is a reasonable start for a machine you also use.
+The agent detects OS, architecture, CPU count and total memory automatically. By default it runs one task per core. Lower `--concurrency` on a machine you also use; roughly half your core count is a reasonable start.
 
 The agent runs until you stop it (Ctrl+C).
 
@@ -54,6 +55,20 @@ synapse nodes --server http://127.0.0.1:7878 --token my-secret
 ```
 
 Columns: `ID`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (tasks running now), `DONE` (tasks completed).
+
+## `synapse run`
+
+Runs a shell command on one agent started with `--allow-shell` and prints its combined output when it finishes.
+
+```bash
+synapse run --server http://192.168.1.10:7878 --token "$TOKEN" docker version
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--timeout-secs` | `3600` | The process tree is killed after this time |
+
+The command runs through `sh -c` on macOS and Linux and `cmd /C` on Windows, in a temporary directory that is deleted afterwards. A failed command is not retried.
 
 ## `synapse gen-images`
 

@@ -16,6 +16,8 @@ pub struct RegisterRequest {
     pub arch: String,
     pub cpus: usize,
     pub memory_mb: u64,
+    #[serde(default)]
+    pub shell: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -37,6 +39,8 @@ pub struct NewTask {
     pub args: Vec<String>,
     pub input_names: Vec<String>,
     pub limits: LimitsSpec,
+    #[serde(default)]
+    pub command: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -57,6 +61,8 @@ pub struct Assignment {
     pub args: Vec<String>,
     pub input_names: Vec<String>,
     pub limits: LimitsSpec,
+    #[serde(default)]
+    pub command: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -81,6 +87,8 @@ pub struct NodeInfo {
     pub running: usize,
     pub completed: u64,
     pub last_seen_secs: u64,
+    #[serde(default)]
+    pub shell: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
