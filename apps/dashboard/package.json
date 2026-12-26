@@ -1,5 +1,5 @@
 {
-  "name": "synapse-web",
+  "name": "synapse-dashboard",
   "private": true,
   "version": "0.4.0",
   "scripts": {

@@ -93,7 +93,7 @@ synapse run uname -a
 
 The command runs on a free machine and its output comes back to your terminal. Next: [run a WebAssembly job](docs/getting-started.md).
 
-The server is an API only and serves no web interface. Follow jobs with [`GET /v1/jobs`](docs/protocol-api.md).
+The server is an API only and serves no web interface. The [dashboard](apps/dashboard/) is a separate app that talks to it. Follow jobs with [`GET /v1/jobs`](docs/protocol-api.md).
 
 <details>
 <summary><b>Run the server with Docker</b></summary>
