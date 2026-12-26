@@ -20,7 +20,7 @@
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="channel">Agent status</string>
-    <string name="error_server">The address starts with http:// and has the port, as in http://192.168.0.10:7878</string>
+    <string name="error_server">The address starts with http:// or https://, as in http://192.168.0.10:7878</string>
     <string name="error_token">This is not a join token. It starts with syn_join_</string>
     <string name="error_name">Write a name</string>
     <string name="error_library">This phone is not supported. It needs a 64-bit processor</string>

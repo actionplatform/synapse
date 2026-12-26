@@ -60,6 +60,7 @@ class RulesTest {
     @Test
     fun `checks the address and the token`() {
         assertTrue(Settings.validServer("http://10.0.0.2:7878"))
+        assertTrue(Settings.validServer("https://synapse.example.com"))
         assertFalse(Settings.validServer("10.0.0.2:7878"))
         assertTrue(Settings.validToken("syn_join_" + "a1".repeat(32)))
         assertFalse(Settings.validToken("syn_admin_" + "a1".repeat(32)))

@@ -33,7 +33,7 @@ data class Settings(
     companion object {
         private const val FILE = "settings"
         private val JOIN_TOKEN = Regex("syn_join_[0-9a-f]{64}")
-        private val SERVER = Regex("http://[^/\\s]+/?")
+        private val SERVER = Regex("https?://[^/\\s]+/?")
 
         fun validToken(token: String) = JOIN_TOKEN.matches(token)
 

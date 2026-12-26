@@ -30,6 +30,7 @@ Design tasks to be **idempotent and deterministic**: the same inputs should alwa
 - The time, and random numbers without a fixed seed.
 - The order of a hash map. In Rust, the order of `HashMap` changes on each run: sort, or use `BTreeMap`.
 - The bits of a NaN, which depend on the processor. Other floating point results are the same everywhere.
+- Relaxed SIMD instructions, if a [browser](browser-worker.md) may run the task. The other agents always run them in their deterministic form.
 
 Run a job once without `--validate` on two machines and compare the files if you are not sure.
 

@@ -11,7 +11,7 @@ Until a signing key is [configured](#signing-key), every build has a temporary o
 ## Joining
 
 1. Get the join token with `synapse join-token --token "$ADMIN"`.
-2. Open the app, enter the server address (`http://SERVER_IP:7878`) and the join token.
+2. Open the app, enter the server address (`http://SERVER_IP:7878`, or an `https://` address when a proxy adds TLS) and the join token.
 3. Choose the rules and press **Start**.
 
 The phone appears in `synapse nodes` with the system `android` and the label `mobile`. The app accepts only the join token.
