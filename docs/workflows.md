@@ -85,7 +85,7 @@ jobs:
       - run: echo %SYNAPSE_SHARD% of %SYNAPSE_SHARDS%
 ```
 
-The server must know the field too: an older server drops it, and the job runs in `sh`.
+The server must be 0.5.1 or newer: an older one drops the field, and the job runs in `sh`.
 
 ## Labels
 
