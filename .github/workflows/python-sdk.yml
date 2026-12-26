@@ -13,9 +13,10 @@ permissions:
 
 jobs:
   python-sdk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.9", "3.13"]
     steps:
@@ -23,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
 
