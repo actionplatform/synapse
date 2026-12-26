@@ -1,0 +1,11 @@
+[package]
+name = "synapse-agent"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+synapse-protocol = { path = "../protocol" }
+synapse-runtime = { path = "../runtime" }

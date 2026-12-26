@@ -1,0 +1,335 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, bail, Result};
+use synapse_protocol::{
+    Assignment, Client, Completion, RegisterRequest, Rejected, HEARTBEAT_SECS,
+};
+use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
+use sysinfo::System;
+
+pub struct Config {
+    pub server: String,
+    pub token: String,
+    pub name: Option<String>,
+    pub concurrency: usize,
+}
+
+struct Agent {
+    client: Client,
+    request: RegisterRequest,
+    agent_id: Mutex<String>,
+    runtime: Runtime,
+    modules: Mutex<HashMap<String, Module>>,
+    work_dir: PathBuf,
+}
+
+pub fn run(config: Config) -> Result<()> {
+    let mut system = System::new();
+    system.refresh_memory();
+
+    let request = RegisterRequest {
+        name: config
+            .name
+            .clone()
+            .or_else(System::host_name)
+            .unwrap_or_else(|| "agent".into()),
+        os: std::env::consts::OS.into(),
+        arch: std::env::consts::ARCH.into(),
+        cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        memory_mb: system.total_memory() / (1024 * 1024),
+    };
+
+    let work_dir = std::env::temp_dir().join(format!("synapse-agent-{}", std::process::id()));
+    fs::create_dir_all(&work_dir)?;
+
+    let agent = Arc::new(Agent {
+        client: Client::new(&config.server, &config.token)?,
+        request,
+        agent_id: Mutex::new(String::new()),
+        runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
+        modules: Mutex::new(HashMap::new()),
+        work_dir,
+    });
+
+    agent.register();
+
+    let workers: Vec<_> = (0..config.concurrency.max(1))
+        .map(|_| {
+            let agent = agent.clone();
+            thread::spawn(move || agent.work())
+        })
+        .collect();
+
+    for worker in workers {
+        let _ = worker.join();
+    }
+
+    Ok(())
+}
+
+impl Agent {
+    fn agent_id(&self) -> String {
+        self.agent_id
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    fn register(&self) {
+        let mut delay = Duration::from_secs(1);
+
+        loop {
+            match self.client.register(&self.request) {
+                Ok(response) => {
+                    println!(
+                        "registered as {} ({}, {} cpus, {} MB)",
+                        response.agent_id,
+                        self.request.name,
+                        self.request.cpus,
+                        self.request.memory_mb
+                    );
+
+                    *self
+                        .agent_id
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
+
+                    return;
+                }
+                Err(error) => {
+                    eprintln!("register failed: {error:#}; retrying in {}s", delay.as_secs());
+                    thread::sleep(delay);
+                    delay = (delay * 2).min(Duration::from_secs(15));
+                }
+            }
+        }
+    }
+
+    fn work(&self) {
+        loop {
+            let agent_id = self.agent_id();
+
+            match self.client.next(&agent_id) {
+                Ok(Some(assignment)) => {
+                    let task_id = assignment.task_id;
+
+                    if let Err(error) = self.execute(&assignment) {
+                        eprintln!("task {task_id}: {error:#}");
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    let unknown = error
+                        .downcast_ref::<Rejected>()
+                        .is_some_and(|rejected| rejected.0.as_u16() == 404);
+
+                    if unknown {
+                        self.register();
+                    } else {
+                        eprintln!("poll failed: {error:#}");
+                        thread::sleep(Duration::from_secs(3));
+                    }
+                }
+            }
+        }
+    }
+
+    fn module(&self, sha: &str) -> Result<Module> {
+        if let Some(module) = self
+            .modules
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(sha)
+        {
+            return Ok(module.clone());
+        }
+
+        let bytes = self.client.get_module(sha)?;
+        let module = self.runtime.compile(&bytes).map_err(|e| anyhow!("{e}"))?;
+
+        self.modules
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(sha.to_string(), module.clone());
+
+        Ok(module)
+    }
+
+    fn execute(&self, assignment: &Assignment) -> Result<()> {
+        let dir = self
+            .work_dir
+            .join(format!("{}-{}", assignment.task_id, assignment.attempt_id));
+        let input = dir.join("in");
+        let output = dir.join("out");
+
+        fs::create_dir_all(&input)?;
+        fs::create_dir_all(&output)?;
+
+        let result = self.run_task(assignment, &input, &output);
+
+        let _ = fs::remove_dir_all(&dir);
+
+        result
+    }
+
+    fn run_task(&self, assignment: &Assignment, input: &Path, output: &Path) -> Result<()> {
+        let agent_id = self.agent_id();
+        let task_id = assignment.task_id;
+
+        let prepared = self.prepare(assignment, input);
+
+        let (outcome, completed, fuel_used, elapsed_ms) = match prepared {
+            Ok(module) => {
+                let stop = Arc::new(AtomicBool::new(false));
+                let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone());
+
+                let spec = TaskSpec {
+                    args: assignment.args.clone(),
+                    input_dir: input.to_path_buf(),
+                    output_dir: output.to_path_buf(),
+                    limits: Limits {
+                        memory_bytes: (assignment.limits.memory_mb as usize) * 1024 * 1024,
+                        fuel: assignment.limits.fuel,
+                        timeout: Duration::from_secs(assignment.limits.timeout_secs),
+                    },
+                };
+
+                let started = Instant::now();
+                let result = self.runtime.run(&module, &spec);
+                let elapsed = started.elapsed().as_millis() as u64;
+
+                stop.store(true, Ordering::Relaxed);
+                let _ = beat.join();
+
+                match result {
+                    Ok(report) => (
+                        format!("{:?}", report.outcome),
+                        report.outcome == Outcome::Completed,
+                        report.fuel_used,
+                        elapsed,
+                    ),
+                    Err(error) => (format!("runtime error: {error}"), false, 0, elapsed),
+                }
+            }
+            Err(error) => (format!("prepare failed: {error:#}"), false, 0, 0),
+        };
+
+        let mut completed = completed;
+        let mut outcome = outcome;
+
+        if completed {
+            if let Err(error) = self.upload(task_id, output) {
+                completed = false;
+                outcome = format!("upload failed: {error:#}");
+            }
+        }
+
+        println!(
+            "task {task_id} attempt {}: {} in {} ms",
+            assignment.attempt_id, outcome, elapsed_ms
+        );
+
+        self.client.complete(
+            task_id,
+            &Completion {
+                agent_id,
+                attempt_id: assignment.attempt_id,
+                outcome,
+                completed,
+                fuel_used,
+                elapsed_ms,
+            },
+        )
+    }
+
+    fn prepare(&self, assignment: &Assignment, input: &Path) -> Result<Module> {
+        let module = self.module(&assignment.module_sha)?;
+
+        for name in &assignment.input_names {
+            safe_name(name)?;
+
+            let bytes = self.client.get_input(assignment.task_id, name)?;
+            fs::write(input.join(name), bytes)?;
+        }
+
+        Ok(module)
+    }
+
+    fn upload(&self, task_id: u64, output: &Path) -> Result<()> {
+        for entry in fs::read_dir(output)? {
+            let path = entry?.path();
+
+            if !path.is_file() {
+                continue;
+            }
+
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| anyhow!("bad output name"))?
+                .to_string();
+
+            self.client.put_output(task_id, &name, fs::read(&path)?)?;
+        }
+
+        Ok(())
+    }
+
+    fn heartbeat(
+        &self,
+        task_id: u64,
+        agent_id: &str,
+        attempt_id: u64,
+        stop: Arc<AtomicBool>,
+    ) -> thread::JoinHandle<()> {
+        let client = Client::new(
+            &self.client_base(),
+            &self.client_token(),
+        );
+
+        let agent_id = agent_id.to_string();
+
+        thread::spawn(move || {
+            let Ok(client) = client else {
+                return;
+            };
+
+            let mut waited = Duration::ZERO;
+
+            while !stop.load(Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(250));
+                waited += Duration::from_millis(250);
+
+                if waited >= Duration::from_secs(HEARTBEAT_SECS) {
+                    waited = Duration::ZERO;
+
+                    if let Err(error) = client.heartbeat(task_id, &agent_id, attempt_id) {
+                        eprintln!("task {task_id}: heartbeat failed: {error:#}");
+                    }
+                }
+            }
+        })
+    }
+
+    fn client_base(&self) -> String {
+        self.client.base().to_string()
+    }
+
+    fn client_token(&self) -> String {
+        self.client.token().to_string()
+    }
+}
+
+fn safe_name(name: &str) -> Result<()> {
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
+        bail!("unsafe file name {name:?}");
+    }
+
+    Ok(())
+}
