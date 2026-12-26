@@ -26,6 +26,8 @@ synapse server --bind 0.0.0.0:7878 --token my-secret
 
 The server logs agent registrations, completed tasks, failed attempts and discarded duplicates to standard output.
 
+The server also accepts `--join-token` (env `SYNAPSE_JOIN_TOKEN`), the secret agents use to register, and `--nodes-file` (default `~/.synapse/nodes.json`), where accepted keys are kept. See [Security](security.md#node-identity).
+
 ## `synapse agent`
 
 Starts an agent that pulls and runs tasks.
@@ -40,6 +42,8 @@ synapse agent --server http://192.168.1.10:7878 --token my-secret --name laptop 
 | `--token` | required | Shared secret |
 | `--name` | hostname | Name shown in the dashboard and node list |
 | `--allow-shell` | off | Accept `synapse run` commands. Needs a token of 24 characters or more |
+| `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
+| `--label` | none | Extra label for `runs-on`, repeatable |
 | `--concurrency` | CPU count | Number of tasks to run in parallel |
 
 The agent detects OS, architecture, CPU count and total memory automatically. By default it runs one task per core. Lower `--concurrency` on a machine you also use; roughly half your core count is a reasonable start.
@@ -69,6 +73,18 @@ synapse run --server http://192.168.1.10:7878 --token "$TOKEN" docker version
 | `--timeout-secs` | `3600` | The process tree is killed after this time |
 
 The command runs through `sh -c` on macOS and Linux and `cmd /C` on Windows, in a temporary directory that is deleted afterwards. A failed command is not retried.
+
+## `synapse workflow <file>`
+
+Runs the jobs of a YAML file on agents started with `--allow-shell`. See [Workflows](workflows.md).
+
+## `synapse revoke <key>`
+
+Refuses a node from now on. `<key>` is the start of the value in the `KEY` column of `synapse nodes`.
+
+```bash
+synapse revoke --token "$ADMIN" 3f9a1c2b
+```
 
 ## `synapse gen-images`
 

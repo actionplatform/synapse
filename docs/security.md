@@ -15,6 +15,22 @@ Synapse is an early spike built for a **trusted local network**. This page descr
 | Inbound exposure of devices | None. Agents only make outbound connections |
 | Module trust | No signing. The server runs any module a client uploads |
 
+## Node identity
+
+Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The token is sent only to register. The server keeps the accepted keys in `~/.synapse/nodes.json`.
+
+Start the server with `--join-token` to give agents a different secret from the one that submits work. Without it, the single token does both, and a removed PC that knows it can still submit commands.
+
+```bash
+synapse server --token "$ADMIN" --join-token "$JOIN"
+synapse nodes --token "$ADMIN"
+synapse revoke --token "$ADMIN" 3f9a1c2b
+```
+
+A revoked key is refused. That PC could still enroll a new key while it knows the join token, so change the join token too; agents already enrolled are not affected.
+
+Signatures do not encrypt. Over plain HTTP the tokens can be read on the network, and a captured request can be replayed for five minutes. Machine clocks must agree within that window.
+
 ## Shell commands
 
 `synapse run` does **not** use the sandbox. An agent started with `--allow-shell` executes, with its own user's permissions, any command sent by anyone holding the token. Traffic is plain HTTP, so the token can be read on the network. Use it only on machines you own, on a network you trust.
