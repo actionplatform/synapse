@@ -90,6 +90,7 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 | Scenario | What happens |
 |---|---|
 | Agent process killed mid-task | Lease expires within 30 s, task is retried on another agent |
+| Phone breaks a rule mid-task | The task waits, with heartbeats. After a minute the phone gives it up and the task is retried |
 | Browser page closed mid-task | Same as a killed agent. A page that is only hidden finishes its tasks and takes no new ones |
 | Agent loses network briefly | Heartbeats fail but the task keeps running. If the network returns before the lease expires, nothing is lost. After expiry the task may run twice, and only the attempt that holds the lease can finish it |
 | Task exceeds fuel, memory or time | The sandbox stops it, the agent reports the failure, the task is retried |

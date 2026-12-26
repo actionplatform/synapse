@@ -32,7 +32,15 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Why:** Wasmtime is Apache-2.0, mature, and supports fuel metering, epoch interruption and memory limits. Wasmi (interpreter, small footprint) and a native runner can slot in later for devices where JIT is unavailable or for trusted workloads.
 
-**Cost:** Android is a Tier 3 Wasmtime target, so phones may need Wasmi.
+**Cost:** Android is a Tier 3 Wasmtime target. The app uses it without signal handlers, and Wasmi stays the way out if phones show problems.
+
+## The Android app wraps the same agent
+
+**Chosen:** the Rust agent and Wasmtime are built as a native library, and a small Kotlin app decides when they may work. The app uses only the Android framework, with no user interface library.
+
+**Why:** the protocol, the identity and the sandbox stay in one implementation. The rules are plain functions that can be tested without a phone. Pausing inside the running task lets a hot phone stop at once without losing the work.
+
+**Cost:** Wasmtime does not test on Android, and code runs slower with explicit bounds checks. 32-bit phones are not supported.
 
 ## The browser worker is plain JavaScript inside the server
 
