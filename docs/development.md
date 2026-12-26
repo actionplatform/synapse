@@ -11,7 +11,7 @@
 ├── crates/
 │   ├── runtime/            Wasmtime sandbox with limits
 │   ├── protocol/           API types and blocking HTTP client
-│   ├── server/             Queue, leases, API, dashboard and browser worker (axum)
+│   ├── server/             Queue, leases, API and browser worker (axum)
 │   ├── agent/              Long-poll worker
 │   └── bench/              Local benchmark harness (`synapse-bench`)
 ├── examples/
@@ -75,7 +75,7 @@ synapse submit --server http://127.0.0.1:7878 \
   --input /tmp/imgs --out /tmp/out --batch 4
 ```
 
-Two agents on one machine are enough to exercise scheduling, leases and the dashboard.
+Two agents on one machine are enough to exercise scheduling and leases.
 
 ## Benchmarking
 
@@ -111,7 +111,6 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 | New API endpoint | Route and handler in `crates/server/src/lib.rs`, client method and types in `crates/protocol/src/lib.rs` |
 | New CLI command | `Command` enum and function in `apps/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
-| Dashboard change | `crates/server/src/dashboard.html` (embedded at build time) |
 | Browser worker | `crates/server/src/worker/`. List new files in `crates/server/src/worker.rs` |
 | Agent behaviour | `crates/agent/src/lib.rs` |
 

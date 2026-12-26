@@ -47,7 +47,7 @@ synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --
 |---|---|---|
 | `--server` | see above | Server URL |
 | `--token` | required | Join token, used to register. Given an admin token, the agent derives the join token and sends only that |
-| `--name` | hostname | Name shown in the dashboard and node list |
+| `--name` | hostname | Name shown in the node list |
 | `--allow-shell` | off | Accept `synapse run` commands. |
 | `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
 | `--label` | none | Extra label for `runs-on`, repeatable |

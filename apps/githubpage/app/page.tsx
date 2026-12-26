@@ -20,7 +20,7 @@ const FEATURES = [
   { art: <WasmCube />, title: "WebAssembly tasks", text: "Run the same .wasm module on x86 and ARM across macOS, Linux and Windows." },
   { art: <Sandbox />, title: "Sandboxed and capped", text: "Wasmtime enforces memory, fuel and time limits for each WebAssembly task." },
   { art: <Retries />, title: "Leases and retries", text: "A lost machine's task returns to the queue and each retry waits longer. Duplicate results are dropped." },
-  { art: <DashboardWindow />, title: "Web dashboard", text: "Track nodes, jobs and individual tasks in your browser." },
+  { art: <DashboardWindow />, title: "HTTP API", text: "Track nodes, jobs and individual tasks from your own tools." },
   { art: <Processor />, title: "One binary", text: "The same executable runs the server, agent and CLI." },
 ];
 
@@ -48,7 +48,7 @@ export default function Home() {
                 <span className="sm:block">into a private </span>
                 <span className="sm:block">compute cluster.</span>
               </h1>
-              <p className="mt-7 max-w-[50ch] text-lg text-secondary">Connect old laptops, a Raspberry Pi or a home server. Submit jobs from the CLI and follow them in a web dashboard, without Docker or Kubernetes.</p>
+              <p className="mt-7 max-w-[50ch] text-lg text-secondary">Connect old laptops, a Raspberry Pi or a home server. Submit jobs from the CLI and follow them over an HTTP API, without Docker or Kubernetes.</p>
               <div className="mt-9 flex flex-col gap-3 sm:flex-row">
                 <Link href="/docs/getting-started/" className={button({ size: "xl" })}>Get started <ArrowRight aria-hidden className="arrow size-4" /></Link>
                 <a href={REPO} target="_blank" rel="noopener noreferrer" className={button({ variant: "outline", size: "xl" })}>

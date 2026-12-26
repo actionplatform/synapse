@@ -205,5 +205,5 @@ Without a database, upgrading the server discards queued work and results. Wait 
 
 - Read [Security](security.md): traffic is not encrypted.
 - Create the cluster with `synapse token` and store the admin token in a password manager.
-- Confirm agents appear in `synapse nodes` or the dashboard.
+- Confirm agents appear in `synapse nodes`.
 - Run a small job first and check the result.

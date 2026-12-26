@@ -53,7 +53,7 @@ The node was lost: the agent was stopped, lost the network or hung for more than
 
 ## A task is `quarantined`
 
-It failed 3 times or took 3 nodes down. Read its outcome in the dashboard or in `GET /v1/jobs/{id}`, fix the cause, such as a node without enough memory, and run `synapse release <task id>`. If the module itself is wrong, submit a new job.
+It failed 3 times or took 3 nodes down. Read its outcome in `GET /v1/jobs/{id}`, fix the cause, such as a node without enough memory, and run `synapse release <task id>`. If the module itself is wrong, submit a new job.
 
 ## `no two nodes of this cluster can run this task`
 
@@ -104,17 +104,9 @@ The sandbox stopped it. See [Runtime and sandbox](runtime-and-sandbox.md#outcome
 | Very long first build | Normal. Wasmtime compiles for several minutes the first time |
 | Linker errors when cross-compiling | See [Deployment](deployment.md#cross-compiling-to-windows-from-macos-or-linux) |
 
-## Dashboard shows `no connection to the server`
-
-The browser cannot reach the server. Confirm the address and port, and that the server is running.
-
-## Dashboard keeps asking for the token
-
-The value is not an admin token. Use the one printed by `synapse token`, not the join token.
-
 ## Results look wrong or missing
 
-- Check the job in the dashboard: a task marked `failed` has no outputs.
+- Check the job with `GET /v1/jobs/{id}`: a task marked `failed` has no outputs.
 - Output files are uploaded only when a task succeeds, and only files directly inside `/out` (not subdirectories).
 - If you cancel a job by stopping the server, state is lost. Resubmit.
 
