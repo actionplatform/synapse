@@ -15,7 +15,7 @@ const FEATURES = [
 ];
 
 const STEPS = [
-  { n: "01", title: "Start a server", text: "Run synapse server on any machine your others can reach. State lives in memory in this early spike." },
+  { n: "01", title: "Start a server", text: "Run synapse server on any machine your others can reach. State lives in memory, or in PostgreSQL if you set DATABASE_URL." },
   { n: "02", title: "Join your machines", text: "Run synapse agent on each laptop, desktop or Pi with the server address and the join token of your cluster. Agents pull work when they have capacity." },
   { n: "03", title: "Submit a job", text: "Hand the CLI a .wasm module and input files. The server splits it into tasks and collects the outputs." },
 ];

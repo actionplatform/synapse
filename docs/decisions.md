@@ -48,13 +48,13 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Cost:** tasks must be safe to run more than once. See [Scheduling and reliability](scheduling-and-reliability.md).
 
-## In-memory state first
+## State in memory, saved in PostgreSQL when asked
 
-**Chosen:** the spike keeps all state in server memory.
+**Chosen:** the server works on state held in memory. With `DATABASE_URL` set, it also writes every change to PostgreSQL before answering the request, and reads everything back on startup.
 
-**Why:** it keeps the protocol and scheduler easy to change while the design settles. Persistence is a planned phase.
+**Why:** local use stays one binary with nothing to install, and both modes share the same scheduler, limits and isolation between clusters. Leases and connected agents are not saved, because they mean nothing to the next process.
 
-**Cost:** restarting the server loses queued and running work.
+**Cost:** the database does not reduce the memory the server needs, and only one server can use a database at a time.
 
 ## The token is the cluster
 

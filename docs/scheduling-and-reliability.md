@@ -64,13 +64,17 @@ A long-polling idle agent refreshes its last-seen time on every poll, so a healt
 
 ## Server restarts
 
-State lives in memory. After a restart:
+Agents get `404` on their next poll, register again and continue. What happens to the work depends on where the server keeps its state.
 
-- Queued and running tasks, modules and results are gone, in every cluster.
-- Agents get `404` on their next poll, register again and continue.
-- Clients must resubmit.
+**In memory (default):** queued and running tasks, modules and results are gone, in every cluster. Clients must resubmit.
 
-Persistent state is [planned](roadmap.md).
+**In [PostgreSQL](deployment.md#keeping-the-state-in-postgresql):** jobs, modules, inputs and results are loaded back. A task that was running loses its lease, as if the lease had expired:
+
+- It returns to `pending` and its partial outputs are deleted. The interrupted attempt counts towards the 3 attempts.
+- If that was the last attempt, it is `failed`.
+- A shell command gets a single attempt, so an interrupted one is `failed` and never runs twice.
+
+An agent that was still working on the interrupted attempt gets `403` or `409` and drops its result.
 
 ## Failure scenarios
 

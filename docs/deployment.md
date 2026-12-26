@@ -80,11 +80,30 @@ docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse ghcr.io/actionplatform/synapse:<version>
 ```
 
-The volume keeps the registry of node keys. Without it, every new container starts with an empty registry: agents enroll again on their own, but revoked nodes that still know the join token can come back.
+The volume keeps the registry of node keys. Without it, every new container starts with an empty registry: agents enroll again on their own, but revoked nodes that still know the join token can come back. With a database the volume is not needed.
+
+## Keeping the state in PostgreSQL
+
+By default everything except the node keys lives in memory and is lost on a restart. Give the server a PostgreSQL address to keep clusters, node keys, jobs, tasks, modules, inputs and results:
+
+```bash
+docker run -d -p 7878:7878 \
+  -e DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DATABASE \
+  ghcr.io/actionplatform/synapse:<version>
+```
+
+- The server creates its tables on startup. Use a database of its own: table names such as `jobs` and `nodes` are generic.
+- `~/.synapse/nodes.json` is neither read nor written. Agents enroll again on their own, but a node revoked before the change must be revoked again.
+- The connection is not encrypted. Keep the database on the same private network as the server.
+- Connect directly, not through a pooler in transaction mode. The server holds a lock on its connection so that two servers never share one state. During an upgrade the new server waits up to 60 seconds for the old one to stop.
+- If the database is unreachable for more than 60 seconds, the server stops with an error. Run it under something that restarts it.
+- The database holds what clients send, including commands, environment variables and files. Admin and join tokens are never stored. See [Security](security.md).
+
+What happens to running tasks is in [Server restarts](scheduling-and-reliability.md#server-restarts).
 
 ## Limits
 
-Everything lives in memory, so the server limits what clusters can use. Each option also reads an environment variable.
+The server works on state held in memory, with or without a database, so it limits what clusters can use. Each option also reads an environment variable.
 
 | Option | Variable | Default | Limits |
 |---|---|---|---|
@@ -150,7 +169,7 @@ Build on the device, or use a cross toolchain for `aarch64-unknown-linux-gnu`. O
 
 ## Upgrading
 
-The server keeps state in memory, so upgrading it discards queued work. Wait for jobs to finish, stop the server, replace the binary and start it again. Agents reconnect on their own. Upgrade agents in any order; use the same version across the cluster since the API is not yet versioned for compatibility.
+Without a database, upgrading the server discards queued work and results. Wait for jobs to finish, stop the server, replace the binary and start it again. With a database only the running attempts are interrupted. Agents reconnect on their own. Upgrade agents in any order; use the same version across the cluster since the API is not yet versioned for compatibility.
 
 ## Checklist before real use
 

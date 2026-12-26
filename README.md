@@ -164,8 +164,8 @@ Read the full [security model and known gaps](https://actionplatform.github.io/s
 ## Project status and limitations
 
 - Results are temporary. Finished jobs are deleted after 24 hours by default, or earlier when a cluster runs out of space.
-- The queue, modules, inputs and results live in memory. Restarting the server loses them. Accepted node keys are saved in `~/.synapse/nodes.json`.
-- There is no TLS, persistent storage, language SDK or time-based (cron) scheduling.
+- By default the queue, modules, inputs and results live in memory, and restarting the server loses them. Set `DATABASE_URL` to [keep them in PostgreSQL](docs/deployment.md#keeping-the-state-in-postgresql).
+- There is no TLS, language SDK or time-based (cron) scheduling.
 - The dashboard cannot submit or cancel jobs.
 - Agents do not install themselves as services. An NSIS installer script for the Windows agent is in [`packaging/windows`](packaging/windows).
 

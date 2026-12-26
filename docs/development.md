@@ -90,7 +90,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 ## Testing failure handling by hand
 
 - **Lease expiry:** start a job with a long task, kill one agent with `kill -9`, and watch the task return to `pending` after about 30 seconds and finish on the other agent.
-- **Server restart:** stop and restart the server while agents run. Agents re-register on their next poll.
+- **Server restart:** stop and restart the server while agents run. Agents re-register on their next poll. With `DATABASE_URL` set, the jobs are still there.
 - **Limits:** run `synapse-bench limits` to see fuel, time and memory enforcement.
 
 ## Conventions

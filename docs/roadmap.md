@@ -12,7 +12,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 3 | CPU and RAM detection, declared capacity | Detection done. Capacity-aware placement pending |
 | 4 | Isolated WebAssembly execution with limits | Done |
 | 5 | Queue, lease, retries, deduplication | Done. Backoff and jitter, graceful `unknown` window pending |
-| 6 | Input and output storage | In-memory only. Persistent storage pending |
+| 6 | Input and output storage | Done, in memory or in PostgreSQL |
 | 7 | CLI for submitting tasks | Done (PNG inputs only) |
 | 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Pending |
 | 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Pending |
@@ -26,13 +26,12 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 Highest value, in order:
 
 1. **Measure real speed-up** on two or more physical machines, including data transfer, against one machine alone. This decides whether the rest is worth building.
-2. **Persistence** with SQLite so a server restart does not lose queued work.
-3. **Tests** for lease expiry, retry, deduplication and an end-to-end multi-agent run.
-4. **TLS** (see [Security](security.md)).
-5. **Generic inputs** in `submit` instead of PNG only, and configurable task splitting.
-6. **Capacity-aware placement:** match each task's memory limit against a node's declared memory, and fail fast at submit time when no node can run it.
-7. **Retry backoff and jitter**, and a quarantine for tasks that repeatedly fail.
-8. **Python SDK.**
+2. **Tests** for lease expiry, deduplication and an end-to-end multi-agent run.
+3. **TLS** (see [Security](security.md)).
+4. **Generic inputs** in `submit` instead of PNG only, and configurable task splitting.
+5. **Capacity-aware placement:** match each task's memory limit against a node's declared memory, and fail fast at submit time when no node can run it.
+6. **Retry backoff and jitter**, and a quarantine for tasks that repeatedly fail.
+7. **Python SDK.**
 
 ## Spike success criterion
 

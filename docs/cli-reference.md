@@ -22,7 +22,8 @@ synapse server --bind 0.0.0.0:7878
 | Option | Default | Description |
 |---|---|---|
 | `--bind` | `0.0.0.0:7878` | Address and port to listen on |
-| `--nodes-file` | `~/.synapse/nodes.json` | Where accepted and revoked node keys are kept |
+| `--nodes-file` | `~/.synapse/nodes.json` | Where accepted and revoked node keys are kept. Not used with a database |
+| `--database-url` | none | PostgreSQL address that [keeps the state](deployment.md#keeping-the-state-in-postgresql). Prefer the `DATABASE_URL` environment variable, because options are visible in the process list. Without it the state lives in memory |
 
 The options that limit what a cluster can use are in [Deployment](deployment.md#limits).
 
