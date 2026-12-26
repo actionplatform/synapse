@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.0 — 2026-12-26
+
+### Features
+- show the log of a running task (#15)
+
 ## v0.2.1 — 2026-12-26
 
 ### Bug Fixes
