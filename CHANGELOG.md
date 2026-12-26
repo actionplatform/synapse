@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.0 — 2026-12-26
+
+### Breaking Changes
+- host isolated clusters with no token on the server (#12) (#13)
+
 ## v0.1.0 — 2026-12-26
 
 ### Features
