@@ -22,7 +22,7 @@ jobs:
 ```
 
 ```bash
-synapse workflow --server http://192.168.1.10:7878 --token "$TOKEN" ci.yml
+synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 ```
 
 ## Fields

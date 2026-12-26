@@ -66,14 +66,12 @@ jobs:
       - name: Smoke test
         if: github.event_name == 'pull_request'
         run: |
-          if timeout 10 docker run --rm "$IMAGE:check" > start.log 2>&1; then
-            echo "::error::the server started without a token"
-            exit 1
-          fi
-
-          cat start.log
-          grep -q -e '--token <TOKEN>' start.log
-
-          docker run -d --name synapse -e SYNAPSE_TOKEN=check -p 7878:7878 "$IMAGE:check"
+          docker run -d --name synapse -p 7878:7878 "$IMAGE:check"
           curl -fsS -o /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:7878/
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7878/v1/nodes)" = 401
+
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@" http://127.0.0.1:7878/v1/cluster; }
+          token=$(docker run --rm "$IMAGE:check" token | sed -n 's/^admin token *//p')
+
+          test "$(code)" = 401
+          test "$(code -H 'Authorization: Bearer short')" = 401
+          test "$(code -H "Authorization: Bearer $token")" = 200

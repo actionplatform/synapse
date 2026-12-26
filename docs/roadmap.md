@@ -8,7 +8,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 |---|---|---|
 | 0 | **Spike:** minimal server, agent, Wasmtime with limits, one real task, measurement | Core loop done. Speed-up measurement across real machines pending |
 | 1 | Server and agent in Rust | Done |
-| 2 | Device registration and heartbeat | Registration, heartbeat and node states done. Key-pair identity pending |
+| 2 | Device registration and heartbeat | Done, with a key pair per node |
 | 3 | CPU and RAM detection, declared capacity | Detection done. Capacity-aware placement pending |
 | 4 | Isolated WebAssembly execution with limits | Done |
 | 5 | Queue, lease, retries, deduplication | Done. Backoff and jitter, graceful `unknown` window pending |
@@ -16,7 +16,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 7 | CLI for submitting tasks | Done (PNG inputs only) |
 | 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Pending |
 | 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Pending |
-| 10 | Device revocation and threat model for third-party nodes | Pending |
+| 10 | Device revocation and threat model for third-party nodes | Revocation and isolated clusters done. Threat model pending |
 | 11 | Dashboard | Basic read-only dashboard done |
 | 12 | Android app with battery, thermal and network controls | Pending |
 | 13 | Browser worker | Pending |
@@ -28,7 +28,7 @@ Highest value, in order:
 1. **Measure real speed-up** on two or more physical machines, including data transfer, against one machine alone. This decides whether the rest is worth building.
 2. **Persistence** with SQLite so a server restart does not lose queued work.
 3. **Tests** for lease expiry, retry, deduplication and an end-to-end multi-agent run.
-4. **Device identity and TLS** (see [Security](security.md)).
+4. **TLS** (see [Security](security.md)).
 5. **Generic inputs** in `submit` instead of PNG only, and configurable task splitting.
 6. **Capacity-aware placement:** match each task's memory limit against a node's declared memory, and fail fast at submit time when no node can run it.
 7. **Retry backoff and jitter**, and a quarantine for tasks that repeatedly fail.

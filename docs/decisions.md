@@ -40,11 +40,11 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Why:** each catches a different failure. Fuel stops runaway computation deterministically, the timeout stops tasks blocked inside host calls, and the memory cap stops allocation bombs. Measured behaviour is in [Runtime and sandbox](runtime-and-sandbox.md).
 
-## Leases and first-complete-wins
+## Leases decide who can finish a task
 
-**Chosen:** a task is leased for 30 s and renewed by heartbeats. If the lease expires the task returns to the queue, up to 3 attempts. The first completion wins; later ones receive `409`.
+**Chosen:** a task is leased for 30 s and renewed by heartbeats. If the lease expires the task returns to the queue, up to 3 attempts. Only the agent and attempt that hold the lease can send results; others receive `409`.
 
-**Why:** machines vanish without notice. Lease expiry detects loss without trusting node state, and idempotent completion makes duplicate execution harmless.
+**Why:** machines vanish without notice. Lease expiry detects loss without trusting node state, and an agent that lost its lease cannot change the result.
 
 **Cost:** tasks must be safe to run more than once. See [Scheduling and reliability](scheduling-and-reliability.md).
 
@@ -56,11 +56,13 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Cost:** restarting the server loses queued and running work.
 
-## One shared bearer token
+## The token is the cluster
 
-**Chosen:** a single token for agents, the CLI and the dashboard.
+**Chosen:** the client creates a random admin token. The join token is `HMAC-SHA256(admin token)` and the cluster id is a SHA-256 of the join token. The server keeps one separate structure per cluster id.
 
-**Why:** the simplest model that still blocks unauthenticated access, enough for a private test cluster. Per-node credentials, enrolment and TLS are on the [roadmap](roadmap.md) and described in [Security](security.md).
+**Why:** both tokens lead to the cluster by calculation, so the server needs no accounts, no sign-up and no configuration. The join token does not reveal the admin token. With separate structures and ids per cluster, a guessed task number can only reach the caller's own data.
+
+**Cost:** a lost admin token cannot be recovered, and a join token cannot be changed without changing the cluster.
 
 ## Concepts borrowed, code not
 

@@ -28,18 +28,36 @@ cargo build --release --target wasm32-wasip1
 
 The module is `examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm`.
 
-## 2. Start the server and an agent
+## 2. Start the server, create a cluster and add an agent
 
 On the machine that will coordinate the cluster:
 
 ```bash
-synapse server --bind 0.0.0.0:7878 --token my-secret
+synapse server --bind 0.0.0.0:7878
 ```
 
-In a second terminal, start an agent on the same machine:
+In a second terminal, create a cluster. It is a pair of tokens:
 
 ```bash
-synapse agent --server http://127.0.0.1:7878 --token my-secret --name desktop --concurrency 2
+synapse token
+```
+
+```text
+admin token  syn_admin_5b0c...
+join token   syn_join_9e41...
+```
+
+Save the admin token: it is the only key to the cluster and cannot be recovered. Keep both at hand for the next steps:
+
+```bash
+export SYNAPSE_TOKEN=syn_admin_...
+export JOIN=syn_join_...
+```
+
+Start an agent on the same machine:
+
+```bash
+synapse agent --server http://127.0.0.1:7878 --token "$JOIN" --name desktop --concurrency 2
 ```
 
 The agent prints `registered as a-1` when it connects.
@@ -49,13 +67,13 @@ The agent prints `registered as a-1` when it connects.
 On another machine, run an agent that points at the first machine's address:
 
 ```bash
-synapse agent --server http://MACHINE_1_IP:7878 --token my-secret --name laptop --concurrency 2
+synapse agent --server http://MACHINE_1_IP:7878 --token "$JOIN" --name laptop --concurrency 2
 ```
 
 Check the cluster:
 
 ```bash
-synapse nodes --server http://127.0.0.1:7878 --token my-secret
+synapse nodes --server http://127.0.0.1:7878
 ```
 
 ```text
@@ -70,7 +88,7 @@ Generate sample images, then submit them:
 
 ```bash
 synapse gen-images --out ./imgs --count 32
-synapse submit --server http://127.0.0.1:7878 --token my-secret \
+synapse submit --server http://127.0.0.1:7878 \
   --module examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm \
   --input ./imgs --out ./resized --batch 4
 ```
@@ -87,7 +105,7 @@ agent-b                   4        835ms
 
 ## 5. Watch it live
 
-Open `http://MACHINE_1_IP:7878/` in a browser and enter the token. See [Dashboard](dashboard.md).
+Open `http://MACHINE_1_IP:7878/` in a browser and enter the admin token. See [Dashboard](dashboard.md).
 
 ## Shortcuts
 

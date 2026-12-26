@@ -1,190 +1,77 @@
 mod auth;
+mod limits;
+mod store;
 
-use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::middleware;
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use synapse_protocol::identity::safe_name;
 use synapse_protocol::{
-    Assignment, Completion, JobInfo, LimitsSpec, ModuleResponse, NewTask, NewTaskResponse,
-    NodeInfo, RegisterRequest, RegisterResponse, TaskInfo, LEASE_SECS,
+    ClusterInfo, Completion, JobInfo, ModuleResponse, NewTask, NewTaskResponse, NodeInfo, RegisterRequest,
+    RegisterResponse, LEASE_SECS,
 };
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
 
 use auth::{Caller, Registry};
-use synapse_protocol::identity::safe_name;
+use limits::{Denied, Uploads};
+use store::{file_size, Status, Store};
 
-const MAX_ATTEMPTS: u32 = 3;
+pub use limits::{Limits, MIB};
+
 const ONLINE_SECS: u64 = 15;
 const GONE_SECS: u64 = 30;
-const REPLACE_SECS: u64 = 3;
-const MAX_BODY: usize = 1 << 30;
+const RECENT_JOBS: usize = 10;
+const MAX_NAME: usize = 255;
+const MAX_OUTCOME: usize = 4096;
 
-enum Status {
-    Staging,
-    Pending,
-    Leased {
-        agent: String,
-        attempt: u64,
-        expires: Instant,
-    },
-    Done,
-    Failed,
-}
-
-struct Task {
-    job_id: String,
-    module_sha: String,
-    args: Vec<String>,
-    input_names: Vec<String>,
-    limits: LimitsSpec,
-    inputs: HashMap<String, Bytes>,
-    outputs: HashMap<String, Bytes>,
-    status: Status,
-    attempts: u32,
-    agent: Option<String>,
-    elapsed_ms: Option<u64>,
-    outcome: Option<String>,
-    command: Option<String>,
-    runs_on: Vec<String>,
-    image: Option<String>,
-    env: BTreeMap<String, String>,
-}
-
-struct Agent {
-    request: RegisterRequest,
-    last_seen: Instant,
-    completed: u64,
-    key: String,
-}
-
-#[derive(Default)]
-struct Inner {
-    next_task: u64,
-    next_agent: u64,
-    tasks: BTreeMap<u64, Task>,
-    agents: HashMap<String, Agent>,
-    modules: HashMap<String, Bytes>,
-}
+const NO_TASK: Denied = (StatusCode::NOT_FOUND, "no such task");
+const NOT_LEASED: Denied = (StatusCode::CONFLICT, "the task is not leased to this agent");
+const NOT_YOURS: Denied = (StatusCode::FORBIDDEN, "this agent id belongs to another node");
 
 struct Shared {
-    token: String,
-    join_token: String,
+    limits: Limits,
     registry: Registry,
-    inner: Mutex<Inner>,
-    notify: Notify,
+    uploads: Uploads,
+    store: Mutex<Store>,
 }
 
 type App = Arc<Shared>;
 
 impl Shared {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    fn claim(&self, agent_id: &str) -> Option<Assignment> {
-        let mut inner = self.lock();
-
-        let agent = inner.agents.get_mut(agent_id)?;
-        agent.last_seen = Instant::now();
-
-        let shell = agent.request.shell;
-        let labels = agent.request.labels.clone();
-
-        let total = agent.request.memory_mb;
-        let reserved: u64 = inner
-            .tasks
-            .values()
-            .filter(|task| task.command.is_some())
-            .filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id))
-            .map(|task| task.limits.memory_mb)
-            .sum();
-
-        let (id, task) = inner
-            .tasks
-            .iter_mut()
-            .find(|(_, task)| {
-                matches!(task.status, Status::Pending)
-                    && (shell || task.command.is_none())
-                    && task.runs_on.iter().all(|label| labels.contains(label))
-                    && (task.command.is_none() || reserved + task.limits.memory_mb <= total)
-            })?;
-
-        task.attempts += 1;
-
-        let attempt = task.attempts as u64;
-
-        task.status = Status::Leased {
-            agent: agent_id.to_string(),
-            attempt,
-            expires: Instant::now() + Duration::from_secs(LEASE_SECS),
-        };
-
-        Some(Assignment {
-            task_id: *id,
-            attempt_id: attempt,
-            module_sha: task.module_sha.clone(),
-            args: task.args.clone(),
-            input_names: task.input_names.clone(),
-            limits: task.limits.clone(),
-            command: task.command.clone(),
-            image: task.image.clone(),
-            env: task.env.clone(),
-        })
-    }
-
-    fn reap(&self) {
-        let mut inner = self.lock();
-        let now = Instant::now();
-        let mut released = false;
-
-        for task in inner.tasks.values_mut() {
-            let expired = matches!(task.status, Status::Leased { expires, .. } if expires < now);
-
-            if !expired {
-                continue;
-            }
-
-            if task.attempts >= MAX_ATTEMPTS || task.command.is_some() {
-                task.status = Status::Failed;
-                task.outcome = Some("lease expired, attempts exhausted".into());
-            } else {
-                task.status = Status::Pending;
-                released = true;
-            }
-        }
-
-        drop(inner);
-
-        if released {
-            self.notify.notify_waiters();
-        }
+    fn lock(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
+#[derive(Default)]
 pub struct Options {
-    pub token: String,
-    pub join_token: Option<String>,
     pub registry: Option<PathBuf>,
+    pub limits: Limits,
 }
 
 pub async fn serve(bind: &str, options: Options) -> std::io::Result<()> {
+    let listener = TcpListener::bind(bind).await?;
+    println!("synapse server listening on {}", listener.local_addr()?);
+
+    serve_on(listener, options).await
+}
+
+pub async fn serve_on(listener: TcpListener, options: Options) -> std::io::Result<()> {
     let shared: App = Arc::new(Shared {
-        join_token: options.join_token.unwrap_or_else(|| options.token.clone()),
-        token: options.token,
         registry: Registry::load(options.registry)?,
-        inner: Mutex::new(Inner::default()),
-        notify: Notify::new(),
+        uploads: Uploads::default(),
+        store: Mutex::new(Store::new(options.limits.clone())),
+        limits: options.limits,
     });
 
     let reaper = shared.clone();
@@ -192,11 +79,12 @@ pub async fn serve(bind: &str, options: Options) -> std::io::Result<()> {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            reaper.reap();
+            reaper.lock().reap();
         }
     });
 
     let app = Router::new()
+        .route("/v1/cluster", get(cluster))
         .route("/v1/agents/register", post(register))
         .route("/v1/nodes", get(nodes))
         .route("/v1/nodes/{key}/revoke", post(revoke))
@@ -209,97 +97,70 @@ pub async fn serve(bind: &str, options: Options) -> std::io::Result<()> {
         .route("/v1/tasks/{id}/heartbeat", post(heartbeat))
         .route("/v1/tasks/{id}/outputs/{name}", put(put_output).get(get_output))
         .route("/v1/tasks/{id}/complete", post(complete))
-        .route("/v1/jobs/{id}", get(job))
-        .layer(DefaultBodyLimit::max(MAX_BODY))
         .route("/v1/jobs", get(jobs))
+        .route("/v1/jobs/{id}", get(job))
+        .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
         .route("/", get(dashboard))
         .with_state(shared);
 
-    let listener = TcpListener::bind(bind).await?;
-    println!("synapse server listening on {}", listener.local_addr()?);
-
     axum::serve(listener, app).await
+}
+
+async fn dashboard() -> Html<&'static str> {
+    Html(include_str!("dashboard.html"))
+}
+
+async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<ClusterInfo> {
+    let store = app.lock();
+    let (nodes, bytes) = store
+        .get(&caller.cluster)
+        .map_or((0, 0), |cluster| (cluster.agents.len(), cluster.bytes));
+
+    Json(ClusterInfo {
+        id: caller.cluster.chars().take(12).collect(),
+        join_token: caller.join_token,
+        nodes,
+        max_nodes: app.limits.cluster_nodes,
+        storage_bytes: bytes,
+        max_storage_bytes: app.limits.cluster_bytes,
+        max_upload_bytes: app.limits.upload_bytes,
+        retention_secs: app.limits.retention.as_secs(),
+    })
 }
 
 async fn register(
     State(app): State<App>,
-    Extension(Caller(key)): Extension<Caller>,
+    Extension(caller): Extension<Caller>,
     Json(request): Json<RegisterRequest>,
-) -> Json<RegisterResponse> {
-    let key = key.unwrap_or_default();
-    let mut inner = app.lock();
+) -> Result<Json<RegisterResponse>, Denied> {
+    let key = caller.key.unwrap_or_default();
+    let agent_id = app.lock().register(&caller.cluster, &key, request)?;
 
-    drop_stale(&mut inner, &request, &key);
+    println!("cluster {}: agent {agent_id} registered", &caller.cluster[..12]);
 
-    inner.next_agent += 1;
-
-    let agent_id = format!("a-{}", inner.next_agent);
-
-    println!(
-        "agent {agent_id} registered: {} ({} {}, {} cpus, {} MB)",
-        request.name, request.os, request.arch, request.cpus, request.memory_mb
-    );
-
-    inner.agents.insert(
-        agent_id.clone(),
-        Agent {
-            request,
-            key,
-            last_seen: Instant::now(),
-            completed: 0,
-        },
-    );
-
-    Json(RegisterResponse { agent_id })
+    Ok(Json(RegisterResponse { agent_id }))
 }
 
-fn running(inner: &Inner, agent_id: &str) -> usize {
-    inner
-        .tasks
-        .values()
-        .filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id))
-        .count()
-}
+async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<NodeInfo>> {
+    let store = app.lock();
 
-fn drop_stale(inner: &mut Inner, request: &RegisterRequest, key: &str) {
-    let stale: Vec<String> = inner
+    let Some(cluster) = store.get(&caller.cluster) else {
+        return Json(Vec::new());
+    };
+
+    let mut list: Vec<NodeInfo> = cluster
         .agents
         .iter()
-        .filter(|(id, agent)| {
-            agent.key == key
-                && agent.request.name == request.name
-                && agent.last_seen.elapsed().as_secs() >= REPLACE_SECS
-                && running(inner, id) == 0
-        })
-        .map(|(id, _)| id.clone())
-        .collect();
-
-    for id in stale {
-        inner.agents.remove(&id);
-    }
-}
-
-async fn nodes(State(app): State<App>) -> Json<Vec<NodeInfo>> {
-    let inner = app.lock();
-    let now = Instant::now();
-
-    let mut list: Vec<NodeInfo> = inner
-        .agents
-        .iter()
-        .filter(|(id, agent)| {
-            now.duration_since(agent.last_seen).as_secs() <= GONE_SECS || running(&inner, id) > 0
-        })
-        .map(|(id, agent)| {
-            let idle = now.duration_since(agent.last_seen).as_secs();
-
+        .map(|(id, agent)| (id, agent, agent.last_seen.elapsed().as_secs(), cluster.running(id)))
+        .filter(|(_, _, idle, running)| *idle <= GONE_SECS || *running > 0)
+        .map(|(id, agent, idle, running)| {
             let state = match idle {
-                s if s <= ONLINE_SECS => "online",
-                s if s <= GONE_SECS => "unknown",
+                idle if idle <= ONLINE_SECS && running > 0 => "busy",
+                idle if idle <= ONLINE_SECS => "online",
+                idle if idle <= GONE_SECS => "unknown",
                 _ => "lost",
             };
-
-            let running = running(&inner, id);
 
             NodeInfo {
                 agent_id: id.clone(),
@@ -308,7 +169,7 @@ async fn nodes(State(app): State<App>) -> Json<Vec<NodeInfo>> {
                 arch: agent.request.arch.clone(),
                 cpus: agent.request.cpus,
                 memory_mb: agent.request.memory_mb,
-                state: if state == "online" && running > 0 { "busy".into() } else { state.into() },
+                state: state.into(),
                 running,
                 completed: agent.completed,
                 last_seen_secs: idle,
@@ -324,103 +185,154 @@ async fn nodes(State(app): State<App>) -> Json<Vec<NodeInfo>> {
     Json(list)
 }
 
-async fn put_module(State(app): State<App>, body: Bytes) -> Json<ModuleResponse> {
+async fn revoke(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(prefix): Path<String>,
+) -> Result<StatusCode, Denied> {
+    let key = app.registry.revoke(&caller.cluster, &prefix)?;
+    let mut store = app.lock();
+
+    let Some(cluster) = store.get_mut(&caller.cluster) else {
+        return Ok(StatusCode::OK);
+    };
+
+    let gone: Vec<String> = cluster
+        .agents
+        .iter()
+        .filter(|(_, agent)| agent.key == key)
+        .map(|(id, _)| id.clone())
+        .collect();
+
+    for task in cluster.tasks.values_mut() {
+        if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
+            task.outcome = Some("node revoked".into());
+            task.set(Status::Failed);
+        }
+    }
+
+    for id in gone {
+        cluster.agents.remove(&id);
+    }
+
+    cluster.recount();
+
+    Ok(StatusCode::OK)
+}
+
+async fn put_module(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Result<Json<ModuleResponse>, Denied> {
     let sha = hex::encode(Sha256::digest(&body));
 
-    app.lock().modules.insert(sha.clone(), body);
+    app.lock().put_module(&caller.cluster, &sha, body)?;
 
-    Json(ModuleResponse { sha })
+    Ok(Json(ModuleResponse { sha }))
 }
 
-async fn get_module(State(app): State<App>, Path(sha): Path<String>) -> Response {
-    match app.lock().modules.get(&sha) {
-        Some(bytes) => bytes.clone().into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
-    }
+async fn get_module(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(sha): Path<String>,
+) -> Result<Bytes, Denied> {
+    app.lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.module(&sha, caller.key.as_deref()))
+        .ok_or((StatusCode::NOT_FOUND, "no such module"))
 }
 
-async fn create_task(State(app): State<App>, Json(request): Json<NewTask>) -> Response {
-    let mut inner = app.lock();
+async fn create_task(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Result<Json<NewTaskResponse>, Denied> {
+    let spec: NewTask =
+        serde_json::from_slice(&body).map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "not a valid task"))?;
 
-    if request.command.is_none() && !inner.modules.contains_key(&request.module_sha) {
-        return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+    if spec.job_id.is_empty() || spec.job_id.len() > MAX_NAME {
+        return Err((StatusCode::BAD_REQUEST, "bad job id"));
     }
 
-    inner.next_task += 1;
+    if !spec.input_names.iter().all(|name| good_name(name)) {
+        return Err((StatusCode::BAD_REQUEST, "bad input name"));
+    }
 
-    let task_id = inner.next_task;
+    let task_id = app.lock().create_task(&caller.cluster, spec, body.len() as u64)?;
 
-    inner.tasks.insert(
-        task_id,
-        Task {
-            job_id: request.job_id,
-            module_sha: request.module_sha,
-            args: request.args,
-            input_names: request.input_names,
-            limits: request.limits,
-            command: request.command,
-            runs_on: request.runs_on,
-            image: request.image,
-            env: request.env,
-            inputs: HashMap::new(),
-            outputs: HashMap::new(),
-            status: Status::Staging,
-            attempts: 0,
-            agent: None,
-            elapsed_ms: None,
-            outcome: None,
-        },
-    );
+    Ok(Json(NewTaskResponse { task_id }))
+}
 
-    Json(NewTaskResponse { task_id }).into_response()
+fn good_name(name: &str) -> bool {
+    safe_name(name) && name.len() <= MAX_NAME
 }
 
 async fn put_input(
     State(app): State<App>,
+    Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
     body: Bytes,
-) -> StatusCode {
-    if !safe_name(&name) {
-        return StatusCode::BAD_REQUEST;
+) -> Result<StatusCode, Denied> {
+    let mut store = app.lock();
+    let task = store.get(&caller.cluster).and_then(|cluster| cluster.tasks.get(&id)).ok_or(NO_TASK)?;
+
+    if !matches!(task.status, Status::Staging) {
+        return Err((StatusCode::CONFLICT, "the task no longer takes inputs"));
     }
 
-    match app.lock().tasks.get_mut(&id) {
-        Some(task) => {
-            task.inputs.insert(name, body);
-            StatusCode::OK
-        }
-        None => StatusCode::NOT_FOUND,
+    if !task.spec.input_names.contains(&name) {
+        return Err((StatusCode::BAD_REQUEST, "the task does not declare this input"));
     }
+
+    store.make_room(&caller.cluster, file_size(&name, &body))?;
+
+    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
+
+    task.inputs.insert(name, body);
+    cluster.recount();
+
+    Ok(StatusCode::OK)
 }
 
-async fn get_input(State(app): State<App>, Path((id, name)): Path<(u64, String)>) -> Response {
-    let inner = app.lock();
+async fn get_input(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path((id, name)): Path<(u64, String)>,
+) -> Result<Bytes, Denied> {
+    let store = app.lock();
+    let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
+    let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
 
-    match inner.tasks.get(&id).and_then(|task| task.inputs.get(&name)) {
-        Some(bytes) => bytes.clone().into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+    if caller.key.as_deref().is_some_and(|key| !cluster.leased_to(task, key)) {
+        return Err(NO_TASK);
     }
+
+    task.inputs.get(&name).cloned().ok_or((StatusCode::NOT_FOUND, "no such input"))
 }
 
-async fn ready(State(app): State<App>, Path(id): Path<u64>) -> StatusCode {
-    let status = {
-        let mut inner = app.lock();
+async fn ready(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<u64>,
+) -> Result<StatusCode, Denied> {
+    let mut store = app.lock();
+    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
 
-        match inner.tasks.get_mut(&id) {
-            Some(task) if task.input_names.iter().all(|name| task.inputs.contains_key(name)) => {
-                task.status = Status::Pending;
-                StatusCode::OK
-            }
-            Some(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            None => StatusCode::NOT_FOUND,
-        }
-    };
-
-    if status == StatusCode::OK {
-        app.notify.notify_waiters();
+    if !matches!(task.status, Status::Staging) {
+        return Err((StatusCode::CONFLICT, "the task was already sent"));
     }
 
-    status
+    if !task.spec.input_names.iter().all(|name| task.inputs.contains_key(name)) {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "an input is missing"));
+    }
+
+    task.set(Status::Pending);
+    cluster.notify.notify_waiters();
+
+    Ok(StatusCode::OK)
 }
 
 #[derive(Deserialize)]
@@ -429,61 +341,37 @@ struct NextQuery {
     wait: Option<u64>,
 }
 
-fn owns(app: &App, caller: &Caller, agent_id: &str) -> bool {
-    app.lock()
-        .agents
-        .get(agent_id)
-        .is_some_and(|agent| caller.0.as_deref() == Some(agent.key.as_str()))
-}
-
-async fn revoke(State(app): State<App>, Path(prefix): Path<String>) -> StatusCode {
-    let key = match app.registry.revoke(&prefix) {
-        Ok(key) => key,
-        Err(status) => return status,
-    };
-
-    let mut inner = app.lock();
-    let inner = &mut *inner;
-
-    let gone: Vec<String> = inner
-        .agents
-        .iter()
-        .filter(|(_, agent)| agent.key == key)
-        .map(|(id, _)| id.clone())
-        .collect();
-
-    for task in inner.tasks.values_mut() {
-        if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
-            task.status = Status::Failed;
-            task.outcome = Some("node revoked".into());
-        }
-    }
-
-    for id in gone {
-        inner.agents.remove(&id);
-    }
-
-    StatusCode::OK
-}
-
 async fn next_task(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     Query(query): Query<NextQuery>,
 ) -> Response {
-    if !owns(&app, &caller, &query.agent_id) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-
     let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(25).min(50));
 
+    let notify = match app.lock().get(&caller.cluster) {
+        Some(cluster) => cluster.notify.clone(),
+        None => return (StatusCode::NOT_FOUND, "no such agent").into_response(),
+    };
+
     loop {
-        let notified = app.notify.notified();
+        let notified = notify.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
 
-        if let Some(assignment) = app.claim(&query.agent_id) {
-            return Json(assignment).into_response();
+        {
+            let mut store = app.lock();
+
+            let cluster = store
+                .get_mut(&caller.cluster)
+                .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
+
+            let Some(cluster) = cluster else {
+                return (StatusCode::NOT_FOUND, "no such agent").into_response();
+            };
+
+            if let Some(assignment) = cluster.claim(&query.agent_id) {
+                return Json(assignment).into_response();
+            }
         }
 
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -507,57 +395,72 @@ async fn heartbeat(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
     Query(query): Query<HeartbeatQuery>,
-) -> StatusCode {
-    if !owns(&app, &caller, &query.agent_id) {
-        return StatusCode::FORBIDDEN;
+) -> Result<StatusCode, Denied> {
+    let mut store = app.lock();
+    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+
+    if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
+        return Err(NOT_YOURS);
     }
 
-    let mut inner = app.lock();
-
-    if let Some(agent) = inner.agents.get_mut(&query.agent_id) {
+    if let Some(agent) = cluster.agents.get_mut(&query.agent_id) {
         agent.last_seen = Instant::now();
     }
 
-    match inner.tasks.get_mut(&id).map(|task| &mut task.status) {
-        Some(Status::Leased {
+    match &mut cluster.tasks.get_mut(&id).ok_or(NO_TASK)?.status {
+        Status::Leased {
             agent,
             attempt,
             expires,
-        }) if *agent == query.agent_id && *attempt == query.attempt_id => {
+        } if *agent == query.agent_id && *attempt == query.attempt_id => {
             *expires = Instant::now() + Duration::from_secs(LEASE_SECS);
-            StatusCode::OK
+
+            Ok(StatusCode::OK)
         }
-        Some(_) => StatusCode::CONFLICT,
-        None => StatusCode::NOT_FOUND,
+        _ => Err(NOT_LEASED),
     }
 }
 
 async fn put_output(
     State(app): State<App>,
+    Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
     body: Bytes,
-) -> StatusCode {
-    if !safe_name(&name) {
-        return StatusCode::BAD_REQUEST;
+) -> Result<StatusCode, Denied> {
+    if !good_name(&name) {
+        return Err((StatusCode::BAD_REQUEST, "bad output name"));
     }
 
-    match app.lock().tasks.get_mut(&id) {
-        Some(task) if !matches!(task.status, Status::Done) => {
-            task.outputs.insert(name, body);
-            StatusCode::OK
-        }
-        Some(_) => StatusCode::CONFLICT,
-        None => StatusCode::NOT_FOUND,
+    let key = caller.key.unwrap_or_default();
+    let mut store = app.lock();
+    let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
+    let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
+
+    if !cluster.leased_to(task, &key) {
+        return Err(NOT_LEASED);
     }
+
+    store.make_room(&caller.cluster, file_size(&name, &body))?;
+
+    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
+
+    task.outputs.insert(name, body);
+    cluster.recount();
+
+    Ok(StatusCode::OK)
 }
 
-async fn get_output(State(app): State<App>, Path((id, name)): Path<(u64, String)>) -> Response {
-    let inner = app.lock();
-
-    match inner.tasks.get(&id).and_then(|task| task.outputs.get(&name)) {
-        Some(bytes) => bytes.clone().into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
-    }
+async fn get_output(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path((id, name)): Path<(u64, String)>,
+) -> Result<Bytes, Denied> {
+    app.lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.tasks.get(&id))
+        .and_then(|task| task.outputs.get(&name).cloned())
+        .ok_or((StatusCode::NOT_FOUND, "no such output"))
 }
 
 async fn complete(
@@ -565,142 +468,77 @@ async fn complete(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
     Json(completion): Json<Completion>,
-) -> StatusCode {
-    if !owns(&app, &caller, &completion.agent_id) {
-        return StatusCode::FORBIDDEN;
+) -> Result<StatusCode, Denied> {
+    let mut store = app.lock();
+    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+
+    if !cluster.owns(caller.key.as_deref(), &completion.agent_id) {
+        return Err(NOT_YOURS);
     }
 
-    let status = {
-        let mut inner = app.lock();
+    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
 
-        let inner = &mut *inner;
+    let leased = matches!(
+        &task.status,
+        Status::Leased { agent, attempt, .. } if *agent == completion.agent_id && *attempt == completion.attempt_id
+    );
 
-        let Some(task) = inner.tasks.get_mut(&id) else {
-            return StatusCode::NOT_FOUND;
-        };
+    if !leased {
+        return Err(NOT_LEASED);
+    }
 
-        if matches!(task.status, Status::Done) {
-            println!("task {id}: duplicate result from {} discarded", completion.agent_id);
-            return StatusCode::CONFLICT;
-        }
+    task.outcome = Some(completion.outcome.chars().take(MAX_OUTCOME).collect());
+    task.elapsed_ms = Some(completion.elapsed_ms);
 
-        task.outcome = Some(completion.outcome.clone());
-        task.agent = Some(completion.agent_id.clone());
-        task.elapsed_ms = Some(completion.elapsed_ms);
+    if let Some(agent) = cluster.agents.get_mut(&completion.agent_id) {
+        task.agent = Some(agent.request.name.clone());
+        agent.last_seen = Instant::now();
+        agent.completed += u64::from(completion.completed);
+    }
 
-        if completion.completed {
-            task.inputs.clear();
-            task.status = Status::Done;
-            if let Some(agent) = inner.agents.get_mut(&completion.agent_id) {
-                agent.completed += 1;
-            }
+    if completion.completed {
+        task.set(Status::Done);
+    } else if task.last_attempt() {
+        task.set(Status::Failed);
+    } else {
+        task.retry();
+    }
 
-            println!(
-                "task {id}: done by {} in {} ms",
-                completion.agent_id, completion.elapsed_ms
-            );
-        } else if task.attempts >= MAX_ATTEMPTS || task.command.is_some() {
-            task.status = Status::Failed;
-            println!("task {id}: failed ({})", completion.outcome);
-        } else {
-            task.status = Status::Pending;
-            println!("task {id}: attempt {} failed ({}), requeued", task.attempts, completion.outcome);
-        }
+    cluster.recount();
+    cluster.notify.notify_waiters();
 
-        StatusCode::OK
+    Ok(StatusCode::OK)
+}
+
+async fn job(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<String>) -> Json<JobInfo> {
+    let store = app.lock();
+
+    Json(match store.get(&caller.cluster) {
+        Some(cluster) => cluster.job_info(&id),
+        None => store::Cluster::default().job_info(&id),
+    })
+}
+
+async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<JobInfo>> {
+    let store = app.lock();
+
+    let Some(cluster) = store.get(&caller.cluster) else {
+        return Json(Vec::new());
     };
 
-    app.notify.notify_waiters();
+    let mut ids: Vec<&str> = Vec::new();
 
-    status
-}
+    for task in cluster.tasks.values().rev() {
+        let id = task.spec.job_id.as_str();
 
-async fn dashboard() -> axum::response::Html<&'static str> {
-    axum::response::Html(include_str!("dashboard.html"))
-}
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
 
-async fn job(State(app): State<App>, Path(id): Path<String>) -> Json<JobInfo> {
-    let inner = app.lock();
-
-    Json(job_info(&inner, &id))
-}
-
-async fn jobs(State(app): State<App>) -> Json<Vec<JobInfo>> {
-    let inner = app.lock();
-
-    let mut ids: Vec<String> = Vec::new();
-
-    for task in inner.tasks.values() {
-        if !ids.contains(&task.job_id) {
-            ids.push(task.job_id.clone());
+        if ids.len() == RECENT_JOBS {
+            break;
         }
     }
 
-    ids.reverse();
-    ids.truncate(10);
-
-    Json(ids.iter().map(|id| job_info(&inner, id)).collect())
-}
-
-fn job_info(inner: &Inner, id: &str) -> JobInfo {
-    let mut info = JobInfo {
-        job_id: id.to_string(),
-        total: 0,
-        staging: 0,
-        pending: 0,
-        running: 0,
-        done: 0,
-        failed: 0,
-        tasks: Vec::new(),
-    };
-
-    for (task_id, task) in inner.tasks.iter().filter(|(_, task)| task.job_id == id) {
-        info.total += 1;
-
-        let label = match task.status {
-            Status::Staging => {
-                info.staging += 1;
-                "staging"
-            }
-            Status::Pending => {
-                info.pending += 1;
-                "pending"
-            }
-            Status::Leased { .. } => {
-                info.running += 1;
-                "running"
-            }
-            Status::Done => {
-                info.done += 1;
-                "done"
-            }
-            Status::Failed => {
-                info.failed += 1;
-                "failed"
-            }
-        };
-
-        let agent = task
-            .agent
-            .as_ref()
-            .map(|agent_id| match inner.agents.get(agent_id) {
-                Some(agent) => agent.request.name.clone(),
-                None => agent_id.clone(),
-            });
-
-        let mut outputs: Vec<String> = task.outputs.keys().cloned().collect();
-        outputs.sort();
-
-        info.tasks.push(TaskInfo {
-            task_id: *task_id,
-            status: label.into(),
-            attempts: task.attempts,
-            agent,
-            elapsed_ms: task.elapsed_ms,
-            outcome: task.outcome.clone(),
-            outputs,
-        });
-    }
-
-    info
+    Json(ids.into_iter().map(|id| cluster.job_info(id)).collect())
 }

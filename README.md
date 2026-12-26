@@ -1,20 +1,21 @@
 # Synapse: self-hosted distributed computing on your own machines
 
-Synapse turns the computers you already own into a private compute cluster for distributed computing. It is a self-hosted job scheduler written in Rust: one server, lightweight agents on macOS, Linux and Windows, sandboxed WebAssembly tasks, and YAML workflows that run shell commands or Docker containers across machines. No Kubernetes is needed, and Docker is only needed for container jobs.
+Synapse turns the computers you already own into a private compute cluster for distributed computing. It is a self-hosted job scheduler written in Rust: one server that hosts isolated clusters, lightweight agents on macOS, Linux and Windows, sandboxed WebAssembly tasks, and YAML workflows that run shell commands or Docker containers across machines. No Kubernetes is needed, and Docker is only needed for container jobs.
 
 **[Website](https://actionplatform.github.io/synapse/)** · **[Documentation](https://actionplatform.github.io/synapse/docs/)** · **[Getting started](https://actionplatform.github.io/synapse/docs/getting-started/)** · **[Security](https://actionplatform.github.io/synapse/docs/security/)**
 
-> **Early-stage software (version 0.0.1).** The core loop works, but expect rough edges and breaking changes. Traffic is plain HTTP, so run it only on a network you trust.
+> **Early-stage software.** The core loop works, but expect rough edges and breaking changes. Traffic is plain HTTP, so tokens and data can be read on the network.
 
 ## Features
 
 - **One binary.** `synapse` is the server, the agent and the command-line client.
+- **Isolated clusters.** Anyone with access to a server creates a token and gets a cluster of their own. The server needs no token and keeps no account list.
 - **Agents dial out.** Machines behind NAT or a home router join without opening inbound ports. Only the server accepts connections.
 - **WebAssembly tasks.** The same `.wasm` module (`wasm32-wasip1`) runs on every platform, sandboxed with [Wasmtime](https://wasmtime.dev) under memory, fuel and time limits.
 - **Pull-based scheduling.** Agents take work when they have free capacity. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts.
 - **Workflows.** YAML jobs with dependencies (`needs`), machine labels (`runs-on`), memory requirements, container images and shards.
 - **Remote shell commands**, only on agents that opt in with `--allow-shell`.
-- **Node identity.** Each agent signs its requests with its own Ed25519 key. Keys can be revoked, and a separate join token controls enrollment.
+- **Node identity.** Each agent signs its requests with its own Ed25519 key. Keys can be revoked, and a join token derived from the admin token controls enrollment.
 - **Web dashboard**, read-only, showing machines, jobs and tasks.
 
 ## How it works
@@ -42,18 +43,26 @@ cargo install --path crates/cli
 
 ### 1. Start the server
 
-The admin token submits work and manages nodes. The join token only enrolls agents.
-
 ```bash
-export ADMIN=$(openssl rand -hex 32)
-export JOIN=$(openssl rand -hex 32)
-
-synapse server --bind 0.0.0.0:7878 --token "$ADMIN" --join-token "$JOIN"
+synapse server --bind 0.0.0.0:7878
 ```
 
-Without `--join-token`, the admin token is also the join token.
+### 2. Create a cluster
 
-### 2. Add agents
+```bash
+synapse token
+```
+
+It prints two tokens. The **admin token** submits work, reads results and manages nodes. It is the only key to the cluster and cannot be recovered, so save it. The **join token** only adds machines. Every admin token is a separate cluster, and it starts to exist on the server when you first use it.
+
+```bash
+export ADMIN=syn_admin_...
+export JOIN=syn_join_...
+```
+
+`synapse join-token --token "$ADMIN"` shows the join token again.
+
+### 3. Add agents
 
 On each machine, with the join token in `JOIN`:
 
@@ -63,7 +72,7 @@ synapse agent --server http://SERVER_IP:7878 --token "$JOIN" --name laptop --con
 
 The agent creates its key in `~/.synapse/node.key` on first run.
 
-### 3. Run a WebAssembly job
+### 4. Run a WebAssembly job
 
 From the repository root, with the admin token in `ADMIN`, build the example image resizer and submit it:
 
@@ -87,7 +96,7 @@ To run your own module, see [Writing tasks](https://actionplatform.github.io/syn
 
 ## Workflows, shell commands and Docker jobs
 
-Shell commands run **outside the WebAssembly sandbox**, with the permissions of the agent's user. Start an agent with `--allow-shell` only on a machine and network you trust. Its token must have at least 24 characters.
+Shell commands run **outside the WebAssembly sandbox**, with the permissions of the agent's user. Start an agent with `--allow-shell` only on a machine and network you trust.
 
 ```bash
 synapse agent --server http://SERVER_IP:7878 --token "$JOIN" --name builder --allow-shell
@@ -136,22 +145,25 @@ It does not fit tightly coupled workloads that need shared memory or communicati
 
 | Protection | Detail |
 |---|---|
+| Isolated clusters | Nodes, jobs, files, modules and revocations belong to one cluster. A token never reaches another one |
 | Admin token | Required to submit work, read results and revoke nodes |
+| Task access | An agent only reads and writes the tasks it is running |
 | Signed agents | Ed25519 signature on every agent request. The join token is sent only when registering |
 | Revocation | `synapse revoke KEY_PREFIX` refuses a node, using the `KEY` column of `synapse nodes` |
 | WebAssembly sandbox | No network. A task sees only `/in` (read only) and `/out` |
 
 Know the limits before you use it:
 
-- **No TLS.** Tokens and data can be read on the network, and a captured agent request can be replayed for five minutes. Use a trusted network or your own VPN, and never expose the port to the internet. Machine clocks must agree within five minutes.
+- **No TLS.** Tokens and data can be read on the network, and a captured agent request can be replayed for five minutes. Whoever captures the admin token controls the cluster. Use a trusted network, your own VPN or a proxy that adds TLS, and send nothing sensitive through a public server. The operator of a server can read the data it holds. Machine clocks must agree within five minutes.
 - **The admin token can run code on your machines**, including shell commands on agents started with `--allow-shell`.
-- **A revoked machine that still knows the join token can enroll a new key.** Change the join token as well.
+- **A revoked machine that still knows the join token can enroll a new key.** The join token is fixed for each admin token, so move to a new cluster to shut that machine out.
 - **Modules are not signed and results are not verified.** Enroll only machines you own and trust.
 
 Read the full [security model and known gaps](https://actionplatform.github.io/synapse/docs/security/).
 
 ## Project status and limitations
 
+- Results are temporary. Finished jobs are deleted after 24 hours by default, or earlier when a cluster runs out of space.
 - The queue, modules, inputs and results live in memory. Restarting the server loses them. Accepted node keys are saved in `~/.synapse/nodes.json`.
 - There is no TLS, persistent storage, language SDK or time-based (cron) scheduling.
 - The dashboard cannot submit or cancel jobs.

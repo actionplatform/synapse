@@ -1,12 +1,14 @@
 # Security
 
-Synapse is an early spike built for a **trusted local network**. This page describes what protects you today, what does not, and how the model is meant to harden.
+Synapse is an early spike that hosts isolated clusters. This page describes what protects you today, what does not, and how the model is meant to harden.
 
 ## Current model
 
 | Area | Today |
 |---|---|
+| Isolation | Each admin token is a separate cluster. Data never crosses clusters |
 | Authentication | Admin bearer token for clients. Ed25519-signed requests for agents, enrolled with a join token |
+| Quotas | Request size, storage, nodes, jobs and tasks, per cluster and in total |
 | Revocation | A single node key can be revoked with `synapse revoke` |
 | Transport | Plain HTTP, no TLS |
 | Task isolation | WebAssembly sandbox (Wasmtime) |
@@ -14,21 +16,34 @@ Synapse is an early spike built for a **trusted local network**. This page descr
 | Filesystem | The task sees only `/in` (read only) and `/out` (read and write) |
 | Network from tasks | None |
 | Inbound exposure of devices | None. Agents only make outbound connections |
-| Module trust | No signing. The server runs any module a client uploads |
+| Module trust | No signing. Agents run any module sent by the admin of their cluster |
+
+## Clusters and tokens
+
+One server holds any number of clusters. The server has no token, no accounts and no list of clusters.
+
+| Value | How it is made | What it allows |
+|---|---|---|
+| Admin token | 32 random bytes, created by the client | Everything in its cluster |
+| Join token | `HMAC-SHA256(admin token)` | Adding machines to the cluster |
+| Cluster id | SHA-256 of the join token | Nothing. The server uses it to find the data |
+
+The join token does not reveal the admin token. Clients send the admin token as a bearer token. Agents send the join token only when they register, and an agent that was given the admin token derives the join token itself.
+
+Agents, jobs, tasks, files, modules and revocations are stored per cluster, and task numbers start at 1 in each one. A request can only look inside the cluster of its own token, so guessing an id finds the caller's own data or nothing. An agent also needs the lease of a task to read its inputs and module or to send its outputs and result.
+
+The server refuses admin tokens shorter than 32 characters or with little variety. It cannot tell a random token from a predictable long one, so create it with `synapse token`. Whoever has the admin token owns the cluster, and nobody can recover or change it.
 
 ## Node identity
 
-Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The agent's token is sent only to register. The server keeps the accepted keys in `~/.synapse/nodes.json`.
-
-Start the server with `--join-token` to give agents a different secret from the one that submits work. Without it, the single token does both, and a removed PC that knows it can still submit commands.
+Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The server keeps the accepted keys of each cluster in `~/.synapse/nodes.json` and forgets a key 30 days after it was last seen or revoked.
 
 ```bash
-synapse server --token "$ADMIN" --join-token "$JOIN"
 synapse nodes --token "$ADMIN"
 synapse revoke --token "$ADMIN" 3f9a1c2b
 ```
 
-A revoked key is refused. That PC could still enroll a new key while it knows the join token, so change the join token too; agents already enrolled are not affected.
+A revoked key is refused in that cluster. That PC could still enroll a new key while it knows the join token. The join token cannot be changed, so to shut the PC out create a new cluster and move the other machines to it.
 
 Signatures do not encrypt. Over plain HTTP the tokens can be read on the network, and a captured request can be replayed for five minutes. Machine clocks must agree within that window.
 
@@ -52,22 +67,22 @@ The agent also rejects input names that are empty, are `.` or `..`, or contain `
 
 These are real limitations of the current build.
 
-1. **One admin token.** Anyone holding it can submit work, read results and revoke nodes. There are no per-user identities or roles.
+1. **One admin token per cluster.** Anyone holding it can submit work, read results and revoke nodes. There are no per-user identities or roles.
 2. **No TLS.** Tokens and all data travel in clear text. Anyone on the network path can read or alter them.
-3. **Token comparison is not constant time.**
-4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. Treat that token as the right to run code on all your machines.
+3. **The operator of the server can read everything.** Tokens, inputs and results reach the server in clear text.
+4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. Treat that token as the right to run code on all the machines of the cluster.
 5. **Dashboard stores the token in `localStorage`.**
 6. **No result verification.** The server trusts what an agent reports, so a compromised agent can return wrong results.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
-8. **No rate limiting or request size policy** beyond a 1 GiB body cap.
+8. **No limit per person.** The quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits. There is no rate limit per address.
 9. **Memory-only state.** A restart loses the queue and results (accepted node keys are kept), which is not a confidentiality problem but is worth knowing.
-10. **Agents are not isolated from each other's task data.** Any enrolled agent can download task inputs and modules and upload outputs for tasks it was not assigned. Enroll only machines you trust.
+10. **Containers and shell commands of one agent share a machine.** Isolation between clusters is on the server. A machine that joins two clusters runs the work of both.
 
 ## Recommendations for now
 
-- Run Synapse only on a private network or behind a VPN you control.
-- Do not expose port 7878 to the internet.
-- Use a long random token.
+- Run your own server, on a private network or behind a VPN or a TLS proxy, for anything that matters.
+- On a public server, send nothing sensitive and do not start agents with `--allow-shell` on machines you care about: over plain HTTP, whoever captures the admin token can run commands on them.
+- Create tokens with `synapse token` and keep the admin token in a password manager.
 - Run agents under a dedicated low-privilege user.
 - Do not send sensitive data to machines you do not own.
 
@@ -75,11 +90,11 @@ These are real limitations of the current build.
 
 Planned, in rough order:
 
-1. **Short-lived credentials.** A single-use or expiring enrollment token in place of the long-lived join token.
+1. **Short-lived credentials.** A single-use or expiring enrollment token in place of the fixed join token.
 2. **TLS** between agents, clients and the server.
 3. **Signed modules.** The operator signs each module with an offline key and agents verify the signature before executing.
 4. **Encrypted task payloads** addressed to the destination device.
-5. **Scoped task credentials** that expire with the task.
+5. **Rate limits** per address.
 6. **Optional result verification** for untrusted nodes: run a task on more than one node and compare, with an adaptive reputation counter so trusted nodes are checked less often, plus random spot checks.
 7. **Per-task caps** on the number of nodes a task may fail on before it is quarantined.
 

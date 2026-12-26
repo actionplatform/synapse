@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -93,15 +93,15 @@
 <header>
   <div class="container">
     <h1 class="brand"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true" fill="currentColor"><g stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M32 32 14 16M32 32l18-16M32 32 14 48M32 32l18 16"/></g><circle cx="32" cy="32" r="7"/><circle cx="14" cy="16" r="4"/><circle cx="50" cy="16" r="4"/><circle cx="14" cy="48" r="4"/><circle cx="50" cy="48" r="4"/></svg>synapse</h1>
-    <div id="status">conectando...</div>
+    <div id="status">connecting...</div>
   </div>
 </header>
 
 <div id="login">
   <form id="form">
     <h1 class="brand"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true" fill="currentColor"><g stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M32 32 14 16M32 32l18-16M32 32 14 48M32 32l18 16"/></g><circle cx="32" cy="32" r="7"/><circle cx="14" cy="16" r="4"/><circle cx="50" cy="16" r="4"/><circle cx="14" cy="48" r="4"/><circle cx="50" cy="48" r="4"/></svg>synapse</h1>
-    <input id="token" type="password" placeholder="token do servidor" autofocus>
-    <button type="submit">Entrar</button>
+    <input id="token" type="password" placeholder="cluster admin token" autofocus>
+    <button type="submit">Sign in</button>
     <div id="err"></div>
   </form>
 </div>
@@ -111,7 +111,7 @@
     <div class="stats" id="stats"></div>
   </section>
   <section>
-    <h2>Nós</h2>
+    <h2>Nodes</h2>
     <div class="nodes" id="nodes"></div>
   </section>
   <section>
@@ -151,11 +151,11 @@ function renderStats(nodes, jobs) {
   const done = nodes.reduce((sum, n) => sum + n.completed, 0);
 
   const items = [
-    [online + " / " + nodes.length, "nós ativos"],
-    [cpus, "núcleos"],
+    [online + " / " + nodes.length, "active nodes"],
+    [cpus, "cores"],
     [(memory / 1024).toFixed(0) + " GB", "RAM"],
-    [running, "tarefas rodando"],
-    [done, "tarefas concluídas"],
+    [running, "tasks running"],
+    [done, "tasks completed"],
   ];
 
   $("stats").innerHTML = items
@@ -165,7 +165,7 @@ function renderStats(nodes, jobs) {
 
 function renderNodes(nodes) {
   if (!nodes.length) {
-    $("nodes").innerHTML = '<div class="empty">Nenhum agente conectado.</div>';
+    $("nodes").innerHTML = '<div class="empty">No agent connected.</div>';
     return;
   }
 
@@ -174,17 +174,17 @@ function renderNodes(nodes) {
       (n) =>
         '<div class="node"><div class="top"><span class="name">' + esc(n.name) +
         ' <span class="id">' + esc(n.agent_id) + '</span></span><span class="badge ' + esc(n.state) + '">' + esc(n.state) + "</span></div>" +
-        '<div class="meta">' + esc(n.os) + " · " + esc(n.arch) + " · " + n.cpus + " núcleos · " +
+        '<div class="meta">' + esc(n.os) + " · " + esc(n.arch) + " · " + n.cpus + " cores · " +
         (n.memory_mb / 1024).toFixed(1) + " GB" + (n.shell ? " · shell" : "") + (n.labels.length ? " · " + esc(n.labels.join(", ")) : "") + "</div>" +
-        '<div class="meta">rodando ' + n.running + " · concluídas " + n.completed +
-        " · visto há " + n.last_seen_secs + "s</div></div>"
+        '<div class="meta">running ' + n.running + " · completed " + n.completed +
+        " · seen " + n.last_seen_secs + "s ago</div></div>"
     )
     .join("");
 }
 
 function renderJobs(jobs) {
   if (!jobs.length) {
-    $("jobs").innerHTML = '<div class="empty">Nenhum job enviado ainda. Envie um com <code>synapse submit</code>.</div>';
+    $("jobs").innerHTML = '<div class="empty">No job yet. Send one with <code>synapse submit</code>.</div>';
     return;
   }
 
@@ -207,13 +207,13 @@ function renderJobs(jobs) {
 
       return (
         '<div class="job"><div class="head"><b>' + esc(job.job_id) + "</b><span>" +
-        job.done + "/" + job.total + " concluídas" + (job.failed ? " · " + job.failed + " falhas" : "") +
+        job.done + "/" + job.total + " completed" + (job.failed ? " · " + job.failed + " failed" : "") +
         '</span></div><div class="bar">' +
         '<i class="done" style="width:' + pct(job.done) + '"></i>' +
         '<i class="running" style="width:' + pct(job.running) + '"></i>' +
         '<i class="pending" style="width:' + pct(job.pending + job.staging) + '"></i>' +
         '<i class="failed" style="width:' + pct(job.failed) + '"></i></div>' +
-        '<div class="table"><table><thead><tr><th>Tarefa</th><th>Status</th><th>Nó</th><th>Tempo</th><th>Tentativas</th></tr></thead><tbody>' +
+        '<div class="table"><table><thead><tr><th>Task</th><th>Status</th><th>Node</th><th>Time</th><th>Attempts</th></tr></thead><tbody>' +
         rows + "</tbody></table></div></div>"
       );
     })
@@ -229,16 +229,16 @@ async function tick() {
     renderJobs(jobs);
 
     $("status").className = "";
-    $("status").textContent = "atualizado " + new Date().toLocaleTimeString();
+    $("status").textContent = "updated " + new Date().toLocaleTimeString();
     $("login").style.display = "none";
   } catch (error) {
     if (error.message === "unauthorized") {
       localStorage.removeItem("synapse-token");
       $("login").style.display = "flex";
-      $("err").textContent = token ? "token inválido" : "";
+      $("err").textContent = token ? "not a valid admin token" : "";
     } else {
       $("status").className = "offline";
-      $("status").textContent = "sem conexão com o servidor";
+      $("status").textContent = "no connection to the server";
     }
   }
 }

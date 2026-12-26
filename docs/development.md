@@ -62,11 +62,13 @@ The first build of the workspace takes about 10 minutes because of Wasmtime. Inc
 ## Running locally
 
 ```bash
-synapse server --bind 127.0.0.1:7878 --token dev &
-synapse agent --server http://127.0.0.1:7878 --token dev --name a --concurrency 2 &
-synapse agent --server http://127.0.0.1:7878 --token dev --name b --concurrency 2 &
+synapse server --bind 127.0.0.1:7878 &
+export SYNAPSE_TOKEN=$(synapse token | sed -n 's/^admin token *//p')
+export JOIN=$(synapse join-token)
+synapse agent --server http://127.0.0.1:7878 --token "$JOIN" --name a --concurrency 2 &
+synapse agent --server http://127.0.0.1:7878 --token "$JOIN" --name b --concurrency 2 &
 synapse gen-images --out /tmp/imgs --count 32
-synapse submit --server http://127.0.0.1:7878 --token dev \
+synapse submit --server http://127.0.0.1:7878 \
   --module examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm \
   --input /tmp/imgs --out /tmp/out --batch 4
 ```

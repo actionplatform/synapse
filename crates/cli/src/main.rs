@@ -10,7 +10,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{Client, LimitsSpec, NewTask};
+use synapse_protocol::{cluster, Client, LimitsSpec, NewTask};
+use synapse_server::{Limits, MIB};
 
 #[derive(Parser)]
 #[command(name = "synapse", version, about = "Synapse distributed processing")]
@@ -28,20 +29,79 @@ struct Connection {
     token: String,
 }
 
+#[derive(Args, Clone)]
+struct ServerLimits {
+    /// Largest file in one request
+    #[arg(long, env = "SYNAPSE_MAX_UPLOAD_MB", default_value_t = 64)]
+    max_upload_mb: u64,
+
+    /// Requests being received at the same time, all clusters together
+    #[arg(long, env = "SYNAPSE_MAX_INFLIGHT_MB", default_value_t = 256)]
+    max_inflight_mb: u64,
+
+    /// Modules, inputs and results kept for one cluster
+    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_MB", default_value_t = 256)]
+    max_cluster_mb: u64,
+
+    /// Modules, inputs and results kept for all clusters
+    #[arg(long, env = "SYNAPSE_MAX_TOTAL_MB", default_value_t = 1024)]
+    max_total_mb: u64,
+
+    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_NODES", default_value_t = 50)]
+    max_cluster_nodes: usize,
+
+    #[arg(long, env = "SYNAPSE_MAX_TOTAL_NODES", default_value_t = 2000)]
+    max_total_nodes: usize,
+
+    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_JOBS", default_value_t = 100)]
+    max_cluster_jobs: usize,
+
+    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_TASKS", default_value_t = 2000)]
+    max_cluster_tasks: usize,
+
+    #[arg(long, env = "SYNAPSE_MAX_TOTAL_TASKS", default_value_t = 50_000)]
+    max_total_tasks: usize,
+
+    /// How long finished jobs and unused modules are kept
+    #[arg(long, env = "SYNAPSE_RETENTION_HOURS", default_value_t = 24)]
+    retention_hours: u64,
+}
+
+impl From<ServerLimits> for Limits {
+    fn from(limits: ServerLimits) -> Self {
+        Self {
+            upload_bytes: limits.max_upload_mb * MIB,
+            inflight_bytes: limits.max_inflight_mb * MIB,
+            cluster_bytes: limits.max_cluster_mb * MIB,
+            total_bytes: limits.max_total_mb * MIB,
+            cluster_nodes: limits.max_cluster_nodes,
+            total_nodes: limits.max_total_nodes,
+            cluster_jobs: limits.max_cluster_jobs,
+            cluster_tasks: limits.max_cluster_tasks,
+            total_tasks: limits.max_total_tasks,
+            retention: Duration::from_secs(limits.retention_hours * 3600),
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     Server {
         #[arg(long, default_value = "0.0.0.0:7878")]
         bind: String,
 
+        #[arg(long, env = "SYNAPSE_NODES_FILE")]
+        nodes_file: Option<PathBuf>,
+
+        #[command(flatten)]
+        limits: ServerLimits,
+    },
+    /// Create the admin token of a new cluster
+    Token,
+    /// Show the token that agents use to join a cluster
+    JoinToken {
         #[arg(long, env = "SYNAPSE_TOKEN")]
         token: String,
-
-        #[arg(long, env = "SYNAPSE_JOIN_TOKEN")]
-        join_token: Option<String>,
-
-        #[arg(long)]
-        nodes_file: Option<PathBuf>,
     },
     Agent {
         #[command(flatten)]
@@ -132,20 +192,34 @@ fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Server {
             bind,
-            token,
-            join_token,
             nodes_file,
+            limits,
         } => {
             let registry = nodes_file.or_else(|| std::env::home_dir().map(|home| home.join(".synapse").join("nodes.json")));
             let runtime = tokio::runtime::Runtime::new()?;
             runtime.block_on(synapse_server::serve(
                 &bind,
                 synapse_server::Options {
-                    token,
-                    join_token,
                     registry,
+                    limits: limits.into(),
                 },
             ))?;
+            Ok(())
+        }
+        Command::Token => {
+            let token = cluster::create_token();
+
+            println!("admin token  {token}");
+            println!("join token   {}", cluster::join_token(&token));
+            eprintln!("\nSave the admin token now: it is the only key to this cluster and cannot be recovered.");
+            Ok(())
+        }
+        Command::JoinToken { token } => {
+            if !cluster::valid_admin(&token) {
+                bail!("not an admin token: create one with `synapse token`");
+            }
+
+            println!("{}", cluster::join_token(&token));
             Ok(())
         }
         Command::Agent {

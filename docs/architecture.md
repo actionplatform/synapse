@@ -38,12 +38,13 @@ sequenceDiagram
 
 ### Server (`crates/server`)
 
-An axum HTTP server with all state in memory:
+An axum HTTP server with all state in memory. Each cluster has its own separate set of agents, modules, tasks and ids, found by a hash of the caller's token:
 
 - **Agents**: registered nodes with their last-seen time and completed counter.
 - **Modules**: WebAssembly binaries, keyed by their SHA-256.
 - **Tasks**: arguments, limits, input files, output files, status and attempt count.
-- **Reaper**: a background loop that runs every second and releases tasks whose lease expired.
+- **Reaper**: a background loop that runs every second, releases tasks whose lease expired and deletes old jobs, unused modules and empty clusters.
+- **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
 - **Notifier**: wakes long-polling agents when a task becomes available.
 
 State is lost when the server restarts. Agents notice (the server answers `404` for their unknown id) and register again. Persistence is on the [roadmap](roadmap.md).
@@ -66,14 +67,14 @@ Shared request and response types plus a blocking HTTP client used by the agent 
 
 ### CLI (`crates/cli`)
 
-The `synapse` binary: `server`, `agent`, `nodes`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
+The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `revoke`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
 
 ## Design principles
 
 1. **Agents initiate every connection.** Nothing connects inward to a device, so NAT and home routers need no configuration.
 2. **Pull, not push.** An agent asks for work when it has capacity. Fast machines naturally take more.
 3. **The runtime enforces limits.** A task cannot exceed its memory, CPU budget or time, regardless of what the module does.
-4. **Tasks are idempotent units.** The server may run a task more than once, and only the first result counts.
+4. **Tasks are idempotent units.** The server may run a task more than once, and only the result of the current attempt counts.
 5. **One artifact everywhere.** A WebAssembly module runs unchanged on every OS and CPU the agent supports.
 
 ## Task lifecycle
