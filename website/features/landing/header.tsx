@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 const LINKS = [
   { label: "How it works", href: "/#how" },
   { label: "Docs", href: "/docs/" },
-  { label: "GitHub", href: "https://github.com/dotflow-io/synapse" },
+  { label: "GitHub", href: "https://github.com/FernandoCelmer/synapse" },
 ];
 
 const internal = (href: string) => href.startsWith("/");
