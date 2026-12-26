@@ -1,3 +1,4 @@
+mod control;
 mod follow;
 mod shell;
 
@@ -19,6 +20,8 @@ use synapse_protocol::{
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
 
+pub use control::{Control, Status};
+
 pub struct Config {
     pub server: String,
     pub token: String,
@@ -27,6 +30,9 @@ pub struct Config {
     pub allow_shell: bool,
     pub labels: Vec<String>,
     pub key_file: Option<PathBuf>,
+    pub work_dir: Option<PathBuf>,
+    pub memory_mb: Option<u64>,
+    pub control: Arc<Control>,
 }
 
 struct Agent {
@@ -37,6 +43,8 @@ struct Agent {
     runtime: Runtime,
     modules: Mutex<HashMap<String, Module>>,
     work_dir: PathBuf,
+    task_memory_mb: u64,
+    control: Arc<Control>,
 }
 
 fn slots(requested: Option<usize>) -> usize {
@@ -80,6 +88,7 @@ fn has_docker() -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// Works until the control of `config` stops it.
 pub fn run(config: Config) -> Result<()> {
     let token = join_token(&config.token)?;
 
@@ -95,12 +104,18 @@ pub fn run(config: Config) -> Result<()> {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
-        memory_mb: system.total_memory() / (1024 * 1024),
+        memory_mb: config.memory_mb.unwrap_or_else(|| system.total_memory() / (1024 * 1024)),
         shell: config.allow_shell,
         labels: labels(&config),
     };
 
-    let work_dir = std::env::temp_dir().join(format!("synapse-agent-{}", std::process::id()));
+    let slots = slots(config.concurrency);
+    let task_memory_mb = config.memory_mb.map_or(u64::MAX, |shared| shared / slots as u64);
+
+    let work_dir = config
+        .work_dir
+        .clone()
+        .unwrap_or_else(|| std::env::temp_dir().join(format!("synapse-agent-{}", std::process::id())));
     fs::create_dir_all(&work_dir)?;
 
     let key_file = match &config.key_file {
@@ -122,11 +137,13 @@ pub fn run(config: Config) -> Result<()> {
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
         modules: Mutex::new(HashMap::new()),
         work_dir,
+        task_memory_mb,
+        control: config.control.clone(),
     });
 
     agent.register();
 
-    let workers: Vec<_> = (0..slots(config.concurrency))
+    let workers: Vec<_> = (0..slots)
         .map(|_| {
             let agent = agent.clone();
             thread::spawn(move || agent.work())
@@ -136,6 +153,8 @@ pub fn run(config: Config) -> Result<()> {
     for worker in workers {
         let _ = worker.join();
     }
+
+    let _ = fs::remove_dir_all(&agent.work_dir);
 
     Ok(())
 }
@@ -151,7 +170,7 @@ impl Agent {
     fn register(&self) {
         let mut delay = Duration::from_secs(1);
 
-        loop {
+        while !self.control.signal.stopped() {
             match self.client.register(&self.request) {
                 Ok(response) => {
                     println!(
@@ -167,10 +186,15 @@ impl Agent {
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
 
+                    self.control.update(|status| {
+                        status.joined = true;
+                        status.message = String::new();
+                    });
+
                     return;
                 }
                 Err(error) => {
-                    eprintln!("register failed: {error:#}; retrying in {}s", delay.as_secs());
+                    self.control.fail(format!("register failed: {error:#}; retrying in {}s", delay.as_secs()));
                     thread::sleep(delay);
                     delay = (delay * 2).min(Duration::from_secs(15));
                 }
@@ -198,7 +222,12 @@ impl Agent {
     }
 
     fn work(&self) {
-        loop {
+        while !self.control.signal.stopped() {
+            if self.control.signal.paused() {
+                self.control.signal.wait(Duration::from_secs(5));
+                continue;
+            }
+
             let seen = self.registration();
             let agent_id = self.agent_id();
 
@@ -206,11 +235,24 @@ impl Agent {
                 Ok(Some(assignment)) => {
                     let task_id = assignment.task_id;
 
-                    if let Err(error) = self.execute(&assignment) {
-                        eprintln!("task {task_id}: {error:#}");
+                    self.control.update(|status| status.running += 1);
+
+                    let result = self.execute(&assignment);
+
+                    self.control.update(|status| {
+                        status.running -= 1;
+
+                        match result {
+                            Ok(true) => status.completed += 1,
+                            _ => status.failed += 1,
+                        }
+                    });
+
+                    if let Err(error) = result {
+                        self.control.fail(format!("task {task_id}: {error:#}"));
                     }
                 }
-                Ok(None) => {}
+                Ok(None) => self.control.update(|status| status.message.clear()),
                 Err(error) => {
                     let unknown = error
                         .downcast_ref::<Rejected>()
@@ -219,7 +261,7 @@ impl Agent {
                     if unknown {
                         self.register_again(seen);
                     } else {
-                        eprintln!("poll failed: {error:#}");
+                        self.control.fail(format!("poll failed: {error:#}"));
                         thread::sleep(Duration::from_secs(3));
                     }
                 }
@@ -248,7 +290,7 @@ impl Agent {
         Ok(module)
     }
 
-    fn execute(&self, assignment: &Assignment) -> Result<()> {
+    fn execute(&self, assignment: &Assignment) -> Result<bool> {
         let dir = self
             .work_dir
             .join(format!("{}-{}", assignment.task_id, assignment.attempt_id));
@@ -265,7 +307,7 @@ impl Agent {
         result
     }
 
-    fn run_command(&self, assignment: &Assignment, line: &str, output: &Path) -> Result<()> {
+    fn run_command(&self, assignment: &Assignment, line: &str, output: &Path) -> Result<bool> {
         if !self.request.shell {
             bail!("shell task refused: agent started without --allow-shell");
         }
@@ -338,10 +380,12 @@ impl Agent {
                 fuel_used: 0,
                 elapsed_ms,
             },
-        )
+        )?;
+
+        Ok(completed)
     }
 
-    fn run_task(&self, assignment: &Assignment, input: &Path, output: &Path) -> Result<()> {
+    fn run_task(&self, assignment: &Assignment, input: &Path, output: &Path) -> Result<bool> {
         if let Some(line) = &assignment.command {
             return self.run_command(assignment, line, output);
         }
@@ -352,7 +396,10 @@ impl Agent {
         let stop = Arc::new(AtomicBool::new(false));
         let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone());
 
-        let prepared = self.prepare(assignment, input);
+        let prepared = match self.control.signal.hold() {
+            true => self.prepare(assignment, input),
+            false => Err(anyhow!("the agent is paused")),
+        };
 
         let (outcome, completed, fuel_used, elapsed_ms) = match prepared {
             Ok(module) => {
@@ -361,10 +408,11 @@ impl Agent {
                     input_dir: input.to_path_buf(),
                     output_dir: output.to_path_buf(),
                     limits: Limits {
-                        memory_bytes: (assignment.limits.memory_mb as usize) * 1024 * 1024,
+                        memory_bytes: assignment.limits.memory_mb.min(self.task_memory_mb) as usize * 1024 * 1024,
                         fuel: assignment.limits.fuel,
                         timeout: Duration::from_secs(assignment.limits.timeout_secs),
                     },
+                    signal: self.control.signal.clone(),
                 };
 
                 let started = Instant::now();
@@ -412,7 +460,9 @@ impl Agent {
                 fuel_used,
                 elapsed_ms,
             },
-        )
+        )?;
+
+        Ok(completed)
     }
 
     fn prepare(&self, assignment: &Assignment, input: &Path) -> Result<Module> {
