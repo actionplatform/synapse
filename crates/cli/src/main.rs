@@ -342,6 +342,11 @@ fn gen_images(out: &Path, count: usize, width: u32, height: u32) -> Result<()> {
     Ok(())
 }
 
+fn is_hidden(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_command(connection: &Connection, line: &str, timeout_secs: u64) -> Result<()> {
     let client = Client::new(&connection.server, &connection.token)?;
@@ -424,13 +429,13 @@ fn submit(
 
     let mut files: Vec<PathBuf> = fs::read_dir(input)?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|ext| ext == "png"))
+        .filter(|path| path.is_file() && !is_hidden(path))
         .collect();
 
     files.sort();
 
     if files.is_empty() {
-        bail!("no .png files in {}", input.display());
+        bail!("no files in {}", input.display());
     }
 
     fs::create_dir_all(out)?;
@@ -479,7 +484,7 @@ fn submit(
     }
 
     println!(
-        "submitted {} images as {} tasks of up to {} ({job_id}, module {})",
+        "submitted {} files as {} tasks of up to {} ({job_id}, module {})",
         files.len(),
         files.len().div_ceil(batch),
         batch,
