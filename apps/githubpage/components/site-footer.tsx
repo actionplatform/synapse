@@ -1,18 +1,25 @@
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { REPO } from "@/lib/docs";
 
-const container = "mx-auto w-full max-w-[1400px] px-5 md:px-8";
+const link = "inline-flex min-h-11 items-center gap-1 rounded-md transition-colors duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground";
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-border">
-      <div className={`${container} flex flex-col gap-3 py-8 text-sm text-secondary md:flex-row md:items-center md:justify-between`}>
-        <div className="flex items-center gap-2"><Logo className="size-4" /><span>synapse</span><span className="text-muted-foreground">· Early spike</span></div>
-        <div className="flex flex-wrap gap-4">
-          <Link href="/docs/" className="hover:text-foreground">Docs</Link>
-          <Link href="/docs/roadmap/" className="hover:text-foreground">Roadmap</Link>
-          <a href="https://github.com/actionplatform/synapse" target="_blank" rel="noopener noreferrer" className="hover:text-foreground">GitHub</a>
+    <footer className="page">
+      <div className="flex flex-col gap-4 border-t border-border py-9 text-[15px] text-secondary md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-3">
+          <Logo className="size-5 text-foreground" />
+          <span className="text-lg font-semibold text-foreground">synapse</span>
+          <span aria-hidden>·</span>
+          <span>Early spike</span>
         </div>
+        <nav aria-label="Footer" className="flex flex-wrap gap-9">
+          <Link href="/docs/" className={link}>Docs</Link>
+          <Link href="/docs/roadmap/" className={link}>Roadmap</Link>
+          <a href={REPO} target="_blank" rel="noopener noreferrer" className={link}>GitHub <ArrowUpRight aria-hidden className="size-4" strokeWidth={1.75} /></a>
+        </nav>
       </div>
     </footer>
   );
