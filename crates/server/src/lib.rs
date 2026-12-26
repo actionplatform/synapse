@@ -162,6 +162,7 @@ pub async fn serve_until(
         .route("/v1/tasks/next", get(next_task))
         .route("/v1/tasks/{id}/inputs/{name}", put(put_input).get(get_input))
         .route("/v1/tasks/{id}/ready", post(ready))
+        .route("/v1/tasks/{id}/release", post(release))
         .route("/v1/tasks/{id}/heartbeat", post(heartbeat))
         .route("/v1/tasks/{id}/outputs/{name}", put(put_output).get(get_output))
         .route("/v1/tasks/{id}/log", post(append_log).get(get_log))
@@ -239,7 +240,7 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
             let state = match idle {
                 idle if idle <= ONLINE_SECS && running > 0 => "busy",
                 idle if idle <= ONLINE_SECS => "online",
-                idle if idle <= GONE_SECS => "unknown",
+                idle if idle <= LEASE_SECS + app.limits.grace.as_secs() => "unknown",
                 _ => "lost",
             };
 
@@ -403,6 +404,29 @@ async fn ready(
         task.set(Status::Pending);
         cluster.record_task(id);
         cluster.notify.notify_waiters();
+    }
+
+    app.journal.saved().await?;
+
+    Ok(StatusCode::OK)
+}
+
+async fn release(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<u64>,
+) -> Result<StatusCode, Denied> {
+    {
+        let mut store = app.lock();
+        let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
+
+        if !cluster.tasks.contains_key(&id) {
+            return Err(NO_TASK);
+        }
+
+        if !cluster.free(id) {
+            return Err((StatusCode::CONFLICT, "the task is not in quarantine"));
+        }
     }
 
     app.journal.saved().await?;
@@ -655,10 +679,8 @@ async fn complete(
 
         if completion.completed {
             task.set(Status::Done);
-        } else if task.last_attempt() {
-            task.set(Status::Failed);
         } else {
-            task.retry();
+            task.fail(app.limits.retry_delay);
         }
 
         cluster.record_task(id);
