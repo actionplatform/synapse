@@ -1,170 +1,176 @@
-<h1 align="center">Synapse</h1>
+# Synapse: self-hosted distributed computing on your own machines
 
-<p align="center">
-  <strong>Turn every idle machine you own into one private compute cluster.</strong><br>
-  Old laptops, a Raspberry Pi, a home server, a Windows desktop. One binary, one dashboard, no Docker, no Kubernetes.
-</p>
+Synapse turns the computers you already own into a private compute cluster for distributed computing. It is a self-hosted job scheduler written in Rust: one server, lightweight agents on macOS, Linux and Windows, sandboxed WebAssembly tasks, and YAML workflows that run shell commands or Docker containers across machines. No Kubernetes is needed, and Docker is only needed for container jobs.
 
-<p align="center">
-  <img alt="status" src="https://img.shields.io/badge/status-early%20spike-orange">
-  <img alt="rust" src="https://img.shields.io/badge/rust-1.98%2B-black?logo=rust">
-  <img alt="runtime" src="https://img.shields.io/badge/runtime-WebAssembly-654ff0?logo=webassembly&logoColor=white">
-  <img alt="platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-blue">
-</p>
+**[Website](https://actionplatform.github.io/synapse/)** · **[Documentation](https://actionplatform.github.io/synapse/docs/)** · **[Getting started](https://actionplatform.github.io/synapse/docs/getting-started/)** · **[Security](https://actionplatform.github.io/synapse/docs/security/)**
 
----
+> **Early-stage software (version 0.0.1).** The core loop works, but expect rough edges and breaking changes. Traffic is plain HTTP, so run it only on a network you trust.
 
-## Why Synapse
+## Features
 
-You already own more compute than you use. A laptop in a drawer, a Mac mini that sleeps all night, a spare server. Today, putting that hardware to work means standing up Kubernetes, shipping container images, opening inbound ports and babysitting a cluster.
-
-Synapse takes the opposite approach:
-
-- **Install one binary** on each machine and point it at your server. That is the whole setup.
-- **Tasks are WebAssembly modules.** The same `task.wasm` runs on x86, ARM, macOS, Linux and Windows, with no per-OS builds and no container images.
-- **Agents dial out.** Machines behind NAT or a home router join the cluster without a single open inbound port.
-- **Every task is sandboxed and capped.** Memory, CPU budget and wall-clock time are enforced by the runtime, and a task only sees the folders you hand it.
-- **You stay in control.** Private cluster, your hardware, your data. Nothing leaves your network.
+- **One binary.** `synapse` is the server, the agent and the command-line client.
+- **Agents dial out.** Machines behind NAT or a home router join without opening inbound ports. Only the server accepts connections.
+- **WebAssembly tasks.** The same `.wasm` module (`wasm32-wasip1`) runs on every platform, sandboxed with [Wasmtime](https://wasmtime.dev) under memory, fuel and time limits.
+- **Pull-based scheduling.** Agents take work when they have free capacity. Leases and heartbeats requeue a WebAssembly task from a lost machine, for up to 3 attempts.
+- **Workflows.** YAML jobs with dependencies (`needs`), machine labels (`runs-on`), memory requirements, container images and shards.
+- **Remote shell commands**, only on agents that opt in with `--allow-shell`.
+- **Node identity.** Each agent signs its requests with its own Ed25519 key. Keys can be revoked, and a separate join token controls enrollment.
+- **Web dashboard**, read-only, showing machines, jobs and tasks.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    CLI["synapse submit<br/>CLI · SDK"] --> S[Synapse Server]
+    CLI["synapse submit · run · workflow"] --> S[Synapse server]
     D["Web dashboard"] --> S
-    S --- Q[(Task queue<br/>leases · retries)]
-    A1["Agent<br/>Mac"] -- long-poll --> S
-    A2["Agent<br/>Windows"] -- long-poll --> S
-    A3["Agent<br/>Linux / Pi"] -- long-poll --> S
+    A1["Agent: macOS"] -- long-poll --> S
+    A2["Agent: Windows"] -- long-poll --> S
+    A3["Agent: Linux"] -- long-poll --> S
 ```
 
-1. You submit a job: a `.wasm` module and a set of input files.
-2. The server splits it into tasks and queues them.
-3. Agents pull work when they have free capacity. A fast machine simply pulls more.
-4. Each task runs inside a Wasmtime sandbox with hard resource limits.
-5. Results are uploaded, and the first valid result per task wins. Duplicates are discarded.
-6. If a machine disappears mid-task, its lease expires and the task goes back to the queue.
+The client sends tasks to the server, which queues them. Agents pull tasks, run them and upload the results. The first successful result of a task is kept.
 
 ## Quick start
 
-Build once (Rust 1.98 or newer):
+You need Rust 1.98 or newer on each machine that builds the binary.
 
 ```bash
-cargo build --release -p synapse-cli
+git clone https://github.com/actionplatform/synapse.git
+cd synapse
+cargo install --path crates/cli
 ```
 
-Build the example task, an image resizer that compiles to WebAssembly:
+### 1. Start the server
+
+The admin token submits work and manages nodes. The join token only enrolls agents.
+
+```bash
+export ADMIN=$(openssl rand -hex 32)
+export JOIN=$(openssl rand -hex 32)
+
+synapse server --bind 0.0.0.0:7878 --token "$ADMIN" --join-token "$JOIN"
+```
+
+Without `--join-token`, the admin token is also the join token.
+
+### 2. Add agents
+
+On each machine, with the join token in `JOIN`:
+
+```bash
+synapse agent --server http://SERVER_IP:7878 --token "$JOIN" --name laptop --concurrency 2
+```
+
+The agent creates its key in `~/.synapse/node.key` on first run.
+
+### 3. Run a WebAssembly job
+
+From the repository root, with the admin token in `ADMIN`, build the example image resizer and submit it:
 
 ```bash
 rustup target add wasm32-wasip1
-cd examples/image-resize
-cargo build --release --target wasm32-wasip1
-```
+cargo build --release --target wasm32-wasip1 --manifest-path examples/image-resize/Cargo.toml
 
-**Machine 1.** Start the server and an agent:
+export SYNAPSE_SERVER=http://SERVER_IP:7878
+export SYNAPSE_TOKEN="$ADMIN"
 
-```bash
-synapse server --bind 0.0.0.0:7878 --token my-secret
-synapse agent --server http://127.0.0.1:7878 --token my-secret --name desktop --concurrency 2
-```
-
-**Machine 2.** Join the cluster:
-
-```bash
-synapse agent --server http://MACHINE_1_IP:7878 --token my-secret --name laptop --concurrency 2
-```
-
-**Run a job.** Generate sample images and resize them across both machines:
-
-```bash
 synapse gen-images --out ./imgs --count 32
-synapse submit --server http://127.0.0.1:7878 --token my-secret \
+synapse submit \
   --module examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm \
   --input ./imgs --out ./resized --batch 4
+synapse nodes
 ```
 
-You get live progress, a per-machine breakdown and the output files:
+`submit` shows progress, downloads the results to `./resized` and prints which machine ran what. Open `http://SERVER_IP:7878/` and enter the admin token to see the dashboard.
 
-```text
-node                  tasks     avg task
-agent-a                   4        855ms
-agent-b                   4        835ms
+To run your own module, see [Writing tasks](https://actionplatform.github.io/synapse/docs/writing-tasks/). `submit` currently picks up only `.png` files from `--input`.
 
-32 files in ./resized, wall 3.29s (9.7 img/s)
+## Workflows, shell commands and Docker jobs
+
+Shell commands run **outside the WebAssembly sandbox**, with the permissions of the agent's user. Start an agent with `--allow-shell` only on a machine and network you trust. Its token must have at least 24 characters.
+
+```bash
+synapse agent --server http://SERVER_IP:7878 --token "$JOIN" --name builder --allow-shell
 ```
 
-Open `http://MACHINE_1_IP:7878/` for the live dashboard. It shows every node, its state, running and completed tasks, and each job's progress task by task.
+Run one command on one of those agents:
 
-Flags can also be set with the `SYNAPSE_SERVER` and `SYNAPSE_TOKEN` environment variables.
+```bash
+synapse run uname -a
+```
 
-## What you get today
+Or describe several jobs in a YAML file:
 
-| Capability | Status |
-|---|---|
-| Single binary: server, agent and CLI | Working |
-| Pull-based scheduling with long-poll, no inbound ports | Working |
-| Wasmtime sandbox with memory, fuel and timeout limits | Working |
-| Task leases, heartbeats and automatic retry (3 attempts) | Working |
-| First-result-wins deduplication | Working |
-| Node states: online, busy, unknown, lost | Working |
-| Live web dashboard | Working |
-| macOS, Linux and Windows agents | Working (Windows builds via cross-compile) |
+```yaml
+jobs:
+  test:
+    image: node:22
+    shards: 4
+    steps:
+      - run: git clone --depth 1 https://github.com/you/web . && npm ci
+      - run: npx jest --shard=$SYNAPSE_SHARD/$SYNAPSE_SHARDS
 
-## Good fit
+  report:
+    needs: test
+    steps:
+      - run: echo all good
+```
 
-Work that splits into independent pieces:
+```bash
+synapse workflow ci.yml
+```
 
-- Batch image and video processing
-- CSV, XML and document pipelines
-- Parameter sweeps and independent simulations
-- Distributed render jobs
-- ETL over many files
+Jobs with `image` run in Docker, on agents where `docker version` works. Each job starts in an empty temporary directory, files do not pass between jobs, and failed shell jobs are not retried. All fields are in the [workflow documentation](https://actionplatform.github.io/synapse/docs/workflows/).
 
-Not a fit: tightly coupled workloads such as distributed training of large models, or anything that needs shared memory across tasks. Each task must fit in one machine's memory and runs on a single core.
+## Use cases
+
+- Batch image processing across several computers
+- Your own WebAssembly programs over batches of input files
+- Splitting a test suite into shards on spare machines
+- Running builds and Docker commands on another computer from your terminal
+- A small private cluster from a home server, laptops and desktops
+
+It does not fit tightly coupled workloads that need shared memory or communication between tasks, such as distributed model training.
 
 ## Security
 
-Today's build is meant for a **trusted local network**: plain HTTP with a shared token. Each task already runs sandboxed, with no network and read-only access to its own input folder.
+| Protection | Detail |
+|---|---|
+| Admin token | Required to submit work, read results and revoke nodes |
+| Signed agents | Ed25519 signature on every agent request. The join token is sent only when registering |
+| Revocation | `synapse revoke KEY_PREFIX` refuses a node, using the `KEY` column of `synapse nodes` |
+| WebAssembly sandbox | No network. A task sees only `/in` (read only) and `/out` |
 
-On the roadmap before any use beyond your LAN:
+Know the limits before you use it:
 
-- TLS and per-device key pairs instead of a shared token
-- Signed modules, verified by the agent before execution
-- Optional result verification (replicate on untrusted nodes, compare outputs)
-- Device revocation
+- **No TLS.** Tokens and data can be read on the network, and a captured agent request can be replayed for five minutes. Use a trusted network or your own VPN, and never expose the port to the internet. Machine clocks must agree within five minutes.
+- **The admin token can run code on your machines**, including shell commands on agents started with `--allow-shell`.
+- **A revoked machine that still knows the join token can enroll a new key.** Change the join token as well.
+- **Modules are not signed and results are not verified.** Enroll only machines you own and trust.
 
-## Roadmap
+Read the full [security model and known gaps](https://actionplatform.github.io/synapse/docs/security/).
 
-- [x] Server, agent, CLI, dashboard
-- [x] WebAssembly sandbox with enforced limits
-- [x] Leases, heartbeats, retries, deduplication
-- [ ] Persistent state (SQLite) and result storage
-- [ ] Per-device keys, TLS, signed modules
-- [ ] Python SDK with futures: `cluster.map(...)`
-- [ ] Optional result validation for untrusted nodes
-- [ ] Android agent with battery and thermal controls
-- [ ] Browser agent: join the cluster from a web page
+## Project status and limitations
 
-## Project layout
+- The queue, modules, inputs and results live in memory. Restarting the server loses them. Accepted node keys are saved in `~/.synapse/nodes.json`.
+- There is no TLS, persistent storage, language SDK or time-based (cron) scheduling.
+- The dashboard cannot submit or cancel jobs.
+- Agents do not install themselves as services. An NSIS installer script for the Windows agent is in [`packaging/windows`](packaging/windows).
 
-```text
-crates/
-├── runtime/    Wasmtime sandbox with limits
-├── protocol/   API types and HTTP client
-├── server/     Queue, leases, API and dashboard
-├── agent/      Long-poll worker
-├── cli/        The `synapse` binary
-└── bench/      Local benchmark harness
-examples/
-└── image-resize/   WebAssembly task (Rust, wasm32-wasip1)
-```
+Planned work is in the [roadmap](https://actionplatform.github.io/synapse/docs/roadmap/). Feedback is welcome in [issues](https://github.com/actionplatform/synapse/issues).
 
-Design notes and the research behind the architecture are in [Decisions](docs/decisions.md) and [Research](docs/research.md).
+## Documentation
 
-## Status
-
-Synapse is an early spike: the core loop works end to end, but expect rough edges and breaking changes. Feedback and ideas are welcome.
+| Guide | Content |
+|---|---|
+| [CLI reference](docs/cli-reference.md) | Commands and options |
+| [Deployment](docs/deployment.md) | Firewalls, Windows, cross-compiling |
+| [Workflows](docs/workflows.md) | YAML fields, labels, containers, shards |
+| [Architecture](docs/architecture.md) | Components and data flow |
+| [Runtime and sandbox](docs/runtime-and-sandbox.md) | Wasmtime limits and task outcomes |
+| [Protocol and API](docs/protocol-api.md) | HTTP endpoints |
+| [Development](docs/development.md) | Repository layout and building |
 
 ## License
 
-To be decided.
+To be decided. The repository does not contain a license file yet.
