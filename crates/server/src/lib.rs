@@ -1,3 +1,4 @@
+mod address;
 mod auth;
 mod database;
 mod history;
@@ -7,6 +8,7 @@ mod live;
 mod store;
 mod worker;
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
@@ -42,6 +44,7 @@ const GONE_SECS: u64 = 30;
 const RECENT_JOBS: usize = 10;
 const MAX_NAME: usize = 255;
 const MAX_OUTCOME: usize = 4096;
+const MAX_LABELS: usize = 100;
 
 const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
 const NO_TASK: Denied = (StatusCode::NOT_FOUND, "no such task");
@@ -185,7 +188,7 @@ pub async fn serve_until(
         .with_state(shared);
 
     tokio::select! {
-        served = axum::serve(listener, app) => served,
+        served = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()) => served,
         written = writing => written,
         Ok(()) = stop => {
             let _ = journal.saved().await;
@@ -222,6 +225,12 @@ async fn register(
     Extension(caller): Extension<Caller>,
     Json(request): Json<RegisterRequest>,
 ) -> Result<Json<RegisterResponse>, Denied> {
+    let texts = [&request.name, &request.os, &request.arch];
+
+    if request.labels.len() > MAX_LABELS || texts.into_iter().chain(&request.labels).any(|text| text.len() > MAX_NAME) {
+        return Err((StatusCode::BAD_REQUEST, "the name or the labels of the node are too long"));
+    }
+
     let key = caller.key.unwrap_or_default();
     let agent_id = app.lock().register(&caller.cluster, &key, request)?;
 

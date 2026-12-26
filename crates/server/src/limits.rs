@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -50,6 +51,19 @@ impl Default for Limits {
 struct Reserved {
     total: u64,
     clusters: HashMap<String, u64>,
+    addresses: HashMap<IpAddr, u64>,
+}
+
+fn give_back<K: Eq + std::hash::Hash>(held: &mut HashMap<K, u64>, key: &K, bytes: u64) {
+    let Some(left) = held.get_mut(key) else {
+        return;
+    };
+
+    *left = left.saturating_sub(bytes);
+
+    if *left == 0 {
+        held.remove(key);
+    }
 }
 
 #[derive(Clone, Default)]
@@ -58,6 +72,7 @@ pub struct Uploads(Arc<Mutex<Reserved>>);
 pub struct Reservation {
     uploads: Uploads,
     cluster: String,
+    address: Option<IpAddr>,
     bytes: u64,
 }
 
@@ -66,9 +81,18 @@ impl Uploads {
         self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub fn reserve(&self, limits: &Limits, cluster: &str, bytes: u64) -> Result<Reservation, Denied> {
+    /// Takes room for a request body. Neither one cluster nor one address can hold more than its share.
+    pub fn reserve(
+        &self,
+        limits: &Limits,
+        cluster: &str,
+        address: Option<IpAddr>,
+        bytes: u64,
+    ) -> Result<Reservation, Denied> {
         let mut reserved = self.lock();
-        let held = reserved.clusters.get(cluster).copied().unwrap_or(0);
+        let by_cluster = reserved.clusters.get(cluster).copied().unwrap_or(0);
+        let by_address = address.and_then(|address| reserved.addresses.get(&address).copied()).unwrap_or(0);
+        let held = by_cluster.max(by_address);
         let share = (limits.inflight_bytes / 2).max(limits.upload_bytes);
 
         if held + bytes > share || reserved.total + bytes > limits.inflight_bytes.max(limits.upload_bytes) {
@@ -78,12 +102,17 @@ impl Uploads {
         reserved.total += bytes;
 
         if bytes > 0 {
-            reserved.clusters.insert(cluster.to_string(), held + bytes);
+            *reserved.clusters.entry(cluster.to_string()).or_default() += bytes;
+
+            if let Some(address) = address {
+                *reserved.addresses.entry(address).or_default() += bytes;
+            }
         }
 
         Ok(Reservation {
             uploads: self.clone(),
             cluster: cluster.to_string(),
+            address,
             bytes,
         })
     }
@@ -94,12 +123,10 @@ impl Drop for Reservation {
         let mut reserved = self.uploads.lock();
         reserved.total -= self.bytes;
 
-        let left = reserved.clusters.get(&self.cluster).map_or(0, |held| held - self.bytes);
+        give_back(&mut reserved.clusters, &self.cluster, self.bytes);
 
-        if left == 0 {
-            reserved.clusters.remove(&self.cluster);
-        } else {
-            reserved.clusters.insert(self.cluster.clone(), left);
+        if let Some(address) = &self.address {
+            give_back(&mut reserved.addresses, address, self.bytes);
         }
     }
 }
@@ -117,17 +144,39 @@ mod tests {
         };
         let uploads = Uploads::default();
 
-        let first = uploads.reserve(&limits, "a", 10).unwrap();
-        let _second = uploads.reserve(&limits, "a", 10).unwrap();
+        let first = uploads.reserve(&limits, "a", None, 10).unwrap();
+        let _second = uploads.reserve(&limits, "a", None, 10).unwrap();
 
-        assert!(uploads.reserve(&limits, "a", 1).is_err());
+        assert!(uploads.reserve(&limits, "a", None, 1).is_err());
 
-        let _other = uploads.reserve(&limits, "b", 20).unwrap();
+        let _other = uploads.reserve(&limits, "b", None, 20).unwrap();
 
-        assert!(uploads.reserve(&limits, "c", 1).is_err());
+        assert!(uploads.reserve(&limits, "c", None, 1).is_err());
 
         drop(first);
 
-        assert!(uploads.reserve(&limits, "c", 10).is_ok());
+        assert!(uploads.reserve(&limits, "c", None, 10).is_ok());
+    }
+
+    #[test]
+    fn one_address_cannot_take_every_upload_slot_with_many_clusters() {
+        let limits = Limits {
+            upload_bytes: 10,
+            inflight_bytes: 40,
+            ..Limits::default()
+        };
+        let uploads = Uploads::default();
+        let address = |last| Some(IpAddr::from([1, 1, 1, last]));
+
+        let first = uploads.reserve(&limits, "a", address(1), 10).unwrap();
+        let _second = uploads.reserve(&limits, "b", address(1), 10).unwrap();
+
+        assert!(uploads.reserve(&limits, "c", address(1), 1).is_err());
+        assert!(uploads.reserve(&limits, "c", address(1), 0).is_ok());
+        assert!(uploads.reserve(&limits, "c", address(2), 20).is_ok());
+
+        drop(first);
+
+        assert!(uploads.reserve(&limits, "c", address(1), 10).is_ok());
     }
 }

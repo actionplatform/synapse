@@ -23,6 +23,7 @@ pub const LOG_NAME: &str = "output.log";
 
 const MAX_DELAY: Duration = Duration::from_secs(60);
 const ITEM_BYTES: u64 = 1024;
+const TEXT_BYTES: u64 = 64;
 const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
 const KEEP_FINISHED: Duration = Duration::from_secs(600);
@@ -110,6 +111,13 @@ impl Status {
     }
 }
 
+/// The memory a specification takes. Each text of its lists costs more than the bytes the client sent.
+fn spec_size(spec: &NewTask, sent: u64) -> u64 {
+    let texts = spec.args.len() + spec.input_names.len() + spec.runs_on.len() + 2 * spec.env.len();
+
+    sent + TEXT_BYTES * texts as u64
+}
+
 pub struct SavedTask {
     pub spec: String,
     pub status: String,
@@ -147,8 +155,9 @@ pub struct Task {
 }
 
 impl Task {
-    fn new(spec: NewTask, spec_bytes: u64) -> Self {
+    fn new(spec: NewTask, sent: u64) -> Self {
         Self {
+            spec_bytes: spec_size(&spec, sent),
             max_attempts: if spec.command.is_some() { 1 } else { MAX_ATTEMPTS },
             retry_at: None,
             quarantined: false,
@@ -163,7 +172,6 @@ impl Task {
             agent: None,
             elapsed_ms: None,
             outcome: None,
-            spec_bytes,
             changed: SystemTime::now(),
             started: None,
             counted: None,
@@ -1106,7 +1114,7 @@ impl Store {
             }
         }
 
-        self.make_room(id, ITEM_BYTES + spec_bytes)?;
+        self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes))?;
 
         let cluster = self.open(id);
         cluster.next_task += 1;
@@ -1239,6 +1247,18 @@ mod tests {
 
         assert_ne!(backoff(delay, 5), backoff(delay, 5));
         assert_eq!(backoff(Duration::ZERO, 3), Duration::ZERO);
+    }
+
+    #[test]
+    fn many_short_texts_count_as_the_memory_they_take() {
+        let mut store = store();
+        let id = queue(&mut store, None);
+        let mut spec = task(&mut store, id).spec.clone();
+
+        spec.args = vec!["a".into(); 250_000];
+        store.limits.cluster_bytes = 10 << 20;
+
+        assert_eq!(store.create_task("c", spec, 1 << 20).unwrap_err().0, StatusCode::INSUFFICIENT_STORAGE);
     }
 
     #[test]
