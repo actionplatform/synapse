@@ -35,6 +35,7 @@ jobs:
         env:
           NEXT_BASE_PATH: /synapse
           NEXT_PUBLIC_SITE_URL: https://actionplatform.github.io/synapse
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/githubpage/out

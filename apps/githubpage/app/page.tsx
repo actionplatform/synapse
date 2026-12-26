@@ -7,6 +7,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { button } from "@/components/ui/button";
 import { Downloads, LandingHeader, Motion, Reveal, Terminal } from "@/features/landing";
 import { REPO } from "@/lib/docs";
+import { releaseAtBuild } from "@/lib/release";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -34,7 +35,9 @@ function Heading({ eyebrow, title, accent, children }: { eyebrow: string; title:
   );
 }
 
-export default function Home() {
+export default async function Home() {
+  const release = await releaseAtBuild();
+
   return (
     <div className="min-h-screen">
       <LandingHeader />
@@ -110,7 +113,7 @@ export default function Home() {
         <section id="download" className="page section scroll-mt-[72px] border-t border-border">
           <Heading eyebrow="Download" title="One binary for every machine">Each file comes from the latest release.</Heading>
           <div className="mt-10">
-            <Downloads />
+            <Downloads initial={release} />
           </div>
         </section>
 
