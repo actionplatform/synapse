@@ -6,6 +6,14 @@ Synapse turns the computers you already own into a private compute cluster for d
 
 > **Early-stage software.** The core loop works, but expect rough edges and breaking changes. Traffic is plain HTTP, so tokens and data can be read on the network.
 
+## Pipeline examples
+
+[`examples/pipelines`](examples/pipelines) has pipelines you can run as they are: sharded tests, version and operating system matrices, a web build, a Docker image and a build, test and package chain. It also shows how to call Synapse from [GitHub Actions](examples/pipelines/github-actions/synapse.yml) and [Jenkins](examples/pipelines/jenkins/Jenkinsfile).
+
+```bash
+synapse workflow examples/pipelines/sharded-tests.yml
+```
+
 ## Features
 
 - **One binary.** `synapse` is the server, the agent and the command-line client.
