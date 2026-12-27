@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.6.0 — 2026-12-27
+
+### Features
+- **server:** limit the requests of each address and cluster (#77) (#87)
+- **android:** run the agent on a phone under battery, heat and network rules (#38)
+
+### Docs
+- add a security policy with a private channel for reports (#79) (#85)
+- name the version that brought the Windows shell (#61) (#82)
+
+### Chores
+- align platform.toml with the deployed configuration (#83) (#84)
+
 ## v0.5.1 — 2026-12-26
 
 ### Features
