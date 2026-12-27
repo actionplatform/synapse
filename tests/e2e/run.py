@@ -144,7 +144,7 @@ def test_tools_are_detected(cluster):
         name for name, (programs, flag) in probes.items()
         if any(version_of(program, flag) is not None for program in programs)
     }
-    tools = {tool["name"]: tool["version"] for tool in cluster.node("main")["tools"]}
+    tools = {tool["name"]: tool["version"] for tool in cluster.node("main").get("tools", [])}
 
     assert expected <= set(tools), f"not detected: {sorted(expected - set(tools))}; detected {tools}"
     assert all(tools.values()), f"tools without a version: {tools}"
@@ -231,7 +231,14 @@ def test_device_limits_hold_tasks(cluster):
     key = cluster.node("main")["key"]
     minute = int(time.time() // 60 % 1440)
 
-    pending_until_cleared(cluster, key, {"memory_mb": 64}, "--memory-mb", "256")
+    try:
+        cluster.request("PUT", f"/v1/nodes/{key}/limits", {"memory_mb": 64})
+        refused = cluster.cli("run", "--runs-on", "node:main", "--memory-mb", "256", "echo", "big", check=False)
+        assert refused.returncode != 0 and "no node of this cluster has the memory" in refused.stderr, refused.stderr
+    finally:
+        cluster.request("PUT", f"/v1/nodes/{key}/limits", {})
+
+    cluster.cli("run", "--runs-on", "node:main", "--memory-mb", "256", "echo", "big")
     pending_until_cleared(cluster, key, {"hours": {"from": (minute + 120) % 1440, "to": (minute + 180) % 1440}})
 
 
@@ -396,7 +403,7 @@ def install(cluster, name, tool):
     key = cluster.node(name)["key"]
     done = cluster.cli("install", key, tool, timeout=1500, check=False)
     assert done.returncode == 0, f"install of {tool} failed\n{done.stdout[-4000:]}{done.stderr}"
-    wait(f"{tool} to be detected", lambda: tool in [found["name"] for found in cluster.node(name)["tools"]], 90)
+    wait(f"{tool} to be detected", lambda: tool in [found["name"] for found in cluster.node(name).get("tools", [])], 90)
 
 
 def test_linux_installs_tools(cluster):
@@ -411,7 +418,7 @@ def test_linux_installs_tools(cluster):
 
     try:
         wait("the node in a clean system", lambda: cluster.node(name))
-        assert not cluster.node(name)["tools"], cluster.node(name)["tools"]
+        assert not cluster.node(name).get("tools"), cluster.node(name)["tools"]
         assert cluster.node(name)["remote_install"]
 
         for tool in ["git", "go", "python"]:
