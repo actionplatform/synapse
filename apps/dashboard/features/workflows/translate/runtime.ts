@@ -442,25 +442,32 @@ sy_uv() {
   sy_keep "$sy_work/out" "$sy_uv_bin"
 }
 
+sy_python() {
+  sy_verb=$1
+  shift
+
+  UV_PYTHON_INSTALL_DIR=$sy_root/c/python UV_PYTHON_CACHE_DIR=$sy_tools/python-archives UV_CACHE_DIR=$sy_tools/uv-cache \
+    "$sy_uv_bin/uv" python "$sy_verb" --no-config --managed-python "$@"
+}
+
 sy_setup_python() {
   sy_uv || return 1
 
-  sy_sub=bin
-  [ "$RUNNER_OS" = Windows ] && sy_sub=Scripts
   sy_list=$(printf '%s\n' "$1" | sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/\(\.[x*]\)*$//' -e 's/^x$/3/' -e 's/-dev$//' -e 's/^pypy-\{0,1\}/pypy@/' -e 's/^graalpy-\{0,1\}/graalpy@/' -e 's/ \{1,\}\([<>=]\)/,\1/g' | awk 'NF { line[++n] = $0 } END { while (n) print line[n--] }' | tr ' ' '_')
 
   for sy_v in @{sy_list:-3}; do
-    sy_n=$((sy_n_python + 1))
-    sy_n_python=$sy_n
-    sy_env=$RUNNER_TEMP/python$sy_n
-
-    UV_PYTHON_INSTALL_DIR=$sy_tools/python UV_CACHE_DIR=$sy_tools/uv-cache "$sy_uv_bin/uv" venv -q --no-config --no-project --managed-python --seed --python "$sy_v" "$sy_env" || return 1
+    sy_python install -q --no-bin "$sy_v" || return 1
+    sy_env=$(sy_python find --resolve-links "$sy_v" | tr '\\' /)
+    [ -n "$sy_env" ] || return 1
+    sy_env=@{sy_env%/*}
+    find "$sy_root/c/python" -name EXTERNALLY-MANAGED -exec rm -f {} +
 
     if [ "$RUNNER_OS" = Windows ]; then
-      printf '#!/bin/sh\nexec python "$@"\n' > "$sy_env/$sy_sub/python3"
+      printf '#!/bin/sh\nexec python "$@"\n' > "$sy_env/python3"
+      sy_prepend "$sy_env/Scripts"
     fi
 
-    sy_prepend "$sy_env/$sy_sub"
+    sy_prepend "$sy_env"
   done
 
   python --version && {

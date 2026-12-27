@@ -362,6 +362,14 @@ test("sets up real tools", { skip: !process.env.SYNAPSE_NETWORK }, async () => {
         uses: actions/hello-world-javascript-action@main
         with: {who-to-greet: Synapse}
       - run: echo "time \${{ steps.hello.outputs.time }}"
+      - uses: snok/install-poetry@v1
+        with: {version: 1.8.3, virtualenvs-in-project: true}
+      - shell: bash
+        run: |
+          poetry --version
+          poetry init -n --name sample --python ^3.12
+          poetry add six
+          poetry run python -c 'import six, sys; print("inside", sys.prefix != sys.base_prefix)'
 `),
     {
       read: async (repository, ref, path) => {
@@ -379,4 +387,6 @@ test("sets up real tools", { skip: !process.env.SYNAPSE_NETWORK }, async () => {
   assert.match(log, /^node 22$/m);
   assert.match(log, /Hello,? Synapse/);
   assert.match(log, /^time .*\d/m);
+  assert.match(log, /Poetry \(version 1\.8\.3\)/);
+  assert.match(log, /^inside True$/m);
 });

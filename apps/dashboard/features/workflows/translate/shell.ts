@@ -110,7 +110,7 @@ export interface Program {
 export function program({ directory, image, body, finish }: Program) {
   const start = [
     "set +e",
-    "sy_root=$PWD sy_code=0 sy_stack= sy_names= sy_n_python=0",
+    "sy_root=$PWD sy_code=0 sy_stack= sy_names=",
     `sy_image=${image ? 1 : 0}`,
     "sy_cr=$(printf '\\r')",
     "sy_nl='\n'",
