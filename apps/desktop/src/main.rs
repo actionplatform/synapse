@@ -70,7 +70,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(origin.join("/nodes")?))
+    WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(origin.join("/dashboard/nodes")?))
         .title("Synapse")
         .inner_size(1280.0, 820.0)
         .min_inner_size(420.0, 560.0)

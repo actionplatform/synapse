@@ -140,7 +140,7 @@ An owner who forgot the password asks for a link in the dashboard. The server em
 | `SYNAPSE_SMTP_PORT` | 587 | 465 uses TLS from the start. Any other port must offer STARTTLS |
 | `SYNAPSE_SMTP_USER`, `SYNAPSE_SMTP_PASSWORD` | none | Login of the SMTP server. Set both or none |
 | `SYNAPSE_SMTP_FROM` | required | Sender, as in `Synapse <synapse@example.org>` |
-| `SYNAPSE_DASHBOARD_URL` | required | Public address of the dashboard, as in `https://synapse.example.org`. The link opens its `/reset` page |
+| `SYNAPSE_DASHBOARD_URL` | required | Public address of the dashboard, as in `https://synapse.example.org`. The link opens `/reset`, which leads to its page for a new password |
 
 The server does not start when the configuration is incomplete, and never sends over a connection without TLS.
 
@@ -177,7 +177,7 @@ An upload must arrive at 32 KiB per second or more, after the first 30 seconds. 
 
 Limits per address need the address of the client. The server takes it from the connection or, when the connection comes from a private address, from the last entry of `X-Forwarded-For`, which the proxy writes. A client with a private address has no such limits.
 
-People behind the [web interface](https://github.com/synapseclouddev/synapse-cloud/tree/main/apps/dashboard) reach the server from one address. The interface sends the address of each visitor in `x-synapse-visitor`, and the server believes it only when the request comes from a private address or from one in `--dashboard-addresses`. Set that option when the interface runs outside the private network of the server, and keep the interface behind a proxy: without one a visitor can name any address. On a private network any machine can send this header.
+People behind the [web interface](https://github.com/synapseclouddev/synapse-cloud) reach the server from one address. The interface sends the address of each visitor in `x-synapse-visitor`, and the server believes it only when the request comes from a private address or from one in `--dashboard-addresses`. Set that option when the interface runs outside the private network of the server, and keep the interface behind a proxy: without one a visitor can name any address. On a private network any machine can send this header.
 
 A request over the limit gets `503`, which agents, the CLI and the Python SDK try again. The full minute can be used at once and comes back little by little. Nodes already in the cluster can go on for as much again after the other requests are refused, so that an admin who goes over the limit does not cost them their tasks. An agent waits for work with one request every 25 seconds per task slot, and sends a heartbeat every 10 seconds per running task.
 

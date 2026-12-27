@@ -84,7 +84,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            synapse-cloud/apps/dashboard/package-lock.json
+            synapse-cloud/package-lock.json
             apps/desktop/package-lock.json
 
       - name: System libraries
@@ -94,10 +94,10 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
 
       - run: npm ci
-        working-directory: synapse-cloud/apps/dashboard
+        working-directory: synapse-cloud
 
       - run: npm run build:desktop
-        working-directory: synapse-cloud/apps/dashboard
+        working-directory: synapse-cloud
         env:
           NEXT_TELEMETRY_DISABLED: 1
 

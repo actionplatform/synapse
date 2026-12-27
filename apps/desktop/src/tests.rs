@@ -39,7 +39,7 @@ async fn open(dir: &Path) -> Desk {
         .unwrap();
     let session = Arc::new(Mutex::new(session));
     let assets = |path: &str| {
-        (path == "/nodes").then(|| Asset {
+        (path == "/dashboard/nodes").then(|| Asset {
             bytes: b"<html>".to_vec(),
             mime: "text/html".into(),
         })

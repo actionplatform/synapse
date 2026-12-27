@@ -76,7 +76,7 @@ The window shows the dashboard of [synapse-cloud](https://github.com/synapseclou
 ```sh
 git clone https://github.com/synapseclouddev/synapse-cloud
 git -C synapse-cloud checkout "$(cat apps/desktop/dashboard.ref)"
-(cd synapse-cloud/apps/dashboard && npm ci && npm run build:desktop)
+(cd synapse-cloud && npm ci && npm run build:desktop)
 
 cd apps/desktop
 cargo test

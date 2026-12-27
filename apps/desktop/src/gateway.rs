@@ -91,7 +91,7 @@ impl Gateway {
             .layer(middleware::from_fn_with_state(app.clone(), only_the_window));
 
         Router::new()
-            .route("/", get(|| async { Redirect::temporary("/nodes") }))
+            .route("/", get(|| async { Redirect::temporary("/dashboard/nodes") }))
             .route("/config", get(config))
             .route("/v1/{*path}", any(forward))
             .merge(control)

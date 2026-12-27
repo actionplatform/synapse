@@ -15,7 +15,7 @@ Synapse is an open source compute cluster and job scheduler. One Rust binary run
 [![Latest release](https://img.shields.io/github/v/release/synapseclouddev/synapse?filter=v*)](https://github.com/synapseclouddev/synapse/releases)
 [![License](https://img.shields.io/github/license/synapseclouddev/synapse)](LICENSE)
 
-[Website](https://synapseclouddev.github.io/synapse-cloud/) · [Documentation](https://synapseclouddev.github.io/synapse-cloud/docs/) · [Quick start](#quick-start) · [Pipeline examples](#pipeline-examples) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
+[Website](https://app.synapsecloud.dev) · [Documentation](https://app.synapsecloud.dev/docs) · [Quick start](#quick-start) · [Pipeline examples](#pipeline-examples) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
 
 </div>
 
