@@ -150,4 +150,4 @@ For a deeper discussion of the threat model for untrusted nodes see [Research](r
 
 ## Reporting a vulnerability
 
-Report it in private through [GitHub](https://github.com/actionplatform/synapse/security/advisories/new), not in a public issue. The [security policy](https://github.com/actionplatform/synapse/blob/master/SECURITY.md) says what to include and what to do if the form is not available.
+Report it in private through [GitHub](https://github.com/dotflow-io/synapse/security/advisories/new), not in a public issue. The [security policy](https://github.com/dotflow-io/synapse/blob/master/SECURITY.md) says what to include and what to do if the form is not available.
