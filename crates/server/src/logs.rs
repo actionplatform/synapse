@@ -7,6 +7,8 @@ use axum::Json;
 use serde::Deserialize;
 
 use crate::auth::Caller;
+use crate::digest::digesting;
+use crate::excerpt::excerpt;
 use crate::history::{self, ChunkQuery, LogChunk};
 use crate::limits::Denied;
 use crate::store::{Status, Task, LOG_NAME};
@@ -88,7 +90,7 @@ pub async fn history_log(
     let readers = app.lock().get(&caller.cluster).ok_or(NO_TASK)?.readers.clone();
     let seat = readers.seats.try_acquire();
 
-    loop {
+    let (data, first, total) = loop {
         let woken = readers.wake.notified();
         tokio::pin!(woken);
         woken.as_mut().enable();
@@ -104,14 +106,31 @@ pub async fn history_log(
                 .ok_or(NO_TASK)?;
 
             let (data, first) = tail(task);
-            let seen = query.before.is_none() && query.after == Some(first + data.len() as u64);
+            let total = first + data.len() as u64;
+            let seen = query.reached() == Some(total);
             let running = matches!(task.status, Status::Leased { .. });
 
             if !seen || !running || remaining.is_zero() || seat.is_err() {
-                return Ok(Json(history::chunk(data, first, &query)));
+                if !query.errors {
+                    return Ok(Json(history::chunk(data, first, &query)));
+                }
+
+                break (Bytes::copy_from_slice(data), first, total);
             }
         }
 
         let _ = tokio::time::timeout(remaining.min(RECHECK), woken).await;
-    }
+    };
+
+    let lines = data.clone();
+    let size = query.size();
+    let text = digesting(&data, move || excerpt(&lines, size)).await?;
+
+    Ok(Json(LogChunk {
+        start: first,
+        end: total,
+        first,
+        total,
+        text,
+    }))
 }

@@ -302,6 +302,24 @@ pub struct ChunkQuery {
     pub bytes: Option<usize>,
     pub after: Option<u64>,
     pub wait: Option<u64>,
+    pub from: Option<u64>,
+    #[serde(default)]
+    pub errors: bool,
+}
+
+impl ChunkQuery {
+    pub fn size(&self) -> usize {
+        self.bytes.unwrap_or(LOG_CHUNK).clamp(1, MAX_LOG_CHUNK)
+    }
+
+    /// The position a reader who follows the log has reached.
+    pub fn reached(&self) -> Option<u64> {
+        if self.before.is_some() || self.errors {
+            return None;
+        }
+
+        self.from.or(self.after)
+    }
 }
 
 /// A part of a log. Positions are counted from the start of the whole output.
@@ -310,12 +328,40 @@ pub struct LogChunk {
     pub start: u64,
     pub end: u64,
     pub first: u64,
+    /// Where the output ends now.
+    pub total: u64,
     pub text: String,
 }
 
-/// The lines that end before `before`. `data` begins at position `first` of the output.
+/// The lines from `position` on. What does not fit is left for the next request, which starts at `end`.
+fn onward(data: &[u8], first: u64, position: u64, size: usize) -> LogChunk {
+    let start = usize::try_from(position.saturating_sub(first)).unwrap_or(usize::MAX).min(data.len());
+    let mut end = data.len().min(start.saturating_add(size));
+
+    if end < data.len() {
+        let line = data[start..end].iter().rposition(|byte| *byte == b'\n');
+        let letter = (start + 1..=end).rev().find(|end| data[*end] & 0xC0 != 0x80);
+
+        end = line.map(|line| start + line + 1).or(letter).unwrap_or(end);
+    }
+
+    LogChunk {
+        start: first + start as u64,
+        end: first + end as u64,
+        first,
+        total: first + data.len() as u64,
+        text: String::from_utf8_lossy(&data[start..end]).into_owned(),
+    }
+}
+
+/// The part of a log that a query asks for. `data` begins at position `first` of the output.
 pub fn chunk(data: &[u8], first: u64, query: &ChunkQuery) -> LogChunk {
-    let size = query.bytes.unwrap_or(LOG_CHUNK).clamp(1, MAX_LOG_CHUNK);
+    let size = query.size();
+
+    if let Some(position) = query.from {
+        return onward(data, first, position, size);
+    }
+
     let end = query
         .before
         .map_or(data.len(), |before| usize::try_from(before.saturating_sub(first)).unwrap_or(usize::MAX).min(data.len()));
@@ -332,6 +378,7 @@ pub fn chunk(data: &[u8], first: u64, query: &ChunkQuery) -> LogChunk {
         start: first + start as u64,
         end: first + end as u64,
         first,
+        total: first + data.len() as u64,
         text: String::from_utf8_lossy(&data[start..end]).into_owned(),
     }
 }
@@ -479,6 +526,33 @@ mod tests {
         );
 
         assert_eq!((earlier.start, earlier.text.as_str()), (100, "one\ntwo\n"));
+    }
+
+    #[test]
+    fn a_log_is_read_forward_without_a_gap() {
+        let data = "one\ntwo\nééééé\nend".as_bytes();
+        let mut position = 0;
+        let mut text = String::new();
+
+        while position < 100 + data.len() as u64 {
+            let part = chunk(
+                data,
+                100,
+                &ChunkQuery {
+                    from: Some(position),
+                    bytes: Some(5),
+                    ..ChunkQuery::default()
+                },
+            );
+
+            assert!(part.end > part.start && part.end - part.start <= 5, "{part:?}");
+            assert_eq!(part.total, 100 + data.len() as u64);
+
+            text.push_str(&part.text);
+            position = part.end;
+        }
+
+        assert_eq!(text.as_bytes(), data);
     }
 
     #[test]

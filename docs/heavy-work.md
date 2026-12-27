@@ -2,7 +2,7 @@
 
 How a program that works on a project, such as an [MCP](https://github.com/synapseclouddev/synapse-mcp) client or a script, sends heavy commands to the cluster and gets the results back.
 
-Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects). The other phases are **planned**. Each section names its issue. The page of a feature replaces its section when the feature is released.
+Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects) and phase 2 in [Sending a request again](protocol-api.md#sending-a-request-again) and the [log of a task](protocol-api.md#get-v1historyjobtasksidlog). The other phases are **planned**. Each section names its issue. The page of a feature replaces its section when the feature is released.
 
 ## Rules of the design
 

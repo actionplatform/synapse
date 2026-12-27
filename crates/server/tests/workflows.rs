@@ -19,7 +19,13 @@ fn stage(name: &str, needs: &[&str]) -> NewStage {
 }
 
 fn send(owner: &Client, stages: Vec<NewStage>) -> String {
-    owner.create_workflow(&NewWorkflow { stages }).unwrap().id
+    owner
+        .create_workflow(&NewWorkflow {
+            stages,
+            ..NewWorkflow::default()
+        })
+        .unwrap()
+        .id
 }
 
 fn states(info: &WorkflowInfo) -> Vec<&str> {
@@ -219,6 +225,7 @@ fn a_workflow_no_node_can_run_is_refused_whole() {
     let error = owner
         .create_workflow(&NewWorkflow {
             stages: vec![stage("build", &[]), gpu],
+            ..NewWorkflow::default()
         })
         .unwrap_err()
         .to_string();
@@ -227,7 +234,8 @@ fn a_workflow_no_node_can_run_is_refused_whole() {
     assert!(owner.workflows().unwrap().is_empty());
     assert_eq!(
         status(owner.create_workflow(&NewWorkflow {
-            stages: vec![stage("a", &["a"])]
+            stages: vec![stage("a", &["a"])],
+            ..NewWorkflow::default()
         })),
         422
     );
@@ -262,7 +270,8 @@ fn a_stage_without_room_waits_for_it() {
             stages: vec![NewStage {
                 shards: 3,
                 ..stage("build", &[])
-            }]
+            }],
+            ..NewWorkflow::default()
         })),
         422
     );
