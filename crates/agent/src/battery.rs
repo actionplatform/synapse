@@ -13,12 +13,12 @@ fn source(report: &str) -> Option<bool> {
     line.contains("drawing from").then(|| line.contains("Battery Power"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub fn on_battery() -> Option<bool> {
     supplies(std::path::Path::new("/sys/class/power_supply"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn supplies(folder: &std::path::Path) -> Option<bool> {
     let mut answer = None;
 
@@ -56,7 +56,7 @@ pub fn on_battery() -> Option<bool> {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android", windows)))]
 pub fn on_battery() -> Option<bool> {
     None
 }

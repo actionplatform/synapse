@@ -176,7 +176,7 @@ fn cpus(owner: &Client, job: &str, cpu_millis: u64) -> NewTask {
 
 fn usage(cpu_percent: f32, memory_used_mb: u64) -> Usage {
     Usage {
-        cpu_percent,
+        cpu_percent: Some(cpu_percent),
         memory_used_mb,
         memory_total_mb: 1024,
         slots: 2,
@@ -239,6 +239,25 @@ fn a_busy_machine_takes_the_task_when_no_other_has_room() {
     let task = queue(&owner, &cpus(&owner, "job", 500));
 
     assert_eq!(worker.next(&id).unwrap().unwrap().task_id, task);
+}
+
+#[test]
+fn a_machine_that_cannot_tell_its_cpu_use_still_counts_as_having_room() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let (busy, busy_id) = agent(&base, &owner);
+    let (phone, phone_id) = agent(&base, &owner);
+    let silent = Usage {
+        cpu_percent: None,
+        ..usage(0.0, 100)
+    };
+
+    busy.report_usage(&busy_id, &usage(100.0, 100)).unwrap();
+    phone.report_usage(&phone_id, &silent).unwrap();
+
+    let task = queue(&owner, &cpus(&owner, "job", 500));
+
+    assert_eq!(phone.next(&phone_id).unwrap().unwrap().task_id, task);
 }
 
 fn picky(owner: &Client, avoid: &[&str], tolerates: &[&str]) -> NewTask {

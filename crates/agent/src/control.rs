@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use synapse_protocol::{replaced, revoked};
 use synapse_runtime::Signal;
 
+use crate::battery;
+
 const STEP: Duration = Duration::from_millis(20);
 const LEAVE_LIMIT: Duration = Duration::from_secs(3);
 pub(crate) const REVOKED: &str = "this machine was revoked: it joins again only as a new node, with a new key";
@@ -32,6 +34,7 @@ pub struct Control {
     commands: AtomicUsize,
     present: AtomicBool,
     device: Mutex<Option<String>>,
+    battery: Mutex<Option<bool>>,
 }
 
 /// Counts a command until it and its processes ended.
@@ -66,6 +69,18 @@ impl Control {
 
     pub(crate) fn device(&self) -> Option<String> {
         self.device.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    /// Tells whether the machine runs on its battery, on a system that hides it from the agent, such as Android. The
+    /// next report to the server carries it.
+    pub fn set_on_battery(&self, on_battery: bool) {
+        *self.battery.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(on_battery);
+    }
+
+    pub(crate) fn on_battery(&self) -> Option<bool> {
+        let told = *self.battery.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        told.or_else(battery::on_battery)
     }
 
     pub(crate) fn set_present(&self, present: bool) {
