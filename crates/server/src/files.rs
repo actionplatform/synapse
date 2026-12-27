@@ -3,11 +3,11 @@ use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use sha2::{Digest, Sha256};
+use synapse_core::limits::{refused, Denied, Refused};
 use synapse_protocol::project::{pack, unpack, Digests, Missing, Project, ProjectResponse, BATCH_BYTES, MAX_PROJECT_FILES};
 
 use crate::auth::Caller;
 use crate::digest::{digest, digesting};
-use crate::limits::{refused, Denied, Refused};
 use crate::App;
 
 const BAD_FILES: Denied = (StatusCode::BAD_REQUEST, "not a valid list of files");

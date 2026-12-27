@@ -5,14 +5,12 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
+use synapse_core::jobs::{chunk, excerpt, ChunkQuery, LogChunk, NO_TASK};
+use synapse_core::limits::Denied;
 
 use crate::auth::Caller;
 use crate::digest::digesting;
-use crate::excerpt::excerpt;
-use crate::history::{self, ChunkQuery, LogChunk};
-use crate::limits::Denied;
-use crate::store::{Status, Task, LOG_NAME};
-use crate::{App, NOT_LEASED, NOT_YOURS, NO_TASK};
+use crate::App;
 
 const MAX_WAIT_SECS: u64 = 25;
 const RECHECK: Duration = Duration::from_secs(1);
@@ -31,48 +29,15 @@ pub async fn append_log(
     Query(query): Query<LogQuery>,
     body: Bytes,
 ) -> Result<StatusCode, Denied> {
-    let mut store = app.lock();
-    let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
+    let attempt = (query.agent_id.as_str(), query.attempt_id);
 
-    if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
-        return Err(NOT_YOURS);
-    }
-
-    let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
-
-    if !task.leased(&query.agent_id, query.attempt_id) {
-        return Err(NOT_LEASED);
-    }
-
-    let growth = task.live.growth(body.len());
-
-    store.make_room(&caller.cluster, growth)?;
-
-    let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
-    let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
-
-    task.live.append(query.offset, &body);
-    cluster.recount();
-    cluster.readers.wake.notify_waiters();
+    app.lock().append_log(&caller.cluster, caller.key.as_deref(), id, attempt, (query.offset, &body))?;
 
     Ok(StatusCode::OK)
 }
 
 pub async fn get_log(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<u64>) -> Result<Bytes, Denied> {
-    let store = app.lock();
-    let task = store.get(&caller.cluster).and_then(|cluster| cluster.tasks.get(&id)).ok_or(NO_TASK)?;
-
-    Ok(match task.outputs.get(LOG_NAME) {
-        Some(log) => log.clone(),
-        None => Bytes::copy_from_slice(task.live.bytes()),
-    })
-}
-
-fn tail(task: &Task) -> (&[u8], u64) {
-    match task.outputs.get(LOG_NAME) {
-        Some(log) => (log, 0),
-        None => (task.live.bytes(), task.live.start()),
-    }
+    app.lock().get(&caller.cluster).ok_or(NO_TASK)?.log(id)
 }
 
 pub async fn history_log(
@@ -94,20 +59,13 @@ pub async fn history_log(
 
         {
             let store = app.lock();
-            let task = store
-                .get(&caller.cluster)
-                .and_then(|cluster| cluster.tasks.get(&id))
-                .filter(|task| task.spec.job_id == job)
-                .ok_or(NO_TASK)?;
-
-            let (data, first) = tail(task);
+            let (data, first, running) = store.get(&caller.cluster).ok_or(NO_TASK)?.log_tail(&job, id)?;
             let total = first + data.len() as u64;
             let seen = query.reached() == Some(total);
-            let running = matches!(task.status, Status::Leased { .. });
 
             if !seen || !running || remaining.is_zero() || seat.is_err() {
                 if !query.errors {
-                    return Ok(Json(history::chunk(data, first, &query)));
+                    return Ok(Json(chunk(data, first, &query)));
                 }
 
                 break (Bytes::copy_from_slice(data), first, total);

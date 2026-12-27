@@ -3,13 +3,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use synapse_core::nodes::pace;
 use synapse_protocol::{replaced, revoked, NodeLimits};
 use synapse_runtime::Signal;
 
 use crate::battery;
 
 const STEP: Duration = Duration::from_millis(20);
-const MIN_PACE: u64 = 10;
 const LEAVE_LIMIT: Duration = Duration::from_secs(3);
 pub(crate) const REVOKED: &str = "this machine was revoked: it joins again only as a new node, with a new key";
 const REPLACED: &str = "another agent of this device joined the cluster, so this one stopped";
@@ -164,12 +164,11 @@ impl Control {
         self.share();
     }
 
-    /// Splits the processors the node may use evenly between its tasks.
     fn share(&self) {
-        let running = self.lock().running.max(1) as u64;
+        let running = self.lock().running;
         let limit = self.limits.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).cpu_millis;
 
-        self.signal.set_pace(limit.map(|millis| (millis / running).max(MIN_PACE)));
+        self.signal.set_pace(pace(limit, running));
     }
 
     /// Keeps the last problem. Nothing replaces the message of a node that was revoked or replaced.

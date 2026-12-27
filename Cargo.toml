@@ -5,7 +5,7 @@ members = [
     "crates/link",
     "crates/runtime",
     "crates/server",
-    "crates/translate",
+    "crates/core",
     "crates/agent",
     "apps/cli",
     "crates/bench",

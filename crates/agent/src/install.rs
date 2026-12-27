@@ -1,104 +1,21 @@
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
-use synapse_protocol::tools::{entry_of, InstallOrder, InstallReport, InstallState};
+use synapse_core::nodes::{plan, Rights, Step};
+use synapse_protocol::tools::{InstallOrder, InstallReport, InstallState};
 
-use crate::{portable, shell, Agent, LOOK};
+use crate::{shell, Agent, LOOK};
 
-pub(crate) const LIMIT: Duration = Duration::from_secs(20 * 60);
+const LIMIT: Duration = Duration::from_secs(20 * 60);
 const REPORT_EVERY: Duration = Duration::from_secs(5);
 const LOG_BYTES: u64 = 4096;
 const REFUSED: &str = "this machine does not allow remote installation";
-
-/// What the agent may do on this machine to install.
-#[derive(Clone, Copy, Debug, Default)]
-struct Rights {
-    /// Runs as root, or as an elevated administrator.
-    admin: bool,
-    /// May become root without a password.
-    sudo: bool,
-}
-
-#[derive(Debug)]
-pub(crate) enum Step {
-    Run(Vec<String>),
-    /// The download has to have this SHA-256.
-    Verify(PathBuf, &'static str),
-    /// Leaves an empty folder.
-    Empty(PathBuf),
-    /// Moves the first folder to the place of the second.
-    Replace(PathBuf, PathBuf),
-    Delete(PathBuf),
-}
-
-/// The steps that install a tool of the catalog, or why this machine cannot.
-fn plan(os: &str, tool: &str, rights: Rights) -> Result<Vec<Step>, String> {
-    let entry = entry_of(tool).ok_or_else(|| format!("{tool:?} is not in the catalog of tools"))?;
-    let command = |parts: &[&str]| parts.iter().map(|part| part.to_string()).collect::<Vec<_>>();
-    let none = || format!("Synapse cannot install {tool} on {os}");
-
-    match os {
-        "windows" => {
-            let package = entry.winget.ok_or_else(none)?;
-
-            if !package.per_user && !rights.admin {
-                let build = portable::of(tool).filter(|_| cfg!(not(target_arch = "x86")));
-                let root = portable::root();
-
-                return match (build, root) {
-                    (Some(build), Some(root)) => Ok(portable::steps(build, &root)),
-                    _ => Err(format!("installing {tool} needs an agent that runs as administrator")),
-                };
-            }
-
-            let mut install = command(&[
-                "winget",
-                "install",
-                "--exact",
-                "--id",
-                package.id,
-                "--source",
-                "winget",
-                "--silent",
-                "--disable-interactivity",
-                "--accept-package-agreements",
-                "--accept-source-agreements",
-            ]);
-
-            if package.per_user {
-                install.extend(command(&["--scope", "user"]));
-            }
-
-            Ok(vec![Step::Run(install)])
-        }
-        "linux" => {
-            let package = entry.apt.ok_or_else(none)?;
-            let root: &[&str] = match (rights.admin, rights.sudo) {
-                (true, _) => &[],
-                (false, true) => &["sudo", "-n"],
-                _ => {
-                    return Err(format!("installing {tool} needs root: run the agent as root, or allow sudo without a password"))
-                }
-            };
-            let apt = |parts: &[&str]| {
-                let mut all = command(root);
-                all.extend(command(&["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=60", "-y"]));
-                all.extend(command(parts));
-
-                all
-            };
-
-            Ok(vec![Step::Run(apt(&["update"])), Step::Run(apt(&["install", package]))])
-        }
-        _ => Err(none()),
-    }
-}
 
 fn succeeds(program: &str, args: &[&str]) -> bool {
     let mut command = Command::new(program);
@@ -165,13 +82,7 @@ fn delete(dir: &Path) -> Result<(), String> {
 }
 
 /// Runs the steps one after the other, and calls `progress` while a program runs.
-pub(crate) fn run(
-    steps: &[Step],
-    log: &Path,
-    limit: Duration,
-    stopped: impl Fn() -> bool,
-    progress: impl Fn(),
-) -> Result<(), String> {
+fn run(steps: &[Step], log: &Path, limit: Duration, stopped: impl Fn() -> bool, progress: impl Fn()) -> Result<(), String> {
     let output = File::create(log).map_err(|error| format!("could not write the log: {error}"))?;
     let deadline = Instant::now() + limit;
     let mut reported = Instant::now();
@@ -299,46 +210,10 @@ impl Agent {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    use synapse_core::nodes::{dirs, steps, PORTABLE};
+
     use super::*;
-
-    const NOBODY: Rights = Rights {
-        admin: false,
-        sudo: false,
-    };
-    const ADMIN: Rights = Rights {
-        admin: true,
-        sudo: false,
-    };
-
-    fn command(step: &Step) -> &[String] {
-        match step {
-            Step::Run(parts) => parts,
-            other => panic!("{other:?} runs nothing"),
-        }
-    }
-
-    #[test]
-    fn only_a_tool_of_the_catalog_is_installed() {
-        assert!(plan("linux", "go; rm -rf /", ADMIN).unwrap_err().contains("catalog"));
-        assert!(plan("macos", "go", ADMIN).unwrap_err().contains("cannot install"));
-    }
-
-    #[test]
-    fn missing_rights_fail_before_anything_runs() {
-        assert!(plan("linux", "go", NOBODY).unwrap_err().contains("needs root"));
-        assert!(command(&plan("windows", "python", NOBODY).unwrap()[0]).ends_with(&["--scope".to_string(), "user".to_string()]));
-    }
-
-    #[cfg(not(target_arch = "x86"))]
-    #[test]
-    fn windows_without_administrator_installs_a_checked_build_for_the_user() {
-        let user = plan("windows", "go", NOBODY).unwrap();
-        let admin = plan("windows", "go", ADMIN).unwrap();
-
-        assert!(user.iter().any(|step| matches!(step, Step::Verify(..))));
-        assert!(!user.iter().any(|step| matches!(step, Step::Run(parts) if parts[0] == "winget")));
-        assert_eq!(command(&admin[0])[0], "winget");
-    }
 
     #[test]
     fn a_download_with_another_checksum_is_refused() {
@@ -353,22 +228,25 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    #[cfg(windows)]
     #[test]
-    fn linux_uses_apt_as_root_or_through_sudo() {
-        let root = plan("linux", "go", ADMIN).unwrap();
-        let sudo = plan(
-            "linux",
-            "go",
-            Rights {
-                admin: false,
-                sudo: true,
-            },
-        )
-        .unwrap();
+    #[ignore = "downloads every tool from the internet"]
+    fn every_build_installs_for_the_user_and_is_detected() {
+        let root = crate::files::private_dir(&std::env::temp_dir()).unwrap();
+        let log = root.join("install.log");
 
-        assert_eq!(command(&root[1]).first().unwrap(), "env");
-        assert_eq!(command(&root[1]).last().unwrap(), "golang-go");
-        assert_eq!(command(&sudo[0])[..2], ["sudo", "-n"]);
+        for portable in PORTABLE {
+            let done = run(&steps(portable, &root), &log, LIMIT, || false, || {});
+
+            assert_eq!(done, Ok(()), "{}: {}", portable.name, std::fs::read_to_string(&log).unwrap_or_default());
+        }
+
+        let path = std::env::join_paths(dirs(&root)).unwrap();
+        let found = crate::tools::Scanner::default().scan_in(&path);
+        let names: Vec<&str> = found.iter().map(|tool| tool.name.as_str()).collect();
+
+        assert_eq!(names, PORTABLE.iter().map(|portable| portable.name).collect::<Vec<_>>());
+        assert!(found.iter().all(|tool| !tool.version.is_empty()), "{found:?}");
     }
 
     #[cfg(unix)]

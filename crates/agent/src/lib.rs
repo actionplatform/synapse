@@ -1,4 +1,3 @@
-mod artifacts;
 mod battery;
 mod cache;
 mod control;
@@ -11,7 +10,6 @@ mod install;
 mod labels;
 mod modules;
 mod pause;
-mod portable;
 mod project;
 mod server;
 mod shell;
@@ -27,6 +25,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
+use synapse_core::artifacts;
+use synapse_core::nodes::{declared_memory, labels, slots, Labels};
 use synapse_protocol::cluster;
 use synapse_protocol::identity::{self, safe_name, Identity};
 use synapse_protocol::project::{Project, CACHE_FEATURE, FILES_FEATURE, PATCH_NAME};
@@ -39,7 +39,7 @@ use sysinfo::System;
 
 use cache::Caches;
 use heartbeat::Heartbeat;
-use labels::{has_docker, labels, Labels};
+use labels::has_docker;
 use modules::Modules;
 use project::Projects;
 use server::Server;
@@ -84,10 +84,6 @@ struct Agent {
     control: Arc<Control>,
 }
 
-fn slots(requested: Option<usize>) -> usize {
-    requested.unwrap_or_else(|| thread::available_parallelism().map_or(1, |cores| cores.get())).max(1)
-}
-
 /// Repeats a call that did not reach the server, for as long as the server keeps the task for a silent node.
 fn insist(mut call: impl FnMut() -> Result<()>) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(LEASE_SECS + GRACE_SECS);
@@ -112,10 +108,6 @@ fn attempt(assignment: &Assignment, agent_id: &str) -> Attempt {
     }
 }
 
-fn declared_memory(requested: Option<u64>, total: u64) -> u64 {
-    requested.map_or(total, |requested| requested.min(total))
-}
-
 fn join_token(token: &str) -> Result<String> {
     if cluster::valid_join(token) {
         return Ok(token.to_string());
@@ -138,6 +130,7 @@ pub fn run(config: Config) -> Result<()> {
         }
     }
 
+    let cpus = thread::available_parallelism().map_or(1, |cores| cores.get());
     let mut system = System::new();
     system.refresh_memory();
 
@@ -149,7 +142,7 @@ pub fn run(config: Config) -> Result<()> {
         name: config.name.clone().or_else(System::host_name).unwrap_or_else(|| "agent".into()),
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
-        cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        cpus,
         memory_mb: declared_memory(config.memory_mb, system.total_memory() / (1024 * 1024)),
         shell: !config.wasm_only,
         containers_only: config.containers_only,
@@ -203,7 +196,7 @@ pub fn run(config: Config) -> Result<()> {
     let leaver = agent.clone();
     let leaving = thread::spawn(move || leaver.leave_at_the_end());
 
-    let slots = slots(config.concurrency);
+    let slots = slots(config.concurrency, cpus);
     let reporter = agent.clone();
 
     thread::spawn(move || reporter.report_usage(slots));

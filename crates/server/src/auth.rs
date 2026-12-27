@@ -1,8 +1,5 @@
 mod applications;
 mod body;
-mod nodes;
-mod registry;
-mod sessions;
 mod signature;
 #[cfg(test)]
 mod tests;
@@ -15,30 +12,23 @@ use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use synapse_core::accounts::{digest, BAD_NODE, REVOKED};
+use synapse_core::limits::Denied;
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
-use synapse_protocol::NODE_REVOKED;
 
 use crate::digest::digesting;
-use crate::limits::{Denied, REGISTER_BYTES};
 use crate::{address, App};
-use body::{body_limit, discard, receive, READ_START};
+use body::{body_limit, discard, receive, READ_START, REGISTER_BYTES};
 use signature::check_signature;
 
 pub use body::read_timeout;
-pub use registry::{write_private, Owner, Registry};
-pub use sessions::{digest, SESSION_SECS, SHARE_SECS};
 
 const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token");
 const NO_CLUSTER: Denied = (StatusCode::UNAUTHORIZED, "this server has no cluster with this token: create one with an email");
 const ENDED: Denied = (StatusCode::UNAUTHORIZED, "the session ended: sign in again");
 const NO_KEY: Denied = (StatusCode::UNAUTHORIZED, "this application key was revoked or never existed");
 const OWNER_ONLY: Denied = (StatusCode::FORBIDDEN, "only the owner manages the keys of applications");
-const BAD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this node is not admitted");
-const REVOKED: Denied = (StatusCode::UNAUTHORIZED, NODE_REVOKED);
-pub const BAD_LOGIN: Denied = (StatusCode::UNAUTHORIZED, "wrong email or password");
-const BAD_CODE: Denied = (StatusCode::UNAUTHORIZED, "this code was used or is too old: start again");
-pub const OWNED: Denied = (StatusCode::CONFLICT, "this cluster already has an owner");
 
 #[derive(Clone)]
 pub struct Caller {

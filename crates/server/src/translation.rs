@@ -7,12 +7,12 @@ use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use synapse_core::limits::Denied;
+use synapse_core::translation::{translate, Files, Options};
 use synapse_protocol::translation::{NewTranslation, TranslationInfo};
-use synapse_translate::{translate, Files, Options};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::auth::Caller;
-use crate::limits::Denied;
 use crate::App;
 
 const AT_ONCE: usize = 8;

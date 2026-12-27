@@ -233,7 +233,7 @@ fn adopt_installed() {
     let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
     let before = dirs.len();
 
-    for dir in crate::portable::root().map(|root| crate::portable::dirs(&root)).unwrap_or_default() {
+    for dir in synapse_core::nodes::root().map(|root| synapse_core::nodes::dirs(&root)).unwrap_or_default() {
         if !dirs.contains(&dir) {
             dirs.push(dir);
         }

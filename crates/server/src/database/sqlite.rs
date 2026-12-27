@@ -9,7 +9,7 @@ use rusqlite::{params_from_iter, Connection, Error, ErrorCode};
 use super::statement::statements;
 use super::value::{micros, Row, Value};
 use super::{failed, Failure};
-use crate::journal::Change;
+use synapse_core::journal::Change;
 
 /// Each one takes the file from the version of its index to the next.
 const MIGRATIONS: [&str; 6] = [

@@ -9,6 +9,9 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use bytes::Bytes;
 use futures_util::{stream, Stream};
+use synapse_core::jobs::NOT_LEASED;
+use synapse_core::journal;
+use synapse_core::limits::Denied;
 use synapse_link::wire::agent_server::{Agent, AgentServer};
 use synapse_link::wire::{
     read_request, work_reply, work_request, Answer, Attempt, Frame, Lease, LogPart, Offer, Output, Part, ReadRequest, Ready,
@@ -23,9 +26,8 @@ use tonic::{Code, Status, Streaming};
 
 use crate::auth::{self, Caller, Signed};
 use crate::leases::{self, HeartbeatQuery, OutputQuery};
-use crate::limits::Denied;
 use crate::logs::{self, LogQuery};
-use crate::{files, journal, tasks, App, NOT_LEASED};
+use crate::{files, tasks, App};
 
 /// An agent opens a new stream long before this.
 const STREAM_LIFE: Duration = Duration::from_secs(300);
@@ -213,11 +215,7 @@ impl Work {
 
             self.watched
                 .iter()
-                .filter(|(task, attempt)| {
-                    let task = cluster.and_then(|cluster| cluster.tasks.get(task));
-
-                    !task.is_some_and(|task| task.leased(&self.agent_id, *attempt))
-                })
+                .filter(|(task, attempt)| !cluster.is_some_and(|cluster| cluster.counts(*task, &self.agent_id, *attempt)))
                 .copied()
                 .collect()
         };

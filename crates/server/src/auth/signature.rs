@@ -1,10 +1,11 @@
 use axum::http::header;
 use axum::http::request::Parts;
 use axum::http::StatusCode;
+use synapse_core::accounts::BAD_NODE;
+use synapse_core::limits::Denied;
 use synapse_protocol::identity::{self, NONCE_HEADER, SIGNATURE_HEADER, TIME_HEADER};
 
-use super::{text, BAD_NODE};
-use crate::limits::Denied;
+use super::text;
 use crate::App;
 
 pub(super) const OLD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this agent is too old for the server: update it");
