@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Result};
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
-use reqwest::StatusCode;
+use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -426,19 +426,20 @@ impl Client {
     }
 
     pub fn drain(&self, key: &str) -> Result<()> {
-        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/drain"))))?;
+        self.send(self.http.post(self.address(&["nodes", key, "drain"])?))?;
 
         Ok(())
     }
 
     pub fn resume(&self, key: &str) -> Result<()> {
-        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/resume"))))?;
+        self.send(self.http.post(self.address(&["nodes", key, "resume"])?))?;
 
         Ok(())
     }
 
     pub fn revoke(&self, key: &str) -> Result<()> {
-        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/revoke"))))?;
+        self.send(self.http.post(self.address(&["nodes", key, "revoke"])?))?;
+
         Ok(())
     }
 
@@ -452,6 +453,23 @@ impl Client {
 
     fn url(&self, path: &str) -> String {
         format!("{}{}", self.base, path)
+    }
+
+    /// The address of a path whose parts may hold any character.
+    fn address(&self, parts: &[&str]) -> Result<Url> {
+        let mut url = Url::parse(&self.base)?;
+
+        url.path_segments_mut()
+            .map_err(|()| anyhow!("{} is not the address of a server", self.base))?
+            .pop_if_empty()
+            .push("v1")
+            .extend(parts);
+
+        Ok(url)
+    }
+
+    fn file(&self, task_id: u64, direction: &str, name: &str) -> Result<Url> {
+        self.address(&["tasks", &task_id.to_string(), direction, name])
     }
 
     fn transfer(&self, request: RequestBuilder) -> Result<Response> {
@@ -546,11 +564,8 @@ impl Client {
     }
 
     pub fn put_input(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {
-        self.transfer(
-            self.http
-                .put(self.url(&format!("/v1/tasks/{task_id}/inputs/{name}")))
-                .body(bytes),
-        )?;
+        self.transfer(self.http.put(self.file(task_id, "inputs", name)?).body(bytes))?;
+
         Ok(())
     }
 
@@ -577,10 +592,7 @@ impl Client {
 
     pub fn get_input(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
         Ok(self
-            .transfer(
-                self.http
-                    .get(self.url(&format!("/v1/tasks/{task_id}/inputs/{name}"))),
-            )?
+            .transfer(self.http.get(self.file(task_id, "inputs", name)?))?
             .bytes()?
             .to_vec())
     }
@@ -627,11 +639,8 @@ impl Client {
     }
 
     pub fn put_output(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {
-        self.transfer(
-            self.http
-                .put(self.url(&format!("/v1/tasks/{task_id}/outputs/{name}")))
-                .body(bytes),
-        )?;
+        self.transfer(self.http.put(self.file(task_id, "outputs", name)?).body(bytes))?;
+
         Ok(())
     }
 
@@ -646,10 +655,7 @@ impl Client {
 
     pub fn get_output(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
         Ok(self
-            .transfer(
-                self.http
-                    .get(self.url(&format!("/v1/tasks/{task_id}/outputs/{name}"))),
-            )?
+            .transfer(self.http.get(self.file(task_id, "outputs", name)?))?
             .bytes()?
             .to_vec())
     }
@@ -666,12 +672,13 @@ impl Client {
 
     pub fn workflow(&self, id: &str) -> Result<WorkflowInfo> {
         Ok(self
-            .send(self.http.get(self.url(&format!("/v1/workflows/{id}"))))?
+            .send(self.http.get(self.address(&["workflows", id])?))?
             .json()?)
     }
 
     pub fn cancel_workflow(&self, id: &str) -> Result<()> {
-        self.send(self.http.post(self.url(&format!("/v1/workflows/{id}/cancel"))))?;
+        self.send(self.http.post(self.address(&["workflows", id, "cancel"])?))?;
+
         Ok(())
     }
 
@@ -683,7 +690,21 @@ impl Client {
 
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {
         Ok(self
-            .send(self.http.get(self.url(&format!("/v1/jobs/{job_id}"))))?
+            .send(self.http.get(self.address(&["jobs", job_id])?))?
             .json()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_stays_one_part_of_the_address() {
+        let client = Client::new("https://host/synapse/", "").unwrap();
+        let path = |name: &str| client.file(7, "outputs", name).unwrap().to_string();
+
+        assert_eq!(path("re#port.txt"), "https://host/synapse/v1/tasks/7/outputs/re%23port.txt");
+        assert_eq!(path("a?b/c 100%"), "https://host/synapse/v1/tasks/7/outputs/a%3Fb%2Fc%20100%25");
     }
 }

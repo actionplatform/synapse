@@ -322,3 +322,45 @@ fn finished_jobs_expire() {
     assert_eq!(owner.job("job").unwrap().total, 0);
     assert_eq!(owner.cluster().unwrap().storage_bytes, 0);
 }
+
+#[test]
+fn a_file_keeps_a_name_with_the_marks_of_an_address() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+    let names = ["re#port.txt", "re?port.txt", "100%.txt", "a%20b.txt", "a b+c.txt", "ação.txt"];
+    let sha = owner.put_module(b"module".to_vec()).unwrap().sha;
+
+    let task = owner
+        .create_task(&NewTask {
+            input_names: names.map(String::from).to_vec(),
+            ..spec("job #1?", &sha)
+        })
+        .unwrap()
+        .task_id;
+
+    for name in names {
+        owner.put_input(task, name, name.into()).unwrap();
+    }
+
+    owner.ready(task).unwrap();
+
+    let assignment = worker.next(&id).unwrap().unwrap();
+
+    for name in names {
+        assert_eq!(worker.get_input(task, name).unwrap(), name.as_bytes());
+
+        worker.put_output(task, name, name.into()).unwrap();
+    }
+
+    finish(&worker, &id, &assignment).unwrap();
+
+    let mut sent = names.to_vec();
+    sent.sort();
+
+    assert_eq!(owner.job("job #1?").unwrap().tasks[0].outputs, sent);
+
+    for name in names {
+        assert_eq!(owner.get_output(task, name).unwrap(), name.as_bytes());
+    }
+}
