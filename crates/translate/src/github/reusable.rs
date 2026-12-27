@@ -14,19 +14,30 @@ use crate::shell::Values;
 use crate::unsupported::{refuse, Result};
 use crate::yaml;
 
-pattern!(
-    REMOTE,
-    r"^([0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+)/([^\n\r\x{2028}\x{2029}]+)@([^\n\r\x{2028}\x{2029}]+)$"
-);
+pattern!(REMOTE, r"^([0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+)/([^\n\r\x{2028}\x{2029}]+)@([^\n\r\x{2028}\x{2029}]+)$");
 
 pub fn reusable(translator: &mut Translator, target: &Target, group: &mut Group) -> Result<()> {
-    let Target { job, id, suffix, label, contexts, flow, needs } = target;
+    let Target {
+        job,
+        id,
+        suffix,
+        label,
+        contexts,
+        flow,
+        needs,
+    } = target;
     let uses = job.get("uses").map(Json::string).unwrap_or_default();
     let local = uses.strip_prefix("./");
 
     let (source, path) = match (local, REMOTE.captures(&uses)) {
         (Some(path), _) => (flow.source.clone(), path.to_string()),
-        (None, Some(found)) => (Source { repository: found[1].to_string(), reference: found[3].to_string() }, found[2].to_string()),
+        (None, Some(found)) => (
+            Source {
+                repository: found[1].to_string(),
+                reference: found[3].to_string(),
+            },
+            found[2].to_string(),
+        ),
         (None, None) => return refuse(format!("cannot read the reusable workflow \"{uses}\"")),
     };
 

@@ -15,7 +15,11 @@ pub struct Budget {
 
 impl Budget {
     pub fn new(what: &'static str) -> Self {
-        Budget { left: Rc::new(Cell::new(Some(MAX_WORK))), depth: Rc::default(), what }
+        Budget {
+            left: Rc::new(Cell::new(Some(MAX_WORK))),
+            depth: Rc::default(),
+            what,
+        }
     }
 
     pub fn left(&self) -> usize {

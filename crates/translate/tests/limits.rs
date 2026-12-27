@@ -1,12 +1,25 @@
 use std::collections::HashMap;
 
-use synapse_translate::{translate_github, translate_jenkins, Options, Translation};
+use synapse_translate::{translate_github, translate_jenkins, Options, Read, Translation};
 
-const FILES: [&str; 8] =
-    ["a0/action.yml", "a1/action.yml", "a2/action.yml", "a3/action.yml", "a4/action.yml", "a5/action.yml", "a6/action.yml", "a7/action.yml"];
+const FILES: [&str; 8] = [
+    "a0/action.yml",
+    "a1/action.yml",
+    "a2/action.yml",
+    "a3/action.yml",
+    "a4/action.yml",
+    "a5/action.yml",
+    "a6/action.yml",
+    "a7/action.yml",
+];
 
-fn options<'a>(read: &'a dyn Fn(&str, &str, &str) -> Result<Option<String>, String>) -> Options<'a> {
-    Options { repository: "acme/app".into(), reference: "main".into(), inputs: HashMap::new(), read }
+fn options(read: Read<'_>) -> Options<'_> {
+    Options {
+        repository: "acme/app".into(),
+        reference: "main".into(),
+        inputs: HashMap::new(),
+        read,
+    }
 }
 
 fn github(text: &str) -> Translation {
@@ -71,7 +84,9 @@ fn survives_outputs_nested_in_long_expressions() {
         let next = FILES.iter().position(|file| *file == path).map_or(8, |index| index + 1);
         let inner = if next == 8 { "{id: s, run: x, shell: bash}".to_string() } else { format!("{{id: s, uses: ./a{next}}}") };
 
-        Ok(Some(format!("outputs:\n  o:\n    value: \"${{{{ {long} }}}}\"\nruns:\n  using: composite\n  steps:\n    - {inner}\n")))
+        Ok(Some(format!(
+            "outputs:\n  o:\n    value: \"${{{{ {long} }}}}\"\nruns:\n  using: composite\n  steps:\n    - {inner}\n"
+        )))
     };
 
     let steps = format!("      - {{id: s, uses: ./a0}}\n      - run: \"${{{{ {long} }}}}\"");

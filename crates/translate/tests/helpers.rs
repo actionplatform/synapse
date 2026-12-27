@@ -47,7 +47,12 @@ fn check(name: &str, action: impl Fn(&str) -> Json) {
         let actual = action(&text.string());
 
         if actual.stringify(0) != expected.stringify(0) {
-            failures.push(format!("{}\n  expected {}\n  actual   {}", text.stringify(0), expected.stringify(0), actual.stringify(0)));
+            failures.push(format!(
+                "{}\n  expected {}\n  actual   {}",
+                text.stringify(0),
+                expected.stringify(0),
+                actual.stringify(0)
+            ));
         }
     }
 
@@ -76,7 +81,9 @@ fn expands_matrices() {
     check("matrices", |text| {
         let value = Json::parse(text).expect("a matrix");
 
-        attempt(matrices(&value, &Budget::new("workflow")).map(|rows| rows.into_iter().map(Json::Object).collect::<Vec<_>>().into()))
+        attempt(
+            matrices(&value, &Budget::new("workflow")).map(|rows| rows.into_iter().map(Json::Object).collect::<Vec<_>>().into()),
+        )
     });
 }
 
@@ -123,7 +130,8 @@ fn refuses_too_many_aliases() {
 fn refuses_keys_and_aliases_that_multiply() {
     let keys = |count: usize| format!("{}a: 1{}", "{".repeat(count), "}: 1".repeat(count));
     let empty = format!("a: &x []\nb: [{}]", vec!["*x"; 100].join(", "));
-    let chain: String = (1..5).map(|index| format!("b{index}: &b{index} {}*b{}{}\n", "[".repeat(60), index - 1, "]".repeat(60))).collect();
+    let chain: String =
+        (1..5).map(|index| format!("b{index}: &b{index} {}*b{}{}\n", "[".repeat(60), index - 1, "]".repeat(60))).collect();
 
     assert!(yaml::parse(&keys(3)).is_ok());
     assert!(yaml::parse(&keys(60)).is_err());

@@ -414,7 +414,11 @@ fn main() -> Result<()> {
 
             Ok(())
         }
-        Command::Token { server, email, token } => account::create(&server, email, token),
+        Command::Token {
+            server,
+            email,
+            token,
+        } => account::create(&server, email, token),
         Command::Login { server, email } => account::sign_in(&server, email),
         Command::Logout { connection } => {
             Client::new(&connection.server, &connection.token)?.sign_out()?;
@@ -469,7 +473,10 @@ fn main() -> Result<()> {
 
             Ok(())
         }
-        Command::Release { connection, task_id } => {
+        Command::Release {
+            connection,
+            task_id,
+        } => {
             Client::new(&connection.server, &connection.token)?.release(task_id)?;
             println!("released task {task_id}");
 
@@ -650,8 +657,7 @@ fn gen_images(out: &Path, count: usize, width: u32, height: u32) -> Result<()> {
 }
 
 fn is_hidden(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+    path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
 }
 
 /// A name that two jobs sent at the same moment do not share.
@@ -701,11 +707,8 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     let client = Client::new(&connection.server, &connection.token)?;
     let runs_on = &task.runs_on;
 
-    let available = client
-        .nodes()?
-        .iter()
-        .filter(|node| node.shell && (node.state == "online" || node.state == "busy"))
-        .any(|node| {
+    let available =
+        client.nodes()?.iter().filter(|node| node.shell && (node.state == "online" || node.state == "busy")).any(|node| {
             let has = |label: &String| node.labels.contains(label) || label.strip_prefix(NODE_PREFIX) == Some(&node.name);
 
             runs_on.iter().all(has)
@@ -790,12 +793,7 @@ fn submit(options: &SubmitArgs) -> Result<()> {
     for chunk in files.chunks(batch) {
         let names: Vec<String> = chunk
             .iter()
-            .map(|path| {
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .map(String::from)
-                    .ok_or_else(|| anyhow!("bad file name"))
-            })
+            .map(|path| path.file_name().and_then(|name| name.to_str()).map(String::from).ok_or_else(|| anyhow!("bad file name")))
             .collect::<Result<_>>()?;
 
         let task = client.create_task(&NewTask {
@@ -820,21 +818,12 @@ fn submit(options: &SubmitArgs) -> Result<()> {
         client.ready(task.task_id)?;
     }
 
-    println!(
-        "submitted {} files as {} tasks of up to {} ({job_id}, module {})",
-        files.len(),
-        sent,
-        batch,
-        &sha[..12]
-    );
+    println!("submitted {} files as {} tasks of up to {} ({job_id}, module {})", files.len(), sent, batch, &sha[..12]);
 
     let info = loop {
         let info = client.job(&job_id)?;
 
-        print!(
-            "\r{}/{} done, {} running, {} failed   ",
-            info.done, info.total, info.running, info.failed
-        );
+        print!("\r{}/{} done, {} running, {} failed   ", info.done, info.total, info.running, info.failed);
 
         std::io::stdout().flush()?;
 
@@ -850,12 +839,7 @@ fn submit(options: &SubmitArgs) -> Result<()> {
 
     for task in &info.tasks {
         if task.status != "done" {
-            println!(
-                "task {} {}: {}",
-                task.task_id,
-                task.status,
-                task.outcome.clone().unwrap_or_default()
-            );
+            println!("task {} {}: {}", task.task_id, task.status, task.outcome.clone().unwrap_or_default());
 
             if task.quarantined {
                 println!("  in quarantine: `synapse release {}` tries it again", task.task_id);
@@ -864,9 +848,7 @@ fn submit(options: &SubmitArgs) -> Result<()> {
             continue;
         }
 
-        let entry = per_agent
-            .entry(task.agent.clone().unwrap_or_else(|| "?".into()))
-            .or_default();
+        let entry = per_agent.entry(task.agent.clone().unwrap_or_else(|| "?".into())).or_default();
 
         entry.0 += 1;
         entry.1 += task.elapsed_ms.unwrap_or(0);
@@ -887,21 +869,10 @@ fn submit(options: &SubmitArgs) -> Result<()> {
     println!("\n{:<20} {:>6} {:>12}", "node", "tasks", "avg task");
 
     for (name, (tasks, total_ms)) in &per_agent {
-        println!(
-            "{:<20} {:>6} {:>10}ms",
-            name,
-            tasks,
-            total_ms / (*tasks as u64).max(1)
-        );
+        println!("{:<20} {:>6} {:>10}ms", name, tasks, total_ms / (*tasks as u64).max(1));
     }
 
-    println!(
-        "\n{} files in {}, wall {:.2}s ({:.1} img/s)",
-        results.len(),
-        out.display(),
-        wall,
-        files.len() as f64 / wall
-    );
+    println!("\n{} files in {}, wall {:.2}s ({:.1} img/s)", results.len(), out.display(), wall, files.len() as f64 / wall);
 
     if info.failed > 0 {
         bail!("{} tasks failed", info.failed);
@@ -964,18 +935,12 @@ mod tests {
             validated: false,
         };
         let out = Path::new("out");
-        let tasks = [
-            task(1, "done", &["report.txt", "a.png"]),
-            task(2, "done", &["Report.txt", "b.png"]),
-            task(3, "failed", &["a.png"]),
-        ];
+        let tasks =
+            [task(1, "done", &["report.txt", "a.png"]), task(2, "done", &["Report.txt", "b.png"]), task(3, "failed", &["a.png"])];
         let found = destinations(&tasks, out).unwrap();
         let paths: Vec<&Path> = found.iter().map(|(_, _, path)| path.as_path()).collect();
 
-        assert_eq!(
-            paths,
-            [out.join("task-1/report.txt"), out.join("a.png"), out.join("task-2/Report.txt"), out.join("b.png")]
-        );
+        assert_eq!(paths, [out.join("task-1/report.txt"), out.join("a.png"), out.join("task-2/Report.txt"), out.join("b.png")]);
         assert!(destinations(&[task(1, "done", &["../x"])], out).is_err());
     }
 

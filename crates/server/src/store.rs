@@ -8,7 +8,8 @@ use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use synapse_protocol::{
-    Assignment, JobInfo, NewTask, NodeLacks, RegisterRequest, Reputation, TaskDetail, TaskEvent, TaskInfo, LEASE_SECS, MAX_RETRIES,
+    Assignment, JobInfo, NewTask, NodeLacks, RegisterRequest, Reputation, TaskDetail, TaskEvent, TaskInfo, LEASE_SECS,
+    MAX_RETRIES,
 };
 use tokio::sync::Notify;
 
@@ -76,11 +77,7 @@ struct Trust {
 pub enum Status {
     Staging,
     Pending,
-    Leased {
-        agent: String,
-        attempt: u64,
-        expires: Instant,
-    },
+    Leased { agent: String, attempt: u64, expires: Instant },
     Done,
     Failed,
 }
@@ -109,7 +106,12 @@ impl Status {
 
 /// The memory a specification takes. Each text of its lists costs more than the bytes the client sent.
 fn spec_size(spec: &NewTask, sent: u64) -> u64 {
-    let texts = spec.args.len() + spec.input_names.len() + spec.runs_on.len() + spec.avoid.len() + spec.tolerates.len() + 2 * spec.env.len();
+    let texts = spec.args.len()
+        + spec.input_names.len()
+        + spec.runs_on.len()
+        + spec.avoid.len()
+        + spec.tolerates.len()
+        + 2 * spec.env.len();
 
     sent + TEXT_BYTES * texts as u64
 }
@@ -288,12 +290,7 @@ impl Task {
     }
 
     fn size(&self) -> u64 {
-        let files: u64 = self
-            .inputs
-            .iter()
-            .chain(&self.outputs)
-            .map(|(name, bytes)| file_size(name, bytes))
-            .sum();
+        let files: u64 = self.inputs.iter().chain(&self.outputs).map(|(name, bytes)| file_size(name, bytes)).sum();
 
         let events: u64 = self
             .events
@@ -305,7 +302,12 @@ impl Task {
             })
             .sum();
 
-        ITEM_BYTES + self.spec_bytes + files + events + self.live.len() as u64 + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
+        ITEM_BYTES
+            + self.spec_bytes
+            + files
+            + events
+            + self.live.len() as u64
+            + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
     }
 }
 
@@ -454,10 +456,7 @@ impl Cluster {
     }
 
     pub fn running(&self, agent_id: &str) -> usize {
-        self.tasks
-            .values()
-            .filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id))
-            .count()
+        self.tasks.values().filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id)).count()
     }
 
     pub fn owns(&self, key: Option<&str>, agent_id: &str) -> bool {
@@ -680,12 +679,7 @@ impl Cluster {
 
     /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and ends the attempts it holds.
     pub fn expel(&mut self, key: &str, delay: Duration) {
-        let gone: Vec<String> = self
-            .agents
-            .iter()
-            .filter(|(_, agent)| agent.key == key)
-            .map(|(id, _)| id.clone())
-            .collect();
+        let gone: Vec<String> = self.agents.iter().filter(|(_, agent)| agent.key == key).map(|(id, _)| id.clone()).collect();
 
         let mut changed = Vec::new();
 
@@ -944,10 +938,7 @@ impl Cluster {
     }
 
     pub fn ran_on(&self, job: &history::JobStat, node: &str) -> bool {
-        job.tasks
-            .iter()
-            .filter_map(|id| self.tasks.get(id))
-            .any(|task| self.node_of(task).as_deref() == Some(node))
+        job.tasks.iter().filter_map(|id| self.tasks.get(id)).any(|task| self.node_of(task).as_deref() == Some(node))
     }
 
     pub fn task_of(&self, job: &str, id: u64) -> Option<TaskInfo> {
@@ -1064,9 +1055,7 @@ impl Store {
     }
 
     pub fn open(&mut self, id: &str) -> &mut Cluster {
-        self.clusters
-            .entry(id.to_string())
-            .or_insert_with(|| Cluster::new(id, &self.journal))
+        self.clusters.entry(id.to_string()).or_insert_with(|| Cluster::new(id, &self.journal))
     }
 
     pub fn restore_cluster(&mut self, id: &str, next_task: u64) {
@@ -1283,13 +1272,7 @@ impl Store {
             used,
         });
 
-        cluster.modules.insert(
-            sha.to_string(),
-            Module {
-                bytes,
-                used,
-            },
-        );
+        cluster.modules.insert(sha.to_string(), Module { bytes, used });
         cluster.recount();
 
         Ok(())

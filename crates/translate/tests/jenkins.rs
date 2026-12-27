@@ -50,7 +50,9 @@ fn rendered(translation: &Translation) -> Json {
     let value = Json::parse(&serde_json::to_string(translation).expect("JSON")).expect("JSON");
     let plan = field(&value, "plan").expect("a plan");
     let part = |name: &str| field(plan, name).expect("a field");
-    let note = |note: &Json| format!("{}: {}", field(note, "level").expect("a level").string(), field(note, "message").expect("a message").string());
+    let note = |note: &Json| {
+        format!("{}: {}", field(note, "level").expect("a level").string(), field(note, "message").expect("a message").string())
+    };
 
     let short: Object = [
         ("stages", items(part("stages")).iter().map(stage).collect::<Vec<_>>().into()),

@@ -28,9 +28,7 @@ fn only_the_lease_holder_writes_and_only_the_cluster_reads() {
     let (other, other_id) = agent(&base, &owner);
     let (intruder, intruder_id) = agent(&base, &stranger);
 
-    let assignment = std::iter::from_fn(|| worker.next(&id).unwrap())
-        .find(|assignment| assignment.task_id == task)
-        .unwrap();
+    let assignment = std::iter::from_fn(|| worker.next(&id).unwrap()).find(|assignment| assignment.task_id == task).unwrap();
     let attempt = assignment.attempt_id;
 
     worker.append_log(task, &id, attempt, 0, b"first ".to_vec()).unwrap();

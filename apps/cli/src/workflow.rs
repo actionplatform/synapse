@@ -212,9 +212,7 @@ fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
 }
 
 fn too_old(error: anyhow::Error) -> anyhow::Error {
-    let missing = error
-        .downcast_ref::<Rejected>()
-        .is_some_and(|rejected| matches!(rejected.status.as_u16(), 404 | 405));
+    let missing = error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 404 | 405));
 
     if missing {
         return anyhow!("this server cannot run workflows: update it to the version of this command");
@@ -284,7 +282,12 @@ fn follow(client: &Client, id: &str) -> Result<()> {
 }
 
 fn needs_first(stages: &[StageInfo]) -> Vec<&StageInfo> {
-    fn place<'a>(stage: &'a StageInfo, stages: &'a [StageInfo], placed: &mut BTreeSet<&'a str>, ordered: &mut Vec<&'a StageInfo>) {
+    fn place<'a>(
+        stage: &'a StageInfo,
+        stages: &'a [StageInfo],
+        placed: &mut BTreeSet<&'a str>,
+        ordered: &mut Vec<&'a StageInfo>,
+    ) {
         if !placed.insert(&stage.name) {
             return;
         }
@@ -362,7 +365,8 @@ mod tests {
 
     #[test]
     fn joins_steps_into_one_script() {
-        let workflow = parse("jobs:\n  a:\n    steps:\n      - run: echo 1\n      - run: |\n          echo 2\n          echo 3\n").unwrap();
+        let workflow =
+            parse("jobs:\n  a:\n    steps:\n      - run: echo 1\n      - run: |\n          echo 2\n          echo 3\n").unwrap();
 
         assert_eq!(workflow.jobs["a"].script(), "echo 1 && echo 2 && echo 3");
     }
@@ -381,7 +385,10 @@ mod tests {
 
         assert_eq!((sent[0].name.as_str(), sent[0].shards, sent[0].memory_mb, sent[0].retries), ("a", 3, 1024, None));
         assert_eq!(sent[0].runs_on, ["docker"]);
-        assert_eq!((sent[1].needs.as_slice(), sent[1].retries, sent[1].timeout_secs), (["a".to_string()].as_slice(), Some(1), 3600));
+        assert_eq!(
+            (sent[1].needs.as_slice(), sent[1].retries, sent[1].timeout_secs),
+            (["a".to_string()].as_slice(), Some(1), 3600)
+        );
     }
 
     #[test]
@@ -431,7 +438,8 @@ mod tests {
             shards_done: 1,
             shards_failed: 0,
         };
-        let stages = [stage("after", &["shard"]), stage("last", &["after", "shard"]), stage("shard", &["start"]), stage("start", &[])];
+        let stages =
+            [stage("after", &["shard"]), stage("last", &["after", "shard"]), stage("shard", &["start"]), stage("start", &[])];
         let names: Vec<&str> = needs_first(&stages).iter().map(|stage| stage.name.as_str()).collect();
 
         assert_eq!(names, ["start", "shard", "after", "last"]);
@@ -444,7 +452,8 @@ mod tests {
 
     #[test]
     fn rejects_cycles() {
-        let text = "jobs:\n  a:\n    needs: b\n    steps:\n      - run: echo\n  b:\n    needs: [a]\n    steps:\n      - run: echo\n";
+        let text =
+            "jobs:\n  a:\n    needs: b\n    steps:\n      - run: echo\n  b:\n    needs: [a]\n    steps:\n      - run: echo\n";
 
         assert!(parse(text).is_err());
     }

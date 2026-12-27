@@ -15,7 +15,15 @@ pub fn in_directory(translator: &mut Translator, call: &Call, job: usize, contex
 
     translator.push(job, format!("mkdir -p {}", workspace_path(&directory)));
 
-    run_steps(translator, call.statements(), job, &Context { directory, ..context.clone() })
+    run_steps(
+        translator,
+        call.statements(),
+        job,
+        &Context {
+            directory,
+            ..context.clone()
+        },
+    )
 }
 
 pub fn with_environment(translator: &mut Translator, call: &Call, job: usize, context: &Context) -> Result<()> {

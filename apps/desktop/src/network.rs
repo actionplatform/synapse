@@ -47,8 +47,7 @@ pub struct Interface {
 fn is_virtual(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
 
-    VIRTUAL_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
-        || VIRTUAL_WORDS.iter().any(|word| name.contains(word))
+    VIRTUAL_PREFIXES.iter().any(|prefix| name.starts_with(prefix)) || VIRTUAL_WORDS.iter().any(|word| name.contains(word))
 }
 
 pub fn lan_addresses(interfaces: &[Interface]) -> Vec<Ipv4Addr> {

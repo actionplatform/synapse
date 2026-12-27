@@ -27,14 +27,7 @@ pub struct Script<'a> {
 
 /// Runs until the script ends, the time is over, the agent stops or `lost` is set, because the server took the task
 /// back.
-pub fn run(
-    script: &Script,
-    dir: &Path,
-    log: &Path,
-    timeout: Duration,
-    lost: &AtomicBool,
-    signal: &Signal,
-) -> Result<String> {
+pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &AtomicBool, signal: &Signal) -> Result<String> {
     if !signal.hold() {
         return Ok(STOPPED.to_string());
     }
@@ -53,11 +46,7 @@ pub fn run(
     prepare(dir);
     isolate(&mut command);
 
-    command
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(file.try_clone()?)
-        .stderr(file);
+    command.current_dir(dir).stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
 
     let mut child = command.spawn()?;
     let tree = Tree::of(&child);
@@ -94,11 +83,7 @@ pub fn run(
                 let mut remove = Command::new("docker");
                 hide(&mut remove);
 
-                let _ = remove
-                    .args(["rm", "-f", &script.container])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
+                let _ = remove.args(["rm", "-f", &script.container]).stdout(Stdio::null()).stderr(Stdio::null()).status();
             }
 
             return Ok(outcome.to_string());
@@ -189,16 +174,10 @@ pub fn posix(line: &str) -> Result<Command> {
 /// Looks beside the agent first, then in the PATH.
 #[cfg(windows)]
 fn program(name: &str) -> Option<PathBuf> {
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|path| path.parent().map(Path::to_path_buf));
+    let beside = std::env::current_exe().ok().and_then(|path| path.parent().map(Path::to_path_buf));
     let path = std::env::var_os("PATH").unwrap_or_default();
 
-    beside
-        .into_iter()
-        .chain(std::env::split_paths(&path))
-        .map(|dir| dir.join(name))
-        .find(|file| file.is_file())
+    beside.into_iter().chain(std::env::split_paths(&path)).map(|dir| dir.join(name)).find(|file| file.is_file())
 }
 
 #[cfg(unix)]
@@ -262,9 +241,7 @@ impl Tree {
     }
 
     fn kill(&self, child: &mut Child) {
-        let _ = Command::new("kill")
-            .args(["-KILL", "--", &format!("-{}", child.id())])
-            .status();
+        let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
 
         let _ = child.kill();
         let _ = child.wait();
@@ -300,11 +277,7 @@ impl Tree {
         let mut taskkill = Command::new("taskkill");
         hide(&mut taskkill);
 
-        let _ = taskkill
-            .args(["/T", "/F", "/PID", &child.id().to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        let _ = taskkill.args(["/T", "/F", "/PID", &child.id().to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
 
         if let Some(job) = &self.0 {
             unsafe { TerminateJobObject(job.as_raw_handle(), 1) };
@@ -330,10 +303,8 @@ mod tests {
     fn execute(name: &str, line: &str, shell: Option<&str>, timeout_secs: u64) -> (String, String) {
         let dir = work(name);
         let log = std::env::temp_dir().join(format!("synapse-shell-{}-{name}.log", std::process::id()));
-        let env = BTreeMap::from([
-            ("SYNAPSE_SHARD".to_string(), "2".to_string()),
-            ("SYNAPSE_SHARDS".to_string(), "4".to_string()),
-        ]);
+        let env =
+            BTreeMap::from([("SYNAPSE_SHARD".to_string(), "2".to_string()), ("SYNAPSE_SHARDS".to_string(), "4".to_string())]);
         let script = Script {
             line,
             image: None,
@@ -369,11 +340,7 @@ mod tests {
 
     #[test]
     fn expands_variables() {
-        check(
-            "variables",
-            "echo \"shard $SYNAPSE_SHARD/${SYNAPSE_SHARDS} $((SYNAPSE_SHARD * 3))\"",
-            "shard 2/4 6",
-        );
+        check("variables", "echo \"shard $SYNAPSE_SHARD/${SYNAPSE_SHARDS} $((SYNAPSE_SHARD * 3))\"", "shard 2/4 6");
     }
 
     #[test]
@@ -389,22 +356,10 @@ mod tests {
 
     #[test]
     fn runs_the_usual_tools() {
-        check(
-            "text",
-            "echo 'one two' | grep -E 'o.e' | sed 's/two/2/' | awk '{print $2, $1}'",
-            "2 one",
-        );
-        check(
-            "files",
-            "mkdir -p d/e && touch d/e/a.txt && find d -name '*.txt' | xargs -n1 basename",
-            "a.txt",
-        );
+        check("text", "echo 'one two' | grep -E 'o.e' | sed 's/two/2/' | awk '{print $2, $1}'", "2 one");
+        check("files", "mkdir -p d/e && touch d/e/a.txt && find d -name '*.txt' | xargs -n1 basename", "a.txt");
         check("null", "echo hidden > /dev/null && echo seen", "seen");
-        check(
-            "tmp",
-            "f=/tmp/synapse-check-$$ && echo kept > $f && cat $f && rm $f",
-            "kept",
-        );
+        check("tmp", "f=/tmp/synapse-check-$$ && echo kept > $f && cat $f && rm $f", "kept");
         check("gzip", "echo packed > g && gzip g && gunzip g.gz && cat g", "packed");
     }
 
@@ -538,10 +493,7 @@ mod tests {
         assert!(args.windows(2).any(|pair| pair == ["-e", "CERT"]));
         assert!(!args.iter().any(|arg| arg.contains("s3cret") || arg.contains("lines")));
         assert_eq!(given, ["CERT"]);
-        assert_eq!(
-            fs::read_to_string(&file).unwrap(),
-            "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\nPATH=/app/bin\n"
-        );
+        assert_eq!(fs::read_to_string(&file).unwrap(), "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\nPATH=/app/bin\n");
 
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_file(&file);

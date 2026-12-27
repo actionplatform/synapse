@@ -37,7 +37,10 @@ impl<'a> Translator<'a> {
             sources: IndexSet::new(),
             checkout: false,
             options,
-            root: Source { repository: trim(&options.repository).to_string(), reference: trim(&options.reference).to_string() },
+            root: Source {
+                repository: trim(&options.repository).to_string(),
+                reference: trim(&options.reference).to_string(),
+            },
             workflow,
             files: HashMap::new(),
         }

@@ -5,7 +5,8 @@ use super::types::{Sections, Stage};
 use crate::groovy::{literal, Call, Statement};
 use crate::unsupported::{Failure, Result};
 
-pub const PIPELINE: [&str; 9] = ["agent", "stages", "environment", "options", "parameters", "triggers", "tools", "post", "libraries"];
+pub const PIPELINE: [&str; 9] =
+    ["agent", "stages", "environment", "options", "parameters", "triggers", "tools", "post", "libraries"];
 
 const MAX_NAME: usize = 4096;
 
@@ -35,7 +36,11 @@ fn read_stage(call: &Call) -> Result<Stage> {
 
     let sections = read_sections(call.statements(), &STAGE, &format!("the stage \"{name}\""))?;
 
-    Ok(Stage { title: format!("Stage \"{name}\""), name, sections })
+    Ok(Stage {
+        title: format!("Stage \"{name}\""),
+        name,
+        sections,
+    })
 }
 
 pub fn stage_list(section: Option<&Rc<Call>>, place: &str) -> Result<Vec<Stage>> {
@@ -52,7 +57,9 @@ pub fn stage_list(section: Option<&Rc<Call>>, place: &str) -> Result<Vec<Stage>>
 pub fn owns_agent(stage: &Stage) -> Result<bool> {
     let cells = stage.sections.get("matrix");
 
-    if stage.sections.contains_key("agent") || cells.is_some_and(|cells| calls(cells.statements()).any(|item| item.name == "agent")) {
+    if stage.sections.contains_key("agent")
+        || cells.is_some_and(|cells| calls(cells.statements()).any(|item| item.name == "agent"))
+    {
         return Ok(true);
     }
 

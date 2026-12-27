@@ -15,11 +15,7 @@ pub fn container_image(image: &str) -> String {
 }
 
 pub fn exportable(values: &Values) -> Vec<String> {
-    values
-        .iter()
-        .filter(|(name, _)| is_identifier(name))
-        .map(|(name, value)| format!("export {name}={}", value.word()))
-        .collect()
+    values.iter().filter(|(name, _)| is_identifier(name)).map(|(name, value)| format!("export {name}={}", value.word())).collect()
 }
 
 pub fn script_lines(file: &str, content: &str, exports: &[String], directory: &str, line: &str) -> Vec<String> {

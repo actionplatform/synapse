@@ -125,7 +125,12 @@ impl Parser {
 
             let args = if self.is("}") || self.token().first { Vec::new() } else { vec![self.unnamed()?] };
 
-            return Ok(call(Call { name: text, args, line, ..Call::default() }));
+            return Ok(call(Call {
+                name: text,
+                args,
+                line,
+                ..Call::default()
+            }));
         }
 
         if text == "if" && self.is_at("(", 1) {
@@ -146,13 +151,20 @@ impl Parser {
     }
 
     fn unnamed(&mut self) -> Result<Argument> {
-        Ok(Argument { name: None, value: Rc::new(self.expression()?) })
+        Ok(Argument {
+            name: None,
+            value: Rc::new(self.expression()?),
+        })
     }
 
     fn nameless(&mut self, line: usize) -> Result<Statement> {
         let args = vec![self.unnamed()?];
 
-        Ok(call(Call { args, line, ..Call::default() }))
+        Ok(call(Call {
+            args,
+            line,
+            ..Call::default()
+        }))
     }
 
     fn choice(&mut self, line: usize) -> Result<Statement> {
@@ -169,7 +181,10 @@ impl Parser {
 
         let no = if other { self.body()? } else { Vec::new() };
 
-        Ok(Statement::If { branch: Rc::new(Branch { test, yes, no }), line })
+        Ok(Statement::If {
+            branch: Rc::new(Branch { test, yes, no }),
+            line,
+        })
     }
 
     fn follows(&self, symbols: &[&str]) -> bool {
@@ -193,7 +208,11 @@ impl Parser {
         }
 
         if self.accept("=") {
-            return Ok(Statement::Assign { name, value: Rc::new(self.expression()?), line });
+            return Ok(Statement::Assign {
+                name,
+                value: Rc::new(self.expression()?),
+                line,
+            });
         }
 
         if self.follows(&OPERATORS) || (!single && self.follows(&["["])) {
@@ -229,7 +248,13 @@ impl Parser {
             (Some(self.block()?), None)
         };
 
-        Ok(call(Call { name, args, block, broken, line }))
+        Ok(call(Call {
+            name,
+            args,
+            block,
+            broken,
+            line,
+        }))
     }
 }
 

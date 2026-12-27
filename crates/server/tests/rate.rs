@@ -83,15 +83,7 @@ fn nodes_keep_polling_when_the_admin_is_refused() {
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
 
-    let ask = || {
-        Http::new()
-            .get(format!("{base}/v1/nodes"))
-            .bearer_auth(owner.token())
-            .send()
-            .unwrap()
-            .status()
-            .as_u16()
-    };
+    let ask = || Http::new().get(format!("{base}/v1/nodes")).bearer_auth(owner.token()).send().unwrap().status().as_u16();
 
     assert!((0..40).any(|_| ask() == 503));
 

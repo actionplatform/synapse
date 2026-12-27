@@ -198,7 +198,9 @@ fn binary(translator: &mut Translator, operator: &str, left: Value, second: &Exp
 fn method(translator: &mut Translator, target: &Expression, args: &[Argument], context: &Context) -> Result<Value> {
     let (target, name) = match target {
         Expression::Member(target, name) => (target, name.as_str()),
-        Expression::Name(name) if name == "credentials" => return refuse("credentials() has no value: Synapse keeps no credentials"),
+        Expression::Name(name) if name == "credentials" => {
+            return refuse("credentials() has no value: Synapse keeps no credentials")
+        }
         Expression::Name(name) => return refuse(format!("{name}() gives a value of Jenkins, which is not supported")),
         _ => return refuse("scripted code is not supported"),
     };
@@ -232,7 +234,12 @@ fn method(translator: &mut Translator, target: &Expression, args: &[Argument], c
     })
 }
 
-pub fn constant(translator: &mut Translator, expression: Option<&Rc<Expression>>, context: &Context, what: &str) -> Result<String> {
+pub fn constant(
+    translator: &mut Translator,
+    expression: Option<&Rc<Expression>>,
+    context: &Context,
+    what: &str,
+) -> Result<String> {
     let Some(expression) = expression else {
         return Ok(String::new());
     };

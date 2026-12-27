@@ -46,7 +46,14 @@ pub fn tokenize(source: &str, line: usize, level: usize) -> Result<Vec<Token>> {
         return Err(Failure::at("the texts are nested too deep", line));
     }
 
-    let mut reader = Reader { source, position: 0, line, first: true, level, tokens: Vec::new() };
+    let mut reader = Reader {
+        source,
+        position: 0,
+        line,
+        first: true,
+        level,
+        tokens: Vec::new(),
+    };
 
     while reader.step()? {}
 
@@ -72,7 +79,14 @@ impl<'a> Reader<'a> {
     }
 
     fn push(&mut self, kind: Kind, text: &str) {
-        self.tokens.push(Token { kind, text: text.to_string(), parts: Vec::new(), size: Size::default(), line: self.line, first: self.first });
+        self.tokens.push(Token {
+            kind,
+            text: text.to_string(),
+            parts: Vec::new(),
+            size: Size::default(),
+            line: self.line,
+            first: self.first,
+        });
         self.first = false;
     }
 
@@ -91,8 +105,8 @@ impl<'a> Reader<'a> {
             self.position += letter.len_utf8();
         } else if rest.starts_with("//") || (rest.starts_with("#!") && self.position == 0) {
             self.position += rest.find('\n').unwrap_or(rest.len());
-        } else if rest.starts_with("/*") {
-            let Some(end) = rest[2..].find("*/") else {
+        } else if let Some(comment) = rest.strip_prefix("/*") {
+            let Some(end) = comment.find("*/") else {
                 return Err(Failure::at("a comment is not closed", self.line));
             };
 
@@ -186,7 +200,14 @@ impl<'a> Reader<'a> {
         }
 
         self.position += end.len();
-        self.tokens.push(Token { kind: Kind::Text, text: String::new(), parts, size: total, line: started, first: self.first });
+        self.tokens.push(Token {
+            kind: Kind::Text,
+            text: String::new(),
+            parts,
+            size: total,
+            line: started,
+            first: self.first,
+        });
         self.first = false;
 
         Ok(())

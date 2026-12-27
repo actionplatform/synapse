@@ -41,7 +41,12 @@ struct Parser<'a> {
 
 pub fn parse(text: &str) -> Result<Node> {
     let tokens = tokenize(text)?;
-    let mut parser = Parser { text: trim(text), tokens, position: 0, depth: 0 };
+    let mut parser = Parser {
+        text: trim(text),
+        tokens,
+        position: 0,
+        depth: 0,
+    };
     let tree = parser.expression()?;
 
     if parser.position < parser.tokens.len() {

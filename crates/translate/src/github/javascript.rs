@@ -8,7 +8,13 @@ use crate::shell::quote;
 use crate::unsupported::Result;
 
 pub fn run_javascript(translator: &mut Translator, step: &Step, build: &mut Build, action: &Action, version: f64) -> Result<()> {
-    let Action { runs, base, fetch, inner, .. } = action;
+    let Action {
+        runs,
+        base,
+        fetch,
+        inner,
+        ..
+    } = action;
 
     build.count += 1;
 

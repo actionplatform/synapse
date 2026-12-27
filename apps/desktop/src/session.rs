@@ -275,11 +275,7 @@ impl Session {
 
     /// `known` is the token of a cluster that already exists, which may have no owner.
     fn launch_server(&self, shared: bool, known: Option<&str>) -> Result<Active> {
-        let host = if shared {
-            Ipv4Addr::UNSPECIFIED
-        } else {
-            Ipv4Addr::LOCALHOST
-        };
+        let host = if shared { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
         let listener = TcpListener::bind((host, self.port))
             .with_context(|| format!("could not open port {}; another server may be using it", self.port))?;
         let port = listener.local_addr()?.port();
@@ -364,11 +360,7 @@ impl Session {
     pub fn state(&self) -> State {
         let (mode, token, agent) = match &self.active {
             Active::Nothing => (None, None, None),
-            Active::Server(_) => (
-                Some(Mode::Server),
-                self.settings.server.as_ref().map(|server| server.token.clone()),
-                None,
-            ),
+            Active::Server(_) => (Some(Mode::Server), self.settings.server.as_ref().map(|server| server.token.clone()), None),
             Active::Agent(control) => {
                 let status = control.status();
                 let agent = self.settings.agent.as_ref();

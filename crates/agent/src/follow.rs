@@ -87,7 +87,5 @@ pub fn taken_back(error: &anyhow::Error) -> bool {
 
 /// A server without live logs answers 403, 404 or 405; 409 means the lease is gone.
 fn refused(error: &anyhow::Error) -> bool {
-    error
-        .downcast_ref::<Rejected>()
-        .is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 404 | 405 | 409))
+    error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 404 | 405 | 409))
 }

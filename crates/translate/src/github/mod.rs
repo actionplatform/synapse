@@ -43,10 +43,18 @@ pub fn translate_github(text: &str, options: &Options) -> Translation {
 
 fn first_line(failure: Failure) -> Failure {
     match failure {
-        Failure::Broken { message, line, column } => {
+        Failure::Broken {
+            message,
+            line,
+            column,
+        } => {
             let message = message.split('\n').next().unwrap_or_default().to_string();
 
-            Failure::Broken { message, line, column }
+            Failure::Broken {
+                message,
+                line,
+                column,
+            }
         }
         other => other,
     }
@@ -85,7 +93,9 @@ pub fn plan(text: &str, options: &Options) -> Result<Plan> {
 
     run_jobs(&mut translator, &doc, &flow)?;
 
-    for (name, source) in [("sy_setup_python", "uv and Python, from github.com/astral-sh"), ("sy_setup_node", "Node.js, from nodejs.org")] {
+    for (name, source) in
+        [("sy_setup_python", "uv and Python, from github.com/astral-sh"), ("sy_setup_node", "Node.js, from nodejs.org")]
+    {
         let definition = format!("{name}() {{");
 
         if translator.stages.iter().any(|(_, stage)| stage.command.contains(&definition)) {

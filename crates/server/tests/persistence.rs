@@ -2,7 +2,9 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{admin, agent, credentials, database, enroll, finish, machine, node, query, spec, sqlite, status, submit, Server, PASSWORD};
+use common::{
+    admin, agent, credentials, database, enroll, finish, machine, node, query, spec, sqlite, status, submit, Server, PASSWORD,
+};
 use synapse_protocol::{cluster, Client, NewTask};
 use synapse_server::{Limits, Options, Storage};
 

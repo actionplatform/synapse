@@ -8,11 +8,19 @@ pub type Result<T> = std::result::Result<T, Failure>;
 
 impl Failure {
     pub fn broken(message: impl Into<String>) -> Self {
-        Failure::Broken { message: message.into(), line: None, column: None }
+        Failure::Broken {
+            message: message.into(),
+            line: None,
+            column: None,
+        }
     }
 
     pub fn at(message: impl Into<String>, line: usize) -> Self {
-        Failure::Broken { message: message.into(), line: Some(line), column: None }
+        Failure::Broken {
+            message: message.into(),
+            line: Some(line),
+            column: None,
+        }
     }
 
     pub fn message(&self) -> &str {

@@ -154,7 +154,8 @@ impl Json {
             Json::String(text) => text.clone(),
             Json::Object(_) => "[object Object]".to_string(),
             Json::Array(items) => {
-                let items: Vec<String> = items.iter().map(|item| if matches!(item, Json::Null) { String::new() } else { item.coerced() }).collect();
+                let items: Vec<String> =
+                    items.iter().map(|item| if matches!(item, Json::Null) { String::new() } else { item.coerced() }).collect();
 
                 items.join(",")
             }
@@ -256,7 +257,10 @@ pub fn radix_number(digits: &str, radix: u32) -> f64 {
         return f64::NAN;
     }
 
-    digits.chars().try_fold(0.0, |total, digit| Some(total * f64::from(radix) + f64::from(digit.to_digit(radix)?))).unwrap_or(f64::NAN)
+    digits
+        .chars()
+        .try_fold(0.0, |total, digit| Some(total * f64::from(radix) + f64::from(digit.to_digit(radix)?)))
+        .unwrap_or(f64::NAN)
 }
 
 pub fn parse_number(text: &str) -> f64 {
@@ -298,7 +302,13 @@ fn write(value: &Json, layout: Layout, depth: usize, out: &mut String) {
     }
 }
 
-fn write_list<'a>(items: impl Iterator<Item = (Option<&'a String>, &'a Json)>, [open, close]: [char; 2], layout: Layout, depth: usize, out: &mut String) {
+fn write_list<'a>(
+    items: impl Iterator<Item = (Option<&'a String>, &'a Json)>,
+    [open, close]: [char; 2],
+    layout: Layout,
+    depth: usize,
+    out: &mut String,
+) {
     let Layout { indent, limit } = layout;
 
     let line = |depth: usize, out: &mut String| {

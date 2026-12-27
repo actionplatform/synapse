@@ -38,10 +38,7 @@ const BAD_REQUEST: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "the request is n
 const BAD_EMAIL: Denied = (StatusCode::BAD_REQUEST, "this is not an email address");
 const BAD_PASSWORD: Denied = (StatusCode::BAD_REQUEST, "the password needs 12 to 256 characters");
 const BAD_LINK: Denied = (StatusCode::BAD_REQUEST, "this link was used or is too old: ask for another");
-const NO_MAIL: Denied = (
-    StatusCode::NOT_IMPLEMENTED,
-    "this server sends no email: run `synapse reset-password` on its machine",
-);
+const NO_MAIL: Denied = (StatusCode::NOT_IMPLEMENTED, "this server sends no email: run `synapse reset-password` on its machine");
 
 static NOBODY: LazyLock<String> = LazyLock::new(|| hash("nobody").unwrap_or_default());
 
@@ -104,10 +101,7 @@ impl Accounts {
 
     /// Hashing takes much memory and time on purpose, so few run at once.
     async fn slowly<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Result<T, Denied> {
-        let _turn = tokio::time::timeout(HASH_WAIT, self.hashes.acquire())
-            .await
-            .map_err(|_| BUSY)?
-            .map_err(|_| BUSY)?;
+        let _turn = tokio::time::timeout(HASH_WAIT, self.hashes.acquire()).await.map_err(|_| BUSY)?.map_err(|_| BUSY)?;
 
         tokio::task::spawn_blocking(work).await.map_err(|_| BROKEN)
     }
@@ -135,10 +129,7 @@ fn matches(password: &str, hash: &str) -> bool {
 pub fn write_local_key(path: &Path) -> Option<String> {
     let key = cluster::random();
 
-    let written = path
-        .parent()
-        .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|()| auth::write_private(path, key.as_bytes()));
+    let written = path.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| auth::write_private(path, key.as_bytes()));
 
     match written {
         Ok(()) => Some(key),
@@ -259,17 +250,10 @@ struct NewPassword {
     password: String,
 }
 
-pub async fn change(
-    State(app): State<App>,
-    Extension(caller): Extension<Caller>,
-    body: Bytes,
-) -> Result<StatusCode, Denied> {
+pub async fn change(State(app): State<App>, Extension(caller): Extension<Caller>, body: Bytes) -> Result<StatusCode, Denied> {
     let request: NewPassword = read(&body)?;
     let password = new_password(request.password)?;
-    let owner = app
-        .registry
-        .owner(&caller.cluster)
-        .ok_or((StatusCode::CONFLICT, "this cluster has no owner"))?;
+    let owner = app.registry.owner(&caller.cluster).ok_or((StatusCode::CONFLICT, "this cluster has no owner"))?;
 
     check(&app, &owner.email, request.current).await.map_err(|denied| match denied {
         BAD_LOGIN => (StatusCode::FORBIDDEN, "the current password is wrong"),
@@ -346,10 +330,7 @@ pub async fn reset_here(State(app): State<App>, headers: HeaderMap, body: Bytes)
     }
 
     let request = new_owner(&body)?;
-    let (cluster, _) = app
-        .registry
-        .find(&request.email)
-        .ok_or((StatusCode::NOT_FOUND, "no cluster has this email"))?;
+    let (cluster, _) = app.registry.find(&request.email).ok_or((StatusCode::NOT_FOUND, "no cluster has this email"))?;
 
     app.accounts.attempts.clear(&format!("login {}", request.email));
 

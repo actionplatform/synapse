@@ -569,16 +569,11 @@ impl Client {
     }
 
     pub fn put_module(&self, bytes: Vec<u8>) -> Result<ModuleResponse> {
-        Ok(self
-            .transfer(self.http.put(self.url("/v1/modules")).body(bytes))?
-            .json()?)
+        Ok(self.transfer(self.http.put(self.url("/v1/modules")).body(bytes))?.json()?)
     }
 
     pub fn get_module(&self, sha: &str) -> Result<Vec<u8>> {
-        let bytes = self
-            .transfer(self.http.get(self.url(&format!("/v1/modules/{sha}"))))?
-            .bytes()?
-            .to_vec();
+        let bytes = self.transfer(self.http.get(self.url(&format!("/v1/modules/{sha}"))))?.bytes()?.to_vec();
 
         if hex::encode(Sha256::digest(&bytes)) != sha {
             bail!("the module does not match its digest");
@@ -588,9 +583,7 @@ impl Client {
     }
 
     pub fn create_task(&self, task: &NewTask) -> Result<NewTaskResponse> {
-        Ok(self
-            .send(self.http.post(self.url("/v1/tasks")).json(task))?
-            .json()?)
+        Ok(self.send(self.http.post(self.url("/v1/tasks")).json(task))?.json()?)
     }
 
     pub fn put_input(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {
@@ -621,10 +614,7 @@ impl Client {
     }
 
     pub fn get_input(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
-        Ok(self
-            .transfer(self.http.get(self.file(task_id, "inputs", name)?))?
-            .bytes()?
-            .to_vec())
+        Ok(self.transfer(self.http.get(self.file(task_id, "inputs", name)?))?.bytes()?.to_vec())
     }
 
     pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64) -> Result<()> {
@@ -653,9 +643,7 @@ impl Client {
     }
 
     pub fn append_log(&self, task_id: u64, agent_id: &str, attempt_id: u64, offset: u64, bytes: Vec<u8>) -> Result<()> {
-        let url = self.url(&format!(
-            "/v1/tasks/{task_id}/log?agent_id={agent_id}&attempt_id={attempt_id}&offset={offset}"
-        ));
+        let url = self.url(&format!("/v1/tasks/{task_id}/log?agent_id={agent_id}&attempt_id={attempt_id}&offset={offset}"));
 
         self.send(self.http.post(url).body(bytes).timeout(Duration::from_secs(REPORT_SECS)))?;
 
@@ -663,10 +651,7 @@ impl Client {
     }
 
     pub fn get_log(&self, task_id: u64) -> Result<Vec<u8>> {
-        Ok(self
-            .transfer(self.http.get(self.url(&format!("/v1/tasks/{task_id}/log"))))?
-            .bytes()?
-            .to_vec())
+        Ok(self.transfer(self.http.get(self.url(&format!("/v1/tasks/{task_id}/log"))))?.bytes()?.to_vec())
     }
 
     /// With an attempt, the server refuses the output once the task went on to another one.
@@ -674,9 +659,7 @@ impl Client {
         let mut url = self.file(task_id, "outputs", name)?;
 
         if let Some(attempt) = attempt {
-            url.query_pairs_mut()
-                .append_pair("agent_id", &attempt.agent_id)
-                .append_pair("attempt_id", &attempt.id.to_string());
+            url.query_pairs_mut().append_pair("agent_id", &attempt.agent_id).append_pair("attempt_id", &attempt.id.to_string());
         }
 
         self.transfer(self.http.put(url).body(bytes))?;
@@ -685,25 +668,16 @@ impl Client {
     }
 
     pub fn complete(&self, task_id: u64, completion: &Completion) -> Result<()> {
-        self.send(
-            self.http
-                .post(self.url(&format!("/v1/tasks/{task_id}/complete")))
-                .json(completion),
-        )?;
+        self.send(self.http.post(self.url(&format!("/v1/tasks/{task_id}/complete"))).json(completion))?;
         Ok(())
     }
 
     pub fn get_output(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
-        Ok(self
-            .transfer(self.http.get(self.file(task_id, "outputs", name)?))?
-            .bytes()?
-            .to_vec())
+        Ok(self.transfer(self.http.get(self.file(task_id, "outputs", name)?))?.bytes()?.to_vec())
     }
 
     pub fn create_workflow(&self, workflow: &NewWorkflow) -> Result<NewWorkflowResponse> {
-        Ok(self
-            .send(self.http.post(self.url("/v1/workflows")).json(workflow))?
-            .json()?)
+        Ok(self.send(self.http.post(self.url("/v1/workflows")).json(workflow))?.json()?)
     }
 
     pub fn workflows(&self) -> Result<Vec<WorkflowSummary>> {
@@ -711,9 +685,7 @@ impl Client {
     }
 
     pub fn workflow(&self, id: &str) -> Result<WorkflowInfo> {
-        Ok(self
-            .send(self.http.get(self.address(&["workflows", id])?))?
-            .json()?)
+        Ok(self.send(self.http.get(self.address(&["workflows", id])?))?.json()?)
     }
 
     pub fn cancel_workflow(&self, id: &str) -> Result<()> {
@@ -723,15 +695,11 @@ impl Client {
     }
 
     pub fn task(&self, task_id: u64) -> Result<TaskDetail> {
-        Ok(self
-            .send(self.http.get(self.url(&format!("/v1/tasks/{task_id}"))))?
-            .json()?)
+        Ok(self.send(self.http.get(self.url(&format!("/v1/tasks/{task_id}"))))?.json()?)
     }
 
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {
-        Ok(self
-            .send(self.http.get(self.address(&["jobs", job_id])?))?
-            .json()?)
+        Ok(self.send(self.http.get(self.address(&["jobs", job_id])?))?.json()?)
     }
 }
 

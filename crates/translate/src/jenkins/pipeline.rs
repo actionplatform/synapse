@@ -18,7 +18,10 @@ use crate::unsupported::{refuse, Failure, Result};
 const ONLY_DECLARATIVE: &str = "only declarative pipelines are supported: a Jenkinsfile with pipeline { } at the top";
 
 pub fn run_pipeline(mut translator: Translator, statements: &[Statement]) -> Result<Plan> {
-    let found = statements.iter().enumerate().find_map(|(index, item)| Some((index, item.call().filter(|call| call.name == "pipeline")?)));
+    let found = statements
+        .iter()
+        .enumerate()
+        .find_map(|(index, item)| Some((index, item.call().filter(|call| call.name == "pipeline")?)));
 
     let Some((position, pipeline)) = found else {
         return Err(Failure::at(ONLY_DECLARATIVE, statements.first().map_or(1, Statement::line)));
@@ -70,7 +73,13 @@ pub fn run_pipeline(mut translator: Translator, statements: &[Statement]) -> Res
 
     sources.sort_by(|left, right| code_units(left, right));
 
-    Ok(Plan { stages, notes: translator.notes.list(), parameters: translator.parameters, sources, checkout: translator.code })
+    Ok(Plan {
+        stages,
+        notes: translator.notes.list(),
+        parameters: translator.parameters,
+        sources,
+        checkout: translator.code,
+    })
 }
 
 fn read_global(translator: &mut Translator, item: &Statement, side: &str, context: &Context) -> Result<()> {

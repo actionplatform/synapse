@@ -116,7 +116,10 @@ fn a_captured_request_cannot_be_sent_again() {
     assert_eq!(request.send(&base), 204);
     assert_eq!(request.send(&base), 401);
 
-    let stripped = Captured { nonce: None, ..request };
+    let stripped = Captured {
+        nonce: None,
+        ..request
+    };
 
     assert_eq!(stripped.send(&base), 401);
 }

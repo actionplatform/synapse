@@ -24,7 +24,8 @@ const CHECKOUT_INPUTS: [&str; 13] = [
     "allow-unsafe-pr-checkout",
 ];
 
-const PYPROJECT: &str = r#"case FILE in *.toml) sed -n 's/^ *requires-python *= *["'"'"']\([^"'"'"']*\).*/\1/p' FILE ;; *) cat FILE ;; esac"#;
+const PYPROJECT: &str =
+    r#"case FILE in *.toml) sed -n 's/^ *requires-python *= *["'"'"']\([^"'"'"']*\).*/\1/p' FILE ;; *) cat FILE ;; esac"#;
 const NODE_VERSION: &str = r"tr -d '\r\n' < FILE";
 
 pub struct Job<'a> {
@@ -41,7 +42,10 @@ pub fn builtin(name: &str) -> Option<Builtin> {
         "actions/setup-python" => Some(python),
         "actions/setup-node" => Some(node),
         "actions/cache" | "actions/cache/restore" | "actions/cache/save" => Some(cache),
-        "actions/upload-artifact" | "actions/upload-artifact/merge" | "actions/download-artifact" | "actions/upload-pages-artifact" => Some(artifact),
+        "actions/upload-artifact"
+        | "actions/upload-artifact/merge"
+        | "actions/download-artifact"
+        | "actions/upload-pages-artifact" => Some(artifact),
         "actions/configure-pages"
         | "actions/deploy-pages"
         | "actions/dependency-review-action"

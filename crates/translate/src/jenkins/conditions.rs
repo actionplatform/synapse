@@ -52,7 +52,9 @@ fn evaluate_test(translator: &mut Translator, item: &Call, context: &Context, ev
             let reference = &translator.options.reference;
 
             if reference.is_empty() {
-                translator.notes.change(format!("{} is skipped: it needs the branch \"{pattern}\", fill in the branch", context.place));
+                translator
+                    .notes
+                    .change(format!("{} is skipped: it needs the branch \"{pattern}\", fill in the branch", context.place));
             }
 
             translator.budget.spend(pattern.len() + reference.len())?;

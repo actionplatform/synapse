@@ -111,7 +111,11 @@ pub struct Translation {
 
 impl From<Result<Plan, Failure>> for Translation {
     fn from(result: Result<Plan, Failure>) -> Self {
-        let plain = |message| Problem { message, line: None, column: None };
+        let plain = |message| Problem {
+            message,
+            line: None,
+            column: None,
+        };
 
         match result {
             Ok(plan) => {
@@ -120,10 +124,22 @@ impl From<Result<Plan, Failure>> for Translation {
 
                 Translation { plan, problem }
             }
-            Err(Failure::Unsupported(message)) => Translation { plan: Plan::default(), problem: Some(plain(message)) },
-            Err(Failure::Broken { message, line, column }) => {
-                Translation { plan: Plan::default(), problem: Some(Problem { message, line, column }) }
-            }
+            Err(Failure::Unsupported(message)) => Translation {
+                plan: Plan::default(),
+                problem: Some(plain(message)),
+            },
+            Err(Failure::Broken {
+                message,
+                line,
+                column,
+            }) => Translation {
+                plan: Plan::default(),
+                problem: Some(Problem {
+                    message,
+                    line,
+                    column,
+                }),
+            },
         }
     }
 }
@@ -136,7 +152,10 @@ pub struct Notes {
 
 impl Notes {
     pub fn new(budget: &Budget) -> Self {
-        Notes { found: Rc::default(), budget: budget.clone() }
+        Notes {
+            found: Rc::default(),
+            budget: budget.clone(),
+        }
     }
 
     fn add(&self, message: String, level: Level) {
@@ -154,7 +173,15 @@ impl Notes {
     }
 
     pub fn list(&self) -> Vec<Note> {
-        let mut notes: Vec<Note> = self.found.borrow().iter().map(|(message, level)| Note { level: *level, message: message.clone() }).collect();
+        let mut notes: Vec<Note> = self
+            .found
+            .borrow()
+            .iter()
+            .map(|(message, level)| Note {
+                level: *level,
+                message: message.clone(),
+            })
+            .collect();
 
         notes.sort_by_key(|note| note.level != Level::Gap);
 

@@ -101,7 +101,9 @@ fn place_stage(
         Some(job) => job,
         None => {
             if workspace.used {
-                translator.notes.change(format!("{} starts in a new directory: files of the stages before are not there", context.place));
+                translator
+                    .notes
+                    .change(format!("{} starts in a new directory: files of the stages before are not there", context.place));
             }
 
             let job = open_job(translator, workspace, needs, &stage.name, &inner, When::Success)?;

@@ -33,7 +33,8 @@ pub fn named<'a>(args: &'a [Argument], name: &str) -> Option<&'a Rc<Expression>>
 }
 
 pub fn argument<'a>(args: &'a [Argument], name: &str) -> Option<&'a Rc<Expression>> {
-    named(args, name).or_else(|| args.iter().find(|item| item.name.as_deref().unwrap_or_default().is_empty()).map(|item| &item.value))
+    named(args, name)
+        .or_else(|| args.iter().find(|item| item.name.as_deref().unwrap_or_default().is_empty()).map(|item| &item.value))
 }
 
 pub fn needed<T>(value: Option<T>, field: &str) -> Result<T> {

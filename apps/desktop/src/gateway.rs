@@ -66,9 +66,7 @@ pub fn lock(session: &Mutex<Session>) -> MutexGuard<'_, Session> {
 
 impl Gateway {
     pub fn new(session: Arc<Mutex<Session>>, key: String, assets: Assets) -> Result<Self> {
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
+        let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build()?;
 
         Ok(Self {
             session,
@@ -102,9 +100,7 @@ impl Gateway {
 }
 
 async fn only_the_window(State(app): State<App>, headers: HeaderMap, request: Request, next: Next) -> Response {
-    let known = headers
-        .get(KEY_HEADER)
-        .is_some_and(|value| value.as_bytes() == app.key.as_bytes());
+    let known = headers.get(KEY_HEADER).is_some_and(|value| value.as_bytes() == app.key.as_bytes());
 
     if !known {
         return detail(StatusCode::FORBIDDEN, "only the desktop window may do this");
@@ -194,11 +190,8 @@ async fn forward(State(app): State<App>, request: Request) -> Response {
     match call.send().await {
         Ok(answer) => {
             let status = answer.status();
-            let kind = answer
-                .headers()
-                .get(CONTENT_TYPE)
-                .cloned()
-                .unwrap_or(HeaderValue::from_static("application/octet-stream"));
+            let kind =
+                answer.headers().get(CONTENT_TYPE).cloned().unwrap_or(HeaderValue::from_static("application/octet-stream"));
 
             (status, [(CONTENT_TYPE, kind)], Body::from_stream(answer.bytes_stream())).into_response()
         }

@@ -12,10 +12,7 @@ fn public(address: IpAddr) -> bool {
             !(address.is_private() || address.is_loopback() || address.is_link_local() || address.is_unspecified())
         }
         IpAddr::V6(address) => {
-            !(address.is_unique_local()
-                || address.is_loopback()
-                || address.is_unicast_link_local()
-                || address.is_unspecified())
+            !(address.is_unique_local() || address.is_loopback() || address.is_unicast_link_local() || address.is_unspecified())
         }
     }
 }
@@ -43,11 +40,8 @@ fn client(peer: IpAddr, forwarded: Option<&str>, visitor: Option<&str>, dashboar
         _ => peer,
     };
 
-    let address = if public(caller) && !dashboards.contains(&caller) {
-        caller
-    } else {
-        visitor.and_then(parse).unwrap_or(caller)
-    };
+    let address =
+        if public(caller) && !dashboards.contains(&caller) { caller } else { visitor.and_then(parse).unwrap_or(caller) };
 
     public(address).then(|| network(address))
 }

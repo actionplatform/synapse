@@ -13,7 +13,13 @@ const FIELD_WORK: usize = 16;
 pub fn evaluate(text: &str, contexts: &Contexts, functions: Functions) -> Result<Value> {
     contexts.budget.spend(text.len() + EXPRESSION_WORK)?;
 
-    plain(Scope { contexts, functions }.run(&parse(text)?)?)
+    plain(
+        Scope {
+            contexts,
+            functions,
+        }
+        .run(&parse(text)?)?,
+    )
 }
 
 pub fn known(item: Item, purpose: &str) -> Result<Json> {

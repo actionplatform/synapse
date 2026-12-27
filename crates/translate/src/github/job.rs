@@ -19,11 +19,20 @@ use crate::unsupported::{refuse, Failure, Result};
 pattern!(REPOSITORY_NAME, r"^[0-9A-Za-z_.-]+/([0-9A-Za-z_.-]+)$");
 
 pub fn build_job(translator: &mut Translator, target: &Target, doc: &Doc, group: &mut Group) -> Result<()> {
-    let Target { job, id, label, contexts, flow, needs, .. } = target;
+    let Target {
+        job,
+        id,
+        label,
+        contexts,
+        flow,
+        needs,
+        ..
+    } = target;
     let place = format!("Job \"{}{id}\"", flow.label);
     let Gate { when: own, test } = gate(job.get("if"), contexts, needs)?;
 
-    let when = if flow.when == When::Never || (many(job.get("needs")).is_empty() && own == When::Success) { flow.when } else { own };
+    let when =
+        if flow.when == When::Never || (many(job.get("needs")).is_empty() && own == When::Success) { flow.when } else { own };
 
     let stage = translator.names.next(&target.stage());
     let groups = target.groups(group);
@@ -73,7 +82,9 @@ pub fn build_job(translator: &mut Translator, target: &Target, doc: &Doc, group:
     let mut body = preamble(translator, target, &place);
 
     if !test.is_empty() {
-        body.push(format!("{{ {test}; }} || {{ echo 'The condition of the job is false'; echo '::synapse-skipped::'; exit 0; }}"));
+        body.push(format!(
+            "{{ {test}; }} || {{ echo 'The condition of the job is false'; echo '::synapse-skipped::'; exit 0; }}"
+        ));
     }
 
     body.extend(export_named(translator, &env, &place));
@@ -139,7 +150,12 @@ pub fn build_job(translator: &mut Translator, target: &Target, doc: &Doc, group:
     build.body.append(&mut build.posts);
 
     let reports = !finish.is_empty() || !test.is_empty();
-    let command = program(Program { directory: &directory, image: build.image, body: build.body, finish });
+    let command = program(Program {
+        directory: &directory,
+        image: build.image,
+        body: build.body,
+        finish,
+    });
     let optional = known(evaluated(job.some("continue-on-error"), contexts, NONE)?, "continue-on-error")?;
 
     let stage_of = Stage {
@@ -188,7 +204,9 @@ fn container_of(job: &Doc) -> Doc {
 fn steps_of(job: &Doc) -> Result<Vec<Doc>> {
     match job.get("steps") {
         Some(Json::Array(steps)) if !steps.is_empty() => Ok(steps.iter().map(|step| record(Some(step))).collect()),
-        Some(Json::String(text)) if !text.is_empty() => Err(Failure::broken("list.entries is not a function or its return value is not iterable")),
+        Some(Json::String(text)) if !text.is_empty() => {
+            Err(Failure::broken("list.entries is not a function or its return value is not iterable"))
+        }
         _ => refuse("it has no steps"),
     }
 }
@@ -198,7 +216,10 @@ fn defaults_of(doc: &Doc, job: &Doc) -> Defaults {
     let (shared, own) = (run(doc), run(job));
     let find = |name: &str| text(own.get(name).or_else(|| shared.get(name)));
 
-    Defaults { shell: find("shell"), directory: find("working-directory") }
+    Defaults {
+        shell: find("shell"),
+        directory: find("working-directory"),
+    }
 }
 
 fn timeout(job: &Doc, contexts: &Contexts) -> Result<u64> {
@@ -263,7 +284,9 @@ fn preamble(translator: &Translator, target: &Target, place: &str) -> Vec<String
     let fixed: Values = fixed.into_iter().map(|(name, value)| (name.to_string(), value)).collect();
     let mut lines = export_named(translator, &fixed, place);
 
-    lines.push("export GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event".into());
+    lines.push(
+        "export GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event".into(),
+    );
     lines.push(format!("printf '%s\\n' {} > \"$GITHUB_EVENT_PATH\"", quote(&Json::from(event).stringify(0))));
 
     lines

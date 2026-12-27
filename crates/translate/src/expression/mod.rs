@@ -17,9 +17,11 @@ use crate::unsupported::Result;
 pub use evaluate::evaluate;
 pub use template::{template, unwrap};
 
+type Find = dyn Fn(&str) -> Result<Item>;
+
 #[derive(Clone)]
 pub struct Lookup {
-    read: Rc<dyn Fn(&str) -> Result<Item>>,
+    read: Rc<Find>,
     work: usize,
 }
 
@@ -39,7 +41,10 @@ pub struct Contexts {
 
 impl Contexts {
     pub fn new(budget: &Budget) -> Self {
-        Contexts { items: IndexMap::new(), budget: budget.clone() }
+        Contexts {
+            items: IndexMap::new(),
+            budget: budget.clone(),
+        }
     }
 
     pub fn insert(&mut self, name: &'static str, item: Item) {
@@ -57,7 +62,10 @@ impl Contexts {
 
 impl Lookup {
     pub fn new(get: impl Fn(&str) -> Result<Item> + 'static) -> Self {
-        Lookup { read: Rc::new(get), work: 0 }
+        Lookup {
+            read: Rc::new(get),
+            work: 0,
+        }
     }
 
     pub fn values(values: Values) -> Self {

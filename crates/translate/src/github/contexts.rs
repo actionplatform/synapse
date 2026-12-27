@@ -1,5 +1,5 @@
-use super::types::Source;
 use super::translator::Translator;
+use super::types::Source;
 use crate::expression::{Contexts, Item, Lookup};
 use crate::json::{Json, Object};
 use crate::plan::Notes;
@@ -40,7 +40,13 @@ impl Origin {
         let whole = reference.is_empty() || reference.starts_with("refs/") || COMMIT.is_match(&reference);
         let full = if whole { reference.clone() } else { format!("refs/heads/{reference}") };
 
-        Origin { repository: repository.to_string(), owner: part(1), name: part(2), reference, full }
+        Origin {
+            repository: repository.to_string(),
+            owner: part(1),
+            name: part(2),
+            reference,
+            full,
+        }
     }
 
     pub fn event(&self) -> Json {
@@ -70,7 +76,8 @@ impl Origin {
     }
 
     pub fn short(&self, notes: &Notes) -> Value {
-        let name = ["refs/heads/", "refs/tags/"].iter().find_map(|start| self.reference.strip_prefix(start)).unwrap_or(&self.reference);
+        let name =
+            ["refs/heads/", "refs/tags/"].iter().find_map(|start| self.reference.strip_prefix(start)).unwrap_or(&self.reference);
 
         if name.is_empty() {
             return missing(notes, "github.ref_name", "fill in the branch to give it a value");

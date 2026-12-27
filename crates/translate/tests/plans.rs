@@ -41,8 +41,12 @@ fn compact(stage: &Json) -> Json {
         return stage.clone();
     };
 
-    let functions: Vec<&str> =
-        command[..end].lines().filter(|line| line.starts_with("sy_")).filter_map(|line| line.split_once("()")).map(|(name, _)| name).collect();
+    let functions: Vec<&str> = command[..end]
+        .lines()
+        .filter(|line| line.starts_with("sy_"))
+        .filter_map(|line| line.split_once("()"))
+        .map(|(name, _)| name)
+        .collect();
 
     let Json::Object(stage) = stage else {
         panic!("not a stage");
@@ -62,7 +66,8 @@ fn rendered(translation: &synapse_translate::Translation) -> String {
     let value = Json::parse(&serde_json::to_string(translation).expect("JSON")).expect("JSON");
     let plan = field(&value, "plan").expect("a plan");
     let stages = items(field(plan, "stages").expect("stages"));
-    let stages: Vec<Json> = stages.iter().map(|entry| Json::from(vec![items(entry)[0].clone(), compact(&items(entry)[1])])).collect();
+    let stages: Vec<Json> =
+        stages.iter().map(|entry| Json::from(vec![items(entry)[0].clone(), compact(&items(entry)[1])])).collect();
 
     let Json::Object(plan) = plan else {
         panic!("not a plan");
@@ -72,7 +77,8 @@ fn rendered(translation: &synapse_translate::Translation) -> String {
 
     plan.insert("stages", stages.into());
 
-    let value: Object = [("plan", plan.into()), ("problem", field(&value, "problem").expect("a problem").clone())].into_iter().collect();
+    let value: Object =
+        [("plan", plan.into()), ("problem", field(&value, "problem").expect("a problem").clone())].into_iter().collect();
 
     format!("{}\n", Json::from(value).stringify(2))
 }

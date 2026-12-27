@@ -15,7 +15,14 @@ use crate::unsupported::Result;
 const JOB_WORK: usize = 1 << 14;
 const NEED_WORK: usize = 64;
 
-pub fn open_job(translator: &mut Translator, workspace: &Workspace, needs: &[String], label: &str, context: &Context, when: When) -> Result<usize> {
+pub fn open_job(
+    translator: &mut Translator,
+    workspace: &Workspace,
+    needs: &[String],
+    label: &str,
+    context: &Context,
+    when: When,
+) -> Result<usize> {
     let params: usize = translator.params.iter().map(|(name, value)| name.len() + value.size()).sum();
     let needed: usize = needs.iter().map(|need| need.len() + NEED_WORK).sum();
 
@@ -102,7 +109,17 @@ fn preamble(translator: &Translator, job: &Job) -> Vec<String> {
 
 pub fn job_entry(translator: &Translator, job: Job) -> Entry {
     let mut body = preamble(translator, &job);
-    let Job { name, label, agent, needs, when, scripts, windows, stages, .. } = job;
+    let Job {
+        name,
+        label,
+        agent,
+        needs,
+        when,
+        scripts,
+        windows,
+        stages,
+        ..
+    } = job;
     let image = agent.image;
     let mut labels: IndexSet<String> = agent.labels.into_iter().collect();
 
@@ -119,7 +136,12 @@ pub fn job_entry(translator: &Translator, job: Job) -> Entry {
     let stage = Stage {
         shards: 1,
         memory_mb: 0,
-        command: program(Program { directory: "work", image: !image.is_empty(), body, finish: Vec::new() }),
+        command: program(Program {
+            directory: "work",
+            image: !image.is_empty(),
+            body,
+            finish: Vec::new(),
+        }),
         needs,
         runs_on: labels.into_iter().collect(),
         image,

@@ -364,7 +364,15 @@ mod tests {
             let mut seen = Vec::new();
 
             loop {
-                let found = page(&jobs, JobQuery { limit: Some(7), cursor, order: Some(order.into()), ..JobQuery::default() });
+                let found = page(
+                    &jobs,
+                    JobQuery {
+                        limit: Some(7),
+                        cursor,
+                        order: Some(order.into()),
+                        ..JobQuery::default()
+                    },
+                );
 
                 seen.extend(found.items.into_iter().map(|job| job.id));
                 cursor = found.next_cursor;
@@ -395,26 +403,76 @@ mod tests {
         jobs.add("wf-1-build", 200, 5000);
         jobs.moved("wf-1-build", None, RUNNING, Some(5000), 5000);
 
-        let failed = page(&jobs, JobQuery { status: Some("failed".into()), ..JobQuery::default() });
-        let running = page(&jobs, JobQuery { workflow: Some("wf-1".into()), ..JobQuery::default() });
-        let searched = page(&jobs, JobQuery { search: Some("0042".into()), since: Some(since), ..JobQuery::default() });
-        let outside = page(&jobs, JobQuery { from: Some(9000), to: Some(10), ..JobQuery::default() });
+        let failed = page(
+            &jobs,
+            JobQuery {
+                status: Some("failed".into()),
+                ..JobQuery::default()
+            },
+        );
+        let running = page(
+            &jobs,
+            JobQuery {
+                workflow: Some("wf-1".into()),
+                ..JobQuery::default()
+            },
+        );
+        let searched = page(
+            &jobs,
+            JobQuery {
+                search: Some("0042".into()),
+                since: Some(since),
+                ..JobQuery::default()
+            },
+        );
+        let outside = page(
+            &jobs,
+            JobQuery {
+                from: Some(9000),
+                to: Some(10),
+                ..JobQuery::default()
+            },
+        );
 
         assert_eq!(failed.items.len(), 10);
         assert_eq!((running.items.len(), running.items[0].status), (1, "running"));
         assert_eq!((searched.items.len(), searched.newer), (1, 0));
         assert!(outside.items.is_empty());
-        assert_eq!(page(&jobs, JobQuery { since: Some("1033:job-0000099".into()), ..JobQuery::default() }).newer, 1);
+        assert_eq!(
+            page(
+                &jobs,
+                JobQuery {
+                    since: Some("1033:job-0000099".into()),
+                    ..JobQuery::default()
+                }
+            )
+            .newer,
+            1
+        );
     }
 
     #[test]
     fn a_log_is_read_backwards_in_whole_lines() {
         let data = b"one\ntwo\nthree\n";
-        let last = chunk(data, 100, &ChunkQuery { before: None, bytes: Some(8) });
+        let last = chunk(
+            data,
+            100,
+            &ChunkQuery {
+                before: None,
+                bytes: Some(8),
+            },
+        );
 
         assert_eq!((last.start, last.end, last.text.as_str()), (108, 114, "three\n"));
 
-        let earlier = chunk(data, 100, &ChunkQuery { before: Some(last.start), bytes: Some(64) });
+        let earlier = chunk(
+            data,
+            100,
+            &ChunkQuery {
+                before: Some(last.start),
+                bytes: Some(64),
+            },
+        );
 
         assert_eq!((earlier.start, earlier.text.as_str()), (100, "one\ntwo\n"));
     }
@@ -426,9 +484,27 @@ mod tests {
 
         for (name, query) in [
             ("first page", JobQuery::default()),
-            ("deep page", JobQuery { cursor: Some("1005:job-0000015".into()), ..JobQuery::default() }),
-            ("status filter", JobQuery { status: Some("failed".into()), ..JobQuery::default() }),
-            ("search without a match", JobQuery { search: Some("nothing".into()), ..JobQuery::default() }),
+            (
+                "deep page",
+                JobQuery {
+                    cursor: Some("1005:job-0000015".into()),
+                    ..JobQuery::default()
+                },
+            ),
+            (
+                "status filter",
+                JobQuery {
+                    status: Some("failed".into()),
+                    ..JobQuery::default()
+                },
+            ),
+            (
+                "search without a match",
+                JobQuery {
+                    search: Some("nothing".into()),
+                    ..JobQuery::default()
+                },
+            ),
         ] {
             let start = std::time::Instant::now();
             let found = page(&jobs, query);

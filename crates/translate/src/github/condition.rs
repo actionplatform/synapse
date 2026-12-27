@@ -15,19 +15,11 @@ pub const STEP_STATUS: Functions = &[
     ("cancelled", || false.into()),
 ];
 
-const AFTER_SUCCESS: Functions = &[
-    ("success", || true.into()),
-    ("failure", || false.into()),
-    ("always", || true.into()),
-    ("cancelled", || false.into()),
-];
+const AFTER_SUCCESS: Functions =
+    &[("success", || true.into()), ("failure", || false.into()), ("always", || true.into()), ("cancelled", || false.into())];
 
-const AFTER_FAILURE: Functions = &[
-    ("success", || false.into()),
-    ("failure", || true.into()),
-    ("always", || true.into()),
-    ("cancelled", || false.into()),
-];
+const AFTER_FAILURE: Functions =
+    &[("success", || false.into()), ("failure", || true.into()), ("always", || true.into()), ("cancelled", || false.into())];
 
 pub struct Gate {
     pub when: When,
@@ -47,7 +39,10 @@ pub fn source(text: &str) -> &str {
 
 pub fn gate(text: Option<&Json>, contexts: &Contexts, needs: &[String]) -> Result<Gate> {
     let Some(text) = text else {
-        return Ok(Gate { when: When::Success, test: String::new() });
+        return Ok(Gate {
+            when: When::Success,
+            test: String::new(),
+        });
     };
 
     let text = text.string();
