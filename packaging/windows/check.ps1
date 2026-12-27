@@ -14,12 +14,28 @@ foreach ($file in 'synapse.exe', 'busybox.exe', 'busybox-LICENSE.txt', 'busybox-
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:SYNAPSE_SERVER = 'http://127.0.0.1:7878'
 
+function Wait-Until([string]$Name, [scriptblock]$Check) {
+    $deadline = (Get-Date).AddSeconds(60)
+
+    while ((Get-Date) -lt $deadline) {
+        $ErrorActionPreference = 'Continue'
+        $value = & $Check
+
+        if ($value) { return $value }
+
+        Start-Sleep -Milliseconds 500
+    }
+
+    throw "$Name did not happen in time"
+}
+
 $server = Start-Process -PassThru -NoNewWindow $synapse -ArgumentList 'server', '--bind', '127.0.0.1:7878'
-Start-Sleep 3
 $env:SYNAPSE_PASSWORD = 'check-password'
-$env:SYNAPSE_TOKEN = ((& $synapse token --email check@example.com 2>$null) | Select-String 'admin token\s+(\S+)').Matches[0].Groups[1].Value
+$env:SYNAPSE_TOKEN = Wait-Until 'the admin token' {
+    (& $synapse token --email check@example.com 2>$null) | Select-String 'admin token\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+}
 $agent = Start-Process -PassThru -NoNewWindow $synapse -ArgumentList 'agent', '--concurrency', '2'
-Start-Sleep 5
+Wait-Until 'the agent joining' { (& $synapse nodes 2>$null) | Select-String '\s(online|busy)\s' } | Out-Null
 
 function Expect([string]$Name, [int]$Code, [string]$Pattern, [string[]]$Arguments) {
     $output = (& $synapse @Arguments 2>&1 | Out-String)
