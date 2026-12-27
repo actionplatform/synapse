@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.14.0 — 2026-12-27
+
+### Features
+- **server:** request keys, and logs read from a position or by their errors (#182, #183) (#203)
+
 ## v0.13.0 — 2026-12-27
 
 ### Features
