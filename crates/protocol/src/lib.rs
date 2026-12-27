@@ -31,7 +31,8 @@ pub const ON_BATTERY: &str = "on-battery";
 pub const NODE_PREFIX: &str = "node:";
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
-const LOG_SECS: u64 = 10;
+/// The time of a small report, which must end well before the lease does.
+const REPORT_SECS: u64 = 10;
 const CONNECT_SECS: u64 = 10;
 /// A connection that stays silent this long is dead, such as after the machine changed networks.
 #[cfg(any(target_os = "android", target_os = "linux"))]
@@ -598,16 +599,17 @@ impl Client {
     }
 
     pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64) -> Result<()> {
-        self.send(self.http.post(self.url(&format!(
-            "/v1/tasks/{task_id}/heartbeat?agent_id={agent_id}&attempt_id={attempt_id}"
-        ))))?;
+        let url = self.url(&format!("/v1/tasks/{task_id}/heartbeat?agent_id={agent_id}&attempt_id={attempt_id}"));
+
+        self.send(self.http.post(url).timeout(Duration::from_secs(REPORT_SECS)))?;
+
         Ok(())
     }
 
     pub fn report_usage(&self, agent_id: &str, usage: &Usage) -> Result<()> {
         let url = self.url(&format!("/v1/agents/usage?agent_id={agent_id}"));
 
-        self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(LOG_SECS)))?;
+        self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(REPORT_SECS)))?;
 
         Ok(())
     }
@@ -616,7 +618,7 @@ impl Client {
     pub fn report_pause(&self, agent_id: &str, paused: bool) -> Result<()> {
         let url = self.url(&format!("/v1/agents/pause?agent_id={agent_id}&paused={paused}"));
 
-        self.send(self.http.post(url).timeout(Duration::from_secs(LOG_SECS)))?;
+        self.send(self.http.post(url).timeout(Duration::from_secs(REPORT_SECS)))?;
 
         Ok(())
     }
@@ -626,7 +628,7 @@ impl Client {
             "/v1/tasks/{task_id}/log?agent_id={agent_id}&attempt_id={attempt_id}&offset={offset}"
         ));
 
-        self.send(self.http.post(url).body(bytes).timeout(Duration::from_secs(LOG_SECS)))?;
+        self.send(self.http.post(url).body(bytes).timeout(Duration::from_secs(REPORT_SECS)))?;
 
         Ok(())
     }
