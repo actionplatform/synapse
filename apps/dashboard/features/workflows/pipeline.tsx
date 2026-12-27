@@ -7,7 +7,7 @@ import type { StageState } from "@/lib/jobs";
 
 import { CARD_HEIGHT, layout } from "./graph";
 import { WorkflowStage } from "./stage";
-import type { Entry } from "./validate";
+import type { Entry } from "./translate";
 
 interface Props {
   stages: Entry[];
@@ -36,7 +36,7 @@ export function WorkflowPipeline({ stages, states, stamp, outdated }: Props) {
         title="Stages"
         aside={
           <span className="flex items-center gap-3 text-sm text-secondary">
-            {outdated && <span className="text-status-warn">Outdated until the YAML is valid</span>}
+            {outdated && <span className="text-status-warn">Outdated until the file is valid</span>}
             <span className="tabular-nums">{stages.length}</span>
           </span>
         }
@@ -44,7 +44,7 @@ export function WorkflowPipeline({ stages, states, stamp, outdated }: Props) {
 
       <div className="max-h-[420px] overflow-auto p-4">
         <div ref={viewport} className="min-w-0">
-          {!stages.length && <p className="py-6 text-center text-sm text-secondary">Fix the YAML to see the stages.</p>}
+          {!stages.length && <p className="py-6 text-center text-sm text-secondary">Fix the file to see the stages.</p>}
 
           <div className="relative" style={{ width: graph.width, height: graph.height }}>
             <svg width={graph.width} height={graph.height} className="absolute inset-0 overflow-visible" aria-hidden>

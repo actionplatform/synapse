@@ -15,6 +15,9 @@ Open http://localhost:3000 and choose **Create a cluster**. The browser generate
 
 The browser calls `/v1/*` on this app, which forwards the request to `SYNAPSE_API` with the address of the visitor in `x-synapse-visitor`. See [Limits](../../docs/deployment.md#limits) for when the server believes it.
 **Jobs > View log** shows the output of a task. While a shell or Docker task runs, it refreshes on its own and shows the last 64 KiB; this needs a server and agents with live logs.
+
+**Workflows** runs the YAML of Synapse, a GitHub Actions workflow or a declarative Jenkinsfile, translated in the browser by `features/workflows/translate`. [Workflows](../../docs/workflows.md#github-actions-and-jenkins) lists what is supported.
+
 Workflow stages are coordinated by the open tab: closing it stops the stages that were not sent yet.
 
 ## Checks
@@ -24,3 +27,5 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+`SYNAPSE_NETWORK=1 npm test` also downloads Python, Node.js and an action and runs them. `SYNAPSE_SH` is the path of a BusyBox to use as the shell, as on Windows.

@@ -98,6 +98,7 @@ export interface NewTask {
   command?: string | null;
   runs_on?: string[];
   image?: string | null;
+  shell?: string;
   env?: Record<string, string>;
 }
 
@@ -167,6 +168,7 @@ export const api = {
   putInput: (task: number, name: string, file: Blob) =>
     request(`/v1/tasks/${task}/inputs/${encodeURIComponent(name)}`, { method: "PUT", body: file }),
   ready: (task: number) => request(`/v1/tasks/${task}/ready`, { method: "POST" }),
+  log: async (task: number) => (await output(task, "output.log")).text(),
   download: async (task: number, name: string) => {
     const url = URL.createObjectURL(await (await output(task, name)).blob());
     const link = document.createElement("a");

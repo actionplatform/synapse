@@ -1,19 +1,20 @@
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
+const root = pathToFileURL(fileURLToPath(new URL("..", import.meta.url)));
 
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier.startsWith("@/")) {
-      return next(pathToFileURL(`${root}${specifier.slice(2)}.ts`).href, context);
+    const alias = specifier.startsWith("@/");
+
+    if (!alias && !(specifier.startsWith(".") && context.parentURL)) {
+      return next(specifier, context);
     }
 
-    if (specifier.startsWith(".") && context.parentURL && existsSync(new URL(`${specifier}.ts`, context.parentURL))) {
-      return next(`${specifier}.ts`, context);
-    }
+    const base = alias ? new URL(specifier.slice(2), `${root}`) : new URL(specifier, context.parentURL);
+    const found = [`${base}.ts`, `${base}/index.ts`].find((url) => existsSync(new URL(url)));
 
-    return next(specifier, context);
+    return next(found ?? specifier, context);
   },
 });

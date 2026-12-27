@@ -1,14 +1,13 @@
 import { isMap, isScalar, LineCounter, parseDocument, YAMLParseError } from "yaml";
 
-import { parseWorkflow, type Stage } from "@/lib/jobs";
+import { parseWorkflow } from "@/lib/jobs";
 
-export interface Problem {
-  message: string;
-  line?: number;
-  column?: number;
+import { detect, EMPTY, translate, type Options, type Plan, type Problem } from "./translate";
+
+export interface Inspection {
+  plan: Plan;
+  problem: Problem | null;
 }
-
-export type Entry = [string, Stage];
 
 function locate(text: string, message: string) {
   const counter = new LineCounter();
@@ -38,21 +37,27 @@ function locate(text: string, message: string) {
   return { line, column: col };
 }
 
-export function check(text: string): { stages: Entry[]; problem: Problem | null } {
+export function check(text: string): Inspection {
   try {
-    return { stages: [...parseWorkflow(text)], problem: null };
+    return { plan: { ...EMPTY, stages: [...parseWorkflow(text)] }, problem: null };
   } catch (failure) {
     if (failure instanceof YAMLParseError) {
       const position = failure.linePos?.[0];
       const message = failure.message.split("\n")[0].replace(/ at line \d+, column \d+:?$/, "");
 
-      return { stages: [], problem: { message, line: position?.line, column: position?.col } };
+      return { plan: EMPTY, problem: { message, line: position?.line, column: position?.col } };
     }
 
     const message = (failure as Error).message;
 
-    return { stages: [], problem: { message, ...locate(text, message) } };
+    return { plan: EMPTY, problem: { message, ...locate(text, message) } };
   }
+}
+
+export async function inspect(text: string, options: Options): Promise<Inspection> {
+  const format = detect(text);
+
+  return format === "synapse" ? check(text) : translate(text, format, options);
 }
 
 export const describe = ({ line, column, message }: Problem) => (line ? `Line ${line}${column ? `, column ${column}` : ""}: ${message}` : message);
