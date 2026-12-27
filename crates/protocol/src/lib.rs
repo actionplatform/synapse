@@ -22,6 +22,7 @@ pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
 pub const USAGE_SECS: u64 = 5;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
+pub const NODE_REVOKED: &str = "this node was revoked";
 /// Shells a command may ask for. Without one the agent uses `sh`.
 pub const SHELLS: [&str; 2] = ["sh", "cmd"];
 /// The most retries a task may ask for.
@@ -360,6 +361,13 @@ impl std::fmt::Display for Rejected {
 }
 
 impl std::error::Error for Rejected {}
+
+/// Whether the server answered that the key of this node was revoked.
+pub fn revoked(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<Rejected>()
+        .is_some_and(|rejected| rejected.status == StatusCode::UNAUTHORIZED && rejected.reason == NODE_REVOKED)
+}
 
 fn accepted(response: Response) -> Result<Response> {
     let status = response.status();

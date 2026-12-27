@@ -196,7 +196,7 @@ for future in job.as_completed(timeout=600):
 | **WebAssembly sandbox** | [Wasmtime](https://wasmtime.dev) with memory, instruction and time limits for each task |
 | **Shell and Docker jobs** | One-off commands or YAML workflows with dependencies, labels, memory and shards |
 | **Memory-aware placement** | An agent gets only tasks that fit in the memory it declares. A task that no machine can run is refused when you send it |
-| **Built for unreliable machines** | A short disconnection loses nothing. WebAssembly tasks get up to 3 attempts, then go to quarantine until you release them |
+| **Built for unreliable machines** | A short disconnection loses nothing, and the tasks of a lost machine go to another one. WebAssembly tasks get up to 3 attempts, then go to quarantine until you release them |
 | **Result validation** | `synapse submit --validate` runs each task on two machines and compares the files, with a third to decide. Machines that prove reliable are checked less often |
 | **Browser nodes** | Open `/join` on your server and a phone or computer runs small WebAssembly tasks while the page is visible |
 | **Android app** | A phone runs WebAssembly tasks in the background under battery, temperature, network and time rules that its owner sets. See [Android agent](docs/android.md) |

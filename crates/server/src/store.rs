@@ -16,7 +16,7 @@ use synapse_protocol::{NewTask, RegisterRequest, MAX_RETRIES};
 
 use crate::history::millis;
 use crate::journal::{Change, Journal};
-use crate::limits::{Denied, Limits};
+use crate::limits::{refused, Denied, Limits, Refused};
 use crate::placement::Agent;
 use crate::usage::Meter;
 use cluster::Module;
@@ -174,25 +174,25 @@ impl Store {
         Ok(())
     }
 
-    pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<u64, Denied> {
+    pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<u64, Refused> {
         if spec.validate && spec.command.is_some() {
-            return Err((StatusCode::UNPROCESSABLE_ENTITY, "only WebAssembly tasks can be validated"));
+            return Err(refused((StatusCode::UNPROCESSABLE_ENTITY, "only WebAssembly tasks can be validated")));
         }
 
         if spec.retries.is_some_and(|retries| retries > MAX_RETRIES) {
-            return Err((StatusCode::UNPROCESSABLE_ENTITY, "a task can have at most 10 retries"));
+            return Err(refused((StatusCode::UNPROCESSABLE_ENTITY, "a task can have at most 10 retries")));
         }
 
         if spec.command.is_none() && !self.get_mut(id).is_some_and(|cluster| cluster.use_module(&spec.module_sha)) {
-            return Err((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded"));
+            return Err(refused((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded")));
         }
 
         if let Some(cluster) = self.get(id) {
             cluster.place(&spec)?;
         }
 
-        self.make_place(id, &spec.job_id, 1)?;
-        self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes))?;
+        self.make_place(id, &spec.job_id, 1).map_err(refused)?;
+        self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes)).map_err(refused)?;
 
         let task_id = self.insert_task(id, Task::new(spec, spec_bytes));
         let cluster = self.open(id);

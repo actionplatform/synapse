@@ -5,9 +5,14 @@ use std::time::Duration;
 
 use anyhow::Result;
 
-use crate::follow::taken_back;
+use synapse_protocol::Rejected;
 
 const STEP: Duration = Duration::from_millis(250);
+
+/// The lease is gone: the server gave the task to another node, or restarted and no longer knows this one.
+fn ended(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 404 | 409))
+}
 
 /// Keeps the lease of a task until it is dropped.
 pub struct Heartbeat {
@@ -41,7 +46,7 @@ impl Heartbeat {
 
                 if let Err(error) = beat() {
                     eprintln!("task {task_id}: heartbeat failed: {error:#}");
-                    lost.fetch_or(taken_back(&error), Ordering::Relaxed);
+                    lost.fetch_or(ended(&error), Ordering::Relaxed);
                 }
             }
         });

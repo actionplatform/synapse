@@ -10,7 +10,7 @@ use synapse_protocol::workflow::{NewStage, NewWorkflow, NewWorkflowResponse, Whe
 use crate::auth::Caller;
 use crate::history::{millis, FAILED};
 use crate::journal::Change;
-use crate::limits::Denied;
+use crate::limits::{refused, Denied, Refused};
 use crate::store::{idle, Cluster, Store, KEEP_FINISHED, LOG_NAME};
 use crate::workflow::{check, job, task, Decision, Report, State, Workflow};
 use crate::App;
@@ -20,12 +20,6 @@ const RECENT: usize = 50;
 const NO_WORKFLOW: Denied = (StatusCode::NOT_FOUND, "no such workflow");
 const ENDED: Denied = (StatusCode::CONFLICT, "the workflow already ended");
 const TOO_MANY: Denied = (StatusCode::TOO_MANY_REQUESTS, "this cluster has reached its workflow limit");
-
-type Refused = (StatusCode, String);
-
-fn refused((status, reason): Denied) -> Refused {
-    (status, reason.to_string())
-}
 
 impl Cluster {
     /// How a started stage ended, or nothing while its tasks go on.

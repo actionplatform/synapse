@@ -99,7 +99,7 @@ const READS: [(&str, Restore); 9] = [
     }),
     (
         "SELECT cluster_id, id, spec, status, attempts, node, elapsed_ms, outcome, changed_at, \
-         max_attempts, retry_at, quarantined, votes, started_at, events FROM tasks",
+         max_attempts, retry_at, quarantined, votes, started_at, events, losses FROM tasks",
         |row, _, store| {
             let cluster: String = row.read("cluster_id")?;
 
@@ -112,6 +112,7 @@ const READS: [(&str, Restore); 9] = [
                 outcome: row.read("outcome")?,
                 changed: row.read("changed_at")?,
                 max_attempts: row.read("max_attempts")?,
+                losses: row.read("losses")?,
                 retry_at: row.read("retry_at")?,
                 quarantined: row.read("quarantined")?,
                 votes: row.read("votes")?,

@@ -75,6 +75,8 @@ impl Agent {
             let sent = self.client.report_usage(&self.agent_id(), &usage);
 
             let unsupported = sent.is_err_and(|error| {
+                self.control.heed(&error);
+
                 error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 405))
             });
 

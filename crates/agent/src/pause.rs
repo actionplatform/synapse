@@ -33,6 +33,7 @@ impl Agent {
                         reported = true;
                         due = SystemTime::now() + REPEAT;
                     }
+                    Err(error) if self.control.heed(&error) => return,
                     Err(error) => {
                         let status = error.downcast_ref::<Rejected>().map(|rejected| rejected.status.as_u16());
 

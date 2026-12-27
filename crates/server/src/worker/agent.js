@@ -142,7 +142,7 @@ export class Agent {
 
     const beat = setInterval(() => {
       this.client.heartbeat(taskId, agentId, attemptId).catch((error) => {
-        if (error instanceof Rejected && (error.status === 404 || error.status === 409)) {
+        if (error instanceof Rejected && [401, 403, 404, 409].includes(error.status)) {
           cancel.abort();
         }
       });

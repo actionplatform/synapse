@@ -12,6 +12,7 @@ use crate::history::{self, millis};
 use crate::live::LiveLog;
 
 pub(super) const MODULE_RETRIES: u32 = 2;
+pub(super) const MAX_LOSSES: u32 = 3;
 const MAX_DELAY: Duration = Duration::from_secs(60);
 const TEXT_BYTES: u64 = 64;
 const MAX_EVENTS: usize = 32;
@@ -94,6 +95,7 @@ pub struct Task {
     pub elapsed_ms: Option<u64>,
     pub outcome: Option<String>,
     pub(super) max_attempts: u32,
+    pub(super) losses: u32,
     pub(super) retry_at: Option<SystemTime>,
     pub(super) quarantined: bool,
     pub(super) votes: Vec<Vote>,
@@ -110,6 +112,7 @@ impl Task {
         Self {
             spec_bytes: spec_size(&spec, sent),
             max_attempts: budget(&spec),
+            losses: 0,
             retry_at: None,
             quarantined: false,
             votes: Vec::new(),
@@ -186,7 +189,7 @@ impl Task {
     /// Ends an attempt without a result. The task waits for the next one, or is set aside after the last.
     pub fn fail(&mut self, delay: Duration) {
         if self.last_attempt() {
-            self.quarantined = self.spec.command.is_none() || self.max_attempts > 1;
+            self.quarantined = self.spec.command.is_none() || budget(&self.spec) > 1;
             self.set(Status::Failed);
 
             return;
@@ -195,6 +198,25 @@ impl Task {
         let failures = (self.attempts + budget(&self.spec)).saturating_sub(self.max_attempts);
 
         self.requeue(backoff(delay, failures));
+    }
+
+    /// Ends an attempt whose node is gone. It does not count as one of the attempts, but a task that lost too many nodes
+    /// is set aside, because it may be what takes them down.
+    pub(super) fn lose(&mut self, reason: &str, delay: Duration) {
+        self.losses += 1;
+        self.max_attempts += 1;
+        self.log("lost", Some(reason));
+
+        if self.losses < MAX_LOSSES.max(budget(&self.spec)) {
+            self.outcome = Some(reason.into());
+            self.requeue(backoff(delay, self.losses));
+
+            return;
+        }
+
+        self.outcome = Some(format!("{reason}; set aside after {} lost nodes", self.losses));
+        self.quarantined = true;
+        self.set(Status::Failed);
     }
 
     /// Keeps an output. Its digest is needed only when the task is validated.

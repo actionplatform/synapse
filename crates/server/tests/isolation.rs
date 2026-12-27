@@ -203,7 +203,7 @@ fn a_revoked_node_loses_access_only_to_that_cluster() {
 
     assert_eq!(status(worker.get_input(task, "in.txt")), 401);
     assert_eq!(poll(&base, &worker, &id), 401);
-    assert_eq!(owner.job("job").unwrap().failed, 1);
+    assert_eq!(owner.job("job").unwrap().pending, 1);
     assert_eq!(poll(&base, &elsewhere, &elsewhere_id), 204);
 
     let upper = Http::new()

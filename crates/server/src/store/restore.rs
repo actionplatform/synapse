@@ -13,6 +13,7 @@ pub struct SavedTask {
     pub status: String,
     pub attempts: u32,
     pub max_attempts: u32,
+    pub losses: u32,
     pub retry_at: Option<SystemTime>,
     pub quarantined: bool,
     pub votes: String,
@@ -62,9 +63,10 @@ impl Store {
 
         task.attempts = saved.attempts;
         task.max_attempts = match (&task.spec.command, task.spec.retries) {
-            (Some(_), None) => 1,
+            (Some(_), None) => 1 + saved.losses,
             _ => saved.max_attempts,
         };
+        task.losses = saved.losses;
         task.retry_at = saved.retry_at;
         task.quarantined = saved.quarantined;
         task.votes = serde_json::from_str(&saved.votes).unwrap_or_default();
@@ -110,13 +112,7 @@ impl Store {
                     continue;
                 }
 
-                if task.last_attempt() {
-                    task.outcome = Some("the server restarted while the task was running, attempts exhausted".into());
-                }
-
-                task.log("lost", Some("the server restarted while the task was running"));
-                task.fail(Duration::ZERO);
-
+                task.lose("the server restarted while the task was running", Duration::ZERO);
                 interrupted.push(*id);
             }
 

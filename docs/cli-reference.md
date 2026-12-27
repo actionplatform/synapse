@@ -119,7 +119,7 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 |---|---|---|
 | `--timeout-secs` | `3600` | The process tree is killed after this time |
 | `--shell` | `sh` | `cmd` sends the command to the command interpreter of a Windows agent |
-| `--retries` | `0` | Attempts after a failed one, or after one lost with its node. At most 10 |
+| `--retries` | `0` | Attempts after a failed one. At most 10 |
 | `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2` |
 | `--memory-mb` | `0` | Memory to reserve |
 | `--runs-on`, `--avoid` | none | Label the node must have, or must not have, repeatable. See [Choosing the nodes](workflows.md#choosing-the-nodes) |
@@ -156,7 +156,7 @@ The node stays drained after it or the server restarts, until `synapse resume <k
 
 ## `synapse revoke <key>`
 
-Refuses a node from now on. `<key>` is the start of the value in the `KEY` column of `synapse nodes`.
+Refuses a node from now on. Its agent stops, and its tasks go to other nodes. `<key>` is the start of the value in the `KEY` column of `synapse nodes`.
 
 ```bash
 synapse revoke --token "$ADMIN" 3f9a1c2b

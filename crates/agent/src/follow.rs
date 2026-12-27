@@ -81,7 +81,7 @@ impl Follow {
 }
 
 /// Only this answer means that the attempt no longer counts.
-pub fn taken_back(error: &anyhow::Error) -> bool {
+fn taken_back(error: &anyhow::Error) -> bool {
     error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 409)
 }
 

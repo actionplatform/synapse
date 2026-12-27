@@ -7,6 +7,11 @@ use axum::http::StatusCode;
 use synapse_protocol::GRACE_SECS;
 
 pub type Denied = (StatusCode, &'static str);
+pub type Refused = (StatusCode, String);
+
+pub fn refused((status, reason): Denied) -> Refused {
+    (status, reason.to_string())
+}
 
 pub const MIB: u64 = 1 << 20;
 pub const JSON_BYTES: u64 = MIB;

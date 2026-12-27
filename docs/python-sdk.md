@@ -95,7 +95,7 @@ An image tag can point to new content without changing the key.
 
 `retries` covers a task whose node crashed or stopped answering, a lost task, a revoked node and a failed transfer. Errors of the task need `retry_exceptions=True`.
 
-The server also retries on its own: a WebAssembly task runs up to three attempts for any failure, with a growing wait between them, before the SDK sees it as failed. A command runs once. The work of a crashed node is given up after about 60 seconds.
+The server also retries on its own: a WebAssembly task runs up to three attempts for any failure, with a growing wait between them, before the SDK sees it as failed. A command that fails is not repeated. The work of a crashed or revoked node goes to another one, so a command [may run again](scheduling-and-reliability.md#lost-nodes). The work of a crashed node is given up after about 60 seconds.
 
 ## Failing at submission
 

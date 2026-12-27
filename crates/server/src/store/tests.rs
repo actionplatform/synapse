@@ -132,7 +132,7 @@ fn a_task_that_loses_three_nodes_is_quarantined_until_released() {
     let node = join(&mut store, NODE);
     let id = queue(&mut store, None);
 
-    for _ in 0..=MODULE_RETRIES {
+    for _ in 0..MAX_LOSSES {
         skip_wait(&mut store, id);
         claim(&mut store, &node).unwrap();
         silence(&mut store, id, Duration::from_secs(31));
@@ -157,13 +157,27 @@ fn a_task_that_loses_three_nodes_is_quarantined_until_released() {
 }
 
 #[test]
-fn a_command_fails_at_once_and_is_not_quarantined() {
+fn a_command_that_loses_its_node_moves_to_another_and_still_fails_at_once() {
     let mut store = store();
-    let node = join(&mut store, NODE);
+    let nodes = [join(&mut store, NODE), join(&mut store, "other"), join(&mut store, "third")];
     let id = queue(&mut store, Some("true"));
 
-    claim(&mut store, &node).unwrap();
+    claim(&mut store, &nodes[0]).unwrap();
+    store.get_mut("c").unwrap().expel(NODE, Duration::ZERO);
+
+    assert!(matches!(task(&mut store, id).status, Status::Pending));
+    assert_eq!(task(&mut store, id).outcome.as_deref(), Some("node revoked"));
+
+    claim(&mut store, &nodes[1]).unwrap();
     silence(&mut store, id, Duration::from_secs(31));
+
+    assert!(matches!(task(&mut store, id).status, Status::Pending));
+
+    skip_wait(&mut store, id);
+
+    assert_eq!(claim(&mut store, &nodes[2]).unwrap().attempt_id, 3);
+
+    task(&mut store, id).fail(Duration::ZERO);
 
     assert!(matches!(task(&mut store, id).status, Status::Failed));
     assert!(!store.get_mut("c").unwrap().free(id));
@@ -171,7 +185,7 @@ fn a_command_fails_at_once_and_is_not_quarantined() {
 }
 
 #[test]
-fn a_command_with_retries_moves_to_another_node_and_ends_in_quarantine() {
+fn a_lost_node_does_not_use_the_retries_of_a_command() {
     let mut store = store();
     let node = join(&mut store, NODE);
     let other = join(&mut store, "other");
@@ -189,11 +203,15 @@ fn a_command_with_retries_moves_to_another_node_and_ends_in_quarantine() {
 
     assert_eq!(claim(&mut store, &other).unwrap().attempt_id, 2);
 
-    store.get_mut("c").unwrap().expel("other", Duration::ZERO);
+    task(&mut store, id).fail(Duration::ZERO);
+
+    assert_eq!(claim(&mut store, &other).unwrap().attempt_id, 3);
+
+    task(&mut store, id).fail(Duration::ZERO);
 
     assert!(task(&mut store, id).quarantined);
     assert!(store.get_mut("c").unwrap().free(id));
-    assert_eq!(task(&mut store, id).max_attempts, 4);
+    assert_eq!((task(&mut store, id).max_attempts, task(&mut store, id).losses), (5, 0));
 }
 
 #[test]

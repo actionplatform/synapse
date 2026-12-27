@@ -74,6 +74,33 @@ fn the_server_runs_the_stages_in_order_without_the_client() {
 }
 
 #[test]
+fn a_stage_goes_on_when_the_node_of_its_task_is_revoked() {
+    let base = start(Limits {
+        retry_delay: Duration::ZERO,
+        ..Limits::default()
+    });
+    let owner = admin(&base);
+    let (first, first_id) = agent(&base, &owner);
+    let (second, second_id) = agent(&base, &owner);
+    let workflow = send(&owner, vec![stage("build", &[]), stage("deploy", &["build"])]);
+    let assignment = first.next(&first_id).unwrap().unwrap();
+
+    owner.revoke(&first.identity().unwrap().public_key()).unwrap();
+
+    let refused = report(&first, &first_id, &assignment, true).unwrap_err();
+
+    assert!(synapse_protocol::revoked(&refused), "{refused:#}");
+    assert!(synapse_protocol::revoked(&first.register(&common::machine("node")).unwrap_err()));
+
+    let info = owner.workflow(&workflow).unwrap();
+
+    assert_eq!((info.status.as_str(), states(&info)[1]), ("running", "waiting"));
+    assert_eq!(work(&second, &second_id, true), "echo build");
+    assert_eq!(work(&second, &second_id, true), "echo deploy");
+    assert_eq!(owner.workflow(&workflow).unwrap().status, "done");
+}
+
+#[test]
 fn a_failure_skips_what_needs_it_and_runs_its_handler() {
     let base = start(Limits::default());
     let owner = admin(&base);

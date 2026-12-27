@@ -3,13 +3,17 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use synapse_protocol::revoked;
 use synapse_runtime::Signal;
 
 const STEP: Duration = Duration::from_millis(20);
+pub(crate) const REVOKED: &str = "this machine was revoked: it joins again only as a new node, with a new key";
 
 #[derive(Clone, Default)]
 pub struct Status {
     pub joined: bool,
+    /// The cluster shut this node out. Only a new key joins again.
+    pub revoked: bool,
     pub running: usize,
     pub completed: u64,
     pub failed: u64,
@@ -79,8 +83,31 @@ impl Control {
         change(&mut self.lock());
     }
 
+    /// Keeps the last problem. Nothing replaces the message of a revoked node.
     pub fn fail(&self, message: String) {
         eprintln!("{message}");
-        self.update(|status| status.message = message);
+
+        self.update(|status| {
+            if !status.revoked {
+                status.message = message;
+            }
+        });
+    }
+
+    /// Stops the agent and its tasks when the server answered that the node was revoked.
+    pub(crate) fn heed(&self, error: &anyhow::Error) -> bool {
+        if !revoked(error) {
+            return false;
+        }
+
+        self.update(|status| {
+            status.joined = false;
+            status.revoked = true;
+            status.message = REVOKED.into();
+        });
+
+        self.stop();
+
+        true
     }
 }

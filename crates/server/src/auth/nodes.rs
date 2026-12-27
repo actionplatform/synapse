@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use synapse_protocol::identity;
 
 use super::registry::{Node, Registry, FORGET_KEY_SECS};
-use super::BAD_NODE;
+use super::{BAD_NODE, REVOKED};
 use crate::journal::Change;
 use crate::limits::Denied;
 
@@ -36,7 +36,7 @@ impl Registry {
 
         let node = if let Some(node) = nodes.clusters.get_mut(cluster).and_then(|keys| keys.get_mut(key)) {
             if node.revoked {
-                return Err(BAD_NODE);
+                return Err(REVOKED);
             }
 
             if now.saturating_sub(node.seen) < REFRESH_KEY_SECS {

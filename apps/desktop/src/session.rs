@@ -1,3 +1,4 @@
+use std::fs;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -16,6 +17,7 @@ use crate::network;
 use crate::settings::{Agent, Mode, Server, Settings};
 
 const STOP_LIMIT: Duration = Duration::from_secs(10);
+const REVOKED: &str = "This machine was revoked. Leave the cluster and join again to add it as a new node.";
 
 type Failure = Arc<Mutex<String>>;
 
@@ -43,6 +45,7 @@ pub struct Session {
 #[derive(Serialize)]
 pub struct AgentState {
     joined: bool,
+    revoked: bool,
     running: usize,
     completed: u64,
     failed: u64,
@@ -98,7 +101,7 @@ fn checked(owner: Credentials) -> Result<Credentials> {
 
 impl Session {
     pub fn open(dir: PathBuf, port: u16) -> Self {
-        let _ = std::fs::remove_dir_all(dir.join("work"));
+        let _ = fs::remove_dir_all(dir.join("work"));
 
         let (settings, problem) = match Settings::load(&dir) {
             Ok(settings) => (settings, String::new()),
@@ -239,7 +242,7 @@ impl Session {
     }
 
     fn start_agent(&mut self, agent: Agent) -> Result<()> {
-        self.close();
+        self.retire()?;
 
         self.settings.agent = Some(agent.clone());
         self.settings.mode = Some(Mode::Agent);
@@ -251,11 +254,28 @@ impl Session {
 
     /// Stops the work and asks for a mode again. The cluster of the local server keeps its token.
     pub fn leave(&mut self) -> Result<()> {
-        self.close();
+        self.retire()?;
         self.settings.mode = None;
         self.settings.agent = None;
 
         self.settings.save(&self.dir)
+    }
+
+    /// Stops the work, and forgets the key of a revoked node so that the next one joins with a new key.
+    fn retire(&mut self) -> Result<()> {
+        let revoked = matches!(&self.active, Active::Agent(control) if control.status().revoked);
+
+        self.close();
+
+        if revoked && self.key_file().is_file() {
+            fs::remove_file(self.key_file()).context("could not delete the key of the revoked node")?;
+        }
+
+        Ok(())
+    }
+
+    fn key_file(&self) -> PathBuf {
+        self.dir.join("node.key")
     }
 
     pub fn close(&mut self) {
@@ -320,7 +340,7 @@ impl Session {
             wasm_only: false,
             labels: vec!["desktop".into()],
             taints: Vec::new(),
-            key_file: Some(self.dir.join("node.key")),
+            key_file: Some(self.key_file()),
             work_dir: Some(self.dir.join("work")),
             control: control.clone(),
         };
@@ -371,10 +391,11 @@ impl Session {
                     token.or_else(|| agent.and_then(|agent| agent.session.clone())),
                     Some(AgentState {
                         joined: status.joined,
+                        revoked: status.revoked,
                         running: status.running,
                         completed: status.completed,
                         failed: status.failed,
-                        message: status.message,
+                        message: if status.revoked { REVOKED.into() } else { status.message },
                     }),
                 )
             }
