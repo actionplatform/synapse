@@ -611,7 +611,7 @@ To follow a running task, send the `end` of the last answer as `after` and a `wa
 
 ## gRPC
 
-From release 0.18.0 an agent can ask for work, keep its leases, send logs and move files over gRPC, on the port of the HTTP API. The registration answers `"features": ["grpc"]` when the server has it. Everything else, such as the registration, the usage reports and the end of a task, stays on the HTTP API, which goes on answering all of its routes.
+From release 0.17.0 an agent can ask for work, keep its leases, send logs and move files over gRPC, on the port of the HTTP API. The registration answers `"features": ["grpc"]` when the server has it. Everything else, such as the registration, the usage reports and the end of a task, stays on the HTTP API, which goes on answering all of its routes.
 
 [`agent.proto`](https://github.com/synapseclouddev/synapse/blob/master/crates/link/proto/agent.proto) describes the service `synapse.v1.Agent`:
 
