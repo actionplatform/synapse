@@ -20,7 +20,7 @@ use synapse_protocol::identity::create_nonce;
 use synapse_protocol::project::safe_path;
 use synapse_protocol::tools::InstallState;
 use synapse_protocol::{
-    cpu_millis, Client, JobInfo, LimitsSpec, NewTask, Rejected, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
+    cpu_millis, Client, LimitsSpec, NewTask, Rejected, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
 };
 use synapse_server::{Limits, Storage, MIB};
 
