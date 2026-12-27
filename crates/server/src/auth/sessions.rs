@@ -5,29 +5,41 @@ use sha2::{Digest, Sha256};
 use synapse_protocol::{cluster, identity};
 
 use super::registry::{Registry, Session, DAY_SECS, NOT_SAVED};
-use super::BAD_LOGIN;
+use super::{BAD_CODE, BAD_LOGIN};
 use crate::journal::Change;
 use crate::limits::Denied;
 
 const CLUSTER_SESSIONS: usize = 100;
 pub(super) const RECOVERY_SECS: u64 = 30 * 60;
+pub const SHARE_SECS: u64 = 60;
 pub const SESSION_SECS: u64 = 7 * DAY_SECS;
 
 pub(super) fn digest(token: &str) -> String {
     hex::encode(Sha256::digest(token))
 }
 
+/// A session that waits for the application that holds the secret of the digest.
+pub(super) struct Share {
+    cluster: String,
+    secret: String,
+    expires: u64,
+}
+
 impl Registry {
     /// Signs in with the password that was just checked. It fails when that password changed in the meantime.
     pub async fn open_session(&self, cluster: &str, password: &str) -> Result<String, Denied> {
-        let token = self.add_session(cluster, password)?;
+        self.keep_session(cluster, password, cluster::create_session()).await
+    }
+
+    async fn keep_session(&self, cluster: &str, password: &str, token: String) -> Result<String, Denied> {
+        self.add_session(cluster, password, &token)?;
 
         self.save().await.map_err(|_| NOT_SAVED)?;
 
         Ok(token)
     }
 
-    fn add_session(&self, cluster: &str, password: &str) -> Result<String, Denied> {
+    fn add_session(&self, cluster: &str, password: &str, token: &str) -> Result<(), Denied> {
         let mut nodes = self.lock();
         let current = nodes.owners.get(cluster).and_then(Option::as_ref);
 
@@ -48,8 +60,7 @@ impl Registry {
             self.journal.record(|| Change::DropSession { id });
         }
 
-        let token = cluster::create_session();
-        let id = digest(&token);
+        let id = digest(token);
         let expires = now + SESSION_SECS;
 
         self.journal.record(|| Change::Session {
@@ -66,7 +77,42 @@ impl Registry {
             },
         );
 
-        Ok(token)
+        Ok(())
+    }
+
+    fn shares(&self) -> MutexGuard<'_, HashMap<String, Share>> {
+        self.shares.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Offers a session to whoever holds the secret of this digest. It replaces the previous offer of the cluster.
+    pub fn share_session(&self, cluster: &str, secret: String, now: u64) -> String {
+        let code = cluster::random();
+        let mut shares = self.shares();
+
+        shares.retain(|_, share| share.cluster != cluster && share.expires > now);
+        shares.insert(
+            digest(&code),
+            Share {
+                cluster: cluster.to_string(),
+                secret,
+                expires: now + SHARE_SECS,
+            },
+        );
+
+        code
+    }
+
+    /// Opens the session of a code, which works once. A wrong secret spends the code.
+    pub async fn claim_session(&self, code: &str, secret: &str, now: u64) -> Result<String, Denied> {
+        let share = self.shares().remove(&digest(code)).ok_or(BAD_CODE)?;
+
+        if share.expires <= now || share.secret != digest(secret) {
+            return Err(BAD_CODE);
+        }
+
+        let owner = self.owner(&share.cluster).ok_or(BAD_CODE)?;
+
+        self.keep_session(&share.cluster, &owner.password, cluster::create_application_session()).await
     }
 
     /// The cluster and the join token a session opens.
@@ -106,6 +152,7 @@ impl Registry {
             cluster: cluster.to_string(),
         });
         self.recoveries().retain(|_, recovery| recovery.cluster != cluster);
+        self.shares().retain(|_, share| share.cluster != cluster);
 
         Ok(())
     }
