@@ -1,0 +1,83 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod gateway;
+mod session;
+mod settings;
+#[cfg(test)]
+mod tests;
+
+use std::sync::{Arc, Mutex};
+
+use synapse_protocol::identity::create_nonce;
+use tauri::webview::WebviewWindowBuilder;
+use tauri::{App, Manager, RunEvent, Url, WebviewUrl};
+
+use gateway::{Asset, Gateway};
+use session::Session;
+
+const WINDOW: &str = "main";
+const SERVER_PORT: u16 = 7878;
+
+type Shared = Arc<Mutex<Session>>;
+
+fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    let session: Shared = Arc::new(Mutex::new(Session::open(app.path().app_data_dir()?, SERVER_PORT)));
+    app.manage(session.clone());
+
+    let key = create_nonce();
+    let resolver = app.asset_resolver();
+    let assets = move |path: &str| {
+        resolver.get(path.to_string()).map(|asset| Asset {
+            mime: asset.mime_type,
+            bytes: asset.bytes,
+        })
+    };
+    let router = Gateway::new(session, key.clone(), Box::new(assets))?.router();
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+
+    let origin = Url::parse(&format!("http://{}", listener.local_addr()?))?;
+    let allowed = origin.origin();
+
+    tauri::async_runtime::spawn(async move {
+        let served = match tokio::net::TcpListener::from_std(listener) {
+            Ok(listener) => axum::serve(listener, router).await,
+            Err(error) => Err(error),
+        };
+
+        if let Err(error) = served {
+            eprintln!("the window lost its server: {error}");
+        }
+    });
+
+    WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(origin.join("/nodes")?))
+        .title("Synapse")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(420.0, 560.0)
+        .initialization_script(format!("window.__SYNAPSE_DESKTOP__ = \"{key}\";"))
+        .on_navigation(move |url| url.origin() == allowed || url.scheme() == "blob")
+        .on_download(|_, _| true)
+        .build()?;
+
+    Ok(())
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window(WINDOW) {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .setup(setup)
+        .build(tauri::generate_context!())
+        .expect("the desktop app could not start");
+
+    app.run(|app, event| {
+        if let (RunEvent::Exit, Some(session)) = (event, app.try_state::<Shared>()) {
+            gateway::lock(&session).close();
+        }
+    });
+}

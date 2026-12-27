@@ -1,0 +1,249 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use reqwest::{Method, StatusCode};
+use serde_json::{json, Value};
+use synapse_protocol::cluster;
+
+use crate::gateway::{Asset, Gateway, KEY_HEADER};
+use crate::session::Session;
+
+const KEY: &str = "window-key";
+
+struct Desk {
+    base: String,
+    session: Arc<Mutex<Session>>,
+    client: reqwest::Client,
+}
+
+fn folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("synapse-desktop-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    dir
+}
+
+async fn open(dir: &Path) -> Desk {
+    let folder = dir.to_path_buf();
+    let session = tokio::task::spawn_blocking(move || Session::open(folder, 0))
+        .await
+        .unwrap();
+    let session = Arc::new(Mutex::new(session));
+    let assets = |path: &str| {
+        (path == "/nodes").then(|| Asset {
+            bytes: b"<html>".to_vec(),
+            mime: "text/html".into(),
+        })
+    };
+    let router = Gateway::new(session.clone(), KEY.into(), Box::new(assets))
+        .unwrap()
+        .router();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    Desk {
+        base,
+        session,
+        client: reqwest::Client::new(),
+    }
+}
+
+impl Desk {
+    async fn control(&self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
+        let answer = self
+            .client
+            .request(method, format!("{}/desktop/{path}", self.base))
+            .header(KEY_HEADER, KEY)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+
+        (answer.status(), answer.json().await.unwrap())
+    }
+
+    async fn state(&self) -> Value {
+        self.control(Method::GET, "state", json!({})).await.1
+    }
+
+    async fn nodes(&self, token: &str) -> reqwest::Response {
+        self.client
+            .get(format!("{}/v1/nodes", self.base))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    async fn close(&self) {
+        let session = self.session.clone();
+
+        tokio::task::spawn_blocking(move || session.lock().unwrap().close())
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_a_server_and_brings_it_back() {
+    let dir = folder("server");
+    let desk = open(&dir).await;
+
+    assert_eq!(desk.state().await["mode"], Value::Null);
+    assert_eq!(desk.nodes("none").await.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let (status, state) = desk.control(Method::POST, "server", json!({ "shared": false })).await;
+    let token = state["token"].as_str().unwrap().to_string();
+
+    assert_eq!((status, &state["mode"]), (StatusCode::OK, &json!("server")));
+    assert_eq!(desk.nodes(&token).await.json::<Value>().await.unwrap(), json!([]));
+    assert_eq!(desk.nodes("weak").await.status(), StatusCode::UNAUTHORIZED);
+
+    let uploaded = desk
+        .client
+        .put(format!("{}/v1/modules", desk.base))
+        .bearer_auth(&token)
+        .body(vec![7u8; 3 * 1024 * 1024])
+        .send()
+        .await
+        .unwrap();
+
+    assert!(uploaded.status().is_success());
+
+    desk.close().await;
+
+    let again = open(&dir).await;
+    let state = again.state().await;
+
+    assert_eq!((&state["mode"], &state["token"]), (&json!("server"), &json!(token)));
+
+    let (_, left) = again.control(Method::POST, "leave", json!({})).await;
+
+    assert_eq!(left["mode"], Value::Null);
+
+    let (_, back) = again.control(Method::POST, "server", json!({ "shared": false })).await;
+
+    assert_eq!(back["token"], json!(token));
+
+    again.close().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn joins_a_cluster_with_either_token() {
+    let (host_dir, dir) = (folder("host"), folder("agent"));
+    let host = open(&host_dir).await;
+    let (_, hosted) = host.control(Method::POST, "server", json!({ "shared": false })).await;
+    let admin = hosted["token"].as_str().unwrap().to_string();
+    let desk = open(&dir).await;
+
+    for (token, screens) in [
+        (cluster::join_token(&admin), Value::Null),
+        (admin.clone(), json!(admin)),
+    ] {
+        let body = json!({ "address": hosted["address"], "token": token });
+        let (status, state) = desk.control(Method::POST, "join", body).await;
+
+        assert_eq!((status, &state["token"]), (StatusCode::OK, &screens));
+
+        for _ in 0..100 {
+            if desk.state().await["agent"]["joined"] == json!(true) {
+                break;
+            }
+
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+
+        assert_eq!(desk.state().await["agent"]["joined"], json!(true));
+    }
+
+    let nodes: Value = desk.nodes(&admin).await.json().await.unwrap();
+    let nodes = nodes.as_array().unwrap();
+
+    assert!(!nodes.is_empty());
+
+    for node in nodes {
+        assert_eq!(node["key"], nodes[0]["key"]);
+        assert!(node["labels"].as_array().unwrap().contains(&json!("desktop")));
+    }
+
+    desk.control(Method::POST, "leave", json!({})).await;
+
+    assert!(!std::fs::read_to_string(dir.join("settings.json"))
+        .unwrap()
+        .contains(&admin));
+
+    desk.close().await;
+    host.close().await;
+    let _ = std::fs::remove_dir_all(host_dir);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refuses_strangers_and_bad_input() {
+    let dir = folder("refuse");
+    let desk = open(&dir).await;
+    let stranger = desk
+        .client
+        .get(format!("{}/desktop/state", desk.base))
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(stranger.status(), StatusCode::FORBIDDEN);
+
+    let token = cluster::create_token();
+
+    for (address, token) in [
+        ("example.com", token.as_str()),
+        ("ftp://example.com", &token),
+        ("http://me:secret@example.com", &token),
+        ("http://127.0.0.1:1", "short"),
+    ] {
+        let (status, _) = desk
+            .control(Method::POST, "join", json!({ "address": address, "token": token }))
+            .await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{address}");
+    }
+
+    assert!(!dir.join("settings.json").exists());
+
+    let page = desk.client.get(&desk.base).send().await.unwrap();
+
+    assert!(page.headers().contains_key("content-security-policy"));
+    assert_eq!(page.text().await.unwrap(), "<html>");
+    assert_eq!(
+        desk.client
+            .get(format!("{}/missing", desk.base))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_user_reads_the_token() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = folder("mode");
+    let desk = open(&dir).await;
+
+    desk.control(Method::POST, "server", json!({ "shared": false })).await;
+
+    let mode = std::fs::metadata(dir.join("settings.json"))
+        .unwrap()
+        .permissions()
+        .mode();
+
+    assert_eq!(mode & 0o777, 0o600);
+
+    desk.close().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
