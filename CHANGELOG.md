@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.10.0 — 2026-12-27
+
+### Breaking Changes
+- **agent:** always run shell commands (#119)
+
+### Features
+- **dashboard:** show the workflows page as editor and job graph (#128)
+- add a desktop app that runs a server or joins a cluster (#111) (#114)
+- drain a node before maintenance (#97) (#109)
+
+### Bug Fixes
+- write the dashboard environment as a table and point it at the new server (#121) (#122)
+- **cli:** print workflow jobs after the jobs they need (#113)
+
+### Chores
+- point the repository back at actionplatform (#125) (#126)
+
 ## v0.9.0 — 2026-12-27
 
 ### Features
