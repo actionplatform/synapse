@@ -60,10 +60,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - system: macos
-            runner: macos-latest
-            bundles: dmg
-            asset: macos-aarch64
           - system: linux
             runner: ubuntu-22.04
             bundles: deb,appimage
@@ -132,7 +128,7 @@ jobs:
           mkdir "$GITHUB_WORKSPACE/dist"
           shopt -s nullglob
 
-          for file in dmg/*.dmg deb/*.deb appimage/*.AppImage nsis/*.exe; do
+          for file in deb/*.deb appimage/*.AppImage nsis/*.exe; do
             cp "$file" "$GITHUB_WORKSPACE/dist/$ASSET.${file##*.}"
           done
 
