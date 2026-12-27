@@ -1,6 +1,7 @@
 import json
 import os
 import uuid
+from collections import OrderedDict
 from dataclasses import replace
 from urllib.parse import quote
 
@@ -11,6 +12,7 @@ from .transport import Transport
 
 DEFAULT_URL = "http://127.0.0.1:7878"
 JOIN_PREFIX = "syn_join_"
+REMEMBERED = 1024
 
 
 class Cluster:
@@ -29,7 +31,7 @@ class Cluster:
         self.poll_interval = poll_interval
         self._transport = Transport(url, token, request_timeout)
         self._session = f"sdk-session-{uuid.uuid4().hex}"
-        self._sent = {}
+        self._sent = OrderedDict()
 
     def __repr__(self):
         return f"Cluster(url={self._transport.url!r})"
@@ -207,6 +209,8 @@ class Cluster:
         known = self._sent.get(key)
 
         if known and known._error is None:
+            self._sent.move_to_end(key)
+
             return known
 
         job_id = batch or f"sdk-{key}"
@@ -217,6 +221,10 @@ class Cluster:
 
         future = Future(self, spec, files, job_id, task_id, retries, retry_exceptions, key)
         self._sent[key] = future
+        self._sent.move_to_end(key)
+
+        if len(self._sent) > REMEMBERED:
+            self._sent.popitem(last=False)
 
         return future
 

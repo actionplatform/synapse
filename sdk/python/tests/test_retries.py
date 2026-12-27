@@ -1,6 +1,7 @@
 import unittest
 
 from synapse import Cluster, TaskFailed, TaskLost
+from synapse.cluster import REMEMBERED
 from synapse.futures import Future
 from synapse.spec import Spec
 
@@ -67,6 +68,17 @@ class RetryTest(unittest.TestCase):
     def test_reports_a_lost_task(self):
         with self.assertRaises(TaskLost):
             future(Retrying([None]), retries=0).result(timeout=5)
+
+
+class RememberedTest(unittest.TestCase):
+    def test_forgets_the_oldest_task(self):
+        cluster = Retrying([])
+        cluster._existing = lambda job_id: 1
+
+        for index in range(REMEMBERED + 5):
+            cluster._send(Spec(command=str(index)), {}, 0, False, True)
+
+        self.assertEqual(len(cluster._sent), REMEMBERED)
 
 
 if __name__ == "__main__":
