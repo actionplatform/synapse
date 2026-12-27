@@ -18,6 +18,9 @@ path = "sdk/python"
 [components.githubpage]
 path = "apps/githubpage"
 
+[components.client]
+path = "apps/desktop"
+
 [deploy]
 
 [[deploy.targets]]
@@ -43,6 +46,39 @@ kind = "docker"
 run_by = "github_actions"
 workflow = "dashboard-image.yml"
 image = "ghcr.io/synapseclouddev/synapse-dashboard"
+stages = ["release-production"]
+
+[[deploy.targets]]
+name = "client-downloads"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "release-downloads.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["synapse-linux-x86_64.tar.gz", "synapse-linux-aarch64.tar.gz", "synapse-macos-aarch64.tar.gz", "synapse-macos-x86_64.tar.gz", "synapse-windows-x86_64.zip", "Synapse-Setup.exe", "SHA256SUMS"]
+stages = ["release-production"]
+
+[[deploy.targets]]
+name = "client-desktop"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "desktop.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["Synapse_{version}_aarch64.dmg", "Synapse_{version}_amd64.deb", "Synapse_{version}_amd64.AppImage", "Synapse_{version}_x64-setup.exe"]
+stages = ["release-production"]
+
+[[deploy.targets]]
+name = "client-android"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "android.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["Synapse-Android.apk"]
 stages = ["release-production"]
 
 [services]

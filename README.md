@@ -52,7 +52,7 @@ You need [Rust](https://rustup.rs) 1.98 or newer. The first build takes several 
 cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli
 ```
 
-On Windows, the [agent installer](https://github.com/synapseclouddev/synapse/releases/latest/download/Synapse-Setup.exe) needs no Rust. Its screens are in Portuguese for now.
+On Windows, the [agent installer](https://github.com/synapseclouddev/synapse/releases) needs no Rust. Its screens are in Portuguese for now.
 
 ### 2. Start a server and create your cluster
 
