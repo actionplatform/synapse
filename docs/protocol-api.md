@@ -403,6 +403,10 @@ Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quar
 
 Returns the 10 most recent jobs in the same format.
 
+### `POST /v1/jobs/{id}/cancel`
+
+Ends the open tasks of a job. They become `failed` with the outcome `cancelled`. The machine that runs one of them kills it at its next heartbeat or log report, within about 10 seconds. Answers `404` for an unknown job and `409` for one that already ended. Cancelling the job of a workflow stage fails that stage.
+
 ## Workflows
 
 The server starts the stages of a workflow in order and saves their progress. All these routes take the admin token.

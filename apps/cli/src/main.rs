@@ -16,7 +16,7 @@ use image::{ImageBuffer, Rgb};
 use synapse_agent::Control;
 use synapse_protocol::identity::{create_nonce, safe_name};
 use synapse_protocol::{
-    cpu_millis, Client, JobInfo, LimitsSpec, NewTask, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
+    cpu_millis, Client, JobInfo, LimitsSpec, NewTask, Rejected, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
 };
 use synapse_server::{Limits, Storage, MIB};
 
@@ -269,7 +269,7 @@ enum Command {
 
         id: Option<String>,
     },
-    /// Stop a workflow and its running jobs
+    /// Stop a workflow and its running jobs, or one job
     Cancel {
         #[command(flatten)]
         connection: Connection,
@@ -514,7 +514,15 @@ fn main() -> Result<()> {
             }
         }
         Command::Cancel { connection, id } => {
-            Client::new(&connection.server, &connection.token)?.cancel_workflow(&id)?;
+            let client = Client::new(&connection.server, &connection.token)?;
+            let unknown =
+                |error: &anyhow::Error| error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 404);
+
+            match client.cancel_workflow(&id) {
+                Err(error) if unknown(&error) => client.cancel_job(&id)?,
+                answer => answer?,
+            }
+
             println!("cancelled {id}");
 
             Ok(())

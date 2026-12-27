@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod machine;
+
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;

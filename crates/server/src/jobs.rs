@@ -7,12 +7,14 @@ use synapse_protocol::{JobInfo, TaskInfo};
 
 use crate::auth::Caller;
 use crate::history::{self, JobDetail, JobPage, JobQuery, TaskPage, TaskQuery};
+use crate::journal::Change;
 use crate::limits::Denied;
 use crate::store::Cluster;
 use crate::{App, NO_TASK};
 
 const RECENT_JOBS: usize = 10;
 const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
+const ENDED: Denied = (StatusCode::CONFLICT, "the job already ended");
 
 pub async fn job(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<String>) -> Json<JobInfo> {
     let store = app.lock();
@@ -21,6 +23,31 @@ pub async fn job(State(app): State<App>, Extension(caller): Extension<Caller>, P
         Some(cluster) => cluster.job_info(&id),
         None => Cluster::default().job_info(&id),
     })
+}
+
+pub async fn cancel(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Denied> {
+    {
+        let mut store = app.lock();
+        let cluster = store.get_mut(&caller.cluster).filter(|cluster| cluster.jobs.contains(&id)).ok_or(NO_JOB)?;
+        let cancelled = cluster.cancel_job(&id);
+
+        if cancelled.is_empty() {
+            return Err(ENDED);
+        }
+
+        cluster.journal.record(|| Change::Together(cancelled.iter().filter_map(|task| cluster.task_change(*task)).collect()));
+
+        cluster.recount();
+        store.advance(&caller.cluster);
+    }
+
+    app.journal.saved().await?;
+
+    Ok(StatusCode::OK)
 }
 
 pub async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<JobInfo>> {
