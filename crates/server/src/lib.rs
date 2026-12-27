@@ -2,65 +2,41 @@ mod account;
 mod address;
 mod applications;
 mod auth;
-mod controller;
 mod database;
 mod digest;
-mod excerpt;
 mod files;
 mod grpc;
-mod history;
 mod installs;
 mod jobs;
-mod journal;
 mod leases;
-mod limits;
-mod live;
 mod logs;
 mod mail;
 mod nodes;
-mod nonces;
-mod placement;
-mod rate;
 mod routes;
-mod store;
 mod tasks;
 mod translation;
-mod usage;
 mod worker;
-mod workflow;
+mod workflows;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use axum::http::StatusCode;
+use synapse_core::accounts::{write_local_key, Accounts, Nonces, Rates, Registry};
+use synapse_core::journal::Journal;
+use synapse_core::limits::Uploads;
+use synapse_core::state::Store;
 use synapse_protocol::identity::now;
-use synapse_protocol::NODE_REPLACED;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
-use account::Accounts;
-use auth::Registry;
 use database::Database;
-use journal::Journal;
-use limits::{Denied, Uploads};
-use nonces::Nonces;
-use rate::Rates;
-use store::Store;
 use translation::Translations;
 
 pub use database::Storage;
-pub use limits::{Limits, MIB};
 pub use mail::{Mail, Smtp};
-
-const MAX_NAME: usize = 255;
-
-const NO_AGENT: Denied = (StatusCode::NOT_FOUND, "no such agent");
-const REPLACED: Denied = (StatusCode::CONFLICT, NODE_REPLACED);
-const NO_TASK: Denied = (StatusCode::NOT_FOUND, "no such task");
-const NOT_LEASED: Denied = (StatusCode::CONFLICT, "the task is not leased to this agent");
-const NOT_YOURS: Denied = (StatusCode::FORBIDDEN, "this agent id belongs to another node");
+pub use synapse_core::limits::{Limits, MIB};
 
 struct Shared {
     limits: Limits,
@@ -70,6 +46,7 @@ struct Shared {
     rates: Rates,
     nonces: Nonces,
     accounts: Accounts,
+    mail: Option<Mail>,
     translations: Translations,
     hosts: Vec<String>,
     store: Mutex<Store>,
@@ -172,7 +149,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
     }
 
     let port = listener.local_addr()?.port();
-    let local_key = options.local_keys.and_then(|folder| account::write_local_key(&local_key_file(&folder, port)));
+    let local_key = options.local_keys.and_then(|folder| write_local_key(&local_key_file(&folder, port)));
 
     let shared: App = Arc::new(Shared {
         registry,
@@ -180,7 +157,8 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         uploads: Uploads::default(),
         rates: Rates::new(&options.limits),
         nonces: Nonces::default(),
-        accounts: Accounts::new(options.mail, local_key),
+        accounts: Accounts::new(local_key),
+        mail: options.mail,
         translations: Translations::default(),
         hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
         store: Mutex::new(store),

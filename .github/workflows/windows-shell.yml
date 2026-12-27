@@ -3,10 +3,10 @@ name: Windows shell
 on:
   pull_request:
     branches: [master]
-    paths: [Cargo.toml, Cargo.lock, crates/agent/**, crates/protocol/**, packaging/windows/busybox/**, .github/workflows/windows-shell.yml]
+    paths: [Cargo.toml, Cargo.lock, crates/agent/**, crates/core/**, crates/protocol/**, packaging/windows/busybox/**, .github/workflows/windows-shell.yml]
   push:
     branches: [master]
-    paths: [Cargo.toml, Cargo.lock, crates/agent/**, crates/protocol/**, packaging/windows/busybox/**, .github/workflows/windows-shell.yml]
+    paths: [Cargo.toml, Cargo.lock, crates/agent/**, crates/core/**, crates/protocol/**, packaging/windows/busybox/**, .github/workflows/windows-shell.yml]
 
 permissions:
   contents: read

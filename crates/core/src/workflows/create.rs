@@ -1,0 +1,178 @@
+use std::time::SystemTime;
+
+use http::StatusCode;
+use synapse_protocol::workflow::{NewWorkflow, When, WorkflowInfo, WorkflowSummary};
+
+use super::workflow::{check, job, task, State, Workflow};
+use crate::journal::Change;
+use crate::limits::{refused, Denied, Refused};
+use crate::state::{key, millis, same, Cluster, Store, KEEP_FINISHED};
+
+const RECENT: usize = 50;
+
+pub const NO_WORKFLOW: Denied = (StatusCode::NOT_FOUND, "no such workflow");
+const ENDED: Denied = (StatusCode::CONFLICT, "the workflow already ended");
+const TOO_MANY: Denied = (StatusCode::TOO_MANY_REQUESTS, "this cluster has reached its workflow limit");
+
+impl Cluster {
+    /// The last workflows, those of one application when it asks.
+    pub fn recent_workflows(&self, sender: Option<&str>) -> Vec<WorkflowSummary> {
+        let mut found: Vec<_> = self
+            .workflows
+            .iter()
+            .filter(|(_, workflow)| sender.is_none() || workflow.spec.application.as_deref() == sender)
+            .collect();
+
+        found.sort_by_key(|(_, workflow)| std::cmp::Reverse(workflow.created));
+        found.truncate(RECENT);
+
+        found.into_iter().map(|(id, workflow)| workflow.summary(id)).collect()
+    }
+
+    pub fn workflow_info(&self, id: &str) -> Option<WorkflowInfo> {
+        self.workflows.get(id).map(|workflow| workflow.info(id, &self.jobs))
+    }
+}
+
+impl Store {
+    /// The workflow that an earlier request with the same key created.
+    pub fn workflow_of_request(&self, id: &str, spec: &NewWorkflow) -> Result<Option<String>, Refused> {
+        let Some((key, cluster)) = key(spec.request_key.as_deref())?.zip(self.get(id)) else {
+            return Ok(None);
+        };
+
+        let kept = cluster.workflows.iter().find(|(_, workflow)| {
+            workflow.spec.request_key.as_deref() == Some(key) && workflow.spec.application == spec.application
+        });
+
+        let Some((name, workflow)) = kept else {
+            return Ok(None);
+        };
+
+        same(spec, workflow.spec.as_ref()).map(|()| Some(name.clone()))
+    }
+
+    /// Creates a workflow, or finds the one that the same request created before. The flag tells which.
+    fn create_workflow(&mut self, id: &str, spec: NewWorkflow, sent: u64) -> Result<(String, bool), Refused> {
+        if let Some(name) = self.workflow_of_request(id, &spec)? {
+            return Ok((name, true));
+        }
+
+        let bad = |reason: String| (StatusCode::UNPROCESSABLE_ENTITY, reason);
+
+        check(&spec).map_err(bad)?;
+
+        let runnable = || spec.stages.iter().filter(|stage| stage.when != When::Never);
+
+        if runnable().count() > self.limits.cluster_jobs {
+            return Err(bad(format!("a cluster keeps at most {} jobs, and each stage is one", self.limits.cluster_jobs)));
+        }
+
+        if let Some(stage) = runnable().find(|stage| stage.shards as usize > self.limits.cluster_tasks) {
+            return Err(bad(format!("stage {}: a cluster keeps at most {} tasks", stage.name, self.limits.cluster_tasks)));
+        }
+
+        for stage in runnable() {
+            if let Some(project) = &stage.project {
+                self.require_project(id, project)
+                    .map_err(|(status, reason)| (status, format!("stage {}: {reason}", stage.name)))?;
+            }
+        }
+
+        if let Some(cluster) = self.get(id) {
+            for stage in runnable() {
+                cluster
+                    .place(&task(stage, ""))
+                    .map_err(|(status, reason)| (status, format!("stage {}: {reason}", stage.name)))?;
+            }
+        }
+
+        while self.get(id).is_some_and(|cluster| cluster.workflows.len() >= self.limits.cluster_jobs) {
+            if !self.open(id).drop_finished_workflow(KEEP_FINISHED) {
+                return Err(refused(TOO_MANY));
+            }
+        }
+
+        let workflow = Workflow::new(spec, sent);
+
+        self.make_room(id, workflow.size()).map_err(refused)?;
+
+        let cluster = self.open(id);
+        let mut number = millis(workflow.created);
+
+        while cluster.workflows.contains_key(&format!("wf-{number}")) {
+            number += 1;
+        }
+
+        let name = format!("wf-{number}");
+
+        cluster.journal.record(|| Change::NewWorkflow {
+            cluster: id.to_string(),
+            id: name.clone(),
+            spec: workflow.text(),
+            progress: workflow.progress(),
+            created: workflow.created,
+        });
+
+        cluster.workflows.insert(name.clone(), workflow);
+        cluster.recount();
+
+        self.advance_workflow(id, &name);
+
+        Ok((name, false))
+    }
+
+    pub fn cancel_workflow(&mut self, id: &str, name: &str) -> Result<(), Denied> {
+        let cluster = self.get_mut(id).ok_or(NO_WORKFLOW)?;
+        let workflow = cluster.workflows.get_mut(name).ok_or(NO_WORKFLOW)?;
+
+        if workflow.finished() {
+            return Err(ENDED);
+        }
+
+        let spec = workflow.spec.clone();
+        let running: Vec<String> = spec
+            .stages
+            .iter()
+            .filter(|stage| workflow.state(&stage.name) == State::Running)
+            .map(|stage| job(name, &stage.name))
+            .collect();
+
+        workflow.cancel();
+
+        let cancelled: Vec<u64> = running.iter().flat_map(|job| cluster.end_job(job)).collect();
+
+        cluster.journal.record(|| {
+            let tasks = cancelled.iter().filter_map(|task| cluster.task_change(*task));
+
+            Change::Together(tasks.chain(cluster.workflow_change(name)).collect())
+        });
+
+        cluster.recount();
+
+        Ok(())
+    }
+
+    pub fn restore_workflow(&mut self, id: &str, name: String, text: [&str; 2], created: SystemTime, changed: SystemTime) {
+        let [spec, progress] = text;
+
+        match Workflow::restore(spec, progress, created, changed) {
+            Ok(workflow) => {
+                self.open(id).workflows.insert(name, workflow);
+            }
+            Err(error) => eprintln!("database: workflow {name} was skipped: {error}"),
+        }
+    }
+
+    /// Names who sends a workflow, applies its rules and creates it.
+    pub fn submit_workflow(
+        &mut self,
+        id: &str,
+        sender: Option<&str>,
+        mut spec: NewWorkflow,
+        sent: u64,
+    ) -> Result<(String, bool), Refused> {
+        self.sign_workflow(id, sender, &mut spec)?;
+        self.create_workflow(id, spec, sent)
+    }
+}

@@ -3,10 +3,10 @@ name: Browser worker
 on:
   pull_request:
     branches: [master]
-    paths: [Cargo.lock, crates/server/**, crates/protocol/**, apps/cli/**, .github/workflows/browser-worker.yml]
+    paths: [Cargo.lock, crates/server/**, crates/core/**, crates/protocol/**, apps/cli/**, .github/workflows/browser-worker.yml]
   push:
     branches: [master]
-    paths: [Cargo.lock, crates/server/**, crates/protocol/**, apps/cli/**, .github/workflows/browser-worker.yml]
+    paths: [Cargo.lock, crates/server/**, crates/core/**, crates/protocol/**, apps/cli/**, .github/workflows/browser-worker.yml]
 
 permissions:
   contents: read

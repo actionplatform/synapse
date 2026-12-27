@@ -2849,13 +2849,11 @@ name = "synapse-agent"
 version = "0.18.0"
 dependencies = [
  "anyhow",
- "globset",
  "hex",
- "ignore",
  "libc",
  "serde_json",
  "sha2 0.10.9",
- "similar",
+ "synapse-core",
  "synapse-link",
  "synapse-protocol",
  "synapse-runtime",
@@ -2882,10 +2880,36 @@ dependencies = [
  "rpassword",
  "serde",
  "synapse-agent",
+ "synapse-core",
  "synapse-protocol",
  "synapse-server",
- "synapse-translate",
  "tokio",
+]
+
+[[package]]
+name = "synapse-core"
+version = "0.18.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "base64 0.22.1",
+ "bytes",
+ "globset",
+ "hex",
+ "http",
+ "ignore",
+ "indexmap",
+ "rand_core 0.6.4",
+ "regex",
+ "reqwest",
+ "saphyr-parser",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "similar",
+ "synapse-protocol",
+ "tokio",
+ "walkdir",
 ]
 
 [[package]]
@@ -2935,42 +2959,25 @@ name = "synapse-server"
 version = "0.18.0"
 dependencies = [
  "anyhow",
- "argon2",
  "axum",
- "base64 0.22.1",
  "bytes",
  "futures-util",
  "hex",
  "http-body-util",
  "lettre",
  "prost",
- "rand_core 0.6.4",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "synapse-agent",
+ "synapse-core",
  "synapse-link",
  "synapse-protocol",
- "synapse-translate",
  "tokio",
  "tokio-postgres",
  "tonic",
-]
-
-[[package]]
-name = "synapse-translate"
-version = "0.18.0"
-dependencies = [
- "indexmap",
- "regex",
- "reqwest",
- "saphyr-parser",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "synapse-protocol",
 ]
 
 [[package]]

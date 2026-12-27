@@ -1,7 +1,7 @@
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::value::Value;
-use crate::journal::Change;
+use synapse_core::journal::Change;
 
 pub struct Statement<'a> {
     pub sql: &'static str,

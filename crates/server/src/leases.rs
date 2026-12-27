@@ -6,16 +6,15 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
+use synapse_core::jobs::{Sender, NO_TASK};
+use synapse_core::limits::Denied;
+use synapse_core::nodes::NO_AGENT;
 use synapse_protocol::project::safe_path;
-use synapse_protocol::{Assignment, Completion, LEASE_SECS};
+use synapse_protocol::{Assignment, Completion};
 
 use crate::auth::Caller;
 use crate::digest::digest;
-use crate::limits::Denied;
-use crate::store::{file_size, Status, Task, LOG_NAME};
-use crate::{App, NOT_LEASED, NOT_YOURS, NO_AGENT, NO_TASK};
-
-const MAX_OUTCOME: usize = 4096;
+use crate::App;
 
 #[derive(Deserialize)]
 pub struct NextQuery {
@@ -25,10 +24,7 @@ pub struct NextQuery {
 
 /// Refuses an agent id that is not of this caller, and tells why.
 pub fn known(app: &App, caller: &Caller, agent_id: &str) -> Result<(), Denied> {
-    let store = app.lock();
-    let cluster = store.get(&caller.cluster).ok_or(NO_AGENT)?;
-
-    cluster.owns(caller.key.as_deref(), agent_id).then_some(()).ok_or_else(|| cluster.missing(agent_id))
+    app.lock().get(&caller.cluster).ok_or(NO_AGENT)?.known(caller.key.as_deref(), agent_id)
 }
 
 /// Waits for a task that the agent can take, for no longer than `wait` seconds.
@@ -41,9 +37,7 @@ pub async fn next(app: &App, caller: &Caller, agent_id: &str, wait: u64) -> Resu
         let mut store = app.lock();
         let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
 
-        if let Some(agent) = cluster.agents.get_mut(agent_id) {
-            agent.paused = false;
-        }
+        cluster.resume(agent_id);
 
         cluster.notify.clone()
     };
@@ -59,7 +53,7 @@ pub async fn next(app: &App, caller: &Caller, agent_id: &str, wait: u64) -> Resu
             let mut store = app.lock();
             let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
 
-            if cluster.agents.get(agent_id).is_some_and(|agent| agent.paused) {
+            if cluster.paused(agent_id) {
                 return Ok(None);
             }
 
@@ -105,43 +99,15 @@ pub async fn heartbeat(
     let mut store = app.lock();
     let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
 
-    if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
-        return Err(NOT_YOURS);
-    }
+    cluster.beat(id, caller.key.as_deref(), &query.agent_id, query.attempt_id)?;
 
-    if let Some(agent) = cluster.agents.get_mut(&query.agent_id) {
-        agent.last_seen = Instant::now();
-    }
-
-    match &mut cluster.tasks.get_mut(&id).ok_or(NO_TASK)?.status {
-        Status::Leased {
-            agent,
-            attempt,
-            expires,
-        } if *agent == query.agent_id && *attempt == query.attempt_id => {
-            *expires = Instant::now() + Duration::from_secs(LEASE_SECS);
-
-            Ok(StatusCode::OK)
-        }
-        _ => Err(NOT_LEASED),
-    }
+    Ok(StatusCode::OK)
 }
 
-/// The attempt that sends an output. Older agents do not name it.
 #[derive(Deserialize)]
 pub struct OutputQuery {
     pub agent_id: Option<String>,
     pub attempt_id: Option<u64>,
-}
-
-impl OutputQuery {
-    fn holds(&self, task: &Task) -> bool {
-        let Status::Leased { agent, attempt, .. } = &task.status else {
-            return false;
-        };
-
-        self.agent_id.as_ref().is_none_or(|id| id == agent) && self.attempt_id.is_none_or(|id| id == *attempt)
-    }
 }
 
 pub async fn put_output(
@@ -156,49 +122,18 @@ pub async fn put_output(
     }
 
     let key = caller.key.unwrap_or_default();
-
-    let wanted = app
-        .lock()
-        .get(&caller.cluster)
-        .and_then(|cluster| cluster.tasks.get(&id))
-        .is_some_and(|task| task.spec.validate || (task.spec.command.is_some() && name != LOG_NAME));
-
+    let wanted = app.lock().get(&caller.cluster).is_some_and(|cluster| cluster.compares(id, &name));
     let digest = if wanted { Some(digest(&body).await?) } else { None };
 
-    {
-        let mut store = app.lock();
-        let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
-        let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
+    let sender = Sender {
+        agent_id: query.agent_id,
+        attempt_id: query.attempt_id,
+    };
 
-        if !cluster.leased_to(task, &key) || !query.holds(task) {
-            return Err(NOT_LEASED);
-        }
-
-        let replaced = if name == LOG_NAME { task.live.len() as u64 } else { 0 };
-
-        store.make_room(&caller.cluster, file_size(&name, &body).saturating_sub(replaced))?;
-
-        let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
-        cluster.record_file(id, "out", &name, &body);
-
-        let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
-
-        if name == LOG_NAME {
-            task.live = Default::default();
-        }
-
-        task.keep(name, body, digest);
-        cluster.recount();
-        cluster.readers.wake.notify_waiters();
-    }
-
+    app.lock().put_output(&caller.cluster, &key, id, &sender, (name, body, digest))?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
-}
-
-fn text(value: &str) -> String {
-    value.chars().filter(|letter| *letter != '\0').take(MAX_OUTCOME).collect()
 }
 
 pub async fn complete(
@@ -207,43 +142,7 @@ pub async fn complete(
     Path(id): Path<u64>,
     Json(completion): Json<Completion>,
 ) -> Result<StatusCode, Denied> {
-    {
-        let mut store = app.lock();
-        let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
-
-        if !cluster.owns(caller.key.as_deref(), &completion.agent_id) {
-            return Err(NOT_YOURS);
-        }
-
-        let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
-
-        if !task.leased(&completion.agent_id, completion.attempt_id) {
-            return Err(NOT_LEASED);
-        }
-
-        task.outcome = Some(text(&completion.outcome));
-        task.elapsed_ms = Some(completion.elapsed_ms);
-
-        if let Some(agent) = cluster.agents.get_mut(&completion.agent_id) {
-            task.agent = Some(text(&agent.request.name));
-            agent.last_seen = Instant::now();
-            agent.completed += u64::from(completion.completed);
-        }
-
-        if completion.completed {
-            cluster.accept(id, &caller.key.unwrap_or_default());
-        } else {
-            task.log("failed", Some(&text(&completion.outcome)));
-            task.fail(app.limits.retry_delay);
-        }
-
-        cluster.record_task(id);
-        cluster.recount();
-        cluster.notify.notify_waiters();
-        cluster.readers.wake.notify_waiters();
-        store.advance(&caller.cluster);
-    }
-
+    app.lock().complete(&caller.cluster, caller.key.as_deref(), id, &completion)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)

@@ -1,0 +1,34 @@
+mod cleanup;
+mod excerpt;
+mod history;
+mod lease;
+mod live;
+mod queue;
+mod record;
+mod settled;
+mod task;
+mod view;
+
+use http::StatusCode;
+
+use crate::limits::Denied;
+
+pub use excerpt::excerpt;
+pub use history::{chunk, ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
+pub use lease::Sender;
+pub use settled::settled;
+
+pub(crate) use history::{Jobs, DONE, FAILED};
+pub(crate) use live::Readers;
+#[cfg(test)]
+pub(crate) use task::{backoff, MAX_LOSSES};
+pub(crate) use task::{chance, file_size, Status, Task, Vote};
+
+pub const LOG_NAME: &str = "output.log";
+
+pub const NO_TASK: Denied = (StatusCode::NOT_FOUND, "no such task");
+pub const NOT_LEASED: Denied = (StatusCode::CONFLICT, "the task is not leased to this agent");
+pub const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
+const NO_INPUT: Denied = (StatusCode::NOT_FOUND, "no such input");
+const ENDED: Denied = (StatusCode::CONFLICT, "the job already ended");
+const NOT_SET_ASIDE: Denied = (StatusCode::CONFLICT, "the task is not in quarantine");

@@ -14,7 +14,7 @@
 │   ├── protocol/           API types and blocking HTTP client
 │   ├── server/             Queue, leases, API and browser worker (axum)
 │   ├── agent/              Long-poll worker
-│   ├── translate/          Synapse, GitHub Actions and Jenkins files
+│   ├── core/               Rules, one folder per feature
 │   └── bench/              Local benchmark harness (`synapse-bench`)
 ├── sdk/
 │   └── python/             Python SDK
@@ -28,7 +28,19 @@
 
 The web dashboard and the website are in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), the MCP server in [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp) and the mobile apps in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). The Android app uses `synapse-agent` from a release tag of this repository, so a change to `Config` or `Control` reaches it when its tag is raised.
 
-`crates/translate` reads the workflow format of Synapse, GitHub Actions workflows and Jenkinsfiles and gives the stages to send. The server uses it for `POST /v1/workflows/translate`, which the dashboard, the desktop app and the MCP server call, and the CLI uses it directly.
+`crates/core` holds the rules, one folder per feature. The server, the agent, the CLI and the desktop app take input, call it and show the answer:
+
+| Folder of `crates/core/src` | Rules |
+|---|---|
+| `nodes` | Who may join, placement, reputation, machine limits, tools to install |
+| `jobs` | Queue, leases, retries, results, logs and history |
+| `workflows` | Order of the stages, start of each stage, cancel and cleanup |
+| `artifacts` | Modules, files, what passes between tasks, patches |
+| `accounts` | Owners, passwords, sessions, applications, rate limits |
+| `translation` | Synapse, GitHub Actions and Jenkins files into stages |
+| `state` | The clusters in memory, which the features above read and change |
+
+A feature uses another one only through what its `mod.rs` exports. `translation` answers `POST /v1/workflows/translate`, which the dashboard, the desktop app and the MCP server call, and the CLI uses it directly.
 
 ## Releases
 
@@ -45,9 +57,10 @@ flowchart TD
     agent --> link
     link --> protocol
     server --> protocol
-    server --> translate[synapse-translate]
-    cli --> translate
-    translate --> protocol
+    server --> core[synapse-core]
+    agent --> core
+    cli --> core
+    core --> protocol
     agent --> protocol
     agent --> runtime[synapse-runtime]
     bench[synapse-bench] --> runtime
@@ -59,7 +72,7 @@ flowchart TD
 | `synapse-protocol` | `reqwest` (blocking, with rustls), `serde` |
 | `synapse-link` | `tonic`, `prost`. `protox` reads the `.proto` file, so no `protoc` is needed |
 | `synapse-server` | `axum`, `tokio`, `sha2` |
-| `synapse-translate` | `saphyr-parser`, `reqwest` |
+| `synapse-core` | `saphyr-parser`, `argon2`, `reqwest` |
 | `synapse-agent` | `sysinfo`, `reqwest` through protocol |
 | `synapse-cli` | `clap`, `image` (for `gen-images`) |
 
@@ -130,7 +143,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 
 | Task | Where |
 |---|---|
-| New API endpoint | Route in `crates/server/src/routes.rs`, handler in the module of its subject, client method and types in `crates/protocol/src/lib.rs` |
+| New API endpoint | Route in `crates/server/src/routes.rs`, handler in the module of its subject, rule in the feature of `crates/core/src`, client method and types in `crates/protocol/src/lib.rs` |
 | New CLI command | `Command` enum and function in `apps/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
 | Browser worker | `crates/server/src/worker/`. List new files in `crates/server/src/worker.rs` |
@@ -142,7 +155,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 cargo test --workspace
 ```
 
-The tests in `crates/server/tests` run a real server and speak to it as clients and agents. Leases, waits and quarantine are tested in `crates/server/src/store/tests.rs`. Set `SYNAPSE_TEST_DATABASE_URL` to a PostgreSQL address to run the same tests against PostgreSQL. Without it, the tests that restart the server use SQLite and the others keep the state in memory. The [Python SDK](python-sdk.md) has its own tests, which run real agents.
+The tests in `crates/server/tests` run a real server and speak to it as clients and agents. Leases, waits and quarantine are tested in `crates/core/src/state/tests.rs`. Set `SYNAPSE_TEST_DATABASE_URL` to a PostgreSQL address to run the same tests against PostgreSQL. Without it, the tests that restart the server use SQLite and the others keep the state in memory. The [Python SDK](python-sdk.md) has its own tests, which run real agents.
 
 The browser worker is tested with Node 24, without a browser. The tests compile a small task with `rustc`, run it under every limit, and join a real server:
 

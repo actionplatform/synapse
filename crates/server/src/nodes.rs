@@ -1,24 +1,15 @@
-use std::time::Instant;
-
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
-use synapse_protocol::identity::{now, valid_device};
-use synapse_protocol::tools::{installable, InstallState, Tool, CATALOG};
+use synapse_core::limits::Denied;
+use synapse_core::nodes::{check_registration, Rules, NOT_YOURS, NO_AGENT};
 use synapse_protocol::{
-    incompatible, ClusterInfo, NodeInfo, NodeLabels, NodeLimits, RegisterRequest, RegisterResponse, GRPC_FEATURE, LEASE_SECS,
+    ClusterInfo, NodeInfo, NodeLabels, NodeLimits, RegisterRequest, RegisterResponse, Usage, UsageResponse, GRPC_FEATURE,
 };
 
 use crate::auth::Caller;
-use crate::limits::Denied;
-use crate::placement::{Rules, ONLINE};
-use crate::store::FORGET_PAUSED;
-use crate::{App, MAX_NAME, NO_AGENT};
-
-const GONE_SECS: u64 = 30;
-const MAX_LABELS: usize = 100;
-const TOO_LONG: Denied = (StatusCode::BAD_REQUEST, "the name or the labels of the node are too long");
+use crate::App;
 
 pub async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<ClusterInfo> {
     let store = app.lock();
@@ -44,34 +35,15 @@ pub async fn register(
     Extension(caller): Extension<Caller>,
     Json(mut request): Json<RegisterRequest>,
 ) -> Result<Json<RegisterResponse>, Denied> {
-    if let Some(reason) = incompatible(request.protocol) {
-        return Err((StatusCode::UPGRADE_REQUIRED, reason));
-    }
-
-    let texts = [&request.name, &request.os, &request.arch];
-
-    let names = request.labels.iter().chain(&request.taints);
-
-    if names.clone().count() > MAX_LABELS || texts.into_iter().chain(names).any(|text| text.len() > MAX_NAME) {
-        return Err(TOO_LONG);
-    }
-
-    check_tools(&request.tools)?;
+    check_registration(&mut request, !caller.join_token.is_empty())?;
 
     let key = caller.key.unwrap_or_default();
-    let trusted = !caller.join_token.is_empty();
-
-    request.device = request.device.filter(|device| trusted && valid_device(device));
 
     let (agent_id, rules) = {
         let mut store = app.lock();
         let mut rules = app.registry.rules(&caller.cluster, &key);
 
-        for install in rules.installs.iter_mut().filter(|install| install.state == InstallState::Running) {
-            install.state = InstallState::Failed;
-            install.log.push_str("\nthe agent started again before it told the end");
-            install.finished_ms = Some(now() * 1000);
-        }
+        rules.end_interrupted_installs();
 
         store.register(&caller.cluster, &key, request, rules)?
     };
@@ -91,83 +63,11 @@ pub async fn register(
     }))
 }
 
-fn check_tools(tools: &[Tool]) -> Result<(), Denied> {
-    let long = |tool: &Tool| tool.name.len() > MAX_NAME || tool.version.len() > MAX_NAME;
-
-    if tools.len() > MAX_LABELS || tools.iter().any(long) {
-        return Err(TOO_LONG);
-    }
-
-    Ok(())
-}
-
 pub async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<NodeInfo>> {
     let store = app.lock();
+    let owner = caller.application.is_none();
 
-    let Some(cluster) = store.get(&caller.cluster) else {
-        return Json(Vec::new());
-    };
-
-    let mut list: Vec<NodeInfo> = cluster
-        .agents
-        .iter()
-        .map(|(id, agent)| (id, agent, agent.last_seen.elapsed().as_secs(), cluster.running(id)))
-        .filter(|(_, agent, idle, running)| {
-            let listed = if agent.paused { FORGET_PAUSED.as_secs() } else { GONE_SECS };
-
-            *idle <= listed || *running > 0
-        })
-        .map(|(id, agent, idle, running)| {
-            let (usage, history) = agent.meter.read(Instant::now());
-            let state = match idle {
-                _ if agent.paused => "paused",
-                idle if idle <= ONLINE.as_secs() && running > 0 => "busy",
-                idle if idle <= ONLINE.as_secs() => "online",
-                idle if idle <= LEASE_SECS + app.limits.grace.as_secs() => "unknown",
-                _ => "lost",
-            };
-
-            NodeInfo {
-                agent_id: id.clone(),
-                name: agent.request.name.clone(),
-                os: agent.request.os.clone(),
-                arch: agent.request.arch.clone(),
-                cpus: agent.request.cpus,
-                memory_mb: agent.request.memory_mb,
-                state: state.into(),
-                running,
-                completed: agent.completed,
-                last_seen_secs: idle,
-                shell: agent.request.shell,
-                key: agent.key.chars().take(12).collect(),
-                labels: agent.request.labels.clone(),
-                taints: agent.request.taints.clone(),
-                on_battery: agent.request.on_battery,
-                containers_only: agent.request.containers_only,
-                drained: agent.rules.drained,
-                limits: agent.rules.limits.clone(),
-                reputation: cluster.reputation(&agent.key),
-                usage,
-                history,
-                tools: agent.request.tools.clone(),
-                remote_install: agent.request.remote_install,
-                installable: CATALOG
-                    .iter()
-                    .filter(|entry| agent.request.remote_install && installable(&agent.request.os, entry.name))
-                    .filter(|entry| agent.request.tools.iter().all(|tool| tool.name != entry.name))
-                    .map(|entry| entry.name.to_string())
-                    .collect(),
-                installs: match caller.application {
-                    Some(_) => Vec::new(),
-                    None => agent.rules.installs.clone(),
-                },
-            }
-        })
-        .collect();
-
-    list.sort_by(|a, b| a.agent_id.cmp(&b.agent_id));
-
-    Json(list)
+    Json(store.get(&caller.cluster).map(|cluster| cluster.nodes(app.limits.grace, owner)).unwrap_or_default())
 }
 
 pub async fn revoke(
@@ -177,16 +77,7 @@ pub async fn revoke(
 ) -> Result<StatusCode, Denied> {
     let key = app.registry.revoke(&caller.cluster, &prefix).await?;
 
-    {
-        let mut store = app.lock();
-
-        if let Some(cluster) = store.get_mut(&caller.cluster) {
-            cluster.expel(&key, app.limits.retry_delay);
-        }
-
-        store.advance(&caller.cluster);
-    }
-
+    app.lock().expel(&caller.cluster, &key);
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -235,69 +126,42 @@ pub async fn rule(
     Ok(StatusCode::OK)
 }
 
+/// The agent that calls.
 #[derive(Deserialize)]
-pub struct LabelsQuery {
-    agent_id: String,
+pub struct AgentQuery {
+    pub agent_id: String,
 }
 
-/// Changes the labels of a node in place, so that it keeps its id and its tasks.
+pub async fn report(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<AgentQuery>,
+    Json(usage): Json<Usage>,
+) -> Result<Json<UsageResponse>, Denied> {
+    let mut store = app.lock();
+    let cluster = store.get_mut(&caller.cluster).ok_or(NOT_YOURS)?;
+
+    cluster.report_usage(caller.key.as_deref(), &query.agent_id, usage).map(Json)
+}
+
 pub async fn relabel(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
-    Query(query): Query<LabelsQuery>,
+    Query(query): Query<AgentQuery>,
     Json(update): Json<NodeLabels>,
 ) -> Result<StatusCode, Denied> {
-    check_tools(&update.tools)?;
-
-    {
-        let mut store = app.lock();
-        let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
-
-        if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
-            return Err(cluster.missing(&query.agent_id));
-        }
-
-        let agent = cluster.agents.get_mut(&query.agent_id).ok_or(NO_AGENT)?;
-        let count = update.labels.len() + agent.request.taints.len();
-
-        if count > MAX_LABELS || update.labels.iter().any(|label| label.len() > MAX_NAME) {
-            return Err(TOO_LONG);
-        }
-
-        agent.request.labels = update.labels;
-        agent.request.tools = update.tools;
-        agent.request.remote_install = update.remote_install;
-        cluster.notify.notify_waiters();
-        store.advance(&caller.cluster);
-    }
-
+    app.lock().relabel(&caller.cluster, caller.key.as_deref(), &query.agent_id, update)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
 }
 
-#[derive(Deserialize)]
-pub struct LeaveQuery {
-    agent_id: String,
-}
-
 pub async fn leave(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
-    Query(query): Query<LeaveQuery>,
+    Query(query): Query<AgentQuery>,
 ) -> Result<StatusCode, Denied> {
-    {
-        let mut store = app.lock();
-        let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
-
-        if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
-            return Err(cluster.missing(&query.agent_id));
-        }
-
-        cluster.part(&query.agent_id, "the node left", app.limits.retry_delay);
-        store.advance(&caller.cluster);
-    }
-
+    app.lock().leave(&caller.cluster, caller.key.as_deref(), &query.agent_id)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -315,20 +179,9 @@ pub async fn pause(
     Query(query): Query<PauseQuery>,
 ) -> Result<StatusCode, Denied> {
     let mut store = app.lock();
-
     let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
 
-    if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
-        return Err(cluster.missing(&query.agent_id));
-    }
-
-    let agent = cluster.agents.get_mut(&query.agent_id).ok_or(NO_AGENT)?;
-
-    agent.paused = query.paused;
-
-    if query.paused {
-        agent.last_seen = Instant::now();
-    }
+    cluster.set_paused(caller.key.as_deref(), &query.agent_id, query.paused)?;
 
     Ok(StatusCode::OK)
 }
