@@ -117,3 +117,24 @@ fn refuses_too_many_aliases() {
     assert!(yaml::parse(&list(99)).is_ok());
     assert!(yaml::parse(&list(100)).is_err());
 }
+
+#[test]
+fn refuses_keys_and_aliases_that_multiply() {
+    let keys = |count: usize| format!("{}a: 1{}", "{".repeat(count), "}: 1".repeat(count));
+    let empty = format!("a: &x []\nb: [{}]", vec!["*x"; 100].join(", "));
+    let chain: String = (1..5).map(|index| format!("b{index}: &b{index} {}*b{}{}\n", "[".repeat(60), index - 1, "]".repeat(60))).collect();
+
+    assert!(yaml::parse(&keys(3)).is_ok());
+    assert!(yaml::parse(&keys(60)).is_err());
+    assert!(yaml::parse(&empty).is_err());
+    assert!(yaml::parse(&format!("b0: &b0 [x]\n{chain}")).is_err());
+}
+
+#[test]
+fn keeps_numeric_keys_first_and_in_order() {
+    let value = yaml::parse("{b: 1, 10: 1, 2: 1, a: 1, 01x: 1, 2.5: 1}").expect("a map");
+
+    assert_eq!(value.stringify(0), r#"{"2":1,"10":1,"b":1,"a":1,"01x":1,"2.5":1}"#);
+    assert!(yaml::parse("{1: a, \"1\": b}").is_ok());
+    assert!(yaml::parse("{1: a, \"1\": b, 1: c}").is_err());
+}

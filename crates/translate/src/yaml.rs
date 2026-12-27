@@ -1,5 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::mem::{discriminant, Discriminant};
 
+use indexmap::IndexSet;
 use saphyr_parser::{Event, Marker, Parser, ScalarStyle, Tag};
 
 use crate::json::{radix_number, Json, Object};
@@ -7,6 +9,8 @@ use crate::unsupported::{Failure, Result};
 
 const MAX_DEPTH: usize = 128;
 const MAX_ALIASES: usize = 100;
+const MAX_KEY: usize = 1024;
+const TOO_DEEP: &str = "The document is nested too deep";
 
 pattern!(INTEGER, r"^[-+]?[0-9]+$");
 pattern!(OCTAL, r"^0o[0-7]+$");
@@ -16,26 +20,26 @@ pattern!(FLOAT, r"^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$");
 #[derive(Default)]
 struct Anchor {
     value: Json,
-    weight: Weight,
+    shape: Shape,
     uses: usize,
     nested: usize,
 }
 
 #[derive(Clone, Default)]
-struct Weight {
-    leaf: bool,
-    aliases: Vec<usize>,
+struct Shape {
+    depth: usize,
+    aliases: IndexSet<usize>,
 }
 
 enum Content {
     List(Vec<Json>),
-    Map { object: Object, keys: Vec<Json>, key: Option<String> },
+    Map { object: Object, keys: HashSet<(Discriminant<Json>, String)>, key: Option<String> },
 }
 
 struct Frame {
     content: Content,
     anchor: usize,
-    weight: Weight,
+    shape: Shape,
 }
 
 #[derive(Default)]
@@ -63,17 +67,21 @@ pub fn parse(text: &str) -> Result<Json> {
                 }
             }
             Event::Alias(id) => {
-                let value = composer.alias(id)?;
+                let (value, depth) = composer.alias(id)?;
 
-                composer.add(value, 0, Weight { leaf: false, aliases: vec![id] }, start)?;
+                if composer.frames.len() + depth > MAX_DEPTH {
+                    return Err(broken(TOO_DEEP, start));
+                }
+
+                composer.add(value, 0, Shape { depth, aliases: IndexSet::from([id]) }, start)?;
             }
             Event::Scalar(value, style, anchor, tag) => {
                 let value = scalar(&value, style, tag.as_deref());
 
-                composer.add(value, anchor, Weight { leaf: true, aliases: Vec::new() }, start)?;
+                composer.add(value, anchor, Shape::default(), start)?;
             }
             Event::SequenceStart(anchor, _) => composer.open(Content::List(Vec::new()), anchor, start)?,
-            Event::MappingStart(anchor, _) => composer.open(Content::Map { object: Object::default(), keys: Vec::new(), key: None }, anchor, start)?,
+            Event::MappingStart(anchor, _) => composer.open(Content::Map { object: Object::default(), keys: HashSet::new(), key: None }, anchor, start)?,
             Event::SequenceEnd | Event::MappingEnd => composer.close(start)?,
             _ => {}
         }
@@ -89,28 +97,30 @@ fn broken(message: &str, marker: &Marker) -> Failure {
 impl Composer {
     fn open(&mut self, content: Content, anchor: usize, start: &Marker) -> Result<()> {
         if self.frames.len() >= MAX_DEPTH {
-            return Err(broken("The document is nested too deep", start));
+            return Err(broken(TOO_DEEP, start));
         }
 
-        self.frames.push(Frame { content, anchor, weight: Weight::default() });
+        self.frames.push(Frame { content, anchor, shape: Shape::default() });
 
         Ok(())
     }
 
     fn close(&mut self, start: &Marker) -> Result<()> {
-        let frame = self.frames.pop().expect("an open collection");
+        let mut frame = self.frames.pop().expect("an open collection");
+
+        frame.shape.depth += 1;
 
         let value = match frame.content {
             Content::List(items) => Json::from(items),
             Content::Map { object, .. } => Json::from(object),
         };
 
-        self.add(value, frame.anchor, frame.weight, start)
+        self.add(value, frame.anchor, frame.shape, start)
     }
 
-    fn add(&mut self, value: Json, anchor: usize, weight: Weight, start: &Marker) -> Result<()> {
+    fn add(&mut self, value: Json, anchor: usize, shape: Shape, start: &Marker) -> Result<()> {
         if anchor > 0 {
-            self.anchors.insert(anchor, Anchor { value: value.clone(), weight: weight.clone(), uses: 1, nested: 0 });
+            self.anchors.insert(anchor, Anchor { value: value.clone(), shape: shape.clone(), uses: 1, nested: 0 });
         }
 
         let Some(frame) = self.frames.last_mut() else {
@@ -119,25 +129,21 @@ impl Composer {
             return Ok(());
         };
 
-        frame.weight.leaf |= weight.leaf;
-
-        for id in weight.aliases {
-            if !frame.weight.aliases.contains(&id) {
-                frame.weight.aliases.push(id);
-            }
-        }
+        frame.shape.depth = frame.shape.depth.max(shape.depth);
+        frame.shape.aliases.extend(shape.aliases);
 
         match &mut frame.content {
             Content::List(items) => items.push(value),
             Content::Map { object, key, .. } if key.is_some() => object.insert(key.take().expect("a key"), value),
-            Content::Map { keys, key, object } => {
-                let name = key_text(&value);
+            Content::Map { keys, key, .. } => {
+                let Some(name) = key_text(&value) else {
+                    return Err(broken("A key is too long", start));
+                };
 
-                if object.contains(&name) && keys.iter().any(|other| same_key(other, &value)) {
+                if is_unique_key(&value) && !keys.insert((discriminant(&value), name.clone())) {
                     return Err(broken("Map keys must be unique", start));
                 }
 
-                keys.push(value);
                 *key = Some(name);
             }
         }
@@ -145,7 +151,7 @@ impl Composer {
         Ok(())
     }
 
-    fn alias(&mut self, id: usize) -> Result<Json> {
+    fn alias(&mut self, id: usize) -> Result<(Json, usize)> {
         let Some(anchor) = self.anchors.get(&id) else {
             return Err(Failure::broken("This should not happen: Alias anchor was not resolved?"));
         };
@@ -153,9 +159,9 @@ impl Composer {
         let mut nested = anchor.nested;
 
         if nested == 0 {
-            let inner = anchor.weight.aliases.iter().filter_map(|id| self.anchors.get(id)).map(|anchor| anchor.uses * anchor.nested).max();
+            let inner = anchor.shape.aliases.iter().filter_map(|id| self.anchors.get(id)).map(|anchor| anchor.uses * anchor.nested).max();
 
-            nested = inner.unwrap_or(0).max(usize::from(anchor.weight.leaf));
+            nested = inner.unwrap_or(0).max(1);
         }
 
         let anchor = self.anchors.get_mut(&id).expect("a known anchor");
@@ -167,25 +173,22 @@ impl Composer {
             return Err(Failure::broken("Excessive alias count indicates a resource exhaustion attack"));
         }
 
-        Ok(anchor.value.clone())
+        Ok((anchor.value.clone(), anchor.shape.depth))
     }
 }
 
-fn key_text(key: &Json) -> String {
+fn key_text(key: &Json) -> Option<String> {
     match key {
-        Json::Null => String::new(),
-        Json::Array(_) | Json::Object(_) => key.stringify(0),
-        other => other.coerced(),
+        Json::Null => Some(String::new()),
+        Json::Array(_) | Json::Object(_) => key.stringify_within(0, MAX_KEY),
+        other => Some(other.coerced()),
     }
 }
 
-fn same_key(left: &Json, right: &Json) -> bool {
-    match (left, right) {
-        (Json::Null, Json::Null) => true,
-        (Json::Bool(left), Json::Bool(right)) => left == right,
-        (Json::Number(left), Json::Number(right)) => left == right,
-        (Json::String(left), Json::String(right)) => left == right,
-        _ => false,
+fn is_unique_key(key: &Json) -> bool {
+    match key {
+        Json::Number(number) => !number.is_nan(),
+        key => key.is_primitive(),
     }
 }
 

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -6,6 +7,8 @@ use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use crate::text::trim;
 
 pattern!(DECIMAL, r"^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?$");
+
+const VALUE_WEIGHT: usize = 8;
 
 #[derive(Clone, Debug, Default)]
 pub enum Json {
@@ -19,31 +22,27 @@ pub enum Json {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Object(IndexMap<String, Json>);
+pub struct Object {
+    numbers: BTreeMap<u32, (String, Json)>,
+    names: IndexMap<String, Json>,
+}
 
 impl Object {
     pub fn insert(&mut self, name: impl Into<String>, value: Json) {
         let name = name.into();
 
-        if let Some(found) = self.0.get_mut(&name) {
-            *found = value;
-
-            return;
+        if let Some(number) = index(&name) {
+            self.numbers.insert(number, (name, value));
+        } else {
+            self.names.insert(name, value);
         }
-
-        let Some(number) = index(&name) else {
-            self.0.insert(name, value);
-
-            return;
-        };
-
-        let place = self.0.keys().take_while(|other| index(other).is_some_and(|other| other < number)).count();
-
-        self.0.shift_insert(place, name, value);
     }
 
     pub fn get(&self, name: &str) -> Option<&Json> {
-        self.0.get(name)
+        match index(name) {
+            Some(number) => self.numbers.get(&number).map(|(_, value)| value),
+            None => self.names.get(name),
+        }
     }
 
     pub fn some(&self, name: &str) -> Option<&Json> {
@@ -51,27 +50,31 @@ impl Object {
     }
 
     pub fn contains(&self, name: &str) -> bool {
-        self.0.contains_key(name)
+        self.get(name).is_some()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&String, &Json)> {
-        self.0.iter()
+        self.numbers.values().map(|(name, value)| (name, value)).chain(&self.names)
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &String> {
-        self.0.keys()
+        self.iter().map(|(name, _)| name)
     }
 
     pub fn values(&self) -> impl Iterator<Item = &Json> {
-        self.0.values()
+        self.iter().map(|(_, value)| value)
+    }
+
+    pub fn weight(&self) -> usize {
+        self.iter().map(|(name, value)| name.len() + value.weight()).sum()
     }
 
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.numbers.len() + self.names.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.len() == 0
     }
 }
 
@@ -172,11 +175,32 @@ impl Json {
     }
 
     pub fn stringify(&self, indent: usize) -> String {
+        self.stringify_within(indent, usize::MAX).unwrap_or_default()
+    }
+
+    pub fn stringify_within(&self, indent: usize, limit: usize) -> Option<String> {
         let mut out = String::new();
 
-        write(self, indent, 0, &mut out);
+        write(self, Layout { indent, limit }, 0, &mut out);
 
-        out
+        (out.len() <= limit).then_some(out)
+    }
+
+    pub fn size(&self) -> usize {
+        match self {
+            Json::String(text) => text.len(),
+            _ => 0,
+        }
+    }
+
+    pub fn weight(&self) -> usize {
+        let inner: usize = match self {
+            Json::Array(items) => items.iter().map(Json::weight).sum(),
+            Json::Object(object) => object.weight(),
+            value => value.size(),
+        };
+
+        inner + VALUE_WEIGHT
     }
 
     pub fn parse(text: &str) -> Option<Json> {
@@ -258,17 +282,25 @@ pub fn parse_number(text: &str) -> f64 {
     }
 }
 
-fn write(value: &Json, indent: usize, depth: usize, out: &mut String) {
+#[derive(Clone, Copy)]
+struct Layout {
+    indent: usize,
+    limit: usize,
+}
+
+fn write(value: &Json, layout: Layout, depth: usize, out: &mut String) {
     match value {
         Json::Number(number) if !number.is_finite() => out.push_str("null"),
         Json::String(text) => write_text(text, out),
-        Json::Array(items) => write_list(items.iter().map(|item| (None, item)), ['[', ']'], indent, depth, out),
-        Json::Object(object) => write_list(object.iter().map(|(name, item)| (Some(name), item)), ['{', '}'], indent, depth, out),
+        Json::Array(items) => write_list(items.iter().map(|item| (None, item)), ['[', ']'], layout, depth, out),
+        Json::Object(object) => write_list(object.iter().map(|(name, item)| (Some(name), item)), ['{', '}'], layout, depth, out),
         other => out.push_str(&other.coerced()),
     }
 }
 
-fn write_list<'a>(items: impl Iterator<Item = (Option<&'a String>, &'a Json)>, [open, close]: [char; 2], indent: usize, depth: usize, out: &mut String) {
+fn write_list<'a>(items: impl Iterator<Item = (Option<&'a String>, &'a Json)>, [open, close]: [char; 2], layout: Layout, depth: usize, out: &mut String) {
+    let Layout { indent, limit } = layout;
+
     let line = |depth: usize, out: &mut String| {
         if indent > 0 {
             out.push('\n');
@@ -281,6 +313,10 @@ fn write_list<'a>(items: impl Iterator<Item = (Option<&'a String>, &'a Json)>, [
     out.push(open);
 
     for (name, item) in items {
+        if out.len() > limit {
+            return;
+        }
+
         if !empty {
             out.push(',');
         }
@@ -293,7 +329,7 @@ fn write_list<'a>(items: impl Iterator<Item = (Option<&'a String>, &'a Json)>, [
             out.push_str(if indent > 0 { ": " } else { ":" });
         }
 
-        write(item, indent, depth + 1, out);
+        write(item, layout, depth + 1, out);
     }
 
     if !empty {
