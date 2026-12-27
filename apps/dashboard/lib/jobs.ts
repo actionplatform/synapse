@@ -11,6 +11,8 @@ export interface Command {
   timeoutSecs: number;
   retries?: number;
   cpus?: number;
+  avoid?: string[];
+  tolerates?: string[];
 }
 
 export interface Module {
@@ -50,6 +52,16 @@ export const list = (text: string) =>
     .map((item) => item.trim())
     .filter(Boolean);
 
+const has = (node: Node, label: string) => node.labels.includes(label) || label === `node:${node.name}`;
+
+const allowed = (node: Node, { avoid = [], tolerates = [] }: Command) =>
+  !avoid.some((label) => has(node, label)) && (node.taints ?? []).every((taint) => taint === "on-battery" || tolerates.includes(taint));
+
+const rules = ({ avoid = [], tolerates = [] }: Command) => ({
+  ...(avoid.length ? { avoid } : {}),
+  ...(tolerates.length ? { tolerates } : {}),
+});
+
 function assertRunnable(nodes: Node[], command: Command, name: string) {
   const fits = nodes.some(
     (node) =>
@@ -57,7 +69,8 @@ function assertRunnable(nodes: Node[], command: Command, name: string) {
       online(node) &&
       node.memory_mb >= command.memoryMb &&
       node.cpus >= (command.cpus ?? 0) &&
-      labels(command).every((label) => node.labels.includes(label)),
+      labels(command).every((label) => has(node, label)) &&
+      allowed(node, command),
   );
 
   if (!fits) {
@@ -67,7 +80,7 @@ function assertRunnable(nodes: Node[], command: Command, name: string) {
       ...(command.cpus ? [`${command.cpus} CPUs`] : []),
     ];
 
-    throw new Error(`${name}: no online agent with --allow-shell ${wanted.length ? `has ${wanted.join(", ")}` : "is connected"}`);
+    throw new Error(`${name}: no online agent with --allow-shell ${wanted.length ? `accepts ${wanted.join(", ")}` : "accepts it"}`);
   }
 }
 
@@ -104,6 +117,7 @@ async function queue(jobId: string, command: Command) {
       image: command.image || null,
       ...(command.retries ? { retries: command.retries } : {}),
       ...(command.cpus ? { cpu_millis: millis(command.cpus) } : {}),
+      ...rules(command),
       env: { SYNAPSE_SHARD: String(shard), SYNAPSE_SHARDS: String(command.shards) },
     });
 
@@ -162,7 +176,7 @@ function megabytes(value: unknown) {
   return Number(match[1]) * (match[2].toLowerCase() === "g" ? 1024 : 1);
 }
 
-const JOB_KEYS = ["steps", "needs", "runs-on", "image", "shell", "memory", "cpu", "shards", "timeout-secs", "retries"];
+const JOB_KEYS = ["steps", "needs", "runs-on", "avoid", "tolerates", "image", "shell", "memory", "cpu", "shards", "timeout-secs", "retries"];
 
 export function parseWorkflow(text: string) {
   const jobs: Record<string, any> = parse(text)?.jobs ?? {};
@@ -229,6 +243,8 @@ export function parseWorkflow(text: string) {
       needs,
       shards: Math.max(1, shards),
       runsOn: many(job["runs-on"]),
+      avoid: many(job.avoid),
+      tolerates: many(job.tolerates),
       image: job.image ?? "",
       shell: job.shell,
       memoryMb: megabytes(job.memory),
@@ -275,6 +291,7 @@ function toStage([name, stage]: [string, Stage]): NewStage {
     timeout_secs: stage.timeoutSecs,
     ...(stage.retries ? { retries: stage.retries } : {}),
     ...(stage.cpus ? { cpu_millis: millis(stage.cpus) } : {}),
+    ...rules(stage),
   };
 }
 
