@@ -569,6 +569,24 @@ Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment
 
 A stage with a mistake, or that no connected node can run, is refused with `422` and its name.
 
+### `POST /v1/workflows/translate`
+
+Reads a pipeline file and answers with the stages to send to `POST /v1/workflows`. It runs and stores nothing.
+
+Body, up to 1 MiB: `text`, the file. For GitHub Actions and Jenkins also `repository` (`owner/name` or a Git URL), `ref` and `inputs`, an object of texts. All but `text` are optional.
+
+| Field of the answer | Description |
+|---|---|
+| `format` | `synapse`, `github` or `jenkins`, found from the text |
+| `stages` | The stages, in the order of the file. Empty when the file has a mistake |
+| `notes` | List of `level` and `message`. A `gap` is left out, a `change` works differently |
+| `parameters` | The inputs of the pipeline: `name`, `description`, `type` (`string`, `boolean` or `choice`), `options`, `value` and `required` |
+| `sources` | Code of other people that the nodes download and run |
+| `checkout` | `true` when the pipeline needs the code of its repository |
+| `problem` | `null`, or `message` with the `line` and the `column` when known. Do not run a file with a problem |
+
+Show `gap` notes and `sources` to a person before you send the stages. Files of public actions come from `raw.githubusercontent.com`. Two translations of a cluster run at once and others wait up to 20 seconds, then get `503`.
+
 ### `GET /v1/workflows`
 
 The 50 most recent, each with `id`, `status` (`running`, `done`, `failed` or `cancelled`), `created_ms`, `finished_ms`, `stages` and `settled`, the number of stages that ended.
@@ -673,7 +691,7 @@ The owner gives a program, such as a build server or an assistant, a key of its 
 
 | Request | With the key of an application |
 |---|---|
-| `POST /v1/tasks`, `POST /v1/workflows`, `PUT /v1/modules`, `PUT /v1/files`, `POST /v1/files/missing`, `PUT /v1/projects` | Yes, within its limits |
+| `POST /v1/tasks`, `POST /v1/workflows`, `POST /v1/workflows/translate`, `PUT /v1/modules`, `PUT /v1/files`, `POST /v1/files/missing`, `PUT /v1/projects` | Yes, within its limits |
 | `GET /v1/jobs`, `GET /v1/history`, `GET /v1/workflows` | Only its own work |
 | Requests about one task, job or workflow, `cancel` included | Its own. `404` for the others |
 | `GET /v1/nodes`, `GET /v1/cluster` | Yes, without the email and the join token |

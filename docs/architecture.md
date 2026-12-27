@@ -166,7 +166,7 @@ The `synapse` binary: `server`, `token`, `login`, `logout`, `reset-password`, `j
 
 | Client | How it connects |
 |---|---|
-| Dashboard | Signs the owner in and shows nodes, jobs and workflows, runs a command and a workflow, and manages the nodes. It translates GitHub Actions workflows and Jenkinsfiles in the browser and sends the result to the [workflow API](protocol-api.md#workflows) |
+| Dashboard | Signs the owner in and shows nodes, jobs and workflows, runs a command and a workflow, and manages the nodes. The server [translates](protocol-api.md#post-v1workflowstranslate) the pipeline files it opens |
 | MCP server | Offers tools to run commands, WebAssembly tasks and workflows, read results and manage nodes. It runs on the machine of the user, or is used at `https://mcp.synapsecloud.dev/mcp` for the hosted service, and calls the same HTTP API, with a session or a key of an application |
 
 ## Design principles

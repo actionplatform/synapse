@@ -40,7 +40,6 @@ Since the spike, the project also has [workflows](workflows.md) run by the serve
 
 | Work | Issues |
 |---|---|
-| Translators out of the dashboard. A Rust version exists in `crates/translate` and is not used yet | [#145](https://github.com/synapseclouddev/synapse/issues/145) |
 | Business rules in a core, organised by feature | [#146](https://github.com/synapseclouddev/synapse/issues/146) |
 | Folders grouped into server, client and shared | [#142](https://github.com/synapseclouddev/synapse/issues/142) |
 | iOS app | [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile) |

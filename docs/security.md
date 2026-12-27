@@ -129,11 +129,11 @@ A package manager installs what its repository holds, so trust it as much as the
 
 ## Actions of other people
 
-The **Workflows** page of the dashboard can run [GitHub Actions workflows and Jenkinsfiles](workflows.md#github-actions-and-jenkins). They bring code that you did not write, and it runs as a shell command: with the permissions of the agent, without a sandbox. The page lists it before you run.
+The **Workflows** page of the dashboard and `synapse workflow` can run [GitHub Actions workflows and Jenkinsfiles](workflows.md#github-actions-and-jenkins). They bring code that you did not write, and it runs as a shell command: with the permissions of the agent, without a sandbox. Both list it before it runs, and ask you to agree.
 
 | What | From | Check |
 |---|---|---|
-| The code of the repository and its submodules | The repository written beside **Run workflow** | The branch, tag or commit you give |
+| The code of the repository and its submodules | The repository written beside **Run workflow**, or in `--repository` | The branch, tag or commit you give |
 | Actions named in `uses` | `github.com/<owner>/<name>` | The ref in the file. A tag or a branch can move, a full commit SHA cannot |
 | uv, for `setup-python` | Releases of `astral-sh/uv` | A fixed version and SHA-256 |
 | Python, for `setup-python` | Builds of `astral-sh/python-build-standalone`, or PyPy, downloaded by uv | The SHA-256 that uv carries |
@@ -143,7 +143,7 @@ The **Workflows** page of the dashboard can run [GitHub Actions workflows and Je
 - An action can read every file the user of the agent can read, and reach the network of that machine. Write actions as `owner/name@<full commit SHA>`, run only pipelines you trust, and run the agent under a dedicated user or in a virtual machine.
 - Synapse gives no token or secret to a pipeline. The clone uses the Git credentials of the node, but the steps get an empty home directory. That avoids accidents. It does not stop code that looks for the real one.
 - Python, Node.js and uv stay in `~/.synapse/tools`, and the jobs that follow use them without a new check. A hostile job can change them. Delete the directory after running something you do not trust.
-- The browser reads `action.yml` files and reusable workflows from `raw.githubusercontent.com`, so GitHub sees the address of your browser and the names of these files. The admin token is not sent there.
+- The server, or `synapse workflow` on your machine, reads `action.yml` files and reusable workflows from `raw.githubusercontent.com`, so GitHub sees its address and the names of these files. No token is sent there. The server reads only from that address, follows no redirect and keeps a file for one minute. It does not store the text of the pipeline.
 
 ## What the sandbox protects
 
