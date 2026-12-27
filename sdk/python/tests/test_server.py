@@ -92,6 +92,7 @@ class ServerTest(unittest.TestCase):
     @classmethod
     def start(cls, *args):
         environment = {name: value for name, value in os.environ.items() if name != "DATABASE_URL"}
+        environment["SYNAPSE_STATE"] = "memory"
         process = subprocess.Popen(
             [BINARY, *args], env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )

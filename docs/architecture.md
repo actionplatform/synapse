@@ -42,7 +42,7 @@ sequenceDiagram
 
 ### Server (`crates/server`)
 
-An axum HTTP server that works on state held in memory and can save it in PostgreSQL. Each cluster has its own separate set of agents, modules, tasks and ids, found by a hash of the caller's token:
+An axum HTTP server that works on state held in memory and saves it in SQLite or PostgreSQL. Each cluster has its own separate set of agents, modules, tasks and ids, found by a hash of the caller's token:
 
 - **Agents**: registered nodes with their last-seen time and completed counter.
 - **Modules**: WebAssembly binaries, keyed by their SHA-256.
@@ -53,9 +53,9 @@ An axum HTTP server that works on state held in memory and can save it in Postgr
 - **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
 - **Live logs**: the last 64 KiB of output of each running command task, kept in memory only.
 - **Notifier**: wakes long-polling agents when a task becomes available.
-- **Journal**: with `DATABASE_URL` set, sends each change to PostgreSQL in order. A request that changes the state is answered after its changes are saved.
+- **Journal**: sends each change in order to the SQLite file, or to PostgreSQL with `DATABASE_URL` set. Both share the same statements. A request that changes the state is answered after its changes are saved.
 
-Without a database, state is lost when the server restarts. With one, the server loads it back: see [Server restarts](scheduling-and-reliability.md#server-restarts). In both cases agents notice (the server answers `404` for their unknown id) and register again.
+The server loads the state back when it restarts, unless it was told to [keep it in memory](deployment.md#where-the-state-is-kept): see [Server restarts](scheduling-and-reliability.md#server-restarts). In both cases agents notice (the server answers `404` for their unknown id) and register again.
 
 ### Agent (`crates/agent`)
 

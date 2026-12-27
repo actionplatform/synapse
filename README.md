@@ -108,7 +108,7 @@ docker run -d -p 7878:7878 \
   ghcr.io/actionplatform/synapse:0.4.0
 ```
 
-Use the same version for the server and the agents. To keep jobs and results across restarts, [add PostgreSQL](docs/deployment.md#keeping-the-state-in-postgresql).
+Use the same version for the server and the agents. The container keeps jobs and results in memory. To keep them across restarts, [choose a file or PostgreSQL](docs/deployment.md#where-the-state-is-kept).
 
 </details>
 
@@ -202,7 +202,7 @@ for future in job.as_completed(timeout=600):
 | **Desktop app** | Run a server or join a cluster from an app for macOS, Linux and Windows. See [Desktop app](docs/desktop.md) |
 | **Isolated clusters** | One server holds many clusters. Each admin token sees only its own |
 | **Live logs** | Read the output of shell and Docker tasks while they run, through the [HTTP API](docs/protocol-api.md) |
-| **Optional PostgreSQL** | Keep jobs, inputs and results across server restarts |
+| **State that survives restarts** | Jobs, inputs and results are kept in a SQLite file, with nothing to install, or in [PostgreSQL](docs/deployment.md#where-the-state-is-kept) |
 
 ## How it works
 
@@ -246,7 +246,7 @@ Read the full [security model and known gaps](docs/security.md).
 
 ## Current limits
 
-- Without PostgreSQL, a server restart loses the queue and the results.
+- The container keeps its state in memory by default, so a restart loses the queue and the results. [Both can be kept](docs/deployment.md#where-the-state-is-kept).
 - The server is storage for work in progress, not an archive: finished jobs are deleted after 24 hours by default, and files are limited to 64 MB each. [Both can be changed](docs/deployment.md#limits).
 - Files do not pass between workflow jobs, and failed shell or Docker jobs are retried only when they ask for it.
 - There is no cron scheduling. A workflow can be cancelled, a job sent on its own cannot.

@@ -92,11 +92,28 @@ docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse ghcr.io/actionplatform/synapse:<version>
 ```
 
-The volume keeps the registry of node keys. Without it, every new container starts with an empty registry: agents enroll again on their own, but revoked nodes that still know the join token can come back. With a database the volume is not needed.
+The image sets `SYNAPSE_STATE=memory`, so jobs and results are lost on a restart. The volume keeps the registry of node keys. Without it, every new container starts with an empty registry: agents enroll again on their own, but revoked nodes that still know the join token can come back. To keep everything in the volume, add `-e SYNAPSE_STATE=/home/synapse/.synapse/synapse.db`. With PostgreSQL the volume is not needed.
+
+## Where the state is kept
+
+| State | When | What a restart loses |
+|---|---|---|
+| SQLite file | The default of `synapse server` and of the [desktop app](desktop.md) | Only the running attempts |
+| PostgreSQL | With `DATABASE_URL` or `--database-url`. It wins over the others | Only the running attempts |
+| Memory | With `--state memory` or `SYNAPSE_STATE=memory`, as in the container image | Everything except the node keys |
+
+The SQLite file is `~/.synapse/synapse.db`. Change it with `--state FILE` or `SYNAPSE_STATE`. SQLite is part of the binary, so there is nothing to install.
+
+- One server uses a file at a time. A second server on the same machine stops with `another server is using it`: give it another file or `--state memory`.
+- While the server runs there is also a `synapse.db-wal` file. To back up the state, stop the server and copy `synapse.db`.
+- Keep the file on a local disk, not on a network share.
+- The first start with a new file takes the node keys of `~/.synapse/nodes.json`, so revoked nodes stay out. After that `nodes.json` is not used.
+- The space of deleted jobs is used again, but the file does not shrink.
+- On macOS and Linux only your user can read the file. It holds what clients send, as described in [Security](security.md).
 
 ## Keeping the state in PostgreSQL
 
-By default everything except the node keys lives in memory and is lost on a restart. Give the server a PostgreSQL address to keep clusters, node keys, jobs, tasks, modules, inputs and results:
+Use PostgreSQL when the server has no disk of its own, or when you already operate a database. Give the server its address to keep clusters, node keys, jobs, tasks, modules, inputs and results:
 
 ```bash
 docker run -d -p 7878:7878 \
@@ -218,7 +235,7 @@ Build on the device, or use a cross toolchain for `aarch64-unknown-linux-gnu`. O
 
 ## Upgrading
 
-Without a database, upgrading the server discards queued work and results. Wait for jobs to finish, stop the server, replace the binary and start it again. With a database only the running attempts are interrupted. Agents reconnect on their own. Use the same version across the cluster since the API is not yet versioned for compatibility.
+Stop the server, replace the binary and start it again. Only the running attempts are interrupted. With the state in memory, queued work and results are discarded, so wait for jobs to finish first. Agents reconnect on their own. Use the same version across the cluster since the API is not yet versioned for compatibility.
 
 Upgrade the server before the agents. Agents after 0.6.0 sign their requests in a way that servers up to 0.6.0 refuse with `401`. The new server accepts the agents of 0.6.0 and before until 26 January 2027.
 

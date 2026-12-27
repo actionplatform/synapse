@@ -1,0 +1,148 @@
+use std::fs::{self, OpenOptions};
+use std::io;
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::types::{Assign, ToSql, ValueRef};
+use rusqlite::{params_from_iter, Connection, Error, ErrorCode};
+
+use super::statement::statements;
+use super::value::{micros, Row, Value};
+use super::{failed, Failure};
+use crate::journal::Change;
+
+const SCHEMA: &str = include_str!("sqlite.sql");
+const VERSION: i64 = 1;
+const PATIENCE: Duration = Duration::from_secs(5);
+const SETTINGS: &str = "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; \
+                        PRAGMA foreign_keys = ON; BEGIN IMMEDIATE; COMMIT;";
+
+pub struct Sqlite(Connection);
+
+impl ToSql for Value<'_> {
+    fn to_sql(&self, target: Assign) -> rusqlite::Result<()> {
+        let value = match *self {
+            Self::Null => ValueRef::Null,
+            Self::Text(text) => ValueRef::Text(text.as_bytes()),
+            Self::Number(number) => ValueRef::Integer(number),
+            Self::Flag(flag) => ValueRef::Integer(flag.into()),
+            Self::Time(time) => ValueRef::Integer(micros(time)),
+            Self::Bytes(bytes) => ValueRef::Blob(bytes),
+        };
+
+        value.to_sql(target)
+    }
+}
+
+impl Row for rusqlite::Row<'_> {
+    fn get(&self, index: usize) -> Value<'_> {
+        match self.get_ref_unwrap(index) {
+            ValueRef::Null => Value::Null,
+            ValueRef::Integer(number) => Value::Number(number),
+            ValueRef::Text(text) => Value::Text(std::str::from_utf8(text).expect("a text column")),
+            ValueRef::Blob(bytes) => Value::Bytes(bytes),
+            ValueRef::Real(number) => panic!("{number} is not an integer"),
+        }
+    }
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        let refused = match error.sqlite_error_code() {
+            Some(code) => matches!(
+                code,
+                ErrorCode::ConstraintViolation | ErrorCode::TooBig | ErrorCode::TypeMismatch
+            ),
+            None => true,
+        };
+
+        match refused {
+            true => Self::Refused(error.to_string()),
+            false => Self::Passing(error.to_string()),
+        }
+    }
+}
+
+/// Creates the file for the user alone, because it holds the commands and files of every cluster.
+fn create(path: &Path) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let mut options = OpenOptions::new();
+    options.append(true).create(true);
+
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+
+    options.open(path).map(drop)
+}
+
+fn connect(path: &Path) -> rusqlite::Result<Connection> {
+    let connection = Connection::open(path)?;
+
+    connection.busy_timeout(PATIENCE)?;
+    connection.execute_batch(SETTINGS)?;
+
+    Ok(connection)
+}
+
+impl Sqlite {
+    /// Opens the file and keeps a second server away from it until this one ends.
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let named = |reason: String| failed(format!("{}: {reason}", path.display()));
+
+        create(path).map_err(|error| named(error.to_string()))?;
+
+        let mut connection = connect(path).map_err(|error| match error.sqlite_error_code() {
+            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => named("another server is using it".into()),
+            _ => named(error.to_string()),
+        })?;
+
+        prepare(&mut connection).map_err(named)?;
+
+        Ok(Self(connection))
+    }
+
+    pub fn read(&self, sql: &str, mut each: impl FnMut(&dyn Row)) -> rusqlite::Result<()> {
+        let mut statement = self.0.prepare(sql)?;
+        let mut rows = statement.query([])?;
+
+        while let Some(row) = rows.next()? {
+            each(row);
+        }
+
+        Ok(())
+    }
+
+    pub fn write(&mut self, changes: &[Change]) -> Result<(), Failure> {
+        let transaction = self.0.transaction()?;
+
+        for statement in changes.iter().flat_map(Change::parts).flat_map(statements) {
+            transaction
+                .prepare_cached(&statement.sql.replace('$', "?"))?
+                .execute(params_from_iter(statement.values))?;
+        }
+
+        Ok(transaction.commit()?)
+    }
+}
+
+fn prepare(connection: &mut Connection) -> Result<(), String> {
+    let version: i64 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+
+    match version {
+        0 => {
+            let created = connection.transaction().and_then(|transaction| {
+                transaction.execute_batch(SCHEMA)?;
+                transaction.commit()
+            });
+
+            created.map_err(|error| error.to_string())
+        }
+        VERSION => Ok(()),
+        _ => Err("it was written by a newer version".into()),
+    }
+}

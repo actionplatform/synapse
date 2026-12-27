@@ -115,6 +115,25 @@ impl Registry {
         }
     }
 
+    /// Takes the keys of a file into a database that has none, so revoked nodes stay out.
+    pub fn import(&self, path: Option<PathBuf>) -> std::io::Result<()> {
+        if !self.lock().clusters.is_empty() {
+            return Ok(());
+        }
+
+        let saved = Self::load(path)?;
+
+        for (cluster, nodes) in &saved.lock().clusters {
+            for (key, node) in nodes {
+                self.record(cluster, key, node);
+            }
+        }
+
+        *self.lock() = saved.nodes.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        Ok(())
+    }
+
     pub fn restore(&self, cluster: String, key: String, revoked: bool, drained: bool, seen: u64) {
         self.lock().clusters.entry(cluster).or_default().insert(key, Node { revoked, drained, seen });
     }

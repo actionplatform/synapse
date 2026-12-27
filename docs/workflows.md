@@ -61,7 +61,7 @@ synapse cancel wf-1767225600000    # stops it
 
 - Without `--detach` the command follows the workflow. `Ctrl+C` stops only the command.
 - **Cancel** kills the commands that are running, within about 10 seconds, and starts nothing else.
-- A server [with PostgreSQL](deployment.md#keeping-the-state-in-postgresql) continues its workflows after a restart. A job that was running at that moment is a lost attempt: it runs again only if it has [`retries`](#retries) left. Without PostgreSQL the workflows are lost.
+- The server continues its workflows after a restart. A job that was running at that moment is a lost attempt: it runs again only if it has [`retries`](#retries) left. A server that [keeps its state in memory](deployment.md#where-the-state-is-kept), as the container image does by default, loses them.
 - A job that finds the queue full waits and starts later. A job that no node can run is refused when you send the workflow, unless no node is connected: then it waits for the first one.
 - A finished workflow is kept as long as its [jobs](deployment.md#limits). Releasing a task from quarantine does not start the jobs that were skipped because of it.
 

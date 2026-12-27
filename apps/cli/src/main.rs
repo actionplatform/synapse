@@ -12,7 +12,7 @@ use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
 use synapse_protocol::{cluster, cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
-use synapse_server::{Limits, MIB};
+use synapse_server::{Limits, Storage, MIB};
 
 #[derive(Parser)]
 #[command(name = "synapse", version, about = "Synapse distributed processing")]
@@ -119,7 +119,11 @@ enum Command {
         #[arg(long, env = "SYNAPSE_NODES_FILE")]
         nodes_file: Option<PathBuf>,
 
-        /// PostgreSQL address that keeps the state. Without it the state lives in memory
+        /// SQLite file that keeps the state, or `memory` to lose it when the server ends. The default is ~/.synapse/synapse.db
+        #[arg(long, env = "SYNAPSE_STATE")]
+        state: Option<PathBuf>,
+
+        /// PostgreSQL address that keeps the state, instead of the SQLite file
         #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
         database_url: Option<String>,
 
@@ -320,22 +324,40 @@ fn cpus(text: &str) -> Result<u64> {
     cpu_millis(text.parse()?)
 }
 
+fn storage(database_url: Option<String>, state: Option<PathBuf>, home: Option<&Path>) -> Result<Storage> {
+    if let Some(url) = database_url.filter(|url| !url.is_empty()) {
+        return Ok(Storage::Postgres(url));
+    }
+
+    match state.filter(|state| !state.as_os_str().is_empty()) {
+        Some(state) if state.as_os_str() == "memory" => Ok(Storage::Memory),
+        Some(file) => Ok(Storage::Sqlite(file)),
+        None => match home {
+            Some(home) => Ok(Storage::Sqlite(home.join("synapse.db"))),
+            None => bail!("there is no home directory: choose where to keep the state with --state"),
+        },
+    }
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Server {
             bind,
             nodes_file,
+            state,
             database_url,
             hosts,
             limits,
         } => {
-            let registry = nodes_file.or_else(|| std::env::home_dir().map(|home| home.join(".synapse").join("nodes.json")));
+            let home = std::env::home_dir().map(|home| home.join(".synapse"));
+            let storage = storage(database_url, state, home.as_deref())?;
+            let registry = nodes_file.or_else(|| home.map(|home| home.join("nodes.json")));
             let runtime = tokio::runtime::Runtime::new()?;
             runtime.block_on(synapse_server::serve(
                 &bind,
                 synapse_server::Options {
                     registry,
-                    database: database_url.filter(|url| !url.is_empty()),
+                    storage,
                     hosts: hosts.into_iter().filter(|host| !host.is_empty()).collect(),
                     limits: limits.into(),
                 },
@@ -826,6 +848,18 @@ fn submit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_state_goes_to_a_file_unless_told_otherwise() {
+        let home = Path::new("/home/me/.synapse");
+        let choose = |url: &str, state: &str| storage(Some(url.into()), Some(state.into()), Some(home)).unwrap();
+
+        assert_eq!(choose("", ""), Storage::Sqlite(home.join("synapse.db")));
+        assert_eq!(choose("", "/data/state.db"), Storage::Sqlite("/data/state.db".into()));
+        assert_eq!(choose("", "memory"), Storage::Memory);
+        assert_eq!(choose("postgres://db", "memory"), Storage::Postgres("postgres://db".into()));
+        assert!(storage(None, None, None).is_err());
+    }
 
     #[test]
     fn agent_still_accepts_the_removed_allow_shell_argument() {

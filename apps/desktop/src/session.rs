@@ -182,6 +182,7 @@ impl Session {
         let (stop, stopped) = oneshot::channel();
         let failure = self.failure.clone();
         let options = synapse_server::Options {
+            storage: synapse_server::Storage::Sqlite(self.dir.join("synapse.db")),
             registry: Some(self.dir.join("nodes.json")),
             ..Default::default()
         };

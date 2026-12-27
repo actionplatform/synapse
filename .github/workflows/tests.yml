@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: State in memory
+      - name: State in memory and SQLite
         run: cargo test --workspace --locked
 
       - name: State in PostgreSQL

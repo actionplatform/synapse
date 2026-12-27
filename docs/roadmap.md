@@ -12,7 +12,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 3 | CPU and RAM detection, declared capacity | Done. Tasks are [placed](scheduling-and-reliability.md#placement) by declared memory and refused at submission when no node can run them |
 | 4 | Isolated WebAssembly execution with limits | Done |
 | 5 | Queue, lease, retries, deduplication | Done, with a [wait between attempts](scheduling-and-reliability.md#wait-between-attempts), a grace window for silent nodes and [quarantine](scheduling-and-reliability.md#quarantine) |
-| 6 | Input and output storage | Done, in memory or in PostgreSQL |
+| 6 | Input and output storage | Done, in SQLite, PostgreSQL or memory |
 | 7 | CLI for submitting tasks | Done |
 | 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Done in the [SDK](python-sdk.md). CPU limits and server-side keys pending |
 | 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Done, per task with [`--validate`](scheduling-and-reliability.md#validating-results) |
