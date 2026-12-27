@@ -5,6 +5,7 @@ import { api, type LogChunk } from "@/lib/api";
 import { KEPT, merge } from "./log-chunks";
 
 const INTERVAL = 1500;
+
 export function useTaskLog(job: string, task: number | null, running: boolean, follow: boolean) {
   const [state, setState] = useState<{ key: string; chunks: LogChunk[]; failure: string }>({ key: "", chunks: [], failure: "" });
   const path = task === null ? "" : `/v1/history/${encodeURIComponent(job)}/tasks/${task}/log`;
