@@ -65,6 +65,24 @@ The page at `/join` makes a browser a node with the rules above: the join token 
 
 `synapse run` does **not** use the sandbox. An agent started with `--allow-shell` executes, with its own user's permissions, any command sent by anyone holding the admin token. Over plain HTTP the token can be read on the network. Use it only on machines you own, on a network you trust.
 
+## Actions of other people
+
+The **Workflows** page of the dashboard can run [GitHub Actions workflows and Jenkinsfiles](workflows.md#github-actions-and-jenkins). They bring code that you did not write, and it runs as a shell command: with the permissions of the agent, without a sandbox. The page lists it before you run.
+
+| What | From | Check |
+|---|---|---|
+| The code of the repository and its submodules | The repository in **Source** | The branch, tag or commit you give |
+| Actions named in `uses` | `github.com/<owner>/<name>` | The ref in the file. A tag or a branch can move, a full commit SHA cannot |
+| uv, for `setup-python` | Releases of `astral-sh/uv` | A fixed version and SHA-256 |
+| Python, for `setup-python` | Builds of `astral-sh/python-build-standalone`, or PyPy, downloaded by uv | The SHA-256 that uv carries |
+| Node.js, for `setup-node` and JavaScript actions | `nodejs.org` | The SHA-256 published beside it, over HTTPS |
+| Container images | The registry in the image name | The tag or digest in the file |
+
+- An action can read every file the user of the agent can read, and reach the network of that machine. Write actions as `owner/name@<full commit SHA>`, run only pipelines you trust, and run the agent under a dedicated user or in a virtual machine.
+- Synapse gives no token or secret to a pipeline. The clone uses the Git credentials of the node, but the steps get an empty home directory. That avoids accidents. It does not stop code that looks for the real one.
+- Python, Node.js and uv stay in `~/.synapse/tools`, and the jobs that follow use them without a new check. A hostile job can change them. Delete the directory after running something you do not trust.
+- The browser reads `action.yml` files and reusable workflows from `raw.githubusercontent.com`, so GitHub sees the address of your browser and the names of these files. The admin token is not sent there.
+
 ## What the sandbox protects
 
 A task cannot:
