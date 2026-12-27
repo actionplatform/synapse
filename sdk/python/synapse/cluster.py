@@ -5,6 +5,7 @@ from collections import OrderedDict
 from dataclasses import replace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
+from .errors import Unschedulable
 from .futures import Future, Job
 from .spec import Spec, cores, labels, memory_mb, read_bytes, read_inputs, seconds
 from .tasks import Tasks

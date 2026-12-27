@@ -1,6 +1,6 @@
 import unittest
 
-from synapse import Cluster, TaskFailed, TaskLost
+from synapse import Cluster, TaskFailed, TaskLost, Unschedulable
 from synapse.cluster import REMEMBERED
 from synapse.futures import Future
 from synapse.spec import Spec
@@ -74,6 +74,15 @@ class RetryTest(unittest.TestCase):
         with self.assertRaises(TaskLost):
             future(Retrying([None]), retries=0).result(timeout=5)
 
+
+class RequireTest(unittest.TestCase):
+    def test_refuses_a_file_above_the_limit_of_the_server(self):
+        cluster = Retrying([])
+        cluster.nodes = lambda: [{"state": "online", "memory_mb": 1024, "cpus": 1}]
+        cluster.info = lambda: {"max_upload_bytes": 2}
+
+        with self.assertRaises(Unschedulable):
+            cluster._require(Spec(), [b"abc"])
 
 
 class RememberedTest(unittest.TestCase):
