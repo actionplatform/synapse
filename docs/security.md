@@ -83,6 +83,7 @@ Give a program the [key of an application](protocol-api.md#applications) instead
 - A container keeps a careless command away from your files. It is not a wall against a hostile image on a machine that matters.
 - A key without `--containers-only` can do on each machine what the user of the agent can do, which includes reading the files of the agent. `synapse agent --containers-only` refuses such commands on one machine, whoever sends them.
 - `synapse key revoke` ends the key at once and stops its open work.
+- **Update every agent to 0.17.2 or later.** In older versions a command with a container image could make the agent run a program of its project on the machine, outside the container, also with `--containers-only`.
 
 ## Dashboard and MCP server
 
