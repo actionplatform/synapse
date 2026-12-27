@@ -167,7 +167,7 @@ synapse revoke --token "$ADMIN" 3f9a1c2b
 
 ## `synapse key`
 
-Manages the [keys of applications](protocol-api.md#applications): programs that use the cluster within limits, without the token of the owner. From release 0.15.0.
+Manages the [keys of applications](protocol-api.md#applications): programs that use the cluster within limits, without the token of the owner. From release 0.16.0.
 
 ```bash
 synapse key create --token "$ADMIN" --max-secs 1800 --max-cpu 4 --daily-cpu-secs 36000 ci

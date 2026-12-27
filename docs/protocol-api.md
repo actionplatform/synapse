@@ -611,7 +611,7 @@ To follow a running task, send the `end` of the last answer as `after` and a `wa
 
 ## Applications
 
-The owner gives a program, such as a build server or an assistant, a key of its own. The key sends work within the limits of the owner and reads only that work. From release 0.15.0.
+The owner gives a program, such as a build server or an assistant, a key of its own. The key sends work within the limits of the owner and reads only that work. From release 0.16.0.
 
 | Request | With the key of an application |
 |---|---|
