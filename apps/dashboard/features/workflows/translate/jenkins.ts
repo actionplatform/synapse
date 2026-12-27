@@ -69,6 +69,7 @@ class Translator {
   readonly parameters: Parameter[] = [];
   readonly params = new Map<string, Value>();
   checkout = true;
+  code = false;
   minutes = 60 * 24;
   count = 0;
 
@@ -386,6 +387,8 @@ class Translator {
         }
 
         case "branch": {
+          this.code = true;
+
           const pattern = this.known(argument(item.args, "pattern"), context, "the branch");
 
           if (!this.options.ref) {
@@ -461,6 +464,8 @@ class Translator {
       windows: labels.includes("windows"),
       stages: 0,
     };
+
+    this.code ||= this.checkout && !!workspace.agent;
 
     if (this.checkout && workspace.agent && this.options.repository.trim()) {
       job.body.push(`sy_begin 'Checkout'`, `${this.clone(this.options.repository, this.options.ref, true)} || sy_code=1`);
@@ -826,6 +831,8 @@ class Translator {
           throw new Unsupported("only \"checkout scm\" is supported");
         }
 
+        this.code = true;
+
         if (!this.options.repository.trim()) {
           throw new Unsupported("fill in the repository to check out the code");
         }
@@ -1107,7 +1114,7 @@ class Translator {
 
     this.stages.push(...this.jobs.map((job) => this.build(job)));
 
-    return { stages: this.stages, notes: this.notes.list(), parameters: this.parameters, sources: [...this.sources].sort() };
+    return { stages: this.stages, notes: this.notes.list(), parameters: this.parameters, checkout: this.code, sources: [...this.sources].sort() };
   }
 }
 

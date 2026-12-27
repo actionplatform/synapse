@@ -36,6 +36,7 @@ export interface Plan {
   notes: Note[];
   parameters: Parameter[];
   sources: string[];
+  checkout: boolean;
 }
 
 export class Notes {
