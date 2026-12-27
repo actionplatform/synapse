@@ -8,6 +8,7 @@ use crate::json::Json;
 use crate::text::{is_word, trim};
 
 const PRELUDE: &str = include_str!("prelude.sh");
+const VALUE_WORK: usize = 64;
 
 pattern!(IDENTIFIER, r"^[A-Za-z_][0-9A-Za-z_]*$");
 pattern!(NAME, r"(?-u:\b)sy_[0-9A-Za-z_]+");
@@ -44,6 +45,10 @@ pub enum Value {
 
 pub type Values = IndexMap<String, Value>;
 
+pub fn size_of(values: &Values) -> usize {
+    values.iter().map(|(name, value)| name.len() + value.size()).sum()
+}
+
 impl<T: Into<Json>> From<T> for Value {
     fn from(value: T) -> Self {
         Value::Json(value.into())
@@ -62,6 +67,15 @@ impl Value {
             Value::Json(value) => quote(&value.string()),
             Value::Dynamic(value) => value.word.clone(),
         }
+    }
+
+    pub fn size(&self) -> usize {
+        let size = match self {
+            Value::Json(value) => value.size(),
+            Value::Dynamic(value) => value.word.len() + value.test.len(),
+        };
+
+        size + VALUE_WORK
     }
 
     pub fn is_null(&self) -> bool {

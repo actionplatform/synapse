@@ -8,10 +8,19 @@ use super::types::{Context, Job, Workspace};
 use crate::builtins::git_url;
 use crate::plan::{tool_labels, Entry, Stage, When};
 use crate::script::{absolute, exportable};
-use crate::shell::{is_identifier, program, quote, Program};
+use crate::shell::{is_identifier, program, quote, size_of, Program};
 use crate::text::trim;
+use crate::unsupported::Result;
 
-pub fn open_job(translator: &mut Translator, workspace: &Workspace, needs: &[String], label: &str, context: &Context, when: When) -> usize {
+const JOB_WORK: usize = 1 << 14;
+const NEED_WORK: usize = 64;
+
+pub fn open_job(translator: &mut Translator, workspace: &Workspace, needs: &[String], label: &str, context: &Context, when: When) -> Result<usize> {
+    let params: usize = translator.params.iter().map(|(name, value)| name.len() + value.size()).sum();
+    let needed: usize = needs.iter().map(|need| need.len() + NEED_WORK).sum();
+
+    translator.budget.spend(JOB_WORK + needed + params + size_of(&context.env))?;
+
     let options = translator.options;
     let agent = workspace.agent.clone().unwrap_or_default();
     let checkout = translator.checkout && workspace.agent.is_some();
@@ -39,7 +48,7 @@ pub fn open_job(translator: &mut Translator, workspace: &Workspace, needs: &[Str
 
     translator.jobs.push(job);
 
-    translator.jobs.len() - 1
+    Ok(translator.jobs.len() - 1)
 }
 
 pub fn clone(repository: &str, reference: &str, own: bool, directory: &str) -> String {

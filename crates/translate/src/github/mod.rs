@@ -93,6 +93,8 @@ pub fn plan(text: &str, options: &Options) -> Result<Plan> {
         }
     }
 
+    translator.budget.spend(0)?;
+
     let mut sources: Vec<String> = translator.sources.into_iter().collect();
 
     sources.sort_by(|left, right| code_units(left, right));

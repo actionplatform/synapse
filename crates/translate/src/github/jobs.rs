@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use indexmap::{IndexMap, IndexSet};
@@ -7,16 +8,18 @@ use super::contexts::shared_contexts;
 use super::job::build_job;
 use super::keys::{IGNORED_JOB_KEYS, JOB_KEYS};
 use super::reusable::reusable;
-use super::translator::{check_keys, Translator};
+use super::translator::{check_keys, check_place, Translator};
 use super::types::{Doc, Flow, Group, Target};
 use super::values::{evaluated, key, known, leaves, many, record};
 use crate::expression::{Contexts, Item, Lookup};
 use crate::json::{Json, Object};
 use crate::matrix::matrices;
-use crate::shell::variable;
+use crate::shell::{size_of, variable};
 use crate::unsupported::{unsupported, Failure, Result};
 
 const MAX_JOBS: usize = 256;
+const JOB_WORK: usize = 1 << 14;
+const NEED_WORK: usize = 64;
 
 pub type Groups = IndexMap<String, Group>;
 
@@ -29,14 +32,26 @@ pub fn run_jobs(translator: &mut Translator, doc: &Doc, flow: &Flow) -> Result<G
         return Err(Failure::broken("the workflow has no jobs"));
     }
 
+    let mut needs: HashMap<&str, Vec<String>> = HashMap::new();
+
     for (id, job) in jobs.iter() {
-        if let Some(unknown) = many(record(Some(job)).get("needs")).iter().find(|need| !jobs.contains(need)) {
+        let job = record(Some(job));
+        let direct = job.get("needs");
+
+        translator.budget.spend(direct.map_or(0, Json::weight))?;
+        needs.insert(id, many(direct));
+    }
+
+    for (id, direct) in &needs {
+        if let Some(unknown) = direct.iter().find(|need| !jobs.contains(need)) {
             return Err(Failure::broken(format!("Stage \"{id}\" depends on unknown stage \"{unknown}\".")));
         }
     }
 
     while !waiting.is_empty() {
-        let is_ready = |id: &str| many(record(jobs.get(id)).get("needs")).iter().all(|need| groups.contains_key(need));
+        translator.budget.spend(waiting.iter().map(|id| needs[id.as_str()].len() + 1).sum())?;
+
+        let is_ready = |id: &str| needs[id].iter().all(|need| groups.contains_key(need));
         let ready: Vec<&String> = waiting.iter().copied().filter(|id| is_ready(id)).collect();
 
         if ready.is_empty() {
@@ -74,6 +89,10 @@ pub fn results_of(groups: IndexMap<String, Group>) -> Lookup {
 
 fn run_job(translator: &mut Translator, id: &str, job: &Doc, doc: &Doc, flow: &Flow, done: &Groups) -> Result<Group> {
     let place = format!("Job \"{}{id}\"", flow.label);
+
+    check_place(&place)?;
+    translator.budget.spend(JOB_WORK + size_of(&flow.inputs))?;
+
     let mut group = Group { key: key(&format!("{}{id}", flow.prefix)), stages: Vec::new(), outputs: Lookup::new(|_| Ok("".into())) };
     let direct = many(job.get("needs"));
     let strategy = record(job.get("strategy"));
@@ -81,6 +100,7 @@ fn run_job(translator: &mut Translator, id: &str, job: &Doc, doc: &Doc, flow: &F
     let needs: Vec<String> =
         if direct.is_empty() { flow.needs.clone() } else { direct.iter().flat_map(|need| done[need].stages.clone()).collect() };
 
+    translator.budget.spend(needs.iter().map(|need| need.len() + NEED_WORK).sum())?;
     check_keys(translator, job, JOB_KEYS, IGNORED_JOB_KEYS, &place);
 
     let mut contexts = shared_contexts(translator, &flow.inputs, id);
@@ -113,6 +133,8 @@ fn run_job(translator: &mut Translator, id: &str, job: &Doc, doc: &Doc, flow: &F
     let total = rows.len();
 
     for (index, matrix) in rows.into_iter().enumerate() {
+        translator.budget.spend(JOB_WORK + matrix.weight())?;
+
         let parts = if strategy.contains("matrix") { leaves(matrix.values()) } else { Vec::new() };
         let values = if parts.is_empty() { String::new() } else { format!(" ({})", parts.join(", ")) };
         let label = format!("{}{id}{values}", flow.label);
@@ -161,7 +183,11 @@ fn leave_out(translator: &mut Translator, id: &str, label: &str, failure: Failur
 fn matrix_rows(strategy: &Doc, contexts: &Contexts) -> Result<Vec<Rc<Object>>> {
     match strategy.get("matrix") {
         None => Ok(vec![Rc::default()]),
-        Some(matrix) => matrices(&resolve(matrix, contexts)?),
+        Some(matrix) => {
+            contexts.budget.spend(matrix.weight())?;
+
+            matrices(&resolve(matrix, contexts)?, &contexts.budget)
+        }
     }
 }
 

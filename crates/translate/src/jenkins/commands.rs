@@ -80,7 +80,7 @@ pub fn script_step(translator: &mut Translator, call: &Call, job: usize, context
     let local = exportable(&context.local.borrow());
     let place = workspace_path(&context.directory);
 
-    translator.spend(local.iter().map(String::len).sum())?;
+    translator.budget.spend(local.iter().map(String::len).sum())?;
 
     let lines = match name.as_str() {
         "sh" => {

@@ -20,7 +20,7 @@ pub fn run_steps(translator: &mut Translator, statements: &[Statement], job: usi
     for item in statements {
         let start = translator.jobs[job].body.len();
 
-        translator.spend(STEP_WORK)?;
+        translator.budget.spend(STEP_WORK + context.place.len() + context.directory.len())?;
 
         if let Err(failure) = run_step(translator, item, job, context) {
             translator.gap(&format!("{}, line {}", context.place, item.line()), failure)?;

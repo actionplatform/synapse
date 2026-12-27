@@ -1,15 +1,17 @@
+use std::collections::HashSet;
+
 use super::composite::run_composite;
 use super::docker::{docker_action, docker_run, Container};
 use super::files::read_action;
 use super::javascript::run_javascript;
 use super::translator::{Translator, MAX_DEPTH};
 use super::types::{Build, Doc, Source, Step};
-use super::values::{evaluated, known, record};
+use super::values::{arguments, evaluated, known, record};
 use super::variables::variables;
 use crate::builtins::{builtin, Job};
 use crate::expression::{Contexts, Lookup};
 use crate::json::{parse_number, Json};
-use crate::shell::{quote, quote_all, words, Value, Values};
+use crate::shell::{quote, Value, Values};
 use crate::text::is_word;
 use crate::unsupported::{refuse, Result};
 
@@ -98,7 +100,7 @@ pub fn run_uses(translator: &mut Translator, step: &Step, build: &mut Build) -> 
 
 fn run_image(translator: &mut Translator, step: &Step, build: &mut Build, image: &str, given: &Values) -> Result<()> {
     let args = match given.get("args").filter(|args| !args.is_null()) {
-        Some(args) => quote_all(&words(&known(args.clone(), "args")?.string())),
+        Some(args) => arguments(&known(args.clone(), "args")?.string(), &step.contexts.budget)?,
         None => Vec::new(),
     };
 
@@ -139,7 +141,7 @@ fn folder(source: &Source) -> String {
     name
 }
 
-fn load_action(translator: &Translator, step: &Step, local: bool, source: Source, path: &str, given: Values) -> Result<Action> {
+fn load_action(translator: &mut Translator, step: &Step, local: bool, source: Source, path: &str, given: Values) -> Result<Action> {
     let metadata = read_action(translator, &source, path)?;
     let runs = record(metadata.get("runs"));
     let mut values = Values::new();
@@ -158,8 +160,10 @@ fn load_action(translator: &Translator, step: &Step, local: bool, source: Source
         values.insert(item.clone(), value);
     }
 
+    let names: HashSet<String> = values.keys().map(|name| name.to_lowercase()).collect();
+
     for item in given.keys() {
-        let expected = item == "args" || item == "entrypoint" || values.keys().any(|value| value.to_lowercase() == *item);
+        let expected = item == "args" || item == "entrypoint" || names.contains(item);
 
         if !expected {
             translator.notes.change(format!("{}: the action has no input \"{item}\"", step.place));

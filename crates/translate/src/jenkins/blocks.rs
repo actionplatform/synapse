@@ -6,7 +6,7 @@ use super::types::Context;
 use super::values::{constant, resolve_parts};
 use crate::groovy::{Call, Expression, Part};
 use crate::json::{number_text, parse_number};
-use crate::shell::is_identifier;
+use crate::shell::{is_identifier, size_of};
 use crate::unsupported::{refuse, Result};
 
 pub fn in_directory(translator: &mut Translator, call: &Call, job: usize, context: &Context) -> Result<()> {
@@ -19,6 +19,8 @@ pub fn in_directory(translator: &mut Translator, call: &Call, job: usize, contex
 }
 
 pub fn with_environment(translator: &mut Translator, call: &Call, job: usize, context: &Context) -> Result<()> {
+    translator.budget.spend(size_of(&context.local.borrow()))?;
+
     let inner = context.with(Default::default());
 
     let items = match call.first().map(AsRef::as_ref) {

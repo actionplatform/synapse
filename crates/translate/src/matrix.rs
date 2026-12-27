@@ -1,9 +1,11 @@
 use std::rc::Rc;
 
+use crate::budget::Budget;
 use crate::json::{Json, Object};
 use crate::unsupported::{refuse, Failure, Result};
 
 const MAX_ROWS: usize = 65_536;
+const CELL_WORK: usize = 32;
 
 fn equal(left: &Json, right: &Json) -> bool {
     left.stringify(0) == right.stringify(0) || (left.is_primitive() && right.is_primitive() && left.string() == right.string())
@@ -21,14 +23,16 @@ fn contains(row: &Object, part: &Object) -> bool {
     part.iter().all(|(name, item)| row.get(name).is_some_and(|value| fits(value, item)))
 }
 
-pub fn matrices(value: &Json) -> Result<Vec<Rc<Object>>> {
+pub fn matrices(value: &Json, budget: &Budget) -> Result<Vec<Rc<Object>>> {
     let Json::Object(value) = value else {
         return refuse("the matrix is not a list of values");
     };
 
-    let mut rows = product(value)?;
+    let mut rows = product(value, budget)?;
 
     if let Some(Json::Array(exclude)) = value.get("exclude") {
+        budget.spend(comparisons(&rows, exclude))?;
+
         rows.retain(|row| !exclude.iter().any(|part| matches!(part, Json::Object(part) if contains(row, part))));
     }
 
@@ -39,6 +43,8 @@ pub fn matrices(value: &Json) -> Result<Vec<Rc<Object>>> {
         Some(Json::Array(include)) => include.as_slice(),
         _ => &[],
     };
+
+    budget.spend(comparisons(&rows, include))?;
 
     for item in include {
         let Json::Object(item) = item else {
@@ -73,7 +79,13 @@ pub fn matrices(value: &Json) -> Result<Vec<Rc<Object>>> {
     Ok(rows.into_iter().map(Rc::new).collect())
 }
 
-fn product(value: &Object) -> Result<Vec<Object>> {
+fn comparisons(rows: &[Object], parts: &[Json]) -> usize {
+    let parts_weight: usize = parts.iter().map(Json::weight).sum();
+
+    rows.iter().map(|row| row.weight().saturating_mul(parts.len()).saturating_add(parts_weight)).fold(0, usize::saturating_add)
+}
+
+fn product(value: &Object, budget: &Budget) -> Result<Vec<Object>> {
     let axes: Vec<_> = value.iter().filter(|(name, _)| *name != "include" && *name != "exclude").collect();
     let mut rows = if axes.is_empty() { Vec::new() } else { vec![Object::default()] };
 
@@ -84,6 +96,14 @@ fn product(value: &Object) -> Result<Vec<Object>> {
 
         if rows.len().saturating_mul(items.len()) > MAX_ROWS {
             return Err(Failure::broken("the workflow makes more than 256 jobs"));
+        }
+
+        let size: usize = items.iter().map(Json::size).sum();
+
+        for row in &rows {
+            let row: usize = row.values().map(|value| value.size() + CELL_WORK).sum();
+
+            budget.spend(row.saturating_mul(items.len()).saturating_add(size))?;
         }
 
         let extend = |row: &Object, item: &Json| {

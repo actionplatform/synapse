@@ -2,12 +2,12 @@ use indexmap::IndexSet;
 
 use super::condition::NONE;
 use super::translator::Translator;
-use super::values::{evaluated, known, many, record};
+use super::values::{arguments, evaluated, known, many, record};
 use super::variables::variables;
 use crate::expression::{template, Contexts};
 use crate::json::Json;
 use crate::script::container_image;
-use crate::shell::{quote, quote_all, words};
+use crate::shell::quote;
 use crate::unsupported::Result;
 
 pub fn runner_labels(translator: &Translator, value: &Json, place: &str) -> IndexSet<String> {
@@ -66,7 +66,7 @@ pub fn service_line(translator: &mut Translator, name: &str, raw: &Json, context
 
     let options = known(evaluated(spec.get("options"), contexts, NONE)?, "the options of a service")?.string();
 
-    args.extend(quote_all(&words(&options)));
+    args.extend(arguments(&options, &contexts.budget)?);
     args.push(quote(&image));
     translator.sources.insert(container_image(&image));
 

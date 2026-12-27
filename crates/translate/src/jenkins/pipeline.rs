@@ -63,6 +63,8 @@ pub fn run_pipeline(mut translator: Translator, statements: &[Statement]) -> Res
         _ => after_stages(&mut translator, post, &workspace, &ends, &context, "Pipeline")?,
     }
 
+    translator.budget.spend(0)?;
+
     let stages = std::mem::take(&mut translator.jobs).into_iter().map(|job| job_entry(&translator, job)).collect();
     let mut sources: Vec<String> = translator.sources.into_iter().collect();
 

@@ -7,7 +7,9 @@ use crate::yaml;
 
 pattern!(HOSTED, r"^https://github\.com/([0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+?)\.git$");
 
-pub fn read_file(translator: &Translator, source: &Source, path: &str) -> Result<Option<String>> {
+const READ_WORK: usize = 1 << 18;
+
+pub fn read_file(translator: &mut Translator, source: &Source, path: &str) -> Result<Option<String>> {
     let url = git_url(&source.repository);
 
     let Some(repository) = HOSTED.captures(&url).map(|found| found[1].to_string()) else {
@@ -19,12 +21,27 @@ pub fn read_file(translator: &Translator, source: &Source, path: &str) -> Result
     };
 
     let reference = if source.reference.is_empty() { "HEAD" } else { &source.reference };
-    let text = (translator.options.read)(&repository, reference, path).map_err(Failure::broken)?;
+    let place = [repository, reference.to_string(), path.to_string()];
 
-    Ok(text.map(|text| text.replace("\r\n", "\n")))
+    if let Some(text) = translator.files.get(&place) {
+        translator.budget.spend(text.as_ref().map_or(0, String::len))?;
+
+        return Ok(text.clone());
+    }
+
+    translator.budget.spend(READ_WORK)?;
+
+    let [repository, reference, path] = &place;
+    let text = (translator.options.read)(repository, reference, path).map_err(Failure::broken)?;
+    let text = text.map(|text| text.replace("\r\n", "\n"));
+
+    translator.budget.spend(text.as_ref().map_or(0, String::len))?;
+    translator.files.insert(place, text.clone());
+
+    Ok(text)
 }
 
-pub fn read_action(translator: &Translator, source: &Source, path: &str) -> Result<Doc> {
+pub fn read_action(translator: &mut Translator, source: &Source, path: &str) -> Result<Doc> {
     let folder = if path.is_empty() { String::new() } else { format!("{path}/") };
 
     for name in ["action.yml", "action.yaml"] {

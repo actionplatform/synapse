@@ -2,12 +2,12 @@ use super::inputs::settings;
 use super::translator::Translator;
 use super::types::{merged, Build, Step};
 use super::uses::Action;
-use super::values::{known, many};
+use super::values::{arguments, known, many};
 use super::variables::variables;
 use crate::expression::template;
 use crate::json::Json;
 use crate::script::container_image;
-use crate::shell::{quote, quote_all, words, Value, Values};
+use crate::shell::{quote, Value, Values};
 use crate::unsupported::{refuse, Result};
 
 const PASSED: [&str; 22] = [
@@ -52,7 +52,7 @@ pub fn docker_action(translator: &mut Translator, step: &Step, build: &mut Build
     let remote = image.strip_prefix("docker://");
     let file = image.strip_prefix("./").unwrap_or(&image);
     let tag = tag(directory, build.count);
-    let args = arguments(step, action)?;
+    let args = arguments_of(step, action)?;
     let own = variables(runs.get("env"), inner, step.functions)?;
     let mut options: Vec<String> = settings(action).iter().map(|item| format!("-e {item}")).collect();
 
@@ -102,9 +102,9 @@ fn tag(directory: &str, number: usize) -> String {
     tag
 }
 
-fn arguments(step: &Step, action: &Action) -> Result<Vec<String>> {
+fn arguments_of(step: &Step, action: &Action) -> Result<Vec<String>> {
     if let Some(args) = action.given.get("args") {
-        return Ok(quote_all(&words(&known(args.clone(), "args")?.string())));
+        return arguments(&known(args.clone(), "args")?.string(), &step.contexts.budget);
     }
 
     many(action.runs.get("args")).iter().map(|item| Ok(template(item, &action.inner, step.functions)?.word())).collect()

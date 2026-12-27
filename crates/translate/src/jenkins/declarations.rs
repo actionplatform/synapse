@@ -7,10 +7,12 @@ use super::translator::Translator;
 use super::types::Context;
 use super::values::resolve;
 use crate::groovy::{Call, Statement};
-use crate::shell::Values;
+use crate::shell::{size_of, Values};
 use crate::unsupported::{Failure, Result};
 
 pub fn read_environment(translator: &mut Translator, section: Option<&Rc<Call>>, context: &Context) -> Result<Values> {
+    translator.budget.spend(size_of(&context.local.borrow()))?;
+
     let mut found = Values::new();
     let inner = context.with(Values::new());
 

@@ -1,6 +1,7 @@
 #[macro_use]
 mod text;
 
+pub mod budget;
 pub mod builtins;
 pub mod detect;
 pub mod expression;

@@ -10,11 +10,18 @@ use crate::matrix::matrices;
 use crate::unsupported::Result;
 
 const CELL_WORK: usize = 256;
+const STATEMENT_WORK: usize = 32;
 
 struct Axis {
     name: String,
     values: Option<Vec<String>>,
     not: Option<Vec<String>>,
+}
+
+impl Axis {
+    fn size(&self) -> usize {
+        STATEMENT_WORK + self.values.iter().chain(&self.not).flatten().map(|value| value.len() + 1).sum::<usize>()
+    }
 }
 
 pub fn cells_of(translator: &mut Translator, stage: &Stage) -> Result<Vec<Stage>> {
@@ -36,9 +43,11 @@ pub fn cells_of(translator: &mut Translator, stage: &Stage) -> Result<Vec<Stage>
     let rules = |item: &Rc<Call>| calls(item.statements()).map(axis).collect::<Result<Vec<Axis>>>();
     let excludes = calls(inside("excludes")).map(rules).collect::<Result<Vec<_>>>()?;
     let mut cells = Vec::new();
+    let rules: usize = excludes.iter().flatten().map(Axis::size).sum();
+    let work = CELL_WORK + rules + STATEMENT_WORK * (block.len() + inside("environment").len());
 
-    for row in matrices(&axes.into())? {
-        translator.spend(CELL_WORK)?;
+    for row in matrices(&axes.into(), &translator.budget)? {
+        translator.budget.spend(work)?;
 
         if !excluded(&row, &excludes)? {
             cells.push(cell(stage, block, &row));

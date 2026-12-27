@@ -30,7 +30,7 @@ pub fn arrange(
     for stage in stages {
         let count = translator.jobs.len();
 
-        translator.spend(STEP_WORK)?;
+        translator.budget.spend(STEP_WORK)?;
 
         match place_stage(translator, stage, workspace, &current, &context.at(&stage.title), guards) {
             Ok(ends) => current = ends,
@@ -104,11 +104,11 @@ fn place_stage(
                 translator.notes.change(format!("{} starts in a new directory: files of the stages before are not there", context.place));
             }
 
-            let job = open_job(translator, workspace, needs, &stage.name, &inner, When::Success);
+            let job = open_job(translator, workspace, needs, &stage.name, &inner, When::Success)?;
 
             workspace.job = Some(job);
             workspace.used = true;
-            guard(translator, job, guards);
+            guard(translator, job, guards)?;
 
             job
         }
@@ -140,7 +140,9 @@ fn is_spread(stage: &Stage, cells: bool) -> Result<bool> {
     Ok(false)
 }
 
-fn guard(translator: &mut Translator, job: usize, guards: &[Value]) {
+fn guard(translator: &mut Translator, job: usize, guards: &[Value]) -> Result<()> {
+    translator.budget.spend(guards.iter().map(Value::size).sum())?;
+
     let tests: Vec<&str> = guards
         .iter()
         .filter_map(|value| match value {
@@ -154,6 +156,8 @@ fn guard(translator: &mut Translator, job: usize, guards: &[Value]) {
 
         translator.jobs[job].body.insert(0, line);
     }
+
+    Ok(())
 }
 
 fn spread(
@@ -170,6 +174,8 @@ fn spread(
     if !when.truthy() {
         return Ok(needs.to_vec());
     }
+
+    translator.budget.spend(guards.iter().map(Value::size).sum())?;
 
     let mut inner = guards.to_vec();
 
@@ -213,7 +219,7 @@ pub fn after_stages(
             _ => When::Always,
         };
 
-        let job = open_job(translator, workspace, needs, &format!("{name} {}", item.name), context, when);
+        let job = open_job(translator, workspace, needs, &format!("{name} {}", item.name), context, when)?;
         let place = format!("{}, \"{}\"", context.place, item.name);
 
         translator.notes.change(format!(

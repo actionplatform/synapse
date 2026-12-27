@@ -1,11 +1,14 @@
 use std::rc::Rc;
 
 use super::types::{Doc, Steps};
+use crate::budget::Budget;
 use crate::expression::{template, Contexts, Functions, Item, Lookup};
 use crate::json::Json;
-use crate::shell::Value;
+use crate::shell::{quote_all, words, Value};
 use crate::text::is_word;
 use crate::unsupported::{refuse, Result};
+
+const WORDS_SHARE: usize = 16;
 
 pub fn many(value: Option<&Json>) -> Vec<String> {
     match value {
@@ -13,6 +16,12 @@ pub fn many(value: Option<&Json>) -> Vec<String> {
         Some(Json::Array(items)) => items.iter().map(Json::coerced).collect(),
         Some(value) => vec![value.coerced()],
     }
+}
+
+pub fn arguments(text: &str, budget: &Budget) -> Result<Vec<String>> {
+    budget.spend(text.len() + text.len().saturating_mul(text.len()) / WORDS_SHARE)?;
+
+    Ok(quote_all(&words(text)))
 }
 
 pub fn key(text: &str) -> String {

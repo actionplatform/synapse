@@ -1,12 +1,19 @@
+use std::collections::HashMap;
+
 use indexmap::IndexSet;
 
 use super::types::{Doc, Source};
+use crate::budget::Budget;
 use crate::plan::{Entry, Names, Notes, Options, Stage, When};
 use crate::text::trim;
+use crate::unsupported::{Failure, Result};
 
 pub const MAX_DEPTH: usize = 8;
 
+const MAX_PLACE: usize = 4096;
+
 pub struct Translator<'a> {
+    pub budget: Budget,
     pub notes: Notes,
     pub names: Names,
     pub stages: Vec<Entry>,
@@ -15,12 +22,16 @@ pub struct Translator<'a> {
     pub options: &'a Options<'a>,
     pub root: Source,
     pub workflow: String,
+    pub files: HashMap<[String; 3], Option<String>>,
 }
 
 impl<'a> Translator<'a> {
     pub fn new(options: &'a Options<'a>, workflow: String) -> Self {
+        let budget = Budget::new("workflow");
+
         Translator {
-            notes: Notes::default(),
+            notes: Notes::new(&budget),
+            budget,
             names: Names::default(),
             stages: Vec::new(),
             sources: IndexSet::new(),
@@ -28,6 +39,7 @@ impl<'a> Translator<'a> {
             options,
             root: Source { repository: trim(&options.repository).to_string(), reference: trim(&options.reference).to_string() },
             workflow,
+            files: HashMap::new(),
         }
     }
 
@@ -50,6 +62,14 @@ impl<'a> Translator<'a> {
 
         self.stages.push((name.to_string(), stage));
     }
+}
+
+pub fn check_place(place: &str) -> Result<()> {
+    if place.len() > MAX_PLACE {
+        return Err(Failure::broken("the name of a job or a step is too long"));
+    }
+
+    Ok(())
 }
 
 pub fn check_keys(translator: &Translator, value: &Doc, allowed: &[&str], ignored: &[&str], place: &str) {

@@ -7,6 +7,8 @@ use crate::unsupported::{Failure, Result};
 
 pub const PIPELINE: [&str; 9] = ["agent", "stages", "environment", "options", "parameters", "triggers", "tools", "post", "libraries"];
 
+const MAX_NAME: usize = 4096;
+
 const STAGE: [&str; 12] =
     ["agent", "stages", "steps", "parallel", "matrix", "environment", "options", "tools", "post", "when", "input", "failFast"];
 
@@ -26,6 +28,11 @@ pub fn read_sections(block: &[Statement], allowed: &[&str], place: &str) -> Resu
 
 fn read_stage(call: &Call) -> Result<Stage> {
     let name = literal(argument(&call.args, "name"))?;
+
+    if name.len() > MAX_NAME {
+        return Err(Failure::at("the name of a stage is too long", call.line));
+    }
+
     let sections = read_sections(call.statements(), &STAGE, &format!("the stage \"{name}\""))?;
 
     Ok(Stage { title: format!("Stage \"{name}\""), name, sections })

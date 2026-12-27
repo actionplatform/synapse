@@ -53,9 +53,9 @@ pub fn parse(text: &str) -> Result<Node> {
 
 fn tokenize(text: &str) -> Result<Vec<Token<'_>>> {
     let mut tokens = Vec::new();
-    let mut rest = text;
+    let mut rest = trim(text);
 
-    while !trim(rest).is_empty() {
+    while !rest.is_empty() {
         let Some(found) = TOKEN.captures(rest) else {
             return refuse(format!("cannot read the expression \"{}\" at \"{}\"", trim(text), trim(rest)));
         };

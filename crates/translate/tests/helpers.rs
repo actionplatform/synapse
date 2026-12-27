@@ -1,6 +1,7 @@
 mod support;
 
 use support::{field, items, json};
+use synapse_translate::budget::Budget;
 use synapse_translate::expression::{evaluate, template, unwrap, Contexts, Lookup};
 use synapse_translate::json::{Json, Object};
 use synapse_translate::matrix::matrices;
@@ -11,7 +12,7 @@ use synapse_translate::yaml;
 fn contexts() -> Contexts {
     let helpers = json("helpers.json");
     let values = field(&helpers, "contexts").expect("contexts");
-    let mut contexts = Contexts::new();
+    let mut contexts = Contexts::new(&Budget::new("workflow"));
 
     for name in ["github", "matrix", "env"] {
         contexts.insert(name, field(values, name).expect("a context").clone().into());
@@ -75,7 +76,7 @@ fn expands_matrices() {
     check("matrices", |text| {
         let value = Json::parse(text).expect("a matrix");
 
-        attempt(matrices(&value).map(|rows| rows.into_iter().map(Json::Object).collect::<Vec<_>>().into()))
+        attempt(matrices(&value, &Budget::new("workflow")).map(|rows| rows.into_iter().map(Json::Object).collect::<Vec<_>>().into()))
     });
 }
 
@@ -137,4 +138,13 @@ fn keeps_numeric_keys_first_and_in_order() {
     assert_eq!(value.stringify(0), r#"{"2":1,"10":1,"b":1,"a":1,"01x":1,"2.5":1}"#);
     assert!(yaml::parse("{1: a, \"1\": b}").is_ok());
     assert!(yaml::parse("{1: a, \"1\": b, 1: c}").is_err());
+}
+
+#[test]
+fn finds_expressions_beside_quotes() {
+    let value = |text: &str| attempt(template(text, &contexts(), &[])).stringify(0);
+
+    assert_eq!(value("a${{ '}}' }}b${{ 1 }}"), r#"{"value":"\"a}}b1\""}"#);
+    assert_eq!(value("${{'${{1}}'${{'${{2}}'"), r#"{"value":"\"${{'1'${{'2'\""}"#);
+    assert_eq!(value("${{ ' ${{1}}"), r#"{"value":"\"${{ ' 1\""}"#);
 }

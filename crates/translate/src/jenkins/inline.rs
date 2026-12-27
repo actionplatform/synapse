@@ -53,7 +53,7 @@ pub fn inside(translator: &mut Translator, stage: &Stage, job: usize, context: &
 fn follow(translator: &mut Translator, stage: &Stage, job: usize, context: &Context) -> Result<()> {
     let start = translator.jobs[job].body.len();
 
-    translator.spend(STEP_WORK)?;
+    translator.budget.spend(STEP_WORK)?;
 
     if let Err(failure) = nested(translator, stage, job, context) {
         translator.gap(&stage.title, failure)?;

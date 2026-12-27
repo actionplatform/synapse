@@ -1,7 +1,5 @@
 use std::rc::Rc;
 
-use regex::Regex;
-
 use super::syntax::{argument, calls, named, needed};
 use super::translator::Translator;
 use super::types::Context;
@@ -10,8 +8,6 @@ use crate::expression::flag;
 use crate::groovy::{Call, Expression, Statement};
 use crate::shell::Value;
 use crate::unsupported::{refuse, Result};
-
-const ANY: &str = r"[^\n\r\x{2028}\x{2029}]*";
 
 pub fn stage_condition(translator: &mut Translator, section: Option<&Rc<Call>>, context: &Context) -> Result<Value> {
     match section {
@@ -59,6 +55,8 @@ fn evaluate_test(translator: &mut Translator, item: &Call, context: &Context, ev
                 translator.notes.change(format!("{} is skipped: it needs the branch \"{pattern}\", fill in the branch", context.place));
             }
 
+            translator.budget.spend(pattern.len() + reference.len())?;
+
             Ok(fits(&pattern, reference.strip_prefix("refs/heads/").unwrap_or(reference)).into())
         }
         "environment" => {
@@ -80,9 +78,25 @@ fn evaluate_test(translator: &mut Translator, item: &Call, context: &Context, ev
 }
 
 fn fits(pattern: &str, text: &str) -> bool {
-    let parts: Vec<String> = pattern.split('*').map(regex::escape).collect();
+    let Some((first, rest)) = pattern.split_once('*') else {
+        return pattern == text;
+    };
 
-    Regex::new(&format!("^{}$", parts.join(ANY))).is_ok_and(|pattern| pattern.is_match(text))
+    let (middle, last) = rest.rsplit_once('*').unwrap_or(("", rest));
+
+    let Some(mut text) = text.strip_prefix(first).and_then(|text| text.strip_suffix(last)) else {
+        return false;
+    };
+
+    for part in middle.split('*') {
+        let Some((_, next)) = text.split_once(part) else {
+            return false;
+        };
+
+        text = next;
+    }
+
+    true
 }
 
 fn evaluate_expression(translator: &mut Translator, item: &Call, context: &Context) -> Result<Value> {

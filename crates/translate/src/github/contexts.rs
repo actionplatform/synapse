@@ -140,12 +140,14 @@ pub fn shared_contexts(translator: &Translator, inputs: &Values, job: &str) -> C
         Lookup::new(move |name| Ok(missing(&notes, &format!("{context}.{name}"), reason).into()))
     };
 
-    Contexts::from_iter([
-        ("github", github_context(translator, inputs, job).into()),
-        ("inputs", Lookup::values(inputs.clone()).into()),
-        ("secrets", absent("secrets", "Synapse keeps no secrets").into()),
-        ("vars", absent("vars", "variables of the repository are not read").into()),
-    ])
+    let mut contexts = Contexts::new(&translator.budget);
+
+    contexts.insert("github", github_context(translator, inputs, job).into());
+    contexts.insert("inputs", Lookup::values(inputs.clone()).into());
+    contexts.insert("secrets", absent("secrets", "Synapse keeps no secrets").into());
+    contexts.insert("vars", absent("vars", "variables of the repository are not read").into());
+
+    contexts
 }
 
 pub fn runner_context(labels: &IndexSet<String>, image: bool) -> Lookup {

@@ -3,19 +3,27 @@ use std::rc::Rc;
 use super::condition::{asks_status, source, STEP_STATUS};
 use super::keys::STEP_KEYS;
 use super::run::run_script;
-use super::translator::{check_keys, Translator};
+use super::translator::{check_keys, check_place, Translator};
 use super::types::{merged, Build, Doc, Outcome, Scope, Step};
 use super::uses::run_uses;
 use super::values::{evaluated, flag, known, results};
 use super::variables::{export_named, variables};
 use crate::expression::{evaluate, template, Contexts, Item, Lookup};
 use crate::json::Json;
-use crate::shell::{is_identifier, quote, variable, Dynamic, Value};
+use crate::shell::{is_identifier, quote, size_of, variable, Dynamic, Value};
 use crate::text::{prefix, trim};
 use crate::unsupported::{refuse, unsupported, Result};
 
+const STEP_WORK: usize = 512;
+
 pub fn run_steps(translator: &mut Translator, list: &[Doc], scope: &Scope, build: &mut Build) -> Result<()> {
+    check_place(&scope.label)?;
+
+    let work = STEP_WORK + scope.label.len() + size_of(&scope.env) + size_of(&scope.inputs) + size_of(&build.env);
+
     for (index, step) in list.iter().enumerate() {
+        translator.budget.spend(work)?;
+
         let title = title(step, index);
         let place = format!("{}, step \"{}\"", scope.label, prefix(&title, 80));
         let id = step.get("id").filter(|id| id.truthy()).map(|id| format!("{}{}", scope.id, id.string())).unwrap_or_default();

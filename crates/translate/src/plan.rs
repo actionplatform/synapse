@@ -5,6 +5,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use serde::Serialize;
 
+use crate::budget::Budget;
 use crate::text::is_word;
 use crate::unsupported::Failure;
 
@@ -127,20 +128,33 @@ impl From<Result<Plan, Failure>> for Translation {
     }
 }
 
-#[derive(Clone, Default)]
-pub struct Notes(Rc<RefCell<IndexMap<String, Level>>>);
+#[derive(Clone)]
+pub struct Notes {
+    found: Rc<RefCell<IndexMap<String, Level>>>,
+    budget: Budget,
+}
 
 impl Notes {
+    pub fn new(budget: &Budget) -> Self {
+        Notes { found: Rc::default(), budget: budget.clone() }
+    }
+
+    fn add(&self, message: String, level: Level) {
+        if self.budget.spend(message.len()).is_ok() {
+            self.found.borrow_mut().insert(message, level);
+        }
+    }
+
     pub fn gap(&self, message: impl Into<String>) {
-        self.0.borrow_mut().insert(message.into(), Level::Gap);
+        self.add(message.into(), Level::Gap);
     }
 
     pub fn change(&self, message: impl Into<String>) {
-        self.0.borrow_mut().insert(message.into(), Level::Change);
+        self.add(message.into(), Level::Change);
     }
 
     pub fn list(&self) -> Vec<Note> {
-        let mut notes: Vec<Note> = self.0.borrow().iter().map(|(message, level)| Note { level: *level, message: message.clone() }).collect();
+        let mut notes: Vec<Note> = self.found.borrow().iter().map(|(message, level)| Note { level: *level, message: message.clone() }).collect();
 
         notes.sort_by_key(|note| note.level != Level::Gap);
 

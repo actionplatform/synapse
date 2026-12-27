@@ -37,7 +37,7 @@ pub fn negate(value: Value) -> Value {
 pub fn resolve(translator: &mut Translator, expression: &Expression, context: &Context) -> Result<Value> {
     let value = evaluate(translator, expression, context)?;
 
-    translator.charge(&value)?;
+    translator.budget.spend(value.size())?;
 
     Ok(value)
 }
@@ -151,7 +151,7 @@ fn chain(translator: &mut Translator, expression: &Expression, context: &Context
 
     for (operator, right) in links.into_iter().rev() {
         value = binary(translator, operator, value, right, context)?;
-        translator.charge(&value)?;
+        translator.budget.spend(value.size())?;
     }
 
     Ok(value)

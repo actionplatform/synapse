@@ -7,7 +7,12 @@ use crate::shell::{Dynamic, Value};
 use crate::text::same_name;
 use crate::unsupported::{refuse, Result};
 
+const EXPRESSION_WORK: usize = 64;
+const FIELD_WORK: usize = 16;
+
 pub fn evaluate(text: &str, contexts: &Contexts, functions: Functions) -> Result<Value> {
+    contexts.budget.spend(text.len() + EXPRESSION_WORK)?;
+
     plain(Scope { contexts, functions }.run(&parse(text)?)?)
 }
 
@@ -23,32 +28,6 @@ fn plain(item: Item) -> Result<Value> {
         Item::Value(value) => Ok(value),
         Item::Lookup(_) => refuse("a whole context cannot be used as a value"),
     }
-}
-
-fn property(target: Item, key: Item) -> Result<Item> {
-    let name = known(key, "an index")?;
-
-    let value = match target {
-        Item::Lookup(lookup) => return lookup.get(&name.string()),
-        Item::Value(Value::Dynamic(_)) => return refuse("a field of a value that is known only while the job runs"),
-        Item::Value(Value::Json(value)) => value,
-    };
-
-    let found = match &value {
-        Json::Array(items) => {
-            let index = number(&name);
-
-            (index >= 0.0 && index.fract() == 0.0).then(|| items.get(index as usize)).flatten()
-        }
-        Json::Object(object) => {
-            let name = name.string();
-
-            object.iter().find(|(item, _)| same_name(item, &name)).map(|(_, value)| value)
-        }
-        _ => None,
-    };
-
-    Ok(found.cloned().unwrap_or_default().into())
 }
 
 fn filtered(node: &Node) -> bool {
@@ -73,7 +52,21 @@ struct Scope<'a> {
 }
 
 impl Scope<'_> {
+    fn spend(&self, work: usize) -> Result<()> {
+        self.contexts.budget.spend(work)
+    }
+
     fn run(&self, node: &Node) -> Result<Item> {
+        let item = self.contexts.budget.nested(|| self.item(node))?;
+
+        if let Item::Value(value) = &item {
+            self.spend(value.size())?;
+        }
+
+        Ok(item)
+    }
+
+    fn item(&self, node: &Node) -> Result<Item> {
         match node {
             Node::Value(value) => Ok(value.clone().into()),
             Node::Name(name) => self.name(name),
@@ -87,23 +80,55 @@ impl Scope<'_> {
     }
 
     fn name(&self, name: &str) -> Result<Item> {
-        match self.contexts.iter().find(|(item, _)| same_name(item, name)) {
-            Some((_, item)) => Ok(item.clone()),
+        match self.contexts.find(name) {
+            Some(item) => Ok(item.clone()),
             None => refuse(format!("\"{name}\" is not available here")),
         }
+    }
+
+    fn property(&self, target: Item, key: Item) -> Result<Item> {
+        let name = known(key, "an index")?;
+
+        let value = match target {
+            Item::Lookup(lookup) => {
+                self.spend(lookup.work)?;
+
+                return lookup.get(&name.string());
+            }
+            Item::Value(Value::Dynamic(_)) => return refuse("a field of a value that is known only while the job runs"),
+            Item::Value(Value::Json(value)) => value,
+        };
+
+        let found = match &value {
+            Json::Array(items) => {
+                let index = number(&name);
+
+                (index >= 0.0 && index.fract() == 0.0).then(|| items.get(index as usize)).flatten()
+            }
+            Json::Object(object) => {
+                let name = name.string();
+
+                self.spend(object.iter().map(|(item, _)| item.len() + FIELD_WORK).sum())?;
+
+                object.iter().find(|(item, _)| same_name(item, &name)).map(|(_, value)| value)
+            }
+            _ => None,
+        };
+
+        Ok(found.cloned().unwrap_or_default().into())
     }
 
     fn index(&self, target: &Node, key: &Node) -> Result<Item> {
         let (item, key) = (self.run(target)?, self.run(key)?);
 
         if !filtered(target) {
-            return property(item, key);
+            return self.property(item, key);
         }
 
         let mut found = Vec::new();
 
         for item in spread(&known(item, "a filter")?) {
-            let item = known(property(item.into(), key.clone())?, "a filter")?;
+            let item = known(self.property(item.into(), key.clone())?, "a filter")?;
 
             if !matches!(item, Json::Null) {
                 found.push(item);
@@ -117,13 +142,15 @@ impl Scope<'_> {
         let items = spread(&known(self.run(target)?, "a filter")?);
         let items = if filtered(target) { items.iter().flat_map(spread).collect() } else { items };
 
+        self.spend(items.iter().map(|item| item.size() + FIELD_WORK).sum())?;
+
         Ok(Json::from(items).into())
     }
 
     fn call(&self, name: &str, args: &[Node]) -> Result<Item> {
         let args = args.iter().map(|arg| plain(self.run(arg)?)).collect::<Result<Vec<_>>>()?;
 
-        call(name, args, self.functions).map(Item::from)
+        call(name, args, self.functions, &self.contexts.budget).map(Item::from)
     }
 
     fn not(&self, target: &Node) -> Result<Item> {
