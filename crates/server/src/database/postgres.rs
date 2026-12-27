@@ -67,7 +67,7 @@ impl<'a> FromSql<'a> for Value<'a> {
 
 impl Row for tokio_postgres::Row {
     fn find(&self, column: &str) -> Result<Value<'_>, String> {
-        self.try_get(column).map_err(|error| error.to_string())
+        self.try_get(column).map_err(|error| format!("the column {column}: {error}"))
     }
 }
 

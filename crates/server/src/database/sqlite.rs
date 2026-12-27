@@ -36,7 +36,7 @@ impl ToSql for Value<'_> {
 
 impl Row for rusqlite::Row<'_> {
     fn find(&self, column: &str) -> Result<Value<'_>, String> {
-        Ok(match self.get_ref(column).map_err(|error| error.to_string())? {
+        Ok(match self.get_ref(column).map_err(|error| format!("the column {column}: {error}"))? {
             ValueRef::Null => Value::Null,
             ValueRef::Integer(number) => Value::Number(number),
             ValueRef::Text(text) => {
