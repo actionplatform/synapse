@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.11.0 — 2026-12-27
+
+### Breaking Changes
+- rename the application identifiers to dev.synapsecloud.synapse (#155)
+- **server:** give each cluster an owner with an email and a password (#134) (#139)
+
+### Features
+- **site:** add privacy policy and terms of use (#132) (#133)
+- keep the state of a local server in SQLite by default (#118) (#120)
+
+### Bug Fixes
+- resolve the code quality findings in the Rust code (#147) (#148)
+- **agent:** start programs on windows without a console window (#135) (#138)
+- **android:** keep a paused phone in the list of nodes (#136) (#137)
+- **website:** shape the Android mock as a phone and limit mock height (#123) (#124)
+- **desktop:** ship busybox with the windows installer (#130) (#131)
+
 ## v0.10.0 — 2026-12-27
 
 ### Breaking Changes
