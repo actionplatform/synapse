@@ -31,7 +31,7 @@ export function MachineView() {
     <>
       <PageHeader
         title="This machine"
-        description={mode === "server" ? "Runs a server while the app is open." : "Runs WebAssembly tasks of a cluster while the app is open."}
+        description={mode === "server" ? "Runs a server while the app is open." : "Runs tasks of a cluster while the app is open."}
         actions={
           <Button variant="outline" onClick={() => leave("")}>
             {mode === "server" ? "Stop the server" : "Leave the cluster"}
@@ -45,6 +45,8 @@ export function MachineView() {
             <span aria-hidden className={cn("size-2 shrink-0 rounded-full", good ? "bg-status-ok" : "bg-status-bad")} />
             <span className="min-w-0 break-words">{label}</span>
           </p>
+
+          {mode === "agent" && <p className="text-sm text-secondary">Pipelines of the cluster run on this computer with your user's permissions and no sandbox.</p>}
 
           {addresses.map((address) => (
             <Snippet key={address} label="Server address" text={address} />

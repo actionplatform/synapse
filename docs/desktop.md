@@ -24,7 +24,11 @@ The state is in memory: closing the app loses the jobs and their results. The no
 | Join token | The state of the connection and the tasks this machine ran |
 | Admin token | The same, and the nodes, jobs, run and workflows screens of the cluster |
 
-The machine gets the label `desktop` and runs WebAssembly tasks only. For shell and Docker tasks, use `synapse agent --allow-shell`.
+The machine gets the label `desktop` and runs WebAssembly, shell and Docker tasks, so GitHub Actions and Jenkins pipelines work on it. There is no switch to turn shell tasks off.
+
+Pipelines of the cluster run on this computer with your user's permissions and no sandbox. Join only clusters you trust.
+
+Docker tasks need Docker to be running when the app joins, and the machine then also gets the label `docker`. On macOS and Linux the app also looks for programs in `/usr/local/bin` and `/opt/homebrew/bin`. On Windows, shell tasks need `sh.exe` (from Git for Windows) on the `PATH`, or `busybox.exe` beside the app.
 
 ## What is stored
 

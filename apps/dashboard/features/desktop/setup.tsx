@@ -53,7 +53,7 @@ function JoinCluster({ busy, onStart }: { busy: boolean; onStart: Start }) {
 
       <CardContent>
         <form onSubmit={submit} className="space-y-4">
-          <p className="text-sm text-secondary">Let this machine run WebAssembly tasks of a cluster.</p>
+          <p className="text-sm text-secondary">Let this machine run tasks of a cluster. Pipelines of the cluster run on this computer with your user's permissions and no sandbox.</p>
 
           <Field label="Server address">
             <Input size="lg" required placeholder="http://192.168.0.10:7878" value={address} onChange={(event) => setAddress(event.target.value)} />

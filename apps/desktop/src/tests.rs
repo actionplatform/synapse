@@ -171,6 +171,7 @@ async fn joins_a_cluster_with_either_token() {
     for node in nodes {
         assert_eq!(node["key"], nodes[0]["key"]);
         assert!(node["labels"].as_array().unwrap().contains(&json!("desktop")));
+        assert_eq!(node["shell"], json!(true));
     }
 
     desk.control(Method::POST, "leave", json!({})).await;
@@ -228,6 +229,14 @@ async fn refuses_strangers_and_bad_input() {
             .status(),
         StatusCode::NOT_FOUND
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn finds_tools_when_opened_from_the_desktop() {
+    let path = crate::search_path("/usr/bin:/usr/local/bin".into());
+
+    assert_eq!(path, "/usr/bin:/usr/local/bin:/opt/homebrew/bin");
 }
 
 #[test]

@@ -7,6 +7,8 @@ mod settings;
 #[cfg(test)]
 mod tests;
 
+use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use synapse_protocol::identity::create_nonce;
@@ -18,6 +20,7 @@ use session::Session;
 
 const WINDOW: &str = "main";
 const SERVER_PORT: u16 = 7878;
+const TOOL_DIRS: [&str; 2] = ["/usr/local/bin", "/opt/homebrew/bin"];
 
 type Shared = Arc<Mutex<Session>>;
 
@@ -64,7 +67,23 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn search_path(current: OsString) -> OsString {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(&current).collect();
+
+    for dir in TOOL_DIRS.map(PathBuf::from) {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+
+    std::env::join_paths(dirs).unwrap_or(current)
+}
+
 fn main() {
+    if cfg!(unix) {
+        std::env::set_var("PATH", search_path(std::env::var_os("PATH").unwrap_or_default()));
+    }
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window(WINDOW) {

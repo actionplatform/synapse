@@ -210,7 +210,7 @@ impl Session {
             name: None,
             concurrency: None,
             memory_mb: None,
-            allow_shell: false,
+            allow_shell: true,
             labels: vec!["desktop".into()],
             taints: Vec::new(),
             key_file: Some(self.dir.join("node.key")),
