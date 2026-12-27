@@ -80,6 +80,7 @@ export function Downloads({ initial }: { initial: Release }) {
           ))}
         </ul>
       )}
+      <p className="mt-5 text-secondary">New releases have no files for macOS. Install there from source, as in the quick start.</p>
       <a href={RELEASES} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center gap-1 rounded-md text-secondary transition-colors duration-200 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-foreground">
         All releases on GitHub <ArrowUpRight aria-hidden className="size-4" strokeWidth={1.75} />
       </a>

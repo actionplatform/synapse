@@ -15,11 +15,12 @@ The [releases](https://github.com/synapseclouddev/synapse/releases) that have th
 
 | System | File |
 |---|---|
-| macOS, Apple silicon | `Synapse-Desktop-macos-aarch64.dmg` |
 | Linux, x86_64 | `Synapse-Desktop-linux-x86_64.deb` or `Synapse-Desktop-linux-x86_64.AppImage` |
 | Windows, x86_64 | `Synapse-Desktop-windows-x86_64-setup.exe` |
 
-They are not signed, so macOS and Windows show a warning when you open them.
+They are not signed, so Windows shows a warning when you open them.
+
+New releases have no files for macOS for now. Build the app there from a clone, as in [Building](#building).
 
 ## Run a server
 
@@ -76,4 +77,4 @@ cd ../desktop && cargo test
 npm ci && npm run build
 ```
 
-The installers are in `apps/desktop/target/release/bundle`. The **Desktop** workflow builds them for the three systems. On a pull request it keeps them as artifacts of the run. Dispatched with a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.
+The installers are in `apps/desktop/target/release/bundle`. The **Desktop** workflow builds them for Linux and Windows. On a pull request it keeps them as artifacts of the run. Dispatched with a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.
