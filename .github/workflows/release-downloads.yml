@@ -3,7 +3,7 @@ name: Release downloads
 on:
   pull_request:
     branches: [master]
-    paths: [Cargo.toml, Cargo.lock, .github/workflows/release-downloads.yml, .github/workflows/windows-installer.yml, packaging/windows/busybox/**, .github/actions/release-tag/**]
+    paths: [Cargo.toml, Cargo.lock, .github/workflows/release-downloads.yml, .github/workflows/windows-installer.yml, packaging/windows/busybox/**, .github/actions/release-tag/**, .github/actions/release-attach/**]
   workflow_dispatch:
     inputs:
       version:
@@ -113,18 +113,22 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    concurrency:
+      group: release-assets-${{ needs.release.outputs.tag }}
+      cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
 
       - name: Attach to the release
-        working-directory: dist
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-        run: |
-          sha256sum -- * > ../SHA256SUMS
-          mv ../SHA256SUMS .
-          gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
+        uses: ./.github/actions/release-attach
+        with:
+          tag: ${{ needs.release.outputs.tag }}
+          directory: dist
