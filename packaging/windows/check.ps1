@@ -17,7 +17,7 @@ $env:SYNAPSE_TOKEN = ((& $synapse token 2>$null) | Select-String 'admin token\s+
 
 $server = Start-Process -PassThru -NoNewWindow $synapse -ArgumentList 'server', '--bind', '127.0.0.1:7878'
 Start-Sleep 3
-$agent = Start-Process -PassThru -NoNewWindow $synapse -ArgumentList 'agent', '--allow-shell', '--concurrency', '2'
+$agent = Start-Process -PassThru -NoNewWindow $synapse -ArgumentList 'agent', '--concurrency', '2'
 Start-Sleep 5
 
 function Expect([string]$Name, [int]$Code, [string]$Pattern, [string[]]$Arguments) {

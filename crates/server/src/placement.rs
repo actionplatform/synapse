@@ -13,7 +13,7 @@ pub const ONLINE: Duration = Duration::from_secs(15);
 
 pub const NO_NODE: Denied = (
     StatusCode::UNPROCESSABLE_ENTITY,
-    "no node of this cluster accepts this task: check its labels, the taints of the nodes and --allow-shell",
+    "no node of this cluster accepts this task: check its labels, the taints of the nodes and whether they run commands",
 );
 pub const NO_PAIR: Denied = (
     StatusCode::UNPROCESSABLE_ENTITY,
@@ -97,7 +97,7 @@ impl Agent {
         }
 
         if spec.command.is_some() && !self.request.shell {
-            lacks.push("--allow-shell".to_string());
+            lacks.push("support for shell commands".to_string());
         }
 
         for label in spec.runs_on.iter().filter(|label| !self.request.labels.contains(label)) {

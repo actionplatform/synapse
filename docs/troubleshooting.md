@@ -58,7 +58,7 @@ Each task reserves its memory limit, so a node with 4 GB runs at most eight task
 The task was refused with `422` because no node could ever run it. The message says what is missing:
 
 - `has the memory this task asks for`: lower the memory limit of the task or add a larger machine.
-- `accepts this task`: no node has the labels, or none was started with `--allow-shell` for a command.
+- `accepts this task`: no node has the labels, or, for a command, none runs commands: browser and Android nodes run only WebAssembly, and agents from older versions refuse commands until upgraded.
 
 ## Tasks stay `running` then return to `pending`
 

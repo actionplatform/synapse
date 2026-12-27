@@ -1,5 +1,7 @@
 # Security
 
+**Anyone with a cluster admin token can run any command on every machine connected to that cluster with `synapse agent` or the [desktop app](desktop.md), without a sandbox.** The command has the permissions of the user that runs the agent. No option turns this off. Browser and Android nodes run only WebAssembly.
+
 Synapse is an early spike that hosts isolated clusters. This page describes what protects you today, what does not, and how the model is meant to harden.
 
 ## Current model
@@ -11,7 +13,7 @@ Synapse is an early spike that hosts isolated clusters. This page describes what
 | Quotas | Requests per minute, per address and per cluster. Request size, storage, nodes, jobs and tasks, per cluster and in total |
 | Revocation | A single node key can be revoked with `synapse revoke` |
 | Transport | The server speaks plain HTTP. Agents and the CLI also reach it over HTTPS through a proxy that adds TLS |
-| Task isolation | WebAssembly sandbox (Wasmtime) |
+| Task isolation | WebAssembly sandbox (Wasmtime). None for shell and Docker commands |
 | Resource limits | Memory, fuel and wall-clock enforced per task |
 | Filesystem | The task sees only `/in` (read only) and `/out` (read and write) |
 | Network from tasks | None |
@@ -70,7 +72,9 @@ The page at `/join` makes a browser a node with the rules above: the join token 
 
 ## Shell commands
 
-`synapse run` does **not** use the sandbox. An agent started with `--allow-shell` executes, with its own user's permissions, any command sent by anyone holding the admin token. Over plain HTTP the token can be read on the network. Use it only on machines you own, on a network you trust.
+`synapse run` and workflows do **not** use the sandbox. Every `synapse agent` executes, with its own user's permissions, any command sent by anyone holding the admin token. The server receives that token, so whoever controls the server can do the same. Over plain HTTP the token can be read on the network. Connect only machines you own, to a server you trust.
+
+The `--allow-shell` argument of older versions is accepted and ignored, so installed services still start. A machine that did not use it runs commands once its agent is upgraded.
 
 ## Actions of other people
 
@@ -120,7 +124,7 @@ These are real limitations of the current build.
 1. **One admin token per cluster.** Anyone holding it can submit work, read results and revoke nodes. There are no per-user identities or roles.
 2. **No TLS in the server itself.** At an `http://` address, tokens and all data travel in clear text, and anyone on the network path can read or alter them. Put a proxy that adds TLS in front and use its `https://` address.
 3. **The operator of the server can read everything.** Tokens, inputs and results reach the server in clear text.
-4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. Treat that token as the right to run code on all the machines of the cluster.
+4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. It can also run any shell command on every `synapse agent`, without a sandbox. Treat that token as full access to all the machines of the cluster.
 5. **The browser worker stores its key in `localStorage`** of the server's address.
 6. **Results are trusted by default.** Without `--validate` the server accepts what an agent reports, so a compromised agent can return wrong results. See [Wrong results](#wrong-results) for what validation leaves open.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
@@ -131,7 +135,7 @@ These are real limitations of the current build.
 ## Recommendations for now
 
 - Run your own server, on a private network or behind a VPN or a TLS proxy, for anything that matters.
-- On a public server, send nothing sensitive and do not start agents with `--allow-shell` on machines you care about: over plain HTTP, whoever captures the admin token can run commands on them.
+- On a public server, send nothing sensitive and do not connect agents on machines you care about: whoever captures the admin token, or controls the server, can run any command on them.
 - Create tokens with `synapse token` and keep the admin token in a password manager.
 - Run agents under a dedicated low-privilege user.
 - Do not send sensitive data to machines you do not own.

@@ -80,7 +80,7 @@ function assertRunnable(nodes: Node[], command: Command, name: string) {
       ...(command.cpus ? [`${command.cpus} CPUs`] : []),
     ];
 
-    throw new Error(`${name}: no online agent with --allow-shell ${wanted.length ? `accepts ${wanted.join(", ")}` : "accepts it"}`);
+    throw new Error(`${name}: no online agent that runs commands ${wanted.length ? `accepts ${wanted.join(", ")}` : "accepts it"}`);
   }
 }
 

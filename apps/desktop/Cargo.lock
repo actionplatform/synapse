@@ -4068,7 +4068,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-agent"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "synapse-protocol",
@@ -4098,7 +4098,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-protocol"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
@@ -4112,7 +4112,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-runtime"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "tokio",
  "wasmtime",
@@ -4121,7 +4121,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-server"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "axum",
  "base64 0.22.1",

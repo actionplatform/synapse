@@ -18,7 +18,7 @@ Tasks are claimed in creation order (lowest task id first), skipping those the n
 
 A node gets a task only when all of these hold:
 
-- The node was started with `--allow-shell`, if the task is a command.
+- The node runs commands, if the task is a command. Browser and Android nodes do not.
 - The node is not [drained](cli-reference.md#synapse-drain-key).
 - The node has every label in `runs_on` and none in `avoid`. `node:<name>` is a label of the node with that name.
 - The task tolerates every [taint](workflows.md#nodes-that-refuse-jobs) of the node. The taint `on-battery`, and `avoid: on-battery`, count only while the machine is on its battery.
