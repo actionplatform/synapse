@@ -1,0 +1,262 @@
+use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant, SystemTime};
+
+use axum::body::Bytes;
+use rand_core::{OsRng, RngCore};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use synapse_protocol::{NewTask, TaskEvent};
+
+use super::{idle, ITEM_BYTES};
+use crate::history::{self, millis};
+use crate::live::LiveLog;
+
+pub(super) const MODULE_RETRIES: u32 = 2;
+const MAX_DELAY: Duration = Duration::from_secs(60);
+const TEXT_BYTES: u64 = 64;
+const MAX_EVENTS: usize = 32;
+const MAX_DETAIL: usize = 256;
+
+/// A number from 0 to 1 that nobody can predict.
+pub(super) fn chance() -> f64 {
+    f64::from(OsRng.next_u32()) / f64::from(u32::MAX)
+}
+
+/// Doubles the delay on each failure, then takes a random part of its second half.
+pub(super) fn backoff(delay: Duration, failures: u32) -> Duration {
+    let full = delay.saturating_mul(1 << failures.saturating_sub(1).min(16)).min(MAX_DELAY);
+
+    full.mul_f64(0.5 + chance() / 2.0)
+}
+
+/// The digest of the result of one node.
+#[derive(Serialize, Deserialize, Clone)]
+pub(super) struct Vote {
+    pub(super) node: String,
+    pub(super) digest: String,
+}
+
+pub enum Status {
+    Staging,
+    Pending,
+    Leased { agent: String, attempt: u64, expires: Instant },
+    Done,
+    Failed,
+}
+
+impl Status {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Staging => "staging",
+            Self::Pending => "pending",
+            Self::Leased { .. } => "running",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub(super) fn bucket(&self) -> usize {
+        match self {
+            Self::Staging => history::STAGING,
+            Self::Pending => history::PENDING,
+            Self::Leased { .. } => history::RUNNING,
+            Self::Done => history::DONE,
+            Self::Failed => history::FAILED,
+        }
+    }
+}
+
+/// The memory a specification takes. Each text of its lists costs more than the bytes the client sent.
+pub(super) fn spec_size(spec: &NewTask, sent: u64) -> u64 {
+    let texts = spec.args.len()
+        + spec.input_names.len()
+        + spec.runs_on.len()
+        + spec.avoid.len()
+        + spec.tolerates.len()
+        + 2 * spec.env.len();
+
+    sent + TEXT_BYTES * texts as u64
+}
+
+/// The attempts a task gets when it is sent, and again each time it is released.
+pub(super) fn budget(spec: &NewTask) -> u32 {
+    1 + spec.retries.unwrap_or(if spec.command.is_some() { 0 } else { MODULE_RETRIES })
+}
+
+pub struct Task {
+    pub spec: NewTask,
+    pub inputs: HashMap<String, Bytes>,
+    pub outputs: HashMap<String, Bytes>,
+    pub live: LiveLog,
+    pub status: Status,
+    pub attempts: u32,
+    pub agent: Option<String>,
+    pub elapsed_ms: Option<u64>,
+    pub outcome: Option<String>,
+    pub(super) max_attempts: u32,
+    pub(super) retry_at: Option<SystemTime>,
+    pub(super) quarantined: bool,
+    pub(super) votes: Vec<Vote>,
+    digests: BTreeMap<String, String>,
+    spec_bytes: u64,
+    pub(super) changed: SystemTime,
+    pub(super) started: Option<SystemTime>,
+    pub(super) counted: Option<usize>,
+    pub(super) events: Vec<TaskEvent>,
+}
+
+impl Task {
+    pub(super) fn new(spec: NewTask, sent: u64) -> Self {
+        Self {
+            spec_bytes: spec_size(&spec, sent),
+            max_attempts: budget(&spec),
+            retry_at: None,
+            quarantined: false,
+            votes: Vec::new(),
+            digests: BTreeMap::new(),
+            spec,
+            inputs: HashMap::new(),
+            outputs: HashMap::new(),
+            live: LiveLog::default(),
+            status: Status::Staging,
+            attempts: 0,
+            agent: None,
+            elapsed_ms: None,
+            outcome: None,
+            changed: SystemTime::now(),
+            started: None,
+            counted: None,
+            events: Vec::new(),
+        }
+    }
+
+    /// Adds an event. It belongs to the node of the attempt in progress, if there is one.
+    pub fn log(&mut self, kind: &str, detail: Option<&str>) {
+        let node = self.events.last().filter(|event| event.kind == "started").and_then(|event| event.node.clone());
+
+        self.push_event(kind, node, detail);
+    }
+
+    pub(super) fn push_event(&mut self, kind: &str, node: Option<String>, detail: Option<&str>) {
+        if self.events.len() >= MAX_EVENTS {
+            self.events.remove(0);
+        }
+
+        self.events.push(TaskEvent {
+            at_ms: millis(SystemTime::now()),
+            kind: kind.into(),
+            node,
+            detail: detail.map(|detail| detail.chars().take(MAX_DETAIL).collect()),
+        });
+    }
+
+    pub(super) fn events_json(&self) -> String {
+        serde_json::to_string(&self.events).unwrap_or_else(|_| "[]".into())
+    }
+
+    pub fn finished(&self) -> bool {
+        matches!(self.status, Status::Done | Status::Failed)
+    }
+
+    pub fn failed(&self) -> bool {
+        matches!(self.status, Status::Failed)
+    }
+
+    pub fn set(&mut self, status: Status) {
+        self.status = status;
+        self.changed = SystemTime::now();
+
+        if self.finished() && !self.quarantined {
+            self.inputs = HashMap::new();
+        }
+    }
+
+    pub(super) fn requeue(&mut self, wait: Duration) {
+        self.outputs = HashMap::new();
+        self.digests = BTreeMap::new();
+        self.live = LiveLog::default();
+        self.retry_at = (!wait.is_zero()).then(|| SystemTime::now() + wait);
+        self.set(Status::Pending);
+    }
+
+    pub(super) fn last_attempt(&self) -> bool {
+        self.attempts >= self.max_attempts
+    }
+
+    /// Ends an attempt without a result. The task waits for the next one, or is set aside after the last.
+    pub fn fail(&mut self, delay: Duration) {
+        if self.last_attempt() {
+            self.quarantined = self.spec.command.is_none() || self.max_attempts > 1;
+            self.set(Status::Failed);
+
+            return;
+        }
+
+        let failures = (self.attempts + budget(&self.spec)).saturating_sub(self.max_attempts);
+
+        self.requeue(backoff(delay, failures));
+    }
+
+    /// Keeps an output. Its digest is needed only when the task is validated.
+    pub fn keep(&mut self, name: String, bytes: Bytes, digest: Option<String>) {
+        if let Some(digest) = digest {
+            self.digests.insert(name.clone(), digest);
+        }
+
+        self.outputs.insert(name, bytes);
+    }
+
+    pub(super) fn digest(&self) -> String {
+        let mut all = Sha256::new();
+
+        for (name, digest) in &self.digests {
+            all.update((name.len() as u64).to_be_bytes());
+            all.update(name);
+            all.update(digest);
+        }
+
+        hex::encode(all.finalize())
+    }
+
+    pub(super) fn voted(&self, node: &str) -> bool {
+        self.votes.iter().any(|vote| vote.node == node)
+    }
+
+    pub(super) fn waiting(&self) -> Option<Duration> {
+        self.retry_at?.duration_since(SystemTime::now()).ok()
+    }
+
+    /// How long the task has been ready for a node.
+    pub(super) fn waited(&self) -> Duration {
+        idle(self.retry_at.unwrap_or(self.changed))
+    }
+
+    pub(super) fn claimable(&self) -> bool {
+        matches!(self.status, Status::Pending) && self.waiting().is_none()
+    }
+
+    pub(super) fn size(&self) -> u64 {
+        let files: u64 = self.inputs.iter().chain(&self.outputs).map(|(name, bytes)| file_size(name, bytes)).sum();
+
+        let events: u64 = self
+            .events
+            .iter()
+            .map(|event| {
+                let texts = event.node.as_ref().map_or(0, String::len) + event.detail.as_ref().map_or(0, String::len);
+
+                TEXT_BYTES + texts as u64
+            })
+            .sum();
+
+        ITEM_BYTES
+            + self.spec_bytes
+            + files
+            + events
+            + self.live.len() as u64
+            + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
+    }
+}
+
+pub fn file_size(name: &str, bytes: &Bytes) -> u64 {
+    ITEM_BYTES + name.len() as u64 + bytes.len() as u64
+}
