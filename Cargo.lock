@@ -2596,6 +2596,7 @@ name = "synapse-agent"
 version = "0.11.1"
 dependencies = [
  "anyhow",
+ "libc",
  "synapse-protocol",
  "synapse-runtime",
  "sysinfo",

@@ -8,6 +8,7 @@ use super::registry::{Node, Registry, FORGET_KEY_SECS};
 use super::{BAD_NODE, REVOKED};
 use crate::journal::Change;
 use crate::limits::Denied;
+use crate::placement::Rules;
 
 const CLUSTER_KEYS: usize = 500;
 const TOTAL_KEYS: usize = 20_000;
@@ -75,7 +76,7 @@ impl Registry {
 
             let node = Node {
                 revoked: false,
-                drained: false,
+                rules: Rules::default(),
                 seen: now,
             };
 
@@ -89,8 +90,8 @@ impl Registry {
         Ok(true)
     }
 
-    pub fn drained(&self, cluster: &str, key: &str) -> bool {
-        self.lock().clusters.get(cluster).and_then(|keys| keys.get(key)).is_some_and(|node| node.drained)
+    pub fn rules(&self, cluster: &str, key: &str) -> Rules {
+        self.lock().clusters.get(cluster).and_then(|keys| keys.get(key)).map_or_else(Rules::default, |node| node.rules.clone())
     }
 
     pub async fn revoke(&self, cluster: &str, prefix: &str) -> Result<String, Denied> {
@@ -104,8 +105,9 @@ impl Registry {
         Ok(key)
     }
 
-    pub async fn drain(&self, cluster: &str, prefix: &str, drained: bool) -> Result<String, Denied> {
-        let key = self.change(cluster, prefix, |node| node.drained = drained)?;
+    /// Changes what the owner of the cluster decided about a node, and answers its key.
+    pub async fn rule(&self, cluster: &str, prefix: &str, edit: impl FnOnce(&mut Rules)) -> Result<String, Denied> {
+        let key = self.change(cluster, prefix, |node| edit(&mut node.rules))?;
 
         self.save().await.map_err(|_| KEY_NOT_SAVED)?;
 
@@ -136,7 +138,8 @@ impl Registry {
             cluster: cluster.to_string(),
             key: key.to_string(),
             revoked: node.revoked,
-            drained: node.drained,
+            drained: node.rules.drained,
+            limits: node.rules.saved_limits(),
             seen: node.seen,
         });
     }

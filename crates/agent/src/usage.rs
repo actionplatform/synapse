@@ -81,13 +81,19 @@ impl Agent {
             }
 
             let usage = sampler.sample(&self.work_dir, self.control.on_battery());
-            let sent = self.client.report_usage(&self.agent_id(), &usage);
 
-            let unsupported = sent.is_err_and(|error| {
-                self.control.heed(&error);
+            let unsupported = match self.client.report_usage(&self.agent_id(), &usage) {
+                Ok(limits) => {
+                    self.control.set_limits(limits);
 
-                error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 405))
-            });
+                    false
+                }
+                Err(error) => {
+                    self.control.heed(&error);
+
+                    error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 405))
+                }
+            };
 
             pause = if unsupported { UNSUPPORTED_PAUSE } else { PAUSE };
         }

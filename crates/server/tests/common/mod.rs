@@ -83,6 +83,31 @@ pub fn spec(job: &str, module_sha: &str) -> NewTask {
     }
 }
 
+pub fn joined(base: &str, owner: &Client, machine: &RegisterRequest) -> (Client, String) {
+    let client = node(base, &cluster::join_token(owner.token()));
+    let id = client.register(machine).unwrap().agent_id;
+
+    (client, id)
+}
+
+pub fn sized(owner: &Client, job: &str, memory_mb: u64) -> NewTask {
+    let sha = owner.put_module(b"module".to_vec()).unwrap().sha;
+
+    NewTask {
+        input_names: Vec::new(),
+        limits: LimitsSpec {
+            memory_mb,
+            fuel: 1,
+            timeout_secs: 1,
+        },
+        ..spec(job, &sha)
+    }
+}
+
+pub fn reason(result: anyhow::Result<impl Sized>) -> String {
+    format!("{:#}", result.err().expect("a refusal"))
+}
+
 pub fn submit(owner: &Client, job: &str, secret: &[u8]) -> (u64, String) {
     let sha = owner.put_module(secret.to_vec()).unwrap().sha;
     let task = owner.create_task(&spec(job, &sha)).unwrap().task_id;

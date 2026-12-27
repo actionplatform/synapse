@@ -12,6 +12,7 @@ use synapse_protocol::identity;
 use super::OWNED;
 use crate::journal::{Change, Journal};
 use crate::limits::Denied;
+use crate::placement::Rules;
 
 pub(super) const FORGET_KEY_SECS: u64 = 30 * 24 * 3600;
 pub(super) const DAY_SECS: u64 = 24 * 3600;
@@ -23,8 +24,8 @@ pub(super) const NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "could 
 #[derive(Serialize, Deserialize, Clone)]
 pub(super) struct Node {
     pub(super) revoked: bool,
-    #[serde(default)]
-    pub(super) drained: bool,
+    #[serde(flatten)]
+    pub(super) rules: Rules,
     pub(super) seen: u64,
 }
 
@@ -179,12 +180,12 @@ impl Registry {
         Ok(())
     }
 
-    pub fn restore(&self, cluster: String, key: String, revoked: bool, drained: bool, seen: u64) {
+    pub fn restore(&self, cluster: String, key: String, revoked: bool, rules: Rules, seen: u64) {
         self.lock().clusters.entry(cluster).or_default().insert(
             key,
             Node {
                 revoked,
-                drained,
+                rules,
                 seen,
             },
         );

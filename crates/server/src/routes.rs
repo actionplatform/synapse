@@ -24,6 +24,7 @@ pub fn router(shared: App) -> Router {
         .route("/v1/nodes/{key}/revoke", post(nodes::revoke))
         .route("/v1/nodes/{key}/drain", post(nodes::drain))
         .route("/v1/nodes/{key}/resume", post(nodes::resume))
+        .route("/v1/nodes/{key}/limits", put(nodes::limit))
         .route("/v1/modules", put(tasks::put_module))
         .route("/v1/modules/{sha}", get(tasks::get_module))
         .route("/v1/tasks", post(tasks::create_task))

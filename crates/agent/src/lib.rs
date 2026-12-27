@@ -7,6 +7,7 @@ mod heartbeat;
 mod modules;
 mod pause;
 mod shell;
+mod throttle;
 mod usage;
 
 use std::fs;
@@ -239,6 +240,7 @@ impl Agent {
 
                     *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
 
+                    self.control.set_limits(response.limits);
                     self.control.set_present(true);
                     self.control.update(|status| {
                         status.joined = true;

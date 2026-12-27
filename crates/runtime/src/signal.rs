@@ -3,12 +3,14 @@ use std::time::Duration;
 
 /// How long a task outlives the start of a pause.
 pub const MAX_HOLD: Duration = Duration::from_secs(60);
+const MAX_REST: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Default)]
 struct State {
     paused: bool,
     stopped: bool,
     pauses: u64,
+    pace: Option<u64>,
 }
 
 /// Pauses or stops the tasks that share it, while they run.
@@ -56,6 +58,27 @@ impl Signal {
         self.lock().stopped
     }
 
+    /// Limits each task to so many thousandths of a core.
+    pub fn set_pace(&self, millis: Option<u64>) {
+        self.lock().pace = millis;
+    }
+
+    pub fn pace(&self) -> Option<u64> {
+        self.lock().pace
+    }
+
+    /// Waits as long as a task that kept one core busy for `worked` has to rest to stay within its pace.
+    pub fn rest(&self, worked: Duration) {
+        let state = self.lock();
+
+        let Some(pace) = state.pace.filter(|pace| (1..1000).contains(pace)) else {
+            return;
+        };
+
+        let rest = worked.mul_f64((1000 - pace) as f64 / pace as f64).min(MAX_REST);
+        let _ = self.changed.wait_timeout_while(state, rest, |state| !state.stopped);
+    }
+
     /// Waits while paused. Answers whether to go on: a stop or a long pause ends the task.
     pub fn hold(&self) -> bool {
         self.wait(MAX_HOLD)
@@ -78,6 +101,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::thread;
+    use std::time::Instant;
 
     #[test]
     fn goes_on_after_a_pause_and_ends_after_a_stop() {
@@ -98,5 +122,24 @@ mod tests {
 
         signal.stop();
         assert!(!signal.hold());
+    }
+
+    #[test]
+    fn rests_in_proportion_to_the_pace() {
+        let signal = Signal::default();
+        let rested = |worked| {
+            let started = Instant::now();
+            signal.rest(Duration::from_millis(worked));
+
+            started.elapsed()
+        };
+
+        assert!(rested(10_000) < Duration::from_secs(1));
+
+        signal.set_pace(Some(250));
+        assert!(rested(50) >= Duration::from_millis(150));
+
+        signal.set_pace(Some(1000));
+        assert!(rested(10_000) < Duration::from_secs(1));
     }
 }

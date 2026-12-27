@@ -1,4 +1,4 @@
-use synapse_protocol::{Assignment, LimitsSpec};
+use synapse_protocol::{Assignment, LimitsSpec, NodeLimits};
 
 use super::task::*;
 use super::trust::*;
@@ -25,7 +25,7 @@ fn join(store: &mut Store, key: &str) -> String {
         ..RegisterRequest::default()
     };
 
-    store.register("c", key, request, false).unwrap().0
+    store.register("c", key, request, Rules::default()).unwrap().0
 }
 
 fn queue(store: &mut Store, command: Option<&str>) -> u64 {
@@ -227,19 +227,27 @@ fn a_node_that_joins_again_replaces_itself() {
 
     agent.completed = 7;
     agent.request.device = Some("device".into());
-    cluster.drain(NODE, true);
+    let rules = Rules {
+        drained: true,
+        limits: NodeLimits {
+            cpu_millis: Some(500),
+            ..NodeLimits::default()
+        },
+    };
+
+    cluster.rule(NODE, &rules);
 
     let request = RegisterRequest {
         name: "renamed".into(),
         device: Some("device".into()),
         ..RegisterRequest::default()
     };
-    let (new, drained) = store.register("c", "new key", request, false).unwrap();
+    let (new, kept) = store.register("c", "new key", request, Rules::default()).unwrap();
     let cluster = store.get("c").unwrap();
 
-    assert!(drained);
+    assert_eq!(kept, rules);
     assert_eq!(cluster.agents.keys().collect::<Vec<_>>(), [&new]);
-    assert_eq!((cluster.agents[&new].completed, cluster.agents[&new].drained), (7, true));
+    assert_eq!((cluster.agents[&new].completed, &cluster.agents[&new].rules), (7, &rules));
     assert_eq!((cluster.missing(&old).0, cluster.missing("a-99").0), (StatusCode::CONFLICT, StatusCode::NOT_FOUND));
     assert!(matches!(task(&mut store, id).status, Status::Pending));
 }
@@ -252,7 +260,10 @@ fn a_full_cluster_takes_a_node_back() {
     join(&mut store, NODE);
     join(&mut store, NODE);
 
-    assert_eq!(store.register("c", "other", RegisterRequest::default(), false).unwrap_err().0, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        store.register("c", "other", RegisterRequest::default(), Rules::default()).unwrap_err().0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
 }
 
 #[test]

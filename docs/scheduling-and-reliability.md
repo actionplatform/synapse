@@ -19,15 +19,40 @@ Tasks are claimed in creation order (lowest task id first), skipping those the n
 A node gets a task only when all of these hold:
 
 - The node runs commands, if the task is a command. Browser and Android nodes do not.
-- The node is not [drained](cli-reference.md#synapse-drain-key).
+- The node is not [drained](cli-reference.md#synapse-drain-key), and its [limits](#limits-of-a-node) leave room for the task.
 - The node has every label in `runs_on` and none in `avoid`. `node:<name>` is a label of the node with that name.
 - The task tolerates every [taint](workflows.md#nodes-that-refuse-jobs) of the node. The taint `on-battery`, and `avoid: on-battery`, count only while the machine is on its battery.
 - The memory limit of the task, added to the limits of the tasks the node is already running, fits in the memory the node declared. That is the total memory of the machine, or less with `--memory-mb`.
 - The CPUs in `cpu_millis`, added to those of the tasks the node is already running, fit in the CPUs of the machine.
 
-Both are reserved in full while the task runs, even if the task uses less. A command without them reserves nothing. The CPUs are only a reservation: nothing stops a task that uses more.
+Both are reserved in full while the task runs, even if the task uses less. A command without them reserves nothing. The CPUs are only a reservation: a task that uses more is held back only by the [limits](#limits-of-a-node) of the node.
 
 A node also [reports](protocol-api.md#post-v1agentsusageagent_idid) the memory and CPU its machine is using, with other programs included. When the last report shows less free than the task asks for, and another idle node has enough, the task is left to that node. After 30 seconds without being taken it goes to any node where the reservation fits, so a task never waits forever for a calm machine.
+
+### Limits of a node
+
+The owner of the cluster sets them for each machine on the **Nodes** page, or with [`PUT /v1/nodes/{key}/limits`](protocol-api.md#put-v1nodeskeylimits). They belong to the key of the node and stay when it leaves, joins again or changes its key on the same device while it is in the list. A revoked machine that joins with a new key starts without limits.
+
+| Limit | New tasks | Running tasks |
+|---|---|---|
+| Processors | The CPU requests add up to no more than the limit, and so many tasks run at once as the limit has cores, rounded up | Capped, see below |
+| Memory | The memory limits of the tasks add up to no more than the limit | Not changed. A module and a container can never use more than the memory of their own task. A shell command can, because nothing caps its memory |
+| Hours | None outside the hours | They finish |
+
+The agent learns a change with its next report, within 5 seconds, or 15 seconds on a phone. It splits the processors evenly between its running tasks and caps each one:
+
+| Task | Cap |
+|---|---|
+| Container | Hard, by Docker. `docker update` changes a running one |
+| Shell command on Windows | Hard, by the job object that holds its processes |
+| Shell command on Linux and macOS | On average over a few seconds. These systems give a program without privileges no hard cap, so the agent stops the processes of the command for a moment when they are ahead of their share. A command that starts many very short programs, or that moves a process to another group, can use more |
+| WebAssembly module | On average. A module uses one core at most, and the agent makes it rest between slices of 100 ms |
+
+Time spent waiting counts for the time limit of a task, so a strict limit may need longer time limits. The agent itself, the transfer of files and the compilation of modules are not capped.
+
+An agent older than 0.13.0 and the browser worker do not cap running tasks. The server still limits their new tasks.
+
+The hours are kept in UTC. The **Nodes** page shows them in the time zone of the browser, so they move by one hour when daylight saving time starts or ends.
 
 ### Failing at submission
 
