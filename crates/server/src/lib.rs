@@ -257,6 +257,7 @@ pub async fn serve_until(
         .route("/", get(service))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))
+        .layer(middleware::from_fn(journal::track))
         .with_state(shared);
 
     let ended = tokio::select! {
