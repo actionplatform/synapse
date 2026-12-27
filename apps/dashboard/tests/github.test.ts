@@ -317,21 +317,30 @@ jobs:
       Version: \${{ steps.v.outputs.version }}
     steps:
       - id: v
-        run: echo "version=1.0 ✅" >> $GITHUB_OUTPUT
+        run: printf '%s\\n' 'version=1.0\\n ✅' >> $GITHUB_OUTPUT
   second:
     needs: first
     if: needs.first.outputs.Version != ''
     runs-on: ubuntu-latest
     steps:
-      - run: echo "got \${{ needs.first.outputs.Version }} \${{ needs.first.result }}"
+      - run: printf '%s\\n' 'got \${{ needs.first.outputs.Version }} \${{ needs.first.result }}'
 `);
 
   const first = execute(find("first")!);
   const { outputs } = readReport(first.log, find("first")!.groups!.at(-1)!);
 
-  assert.deepEqual(outputs, { SYNAPSE_OUTPUT_FIRST_VERSION: "1.0 ✅" });
-  assert.match(execute(find("second")!, { ...outputs, SYNAPSE_RESULT_FIRST: "success" }).log, /^got 1\.0 ✅ success$/m);
+  assert.deepEqual(outputs, { SYNAPSE_OUTPUT_FIRST_VERSION: "1.0\x01n ✅" });
+  assert.match(execute(find("second")!, { ...outputs, SYNAPSE_RESULT_FIRST: "success" }).log, /^got 1\.0\\n ✅ success$/m);
   assert.equal(readReport(execute(find("second")!).log, "SECOND").skipped, true);
+});
+
+test("keeps every character of a long script", async () => {
+  const lines = Array.from({ length: 900 }, (_, index) => `          printf '%s\\n' '${index}\\d'`).join("\n");
+  const { status, log } = await run(steps(`      - run: |\n${lines}\n`));
+
+  assert.equal(status, 0, log.slice(-500));
+  assert.match(log, /^0\\d$/m);
+  assert.match(log, /^899\\d$/m);
 });
 
 test("sets up real tools", { skip: !process.env.SYNAPSE_NETWORK }, async () => {

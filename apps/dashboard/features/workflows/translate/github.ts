@@ -920,7 +920,7 @@ class Translator {
     const stage = this.names.next(`${flow.prefix}${id}${suffix ? `-${suffix}` : ""}`);
     const groups = [...flow.groups, group.key];
 
-    group.outputs = (output) => variable(`SYNAPSE_OUTPUT_${group.key}_${key(output)}`);
+    group.outputs = (output) => new Dynamic(`"$(sy_text "\${SYNAPSE_OUTPUT_${group.key}_${key(output)}-}")"`);
 
     if (when === "never") {
       this.idle(stage, label, "Its condition is false", needs, groups);

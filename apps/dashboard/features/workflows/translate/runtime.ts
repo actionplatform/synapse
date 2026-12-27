@@ -119,6 +119,8 @@ sy_prepend() {
   fi
 }
 
+sy_text() { printf %s "$1" | tr '\001' '\\'; }
+
 sy_same() { [ "$(printf %s "$1" | tr '[:upper:]' '[:lower:]')" = "$(printf %s "$2" | tr '[:upper:]' '[:lower:]')" ]; }
 
 sy_match() {

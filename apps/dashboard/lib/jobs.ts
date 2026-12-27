@@ -61,6 +61,8 @@ function assertRunnable(nodes: Node[], command: Command, name: string) {
 
 const CHUNK = 16_000;
 
+const pack = (text: string) => text.replaceAll("\\", "\x01");
+
 export function split(script: string) {
   if (script.length <= CHUNK) {
     return { command: script, parts: {} };
@@ -69,12 +71,12 @@ export function split(script: string) {
   const parts: Record<string, string> = {};
 
   for (let start = 0; start < script.length; start += CHUNK) {
-    parts[`SYNAPSE_SCRIPT_${start / CHUNK + 1}`] = script.slice(start, start + CHUNK);
+    parts[`SYNAPSE_SCRIPT_${start / CHUNK + 1}`] = pack(script.slice(start, start + CHUNK));
   }
 
   const names = Object.keys(parts);
 
-  return { command: `sy_script="${names.map((name) => `$${name}`).join("")}"; unset ${names.join(" ")}; eval "$sy_script"`, parts };
+  return { command: `sy_script=$(printf %s "${names.map((name) => `$${name}`).join("")}" | tr '\\001' '\\\\'); unset ${names.join(" ")}; eval "$sy_script"`, parts };
 }
 
 async function queue(jobId: string, stage: Command & Partial<Stage>, env: Record<string, string> = {}) {
@@ -298,7 +300,7 @@ export function readReport(log: string, group: string) {
   const outputs: Record<string, string> = {};
 
   for (const [, name, value] of log.matchAll(/^::synapse-output::(\w+)::([A-Za-z0-9+/=]*)\r?$/gm)) {
-    outputs[`SYNAPSE_OUTPUT_${group}_${name}`] = new TextDecoder().decode(Uint8Array.from(atob(value), (letter) => letter.charCodeAt(0)));
+    outputs[`SYNAPSE_OUTPUT_${group}_${name}`] = pack(new TextDecoder().decode(Uint8Array.from(atob(value), (letter) => letter.charCodeAt(0))));
   }
 
   return { outputs, skipped: /^::synapse-skipped::\r?$/m.test(log) };
