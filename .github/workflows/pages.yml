@@ -4,15 +4,16 @@ on:
   push:
     branches: [master]
     paths: [apps/githubpage/**, docs/**, .github/workflows/pages.yml]
+  pull_request:
+    branches: [master]
+    paths: [apps/githubpage/**, docs/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: true
 
 defaults:
@@ -37,10 +38,15 @@ jobs:
           NEXT_PUBLIC_SITE_URL: https://actionplatform.github.io/synapse
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: apps/githubpage/out
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
+    permissions:
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages
