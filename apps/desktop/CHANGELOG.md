@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.13.0 — 2026-12-27
+
+### Build
+- lock the packages the agent needs without the Android app (#179) (#205)
+
 ## v0.12.0 — 2026-12-27
 
 ### Bug Fixes
