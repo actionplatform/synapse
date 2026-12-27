@@ -256,7 +256,7 @@ fn segments(path: &str) -> Vec<&str> {
 
 fn agent_only(method: &Method, path: &str) -> bool {
     match segments(path).as_slice() {
-        ["v1", "agents", "register" | "usage"] => method == Method::POST,
+        ["v1", "agents", "register" | "usage" | "pause"] => method == Method::POST,
         ["v1", "tasks", "next"] => method == Method::GET,
         ["v1", "tasks", _, "outputs", _] => method == Method::PUT,
         ["v1", "tasks", _, "heartbeat" | "complete" | "log"] => method == Method::POST,

@@ -43,7 +43,7 @@ use journal::Journal;
 use limits::{Denied, Uploads};
 use nonces::Nonces;
 use rate::Rates;
-use store::{file_size, Status, Store, LOG_NAME};
+use store::{file_size, Status, Store, FORGET_PAUSED, LOG_NAME};
 
 pub use limits::{Limits, MIB};
 
@@ -55,6 +55,7 @@ const MAX_OUTCOME: usize = 4096;
 const MAX_LABELS: usize = 100;
 
 const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
+const NO_AGENT: Denied = (StatusCode::NOT_FOUND, "no such agent");
 const NO_TASK: Denied = (StatusCode::NOT_FOUND, "no such task");
 const NOT_LEASED: Denied = (StatusCode::CONFLICT, "the task is not leased to this agent");
 const NOT_YOURS: Denied = (StatusCode::FORBIDDEN, "this agent id belongs to another node");
@@ -179,6 +180,7 @@ pub async fn serve_until(
         .route("/v1/cluster", get(cluster))
         .route("/v1/agents/register", post(register))
         .route("/v1/agents/usage", post(usage::report))
+        .route("/v1/agents/pause", post(pause))
         .route("/v1/nodes", get(nodes))
         .route("/v1/nodes/{key}/revoke", post(revoke))
         .route("/v1/nodes/{key}/drain", post(drain))
@@ -285,10 +287,15 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
         .agents
         .iter()
         .map(|(id, agent)| (id, agent, agent.last_seen.elapsed().as_secs(), cluster.running(id)))
-        .filter(|(_, _, idle, running)| *idle <= GONE_SECS || *running > 0)
+        .filter(|(_, agent, idle, running)| {
+            let listed = if agent.paused { FORGET_PAUSED.as_secs() } else { GONE_SECS };
+
+            *idle <= listed || *running > 0
+        })
         .map(|(id, agent, idle, running)| {
             let (usage, history) = agent.meter.read(Instant::now());
             let state = match idle {
+                _ if agent.paused => "paused",
                 idle if idle <= ONLINE_SECS && running > 0 => "busy",
                 idle if idle <= ONLINE_SECS => "online",
                 idle if idle <= LEASE_SECS + app.limits.grace.as_secs() => "unknown",
@@ -529,6 +536,34 @@ async fn release(
 }
 
 #[derive(Deserialize)]
+struct PauseQuery {
+    agent_id: String,
+    paused: bool,
+}
+
+async fn pause(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<PauseQuery>,
+) -> Result<StatusCode, Denied> {
+    let mut store = app.lock();
+
+    let agent = store
+        .get_mut(&caller.cluster)
+        .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id))
+        .and_then(|cluster| cluster.agents.get_mut(&query.agent_id))
+        .ok_or(NO_AGENT)?;
+
+    agent.paused = query.paused;
+
+    if query.paused {
+        agent.last_seen = Instant::now();
+    }
+
+    Ok(StatusCode::OK)
+}
+
+#[derive(Deserialize)]
 struct NextQuery {
     agent_id: String,
     wait: Option<u64>,
@@ -541,9 +576,22 @@ async fn next_task(
 ) -> Response {
     let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(25).min(50));
 
-    let notify = match app.lock().get(&caller.cluster) {
-        Some(cluster) => cluster.notify.clone(),
-        None => return (StatusCode::NOT_FOUND, "no such agent").into_response(),
+    let notify = {
+        let mut store = app.lock();
+
+        let cluster = store
+            .get_mut(&caller.cluster)
+            .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
+
+        let Some(cluster) = cluster else {
+            return NO_AGENT.into_response();
+        };
+
+        if let Some(agent) = cluster.agents.get_mut(&query.agent_id) {
+            agent.paused = false;
+        }
+
+        cluster.notify.clone()
     };
 
     loop {
@@ -559,8 +607,12 @@ async fn next_task(
                 .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
 
             let Some(cluster) = cluster else {
-                return (StatusCode::NOT_FOUND, "no such agent").into_response();
+                return NO_AGENT.into_response();
             };
+
+            if cluster.agents.get(&query.agent_id).is_some_and(|agent| agent.paused) {
+                return StatusCode::NO_CONTENT.into_response();
+            }
 
             cluster.claim(&query.agent_id)
         };

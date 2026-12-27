@@ -11,6 +11,7 @@ const STATES: Record<string, { tone: "success" | "info" | "warning" | "neutral";
   online: { tone: "success", dot: "bg-status-ok" },
   busy: { tone: "info", dot: "bg-status-run" },
   unknown: { tone: "warning", dot: "bg-status-warn" },
+  paused: { tone: "warning", dot: "bg-status-warn" },
   draining: { tone: "warning", dot: "bg-status-warn" },
   drained: { tone: "warning", dot: "bg-status-warn" },
   lost: { tone: "neutral", dot: "bg-muted-foreground" },

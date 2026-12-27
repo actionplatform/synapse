@@ -52,6 +52,8 @@ pub struct Agent {
     pub meter: Meter,
     /// Takes no new task, and finishes the ones it has.
     pub drained: bool,
+    /// Takes no task until a rule of its owner allows it, and may be silent for long.
+    pub paused: bool,
 }
 
 impl Agent {
@@ -88,7 +90,9 @@ impl Agent {
     pub fn lacks(&self, spec: &NewTask, load: Load) -> Vec<String> {
         let mut lacks = Vec::new();
 
-        if self.last_seen.elapsed() > ONLINE {
+        if self.paused {
+            lacks.push("an end of its pause: the node is paused".to_string());
+        } else if self.last_seen.elapsed() > ONLINE {
             lacks.push("a connection: the node is offline".to_string());
         }
 
@@ -148,7 +152,7 @@ impl Agent {
     }
 
     fn has_slot(&self, load: Load) -> bool {
-        self.last_seen.elapsed() <= ONLINE && load.tasks < self.slots()
+        !self.paused && self.last_seen.elapsed() <= ONLINE && load.tasks < self.slots()
     }
 }
 

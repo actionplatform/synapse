@@ -40,7 +40,9 @@ The app checks the rules every 10 seconds, and when the battery or the screen ch
 - After one minute the agent gives the task up with the outcome `Stopped`, and the server sends it to another node. This uses one of the 3 attempts.
 - Heartbeats of a paused task go on. The request that waits for work ends within 25 seconds.
 
-While paused, the app lets the phone sleep and wakes it every 15 minutes, or a little later, to look at the rules again.
+While paused, the app tells the server so, and `synapse nodes` shows the phone as `paused`. It repeats this once a minute while the phone is awake, over any network. The rule about Wi-Fi does not stop these small requests.
+
+The app lets the phone sleep and wakes it every 15 minutes, or a little later, to look at the rules and report again. The server removes a paused phone after an hour without a report. A server of an earlier version does not know about pauses, and removes the phone from the list after 30 seconds.
 
 **Stop** ends the running tasks in the same way.
 

@@ -562,6 +562,15 @@ impl Client {
         Ok(())
     }
 
+    /// Tells that the node takes no task for now, or that its pause ended.
+    pub fn report_pause(&self, agent_id: &str, paused: bool) -> Result<()> {
+        let url = self.url(&format!("/v1/agents/pause?agent_id={agent_id}&paused={paused}"));
+
+        self.send(self.http.post(url).timeout(Duration::from_secs(LOG_SECS)))?;
+
+        Ok(())
+    }
+
     pub fn append_log(&self, task_id: u64, agent_id: &str, attempt_id: u64, offset: u64, bytes: Vec<u8>) -> Result<()> {
         let url = self.url(&format!(
             "/v1/tasks/{task_id}/log?agent_id={agent_id}&attempt_id={attempt_id}&offset={offset}"

@@ -7,6 +7,7 @@ const MAX_HOLD: Duration = Duration::from_secs(60);
 struct State {
     paused: bool,
     stopped: bool,
+    pauses: u64,
 }
 
 /// Pauses or stops the tasks that share it, while they run.
@@ -22,7 +23,15 @@ impl Signal {
     }
 
     pub fn set_paused(&self, paused: bool) {
-        self.lock().paused = paused;
+        let mut state = self.lock();
+
+        if paused && !state.paused {
+            state.pauses += 1;
+        }
+
+        state.paused = paused;
+        drop(state);
+
         self.changed.notify_all();
     }
 
@@ -33,6 +42,13 @@ impl Signal {
 
     pub fn paused(&self) -> bool {
         self.lock().paused
+    }
+
+    /// The number of the current pause, which tells it from an earlier one.
+    pub fn pause(&self) -> Option<u64> {
+        let state = self.lock();
+
+        state.paused.then_some(state.pauses)
     }
 
     pub fn stopped(&self) -> bool {
