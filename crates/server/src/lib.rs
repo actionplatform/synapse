@@ -58,6 +58,7 @@ const RECENT_JOBS: usize = 10;
 const MAX_NAME: usize = 255;
 const MAX_OUTCOME: usize = 4096;
 const MAX_LABELS: usize = 100;
+const INLINE_DIGEST: usize = 64 << 10;
 
 const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
 const NO_AGENT: Denied = (StatusCode::NOT_FOUND, "no such agent");
@@ -440,7 +441,7 @@ async fn put_module(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Result<Json<ModuleResponse>, Denied> {
-    let sha = hex::encode(Sha256::digest(&body));
+    let sha = digest(&body).await?;
 
     app.lock().put_module(&caller.cluster, &sha, body)?;
     app.journal.saved().await?;
@@ -480,6 +481,23 @@ async fn create_task(
     app.journal.saved().await?;
 
     Ok(Json(NewTaskResponse { task_id }))
+}
+
+/// Runs work whose time grows with a body. A large one goes away from the threads that serve requests.
+async fn digesting<T: Send + 'static>(body: &Bytes, work: impl FnOnce() -> T + Send + 'static) -> Result<T, Denied> {
+    if body.len() <= INLINE_DIGEST {
+        return Ok(work());
+    }
+
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "the upload could not be read"))
+}
+
+async fn digest(body: &Bytes) -> Result<String, Denied> {
+    let bytes = body.clone();
+
+    digesting(body, move || hex::encode(Sha256::digest(&bytes))).await
 }
 
 fn good_name(name: &str) -> bool {
@@ -759,7 +777,7 @@ async fn put_output(
         .and_then(|cluster| cluster.tasks.get(&id))
         .is_some_and(|task| task.spec.validate);
 
-    let digest = validated.then(|| hex::encode(Sha256::digest(&body)));
+    let digest = if validated { Some(digest(&body).await?) } else { None };
 
     {
         let mut store = app.lock();

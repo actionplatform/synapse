@@ -20,7 +20,7 @@ use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, NONCE_HEADER, SI
 
 use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits, JSON_BYTES, REGISTER_BYTES, WORKFLOW_BYTES};
-use crate::{address, App};
+use crate::{address, digesting, App};
 
 const CLUSTER_KEYS: usize = 500;
 const TOTAL_KEYS: usize = 20_000;
@@ -816,7 +816,13 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         .ok_or(too_large)?;
 
     if let Some(key) = &caller.key {
-        check_signature(app, &parts, &caller.cluster, key, &body)?;
+        let (shared, cluster, signer, signed) = (app.clone(), caller.cluster.clone(), key.clone(), body.clone());
+
+        let (checked, returned) =
+            digesting(&body, move || (check_signature(&shared, &parts, &cluster, &signer, &signed), parts)).await?;
+
+        checked?;
+        parts = returned;
         app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty(), address).await?;
     }
 
