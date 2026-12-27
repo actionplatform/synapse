@@ -653,9 +653,9 @@ mod tests {
         let log = dir.with_extension("log");
         let env = BTreeMap::new();
 
-        let took = |max_cpu_millis: Option<u64>| {
+        let count = |max_cpu_millis: Option<u64>| {
             let script = Script {
-                line: "i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done",
+                line: "i=0; while :; do i=$((i+1)); [ $((i % 500)) -eq 0 ] && echo $i; done",
                 image: None,
                 shell: Some("sh"),
                 posix: &[],
@@ -665,19 +665,19 @@ mod tests {
                 cache: None,
                 max_cpu_millis,
             };
-            let started = Instant::now();
-            let outcome =
-                run(&script, &dir, &log, Duration::from_secs(120), &AtomicBool::new(false), &Signal::default()).unwrap();
+            let outcome = run(&script, &dir, &log, Duration::from_secs(5), &AtomicBool::new(false), &Signal::default()).unwrap();
 
-            assert_eq!(outcome, "Completed");
+            assert_eq!(outcome, "TimedOut");
 
-            started.elapsed()
+            let text = fs::read_to_string(&log).unwrap();
+
+            text.lines().last().and_then(|last| last.parse::<u64>().ok()).unwrap_or(0)
         };
 
-        let free = took(None);
-        let capped = took(Some(200));
+        let capped = count(Some(200));
+        let free = count(None);
 
-        assert!(capped > free * 2, "{free:?} without a limit, {capped:?} with 0.2 CPUs");
+        assert!(capped > 0 && capped * 2 < free, "{capped} with 0.2 CPUs against {free}");
 
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_file(&log);

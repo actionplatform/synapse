@@ -6,13 +6,17 @@ use anyhow::{anyhow, bail, Result};
 
 const MAX_OUTPUT_BYTES: u64 = 1 << 30;
 const MAX_WORK_DIRS: u32 = 10_000;
+const MAX_DENIED: u32 = 16;
 
 /// Creates a directory that only this user can open. A directory that already exists is never used.
+/// Windows denies the name of a directory that is still being deleted, so a few denied names are skipped.
 pub fn private_dir(parent: &Path) -> Result<PathBuf> {
     let mut builder = fs::DirBuilder::new();
 
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+
+    let mut denied = 0;
 
     for number in 0..MAX_WORK_DIRS {
         let path = parent.join(format!("synapse-agent-{}-{number}", std::process::id()));
@@ -20,6 +24,9 @@ pub fn private_dir(parent: &Path) -> Result<PathBuf> {
         match builder.create(&path) {
             Ok(()) => return Ok(path),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied && denied < MAX_DENIED => {
+                denied += 1;
+            }
             Err(error) => return Err(error.into()),
         }
     }
@@ -84,6 +91,26 @@ mod tests {
 
             assert_eq!(fs::metadata(&first).unwrap().permissions().mode() & 0o777, 0o700);
         }
+
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn work_directories_are_created_while_others_are_deleted() {
+        let parent = private_dir(&std::env::temp_dir()).unwrap();
+
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..50 {
+                        let dir = private_dir(&parent).unwrap();
+
+                        fs::write(dir.join("result.txt"), "ok").unwrap();
+                        fs::remove_dir_all(dir).unwrap();
+                    }
+                });
+            }
+        });
 
         fs::remove_dir_all(parent).unwrap();
     }
