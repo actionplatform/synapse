@@ -1,0 +1,78 @@
+name: CLI build
+
+on:
+  workflow_call:
+    inputs:
+      asset:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      tag:
+        description: Release tag, client/vX.Y.Z; empty builds the current ref
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ inputs.tag }}
+      TARGET: ${{ inputs.target }}
+      ASSET: synapse-${{ inputs.asset }}
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
+          persist-credentials: false
+
+      - name: Client version
+        if: inputs.tag != ''
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          sed -i.bak "s|^version = \".*\"|version = \"${TAG#client/v}\"|" Cargo.toml
+          cargo update --workspace
+
+      - name: Build
+        run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked --target "$TARGET" -p synapse-cli
+
+      - name: Archive
+        run: |
+          mkdir dist package
+          cp LICENSE package/
+
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp "target/$TARGET/release/synapse.exe" package/
+            package/synapse.exe --version
+            cp packaging/windows/busybox/busybox{.exe,-LICENSE.txt,-NOTICE.txt} package/
+            curl -sSfL --retry 5 -o dist/busybox-w32-source.tar.gz \
+              https://github.com/rmyorston/busybox-w32/archive/5f09fb446adf81d005f0aad9dc47eca19ac3b74c.tar.gz
+            (cd dist && sha256sum -c ../packaging/windows/busybox/SHA256SUMS --ignore-missing)
+            (cd package && 7z a "../dist/$ASSET.zip" ./*)
+          else
+            cp "target/$TARGET/release/synapse" package/
+            package/synapse --version
+            tar -C package -czf "dist/$ASSET.tar.gz" synapse LICENSE
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ASSET }}
+          path: dist/*
+          if-no-files-found: error
