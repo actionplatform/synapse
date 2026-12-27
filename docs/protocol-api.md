@@ -124,6 +124,17 @@ Reports the current use of the machine of an agent. The server keeps the last 60
 
 A server of an earlier version answers `403`. The agent then tries again once a minute and runs tasks as before.
 
+### `POST /v1/agents/pause?agent_id={id}&paused={true|false}`
+
+Tells that an agent takes no task for now. The node stays in the list as `paused` for one hour after its last report. Asking for a task with `GET /v1/tasks/next` ends the pause, and a pause ends a request for a task that is waiting.
+
+| Status | Meaning |
+|---|---|
+| `200` | Recorded |
+| `404` | Unknown agent id: register again |
+
+A server of an earlier version answers `403`.
+
 ### `GET /v1/nodes`
 
 Lists registered agents.
@@ -143,7 +154,7 @@ Lists registered agents.
 
 `reputation` lists the modules whose results were [compared](scheduling-and-reliability.md#validating-results): `valid` counts the results confirmed in a row and `invalid` all the wrong ones. It belongs to the key of the node.
 
-`state` is one of `online`, `busy`, `unknown`, `lost`. See [Scheduling and reliability](scheduling-and-reliability.md#node-states).
+`state` is one of `online`, `busy`, `paused`, `unknown`, `lost`. See [Scheduling and reliability](scheduling-and-reliability.md#node-states).
 
 `drained` is true for a node that takes no new task.
 

@@ -32,6 +32,10 @@ pub const NODE_PREFIX: &str = "node:";
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
 const LOG_SECS: u64 = 10;
+const CONNECT_SECS: u64 = 10;
+/// A connection that stays silent this long is dead, such as after the machine changed networks.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+const DEAD_SECS: u64 = 20;
 
 fn is_zero(value: &u64) -> bool {
     *value == 0
@@ -336,7 +340,15 @@ impl Client {
     pub fn new(base: &str, token: &str) -> Result<Self> {
         let http = Http::builder()
             .timeout(Duration::from_secs(POLL_SECS + 35))
-            .build()?;
+            .connect_timeout(Duration::from_secs(CONNECT_SECS))
+            .tcp_keepalive(Duration::from_secs(10))
+            .tcp_keepalive_interval(Duration::from_secs(5))
+            .tcp_keepalive_retries(2);
+
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        let http = http.tcp_user_timeout(Duration::from_secs(DEAD_SECS));
+
+        let http = http.build()?;
 
         Ok(Self {
             base: base.trim_end_matches('/').to_string(),
@@ -515,9 +527,8 @@ impl Client {
     }
 
     pub fn next(&self, agent_id: &str) -> Result<Option<Assignment>> {
-        let response = self.send(self.http.get(self.url(&format!(
-            "/v1/tasks/next?agent_id={agent_id}&wait={POLL_SECS}"
-        ))))?;
+        let url = self.url(&format!("/v1/tasks/next?agent_id={agent_id}&wait={POLL_SECS}"));
+        let response = self.send(self.http.get(url).timeout(Duration::from_secs(POLL_SECS + 10)))?;
 
         if response.status() == StatusCode::NO_CONTENT {
             return Ok(None);
@@ -547,6 +558,15 @@ impl Client {
         let url = self.url(&format!("/v1/agents/usage?agent_id={agent_id}"));
 
         self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(LOG_SECS)))?;
+
+        Ok(())
+    }
+
+    /// Tells that the node takes no task for now, or that its pause ended.
+    pub fn report_pause(&self, agent_id: &str, paused: bool) -> Result<()> {
+        let url = self.url(&format!("/v1/agents/pause?agent_id={agent_id}&paused={paused}"));
+
+        self.send(self.http.post(url).timeout(Duration::from_secs(LOG_SECS)))?;
 
         Ok(())
     }

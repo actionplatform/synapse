@@ -24,3 +24,4 @@ tokio-postgres = "0.7"
 [dev-dependencies]
 anyhow = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json"] }
+synapse-agent = { path = "../agent" }

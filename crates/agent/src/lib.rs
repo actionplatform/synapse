@@ -2,6 +2,7 @@ mod battery;
 mod control;
 mod files;
 mod follow;
+mod pause;
 mod shell;
 mod usage;
 
@@ -176,6 +177,10 @@ pub fn run(config: Config) -> Result<()> {
     let reporter = agent.clone();
 
     thread::spawn(move || reporter.report_usage(slots));
+
+    let pauses = agent.clone();
+
+    thread::spawn(move || pauses.report_pause());
 
     let workers: Vec<_> = (0..slots)
         .map(|_| {

@@ -1,0 +1,55 @@
+use std::thread;
+use std::time::{Duration, SystemTime};
+
+use synapse_protocol::Rejected;
+
+use crate::Agent;
+
+const LOOK: Duration = Duration::from_secs(1);
+const REPEAT: Duration = Duration::from_secs(60);
+const RETRY: Duration = Duration::from_secs(10);
+
+impl Agent {
+    /// Keeps a paused node in the list of the server, which otherwise hears nothing from it.
+    pub(crate) fn report_pause(&self) {
+        let mut known = None;
+        let mut reported = false;
+        let mut due = SystemTime::UNIX_EPOCH;
+
+        while !self.control.signal.stopped() {
+            let pause = self.control.signal.pause();
+
+            if pause != known {
+                known = pause;
+                due = SystemTime::UNIX_EPOCH;
+                reported = false;
+            }
+
+            if pause.is_some() && SystemTime::now() >= due {
+                let seen = self.registration();
+
+                match self.client.report_pause(&self.agent_id(), true) {
+                    Ok(()) => {
+                        reported = true;
+                        due = SystemTime::now() + REPEAT;
+                    }
+                    Err(error) => {
+                        let status = error.downcast_ref::<Rejected>().map(|rejected| rejected.status.as_u16());
+
+                        if status == Some(404) {
+                            self.register_again(seen);
+                        }
+
+                        due = SystemTime::now() + if status == Some(403) { REPEAT } else { RETRY };
+                    }
+                }
+            }
+
+            thread::sleep(LOOK);
+        }
+
+        if reported {
+            let _ = self.client.report_pause(&self.agent_id(), false);
+        }
+    }
+}

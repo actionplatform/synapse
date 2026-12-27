@@ -35,9 +35,10 @@ A [limit](deployment.md#limits) was reached: `413` is the size of one request, `
 
 ## The Android app does not work
 
-- `Paused: ...`: a rule is broken, and the text says which one. By default the phone must be charging and on Wi-Fi.
+- `Paused: ...`, or `paused` in `synapse nodes`: a rule is broken, and the text in the app says which one. By default the phone must be charging and on Wi-Fi.
 - `Joining the cluster. register failed: ...`: the message has the reason. The phone must reach the address of the server, and `localhost` is the phone itself.
 - `App not installed` when updating: the new APK has another signature. Uninstall the old one first.
+- The node disappears after 15 to 30 seconds: the phone is paused and the server is of a version that does not show pauses. Update the server, or change the rule in the app.
 - It stops after some hours: exclude the app from battery optimization. Some brands have one more setting of their own.
 
 ## A browser does not join

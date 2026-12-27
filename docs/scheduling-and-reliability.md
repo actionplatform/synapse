@@ -148,9 +148,10 @@ Validation does not stop nodes that agree to return the same wrong result, or on
 | `online` | Seen within the last 15 seconds, not running a task |
 | `busy` | Online and holding at least one lease |
 | `unknown` | Not seen for more than 15 seconds. It keeps its tasks while the lease and the grace window last |
+| `paused` | The [Android agent](android.md#what-a-pause-does) reported that a rule of its owner stops it. It gets no task until it asks for one |
 | `lost` | Not seen for longer than the lease and the grace window together, 60 seconds by default |
 
-A node that holds no task is removed from the list 30 seconds after it was last seen.
+A node that holds no task is removed from the list 30 seconds after it was last seen, or one hour if it is `paused`.
 
 A long-polling idle agent refreshes its last-seen time on every poll, so a healthy idle agent stays `online`.
 
