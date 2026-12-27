@@ -15,7 +15,7 @@ use super::{failed, Failure, PATIENCE, PAUSE};
 use crate::journal::Change;
 
 const SCHEMA: &str = include_str!("postgres.sql");
-const LOCK: &str = "SELECT pg_try_advisory_lock(hashtext('synapse ' || coalesce(current_schema(), ''))::bigint)";
+const LOCK: &str = "SELECT pg_try_advisory_lock(hashtext('synapse ' || coalesce(current_schema(), ''))::bigint) AS held";
 const PASSING: [&str; 7] = ["08", "25", "40", "53", "55", "57", "58"];
 
 pub struct Postgres {
@@ -66,8 +66,8 @@ impl<'a> FromSql<'a> for Value<'a> {
 }
 
 impl Row for tokio_postgres::Row {
-    fn get(&self, index: usize) -> Value<'_> {
-        self.get(index)
+    fn find(&self, column: &str) -> Result<Value<'_>, String> {
+        self.try_get(column).map_err(|error| error.to_string())
     }
 }
 
@@ -97,7 +97,7 @@ async fn claim(config: &Config, deadline: Instant) -> io::Result<Client> {
     loop {
         let reason = match connect(config).await {
             Ok(client) => match client.query_one(LOCK, &[]).await {
-                Ok(row) if row.get(0) => return Ok(client),
+                Ok(row) if row.get("held") => return Ok(client),
                 Ok(_) => "another server is using it".to_string(),
                 Err(error) => error.to_string(),
             },
@@ -138,16 +138,16 @@ impl Postgres {
         Ok(Self {
             config,
             client,
-            generation: row.get(0),
+            generation: row.get("generation"),
         })
     }
 
-    pub async fn read(&self, sql: &str, mut each: impl FnMut(&dyn Row)) -> Result<(), Error> {
-        let rows = self.client.query_raw(sql, [0i32; 0]).await?;
+    pub async fn read(&self, sql: &str, mut each: impl FnMut(&dyn Row) -> Result<(), String>) -> Result<(), String> {
+        let rows = self.client.query_raw(sql, [0i32; 0]).await.map_err(|error| error.to_string())?;
         let mut rows = pin!(rows);
 
-        while let Some(row) = rows.try_next().await? {
-            each(&row);
+        while let Some(row) = rows.try_next().await.map_err(|error| error.to_string())? {
+            each(&row)?;
         }
 
         Ok(())
@@ -174,7 +174,7 @@ impl Postgres {
 
         let row = self.client.query_one("SELECT generation FROM synapse_server", &[]).await.map_err(failed)?;
 
-        if row.get::<_, i64>(0) != self.generation {
+        if row.get::<_, i64>("generation") != self.generation {
             return Err(failed("another server took over the state"));
         }
 

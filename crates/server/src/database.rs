@@ -6,7 +6,7 @@ mod value;
 use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::block_in_place;
@@ -17,7 +17,7 @@ use crate::journal::{Change, Message};
 use crate::store::{SavedTask, Store};
 use postgres::Postgres;
 use sqlite::Sqlite;
-use value::{Row, Value};
+use value::Row;
 
 const BATCH: usize = 256;
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -47,72 +47,113 @@ pub enum Failure {
     Refused(String),
 }
 
-type Restore = fn(&dyn Row, &Registry, &mut Store);
+type Restore = fn(&dyn Row, &Registry, &mut Store) -> Result<(), String>;
 
 const READS: [(&str, Restore); 9] = [
     ("SELECT cluster_id, key, revoked, seen_at, drained FROM nodes", |row, registry, _| {
-        let seen = value::micros(row.get(3).time()) / 1_000_000;
+        registry.restore(
+            row.read("cluster_id")?,
+            row.read("key")?,
+            row.read("revoked")?,
+            row.read("drained")?,
+            seconds(row.read("seen_at")?),
+        );
 
-        registry.restore(row.get(0).text(), row.get(1).text(), row.get(2).flag(), row.get(4).flag(), seen as u64);
+        Ok(())
     }),
     ("SELECT id, next_task, email, password, join_token FROM clusters", |row, registry, store| {
-        let text = |index| row.get(index).present().map(Value::text);
+        let id: String = row.read("id")?;
+        let email: Option<String> = row.read("email")?;
+        let password: Option<String> = row.read("password")?;
+        let join_token: Option<String> = row.read("join_token")?;
 
-        let owner = text(2).zip(text(3)).zip(text(4)).map(|((email, password), join_token)| Owner {
+        let owner = email.zip(password).zip(join_token).map(|((email, password), join_token)| Owner {
             email,
             password,
             join_token,
         });
 
-        registry.restore_cluster(row.get(0).text(), owner);
-        store.restore_cluster(&row.get(0).text(), row.get(1).number());
+        store.restore_cluster(&id, row.read("next_task")?);
+        registry.restore_cluster(id, owner);
+
+        Ok(())
     }),
     ("SELECT cluster_id, id, expires_at FROM sessions", |row, registry, _| {
-        let expires = value::micros(row.get(2).time()) / 1_000_000;
+        registry.restore_session(row.read("cluster_id")?, row.read("id")?, seconds(row.read("expires_at")?));
 
-        registry.restore_session(row.get(0).text(), row.get(1).text(), expires as u64);
+        Ok(())
     }),
     ("SELECT cluster_id, sha, data, used_at FROM modules", |row, _, store| {
-        store.restore_module(&row.get(0).text(), row.get(1).text(), row.get(2).bytes(), row.get(3).time());
+        let cluster: String = row.read("cluster_id")?;
+
+        store.restore_module(&cluster, row.read("sha")?, row.read("data")?, row.read("used_at")?);
+
+        Ok(())
     }),
     ("SELECT cluster_id, node, module, valid, invalid FROM trust", |row, _, store| {
-        store.restore_trust(&row.get(0).text(), row.get(1).text(), row.get(2).text(), row.get(3).number(), row.get(4).number());
+        let cluster: String = row.read("cluster_id")?;
+
+        store.restore_trust(&cluster, row.read("node")?, row.read("module")?, row.read("valid")?, row.read("invalid")?);
+
+        Ok(())
     }),
     (
         "SELECT cluster_id, id, spec, status, attempts, node, elapsed_ms, outcome, changed_at, \
          max_attempts, retry_at, quarantined, votes, started_at, events FROM tasks",
         |row, _, store| {
+            let cluster: String = row.read("cluster_id")?;
+
             let saved = SavedTask {
-                spec: row.get(2).text(),
-                status: row.get(3).text(),
-                attempts: row.get(4).number() as u32,
-                node: row.get(5).present().map(Value::text),
-                elapsed_ms: row.get(6).present().map(Value::number),
-                outcome: row.get(7).present().map(Value::text),
-                changed: row.get(8).time(),
-                max_attempts: row.get(9).number() as u32,
-                retry_at: row.get(10).present().map(Value::time),
-                quarantined: row.get(11).flag(),
-                votes: row.get(12).text(),
-                started: row.get(13).present().map(Value::time),
-                events: row.get(14).text(),
+                spec: row.read("spec")?,
+                status: row.read("status")?,
+                attempts: row.read("attempts")?,
+                node: row.read("node")?,
+                elapsed_ms: row.read("elapsed_ms")?,
+                outcome: row.read("outcome")?,
+                changed: row.read("changed_at")?,
+                max_attempts: row.read("max_attempts")?,
+                retry_at: row.read("retry_at")?,
+                quarantined: row.read("quarantined")?,
+                votes: row.read("votes")?,
+                started: row.read("started_at")?,
+                events: row.read("events")?,
             };
 
-            store.restore_task(&row.get(0).text(), row.get(1).number(), saved);
+            store.restore_task(&cluster, row.read("id")?, saved);
+
+            Ok(())
         },
     ),
     ("SELECT cluster_id, id, created_at FROM jobs", |row, _, store| {
-        store.restore_job(&row.get(0).text(), &row.get(1).text(), row.get(2).time());
+        let cluster: String = row.read("cluster_id")?;
+        let job: String = row.read("id")?;
+
+        store.restore_job(&cluster, &job, row.read("created_at")?);
+
+        Ok(())
     }),
     ("SELECT cluster_id, id, spec, progress, created_at, changed_at FROM workflows", |row, _, store| {
-        let (spec, progress) = (row.get(2).text(), row.get(3).text());
+        let cluster: String = row.read("cluster_id")?;
+        let spec: String = row.read("spec")?;
+        let progress: String = row.read("progress")?;
 
-        store.restore_workflow(&row.get(0).text(), row.get(1).text(), [&spec, &progress], row.get(4).time(), row.get(5).time());
+        store.restore_workflow(&cluster, row.read("id")?, [&spec, &progress], row.read("created_at")?, row.read("changed_at")?);
+
+        Ok(())
     }),
-    ("SELECT cluster_id, task_id, direction = 'out', name, data FROM blobs", |row, _, store| {
-        store.restore_file(&row.get(0).text(), row.get(1).number(), row.get(2).flag(), row.get(3).text(), row.get(4).bytes());
+    ("SELECT cluster_id, task_id, direction, name, data FROM blobs", |row, _, store| {
+        let cluster: String = row.read("cluster_id")?;
+        let direction: String = row.read("direction")?;
+
+        store.restore_file(&cluster, row.read("task_id")?, direction == "out", row.read("name")?, row.read("data")?);
+
+        Ok(())
     }),
 ];
+
+fn seconds(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
+}
 
 fn failed(reason: impl std::fmt::Display) -> io::Error {
     io::Error::other(format!("database: {reason}"))
@@ -224,6 +265,20 @@ mod tests {
     use tokio::sync::{mpsc, oneshot};
 
     use super::*;
+
+    #[test]
+    fn a_column_that_is_missing_or_of_another_kind_is_named() {
+        let path = std::env::temp_dir().join(format!("synapse-columns-{}.db", std::process::id()));
+        let sqlite = Sqlite::open(&path).unwrap();
+        let read = |sql, column| sqlite.read(sql, |row| row.read::<u64>(column).map(drop)).unwrap_err();
+
+        assert!(read("SELECT 1 AS id", "next_task").contains("next_task"));
+        assert_eq!(read("SELECT 'one' AS next_task", "next_task"), "the column next_task holds a text");
+        assert_eq!(read("SELECT NULL AS next_task", "next_task"), "the column next_task holds nothing");
+
+        drop(sqlite);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_refused_change_fails_only_its_own_request() {
