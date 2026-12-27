@@ -7,6 +7,24 @@ import { Field, Input } from "@/components/ui/input";
 import { Snippet } from "@/components/ui/snippet";
 import { createToken, tokenProblem } from "@/lib/token";
 
+const SITE = "https://actionplatform.github.io/synapse";
+
+function Legal() {
+  const link = "underline underline-offset-2 hover:text-foreground";
+
+  return (
+    <p className="text-center text-xs text-muted-foreground">
+      <a href={`${SITE}/privacy/`} target="_blank" rel="noopener noreferrer" className={link}>
+        Privacy Policy
+      </a>
+      {" · "}
+      <a href={`${SITE}/terms/`} target="_blank" rel="noopener noreferrer" className={link}>
+        Terms of Use
+      </a>
+    </p>
+  );
+}
+
 function SignIn({ error, onLogin, onCreate }: { error: string; onLogin: (value: string) => void; onCreate: () => void }) {
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState("");
@@ -102,6 +120,8 @@ export function Login({ error, onLogin }: { error: string; onLogin: (value: stri
           ) : (
             <SignIn error={error} onLogin={onLogin} onCreate={() => setCreated(createToken())} />
           )}
+
+          <Legal />
         </CardContent>
       </Card>
     </div>
