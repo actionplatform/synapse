@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::is_zero;
+
 fn one() -> u32 {
     1
 }
@@ -56,6 +58,8 @@ pub struct NewStage {
     pub env: BTreeMap<String, String>,
     #[serde(default)]
     pub memory_mb: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cpu_millis: u64,
     #[serde(default = "hour")]
     pub timeout_secs: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

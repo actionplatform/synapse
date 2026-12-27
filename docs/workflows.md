@@ -40,7 +40,8 @@ The **Workflows** page of the dashboard also runs [GitHub Actions workflows and 
 | `runs-on` | any | Label or list of labels the agent must have |
 | `image` | none | Container image. The job runs inside it with `sh -ec`, on an agent with Docker |
 | `shell` | `sh` | `sh`, or `cmd` for commands written for the Windows command interpreter. `cmd` jobs go only to Windows agents and cannot have `image` |
-| `memory` | none | Memory the job needs, `512m` or `8g`. Only agents with that much free run it; with `image` it is also the container limit |
+| `memory` | none | Memory the job needs, `512m` or `8g`. With `image` it is also the container limit. See [Memory and CPU](#memory-and-cpu) |
+| `cpu` | none | CPUs the job needs, such as `0.5` or `2` |
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
 | `retries` | `0` | Times each shard runs again after a failure or a lost node, at most 10. See [Retries](#retries) |
@@ -77,6 +78,21 @@ jobs:
 ```
 
 With `image` a job uses the same tools on Windows, macOS and Linux.
+
+## Memory and CPU
+
+```yaml
+jobs:
+  build:
+    memory: 4g
+    cpu: 2
+    steps:
+      - run: make -j2
+```
+
+A node takes the job only when what it asks for, added to what the jobs it is running asked for, fits in the machine. If the machine is busy with something else and another node has room, the job [goes to the other one](scheduling-and-reliability.md#placement). Shards ask for this amount each.
+
+It is a reservation: a job can use more CPU than it asked for. A job that asks for nothing goes anywhere, as before. The server must be newer than 0.6.0 for `cpu`: an older one ignores it.
 
 ## Retries
 

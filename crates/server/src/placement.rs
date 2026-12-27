@@ -1,0 +1,107 @@
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use axum::http::StatusCode;
+use synapse_protocol::{NewTask, RegisterRequest};
+
+use crate::limits::Denied;
+use crate::usage::Meter;
+
+/// How long a task waits for a node with free resources before it goes to one that only has them on paper.
+pub const PATIENCE: Duration = Duration::from_secs(30);
+pub const ONLINE: Duration = Duration::from_secs(15);
+
+pub const NO_NODE: Denied = (
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "no node of this cluster accepts this task: check its labels and --allow-shell",
+);
+pub const NO_PAIR: Denied = (
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "no two nodes of this cluster can run this task, and validation compares the results of two",
+);
+pub const NO_MEMORY: Denied = (
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "no node of this cluster has the memory this task asks for",
+);
+pub const NO_CPU: Denied = (
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "no node of this cluster has the CPUs this task asks for together with its memory",
+);
+
+/// What the tasks a node is running have reserved.
+#[derive(Clone, Copy, Default)]
+pub struct Load {
+    memory_mb: u64,
+    cpu_millis: u64,
+    tasks: usize,
+}
+
+impl Load {
+    pub fn add(&mut self, spec: &NewTask) {
+        self.memory_mb = self.memory_mb.saturating_add(spec.limits.memory_mb);
+        self.cpu_millis = self.cpu_millis.saturating_add(spec.cpu_millis);
+        self.tasks += 1;
+    }
+}
+
+pub struct Agent {
+    pub request: RegisterRequest,
+    pub last_seen: Instant,
+    pub completed: u64,
+    pub key: String,
+    pub meter: Meter,
+}
+
+impl Agent {
+    pub fn accepts(&self, spec: &NewTask) -> bool {
+        (self.request.shell || spec.command.is_none())
+            && spec.runs_on.iter().all(|label| self.request.labels.contains(label))
+    }
+
+    pub fn has_memory(&self, spec: &NewTask, load: Load) -> bool {
+        load.memory_mb.saturating_add(spec.limits.memory_mb) <= self.request.memory_mb
+    }
+
+    fn has_cpu(&self, spec: &NewTask, load: Load) -> bool {
+        load.cpu_millis.saturating_add(spec.cpu_millis) <= self.cpu_millis()
+    }
+
+    pub fn holds(&self, spec: &NewTask, load: Load) -> bool {
+        self.has_memory(spec, load) && self.has_cpu(spec, load)
+    }
+
+    fn cpu_millis(&self) -> u64 {
+        self.request.cpus as u64 * 1000
+    }
+
+    /// Whether the last report of the machine shows the resources as free. A node that reports nothing is trusted.
+    fn relaxed(&self, spec: &NewTask) -> bool {
+        let Some(usage) = self.meter.last(Instant::now()) else {
+            return true;
+        };
+
+        let free_mb = usage.memory_total_mb.saturating_sub(usage.memory_used_mb);
+        let idle = self.cpu_millis() as f64 * f64::from(100.0 - usage.cpu_percent) / 100.0;
+
+        spec.limits.memory_mb <= free_mb && spec.cpu_millis as f64 <= idle
+    }
+
+    fn has_slot(&self, load: Load) -> bool {
+        let slots = self.meter.last(Instant::now()).map_or(1, |usage| usage.slots.max(1));
+
+        self.last_seen.elapsed() <= ONLINE && load.tasks < slots
+    }
+}
+
+/// Whether a node that holds the task should leave it to another one, whose machine has more room right now.
+pub fn yields(agents: &HashMap<String, Agent>, loads: &HashMap<String, Load>, id: &str, spec: &NewTask, waited: Duration) -> bool {
+    if waited >= PATIENCE || agents[id].relaxed(spec) {
+        return false;
+    }
+
+    agents.iter().filter(|(other, _)| *other != id).any(|(other, agent)| {
+        let load = loads.get(other).copied().unwrap_or_default();
+
+        agent.accepts(spec) && agent.holds(spec, load) && agent.has_slot(load) && agent.relaxed(spec)
+    })
+}

@@ -24,9 +24,23 @@ pub const LOG_TAIL_BYTES: usize = 64 << 10;
 pub const SHELLS: [&str; 2] = ["sh", "cmd"];
 /// The most retries a task may ask for.
 pub const MAX_RETRIES: u32 = 10;
+const MAX_CPUS: f64 = 4096.0;
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
 const LOG_SECS: u64 = 10;
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+/// Reads a number of CPUs, such as 0.5 or 2, as thousandths.
+pub fn cpu_millis(cpus: f64) -> Result<u64> {
+    if !(0.0..=MAX_CPUS).contains(&cpus) {
+        bail!("bad number of CPUs {cpus}, use one such as 0.5 or 2");
+    }
+
+    Ok((cpus * 1000.0).round() as u64)
+}
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RegisterRequest {
@@ -46,14 +60,14 @@ pub struct RegisterResponse {
     pub agent_id: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct LimitsSpec {
     pub memory_mb: u64,
     pub fuel: u64,
     pub timeout_secs: u64,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct NewTask {
     pub job_id: String,
     pub module_sha: String,
@@ -79,6 +93,9 @@ pub struct NewTask {
     /// Attempts after the first one. Without it a module gets 2 and a command none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retries: Option<u32>,
+    /// Thousandths of a CPU reserved on the node while the task runs.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cpu_millis: u64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

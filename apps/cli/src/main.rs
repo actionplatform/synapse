@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, SHELLS};
+use synapse_protocol::{cluster, cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, SHELLS};
 use synapse_server::{Limits, MIB};
 
 #[derive(Parser)]
@@ -199,6 +199,14 @@ enum Command {
         #[arg(long, value_parser = retries())]
         retries: Option<u32>,
 
+        /// CPUs to reserve, such as 0.5 or 2
+        #[arg(long, value_parser = cpus, default_value = "0")]
+        cpu: u64,
+
+        /// Memory to reserve
+        #[arg(long, default_value_t = 0)]
+        memory_mb: u64,
+
         #[arg(required = true, trailing_var_arg = true)]
         line: Vec<String>,
     },
@@ -269,6 +277,10 @@ enum Command {
 
 fn retries() -> clap::builder::RangedI64ValueParser<u32> {
     clap::value_parser!(u32).range(0..=i64::from(MAX_RETRIES))
+}
+
+fn cpus(text: &str) -> Result<u64> {
+    cpu_millis(text.parse()?)
 }
 
 fn main() -> Result<()> {
@@ -362,8 +374,25 @@ fn main() -> Result<()> {
             timeout_secs,
             shell,
             retries,
+            cpu,
+            memory_mb,
             line,
-        } => run_command(&connection, &line.join(" "), shell, retries, timeout_secs),
+        } => run_command(
+            &connection,
+            NewTask {
+                command: Some(line.join(" ")),
+                runs_on: shell.iter().filter(|shell| *shell == "cmd").map(|_| "windows".into()).collect(),
+                shell,
+                retries,
+                cpu_millis: cpu,
+                limits: LimitsSpec {
+                    memory_mb,
+                    fuel: 0,
+                    timeout_secs,
+                },
+                ..NewTask::default()
+            },
+        ),
         Command::Nodes { connection } => nodes(&connection),
         Command::GenImages {
             out,
@@ -462,13 +491,9 @@ fn is_hidden(path: &Path) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_command(connection: &Connection, line: &str, shell: Option<String>, retries: Option<u32>, timeout_secs: u64) -> Result<()> {
+fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     let client = Client::new(&connection.server, &connection.token)?;
-
-    let runs_on: Vec<String> = match shell.as_deref() {
-        Some("cmd") => vec!["windows".into()],
-        _ => Vec::new(),
-    };
+    let runs_on = &task.runs_on;
 
     let available = client
         .nodes()?
@@ -487,22 +512,7 @@ fn run_command(connection: &Connection, line: &str, shell: Option<String>, retri
 
     let task = client.create_task(&NewTask {
         job_id: job_id.clone(),
-        module_sha: String::new(),
-        args: Vec::new(),
-        input_names: Vec::new(),
-        limits: LimitsSpec {
-            memory_mb: 0,
-            fuel: 0,
-            timeout_secs,
-        },
-        command: Some(line.to_string()),
-        runs_on,
-        image: None,
-        shell,
-        env: Default::default(),
-        wait_for_node: false,
-        validate: false,
-        retries,
+        ..task
     })?;
 
     client.ready(task.task_id)?;
@@ -591,12 +601,6 @@ fn submit(
             module_sha: sha.clone(),
             args: args.clone(),
             input_names: names.clone(),
-            command: None,
-            runs_on: Vec::new(),
-            image: None,
-            shell: None,
-            env: Default::default(),
-            wait_for_node: false,
             validate,
             retries,
             limits: LimitsSpec {
@@ -604,6 +608,7 @@ fn submit(
                 fuel: u64::MAX / 2,
                 timeout_secs,
             },
+            ..NewTask::default()
         })?;
 
         for (path, name) in chunk.iter().zip(&names) {

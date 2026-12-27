@@ -60,14 +60,7 @@ pub fn spec(job: &str, module_sha: &str) -> NewTask {
             fuel: 1,
             timeout_secs: 1,
         },
-        command: None,
-        runs_on: Vec::new(),
-        image: None,
-        shell: None,
-        env: Default::default(),
-        wait_for_node: false,
-        validate: false,
-        retries: None,
+        ..NewTask::default()
     }
 }
 

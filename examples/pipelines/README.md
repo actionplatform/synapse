@@ -68,7 +68,7 @@ The admin token can run any command on your agents, and Synapse has no TLS. Keep
 
 ## What the workflow format does not support
 
-The fields are `jobs`, `needs`, `runs-on`, `image`, `memory`, `shards`, `timeout-secs` and `steps[].run`. Any other key is an error.
+The fields are `jobs`, `needs`, `runs-on`, `image`, `shell`, `memory`, `cpu`, `shards`, `timeout-secs`, `retries` and `steps[].run`. Any other key is an error.
 
 - No `on`, `name`, `uses`, `env`, `if`, `shell`, `working-directory` or `continue-on-error`.
 - No `strategy.matrix`. Write one job per variant and share the steps with a YAML anchor, as in the matrix examples.

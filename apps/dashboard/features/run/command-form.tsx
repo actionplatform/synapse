@@ -1,11 +1,11 @@
 import { useState } from "react";
 
 import { LazyCodeEditor } from "@/components/ui/lazy-code-editor";
-import { list, MAX_RETRIES, runCommand } from "@/lib/jobs";
+import { list, MAX_CPUS, MAX_RETRIES, runCommand } from "@/lib/jobs";
 
 import { Section, TextField } from "./fields";
 import { RunForm } from "./form";
-import { integer } from "./validate";
+import { decimal, integer } from "./validate";
 
 export function CommandForm({ hidden }: { hidden: boolean }) {
   const [command, setCommand] = useState("");
@@ -13,10 +13,17 @@ export function CommandForm({ hidden }: { hidden: boolean }) {
   const [image, setImage] = useState("");
   const [shards, setShards] = useState("1");
   const [memory, setMemory] = useState("0");
+  const [cpus, setCpus] = useState("0");
   const [timeout, setTimeoutSecs] = useState("3600");
   const [retries, setRetries] = useState("0");
 
-  const errors = { shards: integer(shards, 1), memory: integer(memory, 0), timeout: integer(timeout, 1), retries: integer(retries, 0, MAX_RETRIES) };
+  const errors = {
+    shards: integer(shards, 1),
+    memory: integer(memory, 0),
+    cpus: decimal(cpus, MAX_CPUS),
+    timeout: integer(timeout, 1),
+    retries: integer(retries, 0, MAX_RETRIES),
+  };
   const invalid = !command.trim() || Object.values(errors).some(Boolean);
 
   const send = () =>
@@ -28,6 +35,7 @@ export function CommandForm({ hidden }: { hidden: boolean }) {
       memoryMb: Number(memory),
       timeoutSecs: Number(timeout),
       retries: Number(retries),
+      cpus: Number(cpus),
     });
 
   return (
@@ -41,9 +49,10 @@ export function CommandForm({ hidden }: { hidden: boolean }) {
         <TextField label="Docker image" placeholder="alpine:3" value={image} onChange={setImage} />
       </Section>
 
-      <Section title="Resources" className="sm:grid-cols-2 lg:grid-cols-4">
+      <Section title="Resources" className="sm:grid-cols-2 lg:grid-cols-5">
         <TextField label="Shards" numeric value={shards} onChange={setShards} error={errors.shards} />
         <TextField label="Reserved memory" numeric unit="MB" value={memory} onChange={setMemory} error={errors.memory} />
+        <TextField label="Reserved CPUs" numeric value={cpus} onChange={setCpus} error={errors.cpus} />
         <TextField label="Timeout" numeric unit="s" value={timeout} onChange={setTimeoutSecs} error={errors.timeout} />
         <TextField label="Retries" numeric value={retries} onChange={setRetries} error={errors.retries} />
       </Section>

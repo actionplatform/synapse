@@ -38,6 +38,10 @@ impl Meter {
         self.last = Some((now, usage));
     }
 
+    pub fn last(&self, now: Instant) -> Option<&Usage> {
+        self.last.as_ref().filter(|(at, _)| now.duration_since(*at) <= FRESH).map(|(_, usage)| usage)
+    }
+
     pub fn read(&self, now: Instant) -> (Option<Usage>, Vec<Sample>) {
         match &self.last {
             Some((at, usage)) if now.duration_since(*at) <= FRESH => {
