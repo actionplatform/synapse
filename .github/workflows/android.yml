@@ -62,8 +62,20 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE" ]; then
-            echo "::notice::no signing key is configured, so this APK has a temporary one and cannot update an installed app"
+          if [ -z "$KEYSTORE" ] && [ -z "$PASSWORD" ]; then
+            message="no signing key is configured, so this APK has a temporary one and cannot update an installed app"
+            echo "::warning::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+              echo "::error::only one of ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD is set"
+              exit 1
+            fi
+
+            echo "::warning::the signing key is incomplete, so this APK has a temporary one"
             exit 0
           fi
 
