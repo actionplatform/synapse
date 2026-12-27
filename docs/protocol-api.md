@@ -100,7 +100,7 @@ Registers an agent and returns its id.
 { "name": "laptop", "os": "windows", "arch": "x86_64", "cpus": 8, "memory_mb": 8192 }
 ```
 
-`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more.
+`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`.
 
 Response: `{ "agent_id": "a-2" }`
 
@@ -113,7 +113,7 @@ Reports the current use of the machine of an agent. The server keeps the last 60
   "cpu_percent": 23.5,
   "memory_used_mb": 6144, "memory_total_mb": 16384,
   "disk_free_mb": 204800, "disk_total_mb": 512000,
-  "slots": 8
+  "slots": 8, "on_battery": false
 }
 ```
 
@@ -186,6 +186,8 @@ Optional fields:
 | `validate` | `false` | [Compare the results](scheduling-and-reliability.md#validating-results) of different nodes. Not for commands |
 | `retries` | none | Attempts after the first one, 0 to 10. Without it a module gets 2 and a command none. A server of an earlier version drops the field |
 | `cpu_millis` | `0` | Thousandths of a CPU [reserved](scheduling-and-reliability.md#placement) on the node |
+| `avoid` | `[]` | Labels the node must not have |
+| `tolerates` | `[]` | Taints of a node that do not matter to the task |
 
 ### `PUT /v1/tasks/{id}/inputs/{name}`
 
@@ -321,7 +323,7 @@ Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment
 | `when` | `success` | Runs when all its needs succeeded (`success`), when one failed (`failure`) or in both cases (`always`). `never` skips it |
 | `optional` | `false` | A failure counts as a success for the workflow and for later stages |
 | `shards` | `1` | Tasks of the stage. Each gets `SYNAPSE_SHARD` and `SYNAPSE_SHARDS` |
-| `runs_on`, `image`, `shell`, `env`, `retries` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
+| `runs_on`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
 | `memory_mb`, `cpu_millis`, `timeout_secs` | `0`, `0`, `3600` | Resources and time limit of each task |
 | `label`, `summary` | none | Text for people in place of the name and the command |
 | `groups`, `reports` | `[]`, `false` | Pass results and small outputs of a stage to later ones, in environment variables |

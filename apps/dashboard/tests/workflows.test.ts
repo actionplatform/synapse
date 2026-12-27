@@ -77,7 +77,7 @@ test("sends the whole workflow in one request", async (context) => {
     return Response.json({ id: "wf-1" });
   });
 
-  const { stages } = check(`jobs:\n  build:${job()}\n  test:\n    needs: build\n    image: node:22\n    shards: 2\n    retries: 1\n    cpu: 0.5\n    steps:\n      - run: npm test\n`).plan;
+  const { stages } = check(`jobs:\n  build:${job()}\n  test:\n    needs: build\n    image: node:22\n    shards: 2\n    retries: 1\n    cpu: 0.5\n    avoid: on-battery\n    tolerates: [gpu]\n    steps:\n      - run: npm test\n`).plan;
 
   assert.equal(await runWorkflow(stages), "wf-1");
   assert.equal(sent.length, 1);
@@ -98,6 +98,8 @@ test("sends the whole workflow in one request", async (context) => {
     timeout_secs: 3600,
     retries: 1,
     cpu_millis: 500,
+    avoid: ["on-battery"],
+    tolerates: ["gpu"],
   });
 });
 

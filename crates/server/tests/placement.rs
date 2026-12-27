@@ -237,3 +237,84 @@ fn a_busy_machine_takes_the_task_when_no_other_has_room() {
 
     assert_eq!(worker.next(&id).unwrap().unwrap().task_id, task);
 }
+
+fn picky(owner: &Client, avoid: &[&str], tolerates: &[&str]) -> NewTask {
+    let texts = |list: &[&str]| list.iter().map(|text| text.to_string()).collect();
+
+    NewTask {
+        avoid: texts(avoid),
+        tolerates: texts(tolerates),
+        ..sized(owner, "job", 1)
+    }
+}
+
+#[test]
+fn a_task_avoids_labels_and_names_and_asks_for_a_node() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let labelled = RegisterRequest {
+        labels: vec!["old".into()],
+        ..machine("first")
+    };
+    let (first, first_id) = joined(&base, &owner, &labelled);
+    let (second, second_id) = joined(&base, &owner, &machine("second"));
+
+    let away = queue(&owner, &picky(&owner, &["old"], &[]));
+    let away_by_name = queue(&owner, &picky(&owner, &["node:first"], &[]));
+    let named = queue(
+        &owner,
+        &NewTask {
+            runs_on: vec!["node:first".into()],
+            ..sized(&owner, "job", 1)
+        },
+    );
+
+    assert_eq!(first.next(&first_id).unwrap().unwrap().task_id, named);
+    assert_eq!(second.next(&second_id).unwrap().unwrap().task_id, away);
+    assert_eq!(second.next(&second_id).unwrap().unwrap().task_id, away_by_name);
+    assert_eq!(status(owner.create_task(&picky(&owner, &["node:first", "node:second"], &[]))), 422);
+}
+
+#[test]
+fn a_tainted_node_runs_only_the_tasks_that_tolerate_it() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let tainted = RegisterRequest {
+        taints: vec!["gpu".into()],
+        ..machine("tainted")
+    };
+    let (worker, id) = joined(&base, &owner, &tainted);
+
+    assert_eq!(status(owner.create_task(&picky(&owner, &[], &[]))), 422);
+
+    let task = queue(&owner, &picky(&owner, &[], &["gpu"]));
+
+    assert_eq!(worker.next(&id).unwrap().unwrap().task_id, task);
+    assert_eq!(owner.nodes().unwrap()[0].taints, ["gpu"]);
+}
+
+#[test]
+fn a_node_on_battery_waits_for_power() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let laptop = RegisterRequest {
+        taints: vec!["on-battery".into()],
+        on_battery: Some(true),
+        ..machine("laptop")
+    };
+    let (worker, id) = joined(&base, &owner, &laptop);
+
+    let waiting = queue(&owner, &picky(&owner, &[], &[]));
+    let tolerant = queue(&owner, &picky(&owner, &[], &["on-battery"]));
+
+    assert_eq!(worker.next(&id).unwrap().unwrap().task_id, tolerant);
+
+    let plugged = Usage {
+        on_battery: Some(false),
+        ..usage(1.0, 1)
+    };
+
+    worker.report_usage(&id, &plugged).unwrap();
+
+    assert_eq!(worker.next(&id).unwrap().unwrap().task_id, waiting);
+}

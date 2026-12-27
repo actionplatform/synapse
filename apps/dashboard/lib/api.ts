@@ -27,6 +27,8 @@ export interface Node {
   last_seen_secs: number;
   shell: boolean;
   labels: string[];
+  taints?: string[];
+  on_battery?: boolean;
   key: string;
 }
 
@@ -102,6 +104,8 @@ export interface NewTask {
   env?: Record<string, string>;
   retries?: number;
   cpu_millis?: number;
+  avoid?: string[];
+  tolerates?: string[];
 }
 
 export interface NewStage {
@@ -123,6 +127,8 @@ export interface NewStage {
   timeout_secs: number;
   retries?: number;
   cpu_millis?: number;
+  avoid?: string[];
+  tolerates?: string[];
 }
 
 export type StageState = "waiting" | "queued" | "running" | "done" | "failed" | "skipped" | "cancelled";

@@ -103,7 +103,7 @@ impl Status {
 
 /// The memory a specification takes. Each text of its lists costs more than the bytes the client sent.
 fn spec_size(spec: &NewTask, sent: u64) -> u64 {
-    let texts = spec.args.len() + spec.input_names.len() + spec.runs_on.len() + 2 * spec.env.len();
+    let texts = spec.args.len() + spec.input_names.len() + spec.runs_on.len() + spec.avoid.len() + spec.tolerates.len() + 2 * spec.env.len();
 
     sent + TEXT_BYTES * texts as u64
 }
@@ -456,6 +456,7 @@ impl Cluster {
             task.claimable()
                 && !task.voted(&agent.key)
                 && agent.accepts(&task.spec)
+                && agent.powered(&task.spec)
                 && agent.holds(&task.spec, load)
                 && !yields(&self.agents, &loads, agent_id, &task.spec, task.waited())
         })?;
@@ -1305,7 +1306,7 @@ mod tests {
             cpus: 1,
             memory_mb: 1024,
             shell: true,
-            labels: Vec::new(),
+            ..RegisterRequest::default()
         };
 
         store.register("c", key, request).unwrap()

@@ -10,6 +10,8 @@ import { decimal, integer } from "./validate";
 export function CommandForm({ hidden }: { hidden: boolean }) {
   const [command, setCommand] = useState("");
   const [runsOn, setRunsOn] = useState("");
+  const [avoid, setAvoid] = useState("");
+  const [tolerates, setTolerates] = useState("");
   const [image, setImage] = useState("");
   const [shards, setShards] = useState("1");
   const [memory, setMemory] = useState("0");
@@ -31,6 +33,8 @@ export function CommandForm({ hidden }: { hidden: boolean }) {
       command: command.trim(),
       shards: Number(shards),
       runsOn: list(runsOn),
+      avoid: list(avoid),
+      tolerates: list(tolerates),
       image: image.trim(),
       memoryMb: Number(memory),
       timeoutSecs: Number(timeout),
@@ -47,6 +51,8 @@ export function CommandForm({ hidden }: { hidden: boolean }) {
       <Section title="Execution" className="sm:grid-cols-2">
         <TextField label="Labels (runs-on)" placeholder="windows, gpu" value={runsOn} onChange={setRunsOn} />
         <TextField label="Docker image" placeholder="alpine:3" value={image} onChange={setImage} />
+        <TextField label="Avoid" placeholder="on-battery, node:laptop" value={avoid} onChange={setAvoid} />
+        <TextField label="Tolerates" placeholder="gpu" value={tolerates} onChange={setTolerates} />
       </Section>
 
       <Section title="Resources" className="sm:grid-cols-2 lg:grid-cols-5">

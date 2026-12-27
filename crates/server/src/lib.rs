@@ -249,7 +249,9 @@ async fn register(
 ) -> Result<Json<RegisterResponse>, Denied> {
     let texts = [&request.name, &request.os, &request.arch];
 
-    if request.labels.len() > MAX_LABELS || texts.into_iter().chain(&request.labels).any(|text| text.len() > MAX_NAME) {
+    let names = request.labels.iter().chain(&request.taints);
+
+    if names.clone().count() > MAX_LABELS || texts.into_iter().chain(names).any(|text| text.len() > MAX_NAME) {
         return Err((StatusCode::BAD_REQUEST, "the name or the labels of the node are too long"));
     }
 
@@ -298,6 +300,8 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
                 shell: agent.request.shell,
                 key: agent.key.chars().take(12).collect(),
                 labels: agent.request.labels.clone(),
+                taints: agent.request.taints.clone(),
+                on_battery: agent.request.on_battery,
                 reputation: cluster.reputation(&agent.key),
                 usage,
                 history,

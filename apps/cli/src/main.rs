@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cluster, cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, SHELLS};
+use synapse_protocol::{cluster, cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
 use synapse_server::{Limits, MIB};
 
 #[derive(Parser)]
@@ -157,6 +157,10 @@ enum Command {
         #[arg(long = "label")]
         labels: Vec<String>,
 
+        /// Refuse the jobs that do not tolerate this name. `on-battery` counts only while the machine is not plugged in
+        #[arg(long = "taint")]
+        taints: Vec<String>,
+
         #[arg(long)]
         key_file: Option<PathBuf>,
     },
@@ -206,6 +210,18 @@ enum Command {
         /// Memory to reserve
         #[arg(long, default_value_t = 0)]
         memory_mb: u64,
+
+        /// Label the node must have, or `node:<name>`
+        #[arg(long)]
+        runs_on: Vec<String>,
+
+        /// Label the node must not have, `node:<name>` or `on-battery`
+        #[arg(long)]
+        avoid: Vec<String>,
+
+        /// Taint of a node to ignore
+        #[arg(long = "tolerate")]
+        tolerates: Vec<String>,
 
         #[arg(required = true, trailing_var_arg = true)]
         line: Vec<String>,
@@ -328,6 +344,7 @@ fn main() -> Result<()> {
             memory_mb,
             allow_shell,
             labels,
+            taints,
             key_file,
         } => synapse_agent::run(synapse_agent::Config {
             server: connection.server,
@@ -337,6 +354,7 @@ fn main() -> Result<()> {
             memory_mb,
             allow_shell,
             labels,
+            taints,
             key_file,
             work_dir: None,
             control: Default::default(),
@@ -376,23 +394,34 @@ fn main() -> Result<()> {
             retries,
             cpu,
             memory_mb,
+            mut runs_on,
+            avoid,
+            tolerates,
             line,
-        } => run_command(
-            &connection,
-            NewTask {
-                command: Some(line.join(" ")),
-                runs_on: shell.iter().filter(|shell| *shell == "cmd").map(|_| "windows".into()).collect(),
-                shell,
-                retries,
-                cpu_millis: cpu,
-                limits: LimitsSpec {
-                    memory_mb,
-                    fuel: 0,
-                    timeout_secs,
+        } => {
+            if shell.as_deref() == Some("cmd") {
+                runs_on.push("windows".into());
+            }
+
+            run_command(
+                &connection,
+                NewTask {
+                    command: Some(line.join(" ")),
+                    runs_on,
+                    avoid,
+                    tolerates,
+                    shell,
+                    retries,
+                    cpu_millis: cpu,
+                    limits: LimitsSpec {
+                        memory_mb,
+                        fuel: 0,
+                        timeout_secs,
+                    },
+                    ..NewTask::default()
                 },
-                ..NewTask::default()
-            },
-        ),
+            )
+        }
         Command::Nodes { connection } => nodes(&connection),
         Command::GenImages {
             out,
@@ -499,7 +528,11 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
         .nodes()?
         .iter()
         .filter(|node| node.shell && (node.state == "online" || node.state == "busy"))
-        .any(|node| runs_on.iter().all(|label| node.labels.contains(label)));
+        .any(|node| {
+            let has = |label: &String| node.labels.contains(label) || label.strip_prefix(NODE_PREFIX) == Some(&node.name);
+
+            runs_on.iter().all(has)
+        });
 
     if !available {
         bail!("no online agent with --allow-shell and labels {runs_on:?}");

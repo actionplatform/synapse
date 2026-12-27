@@ -56,6 +56,14 @@ export function NodeCapabilities({ node }: { node: Node }) {
           {capability}
         </span>
       ))}
+
+      {node.taints?.map((taint) => (
+        <span key={`taint ${taint}`} title="Runs only the jobs that tolerate this" className="max-w-full truncate rounded-md border border-status-warn/40 bg-status-warn/10 px-2 py-0.5 font-mono text-xs text-status-warn">
+          refuses: {taint}
+        </span>
+      ))}
+
+      {node.on_battery && <span className="rounded-md border border-border bg-background px-2 py-0.5 text-xs text-secondary">On battery</span>}
     </div>
   );
 }

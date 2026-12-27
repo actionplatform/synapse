@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
-use synapse_protocol::{NewTask, RegisterRequest};
+use synapse_protocol::{NewTask, RegisterRequest, NODE_PREFIX, ON_BATTERY};
 
 use crate::limits::Denied;
 use crate::usage::Meter;
@@ -13,7 +13,7 @@ pub const ONLINE: Duration = Duration::from_secs(15);
 
 pub const NO_NODE: Denied = (
     StatusCode::UNPROCESSABLE_ENTITY,
-    "no node of this cluster accepts this task: check its labels and --allow-shell",
+    "no node of this cluster accepts this task: check its labels, the taints of the nodes and --allow-shell",
 );
 pub const NO_PAIR: Denied = (
     StatusCode::UNPROCESSABLE_ENTITY,
@@ -53,9 +53,26 @@ pub struct Agent {
 }
 
 impl Agent {
+    fn has(&self, label: &str) -> bool {
+        self.request.labels.iter().any(|known| known == label) || label.strip_prefix(NODE_PREFIX) == Some(&self.request.name)
+    }
+
+    /// Whether the node may ever run the task, whatever its machine is doing now.
     pub fn accepts(&self, spec: &NewTask) -> bool {
+        let mut taints = self.request.taints.iter().filter(|taint| *taint != ON_BATTERY);
+
         (self.request.shell || spec.command.is_none())
-            && spec.runs_on.iter().all(|label| self.request.labels.contains(label))
+            && spec.runs_on.iter().all(|label| self.has(label))
+            && !spec.avoid.iter().any(|label| self.has(label))
+            && taints.all(|taint| spec.tolerates.contains(taint))
+    }
+
+    /// Whether the task can start now on the power the machine has.
+    pub fn powered(&self, spec: &NewTask) -> bool {
+        let named = |list: &[String]| list.iter().any(|name| name == ON_BATTERY);
+        let refused = named(&self.request.taints) && !named(&spec.tolerates);
+
+        self.request.on_battery != Some(true) || !(refused || named(&spec.avoid))
     }
 
     pub fn has_memory(&self, spec: &NewTask, load: Load) -> bool {
@@ -102,6 +119,6 @@ pub fn yields(agents: &HashMap<String, Agent>, loads: &HashMap<String, Load>, id
     agents.iter().filter(|(other, _)| *other != id).any(|(other, agent)| {
         let load = loads.get(other).copied().unwrap_or_default();
 
-        agent.accepts(spec) && agent.holds(spec, load) && agent.has_slot(load) && agent.relaxed(spec)
+        agent.accepts(spec) && agent.powered(spec) && agent.holds(spec, load) && agent.has_slot(load) && agent.relaxed(spec)
     })
 }
