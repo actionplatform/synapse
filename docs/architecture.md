@@ -6,7 +6,7 @@ Synapse has three roles that all ship in one binary, `synapse`:
 |---|---|---|
 | Server | `synapse server` | Holds the queue, modules, inputs, outputs and node registry. Serves the API and the browser worker page |
 | Agent | `synapse agent` | Runs on each machine. Pulls tasks, executes them in a sandbox, uploads results |
-| Client | `synapse submit`, `synapse nodes` | Submits jobs and inspects the cluster |
+| Client | `synapse submit`, `synapse workflow`, `synapse nodes` | Submits jobs and workflows and inspects the cluster |
 
 ## Data flow
 
@@ -48,6 +48,7 @@ An axum HTTP server that works on state held in memory and can save it in Postgr
 - **Modules**: WebAssembly binaries, keyed by their SHA-256.
 - **Tasks**: arguments, limits, input files, output files, status and attempt count.
 - **Reaper**: a background loop that runs every second, releases the tasks of lost nodes and deletes old jobs, unused modules and empty clusters.
+- **Workflow controller**: starts each stage of a [workflow](workflows.md#the-server-runs-the-workflow) when the stages it needs end, with no client connected.
 - **Reputation**: the compared results of each node key for each module, used to [validate results](scheduling-and-reliability.md#validating-results).
 - **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
 - **Live logs**: the last 64 KiB of output of each running command task, kept in memory only.
@@ -83,7 +84,7 @@ Shared request and response types plus a blocking HTTP client used by the agent 
 
 ### CLI (`apps/cli`)
 
-The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `revoke`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
+The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `workflows`, `cancel`, `revoke`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
 
 ## Design principles
 
@@ -102,8 +103,8 @@ stateDiagram-v2
     Pending --> Leased: agent claims (attempt n)
     Leased --> Done: complete (success)
     Leased --> Pending: result to be confirmed by another node (validated tasks)
-    Leased --> Pending: failed attempt or lost node (n < 3), after a wait
-    Leased --> Failed: failed attempt or lost node (n >= 3), in quarantine
+    Leased --> Pending: failed attempt or lost node with attempts left, after a wait
+    Leased --> Failed: failed attempt or lost node on the last attempt
     Failed --> Pending: POST /release
     Done --> [*]
     Failed --> [*]

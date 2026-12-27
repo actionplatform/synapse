@@ -53,7 +53,7 @@ Errors carry a short plain-text reason.
 | Heartbeat interval | 10 s | How often an agent renews its lease |
 | Usage interval | 5 s | How often an agent reports the use of its machine |
 | Long-poll wait | 25 s | Default wait for `/tasks/next` (server caps at 50 s) |
-| Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command |
+| Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command. `retries` changes both |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
 | Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register` |
 
@@ -166,6 +166,7 @@ Optional fields:
 | `env` | `{}` | Environment variables of the command |
 | `wait_for_node` | `false` | Queue the task even if no node can run it yet |
 | `validate` | `false` | [Compare the results](scheduling-and-reliability.md#validating-results) of different nodes. Not for commands |
+| `retries` | none | Attempts after the first one, 0 to 10. Without it a module gets 2 and a command none. A server of an earlier version drops the field |
 
 ### `PUT /v1/tasks/{id}/inputs/{name}`
 
@@ -177,7 +178,7 @@ Moves the task from `staging` to `pending` so agents can claim it. Returns `422`
 
 ### `POST /v1/tasks/{id}/release`
 
-Queues a [quarantined](scheduling-and-reliability.md#quarantine) task again, with 3 new attempts. Only for the cluster admin.
+Queues a [quarantined](scheduling-and-reliability.md#quarantine) task again, with a new set of attempts. Only for the cluster admin.
 
 | Status | Meaning |
 |---|---|
@@ -284,6 +285,47 @@ Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quar
 ### `GET /v1/jobs`
 
 Returns the 10 most recent jobs in the same format.
+
+## Workflows
+
+The server starts the stages of a workflow in order and saves their progress. All these routes take the admin token.
+
+### `POST /v1/workflows`
+
+Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment.md#limits) of the cluster. Response: `{"id": "wf-1767225600000"}`.
+
+| Field | Default | Description |
+|---|---|---|
+| `name` | required | Unique in the workflow. The job of the stage is `<workflow id>-<name>` |
+| `command` | required | Shell command |
+| `needs` | `[]` | Names of the stages that must end first |
+| `when` | `success` | Runs when all its needs succeeded (`success`), when one failed (`failure`) or in both cases (`always`). `never` skips it |
+| `optional` | `false` | A failure counts as a success for the workflow and for later stages |
+| `shards` | `1` | Tasks of the stage. Each gets `SYNAPSE_SHARD` and `SYNAPSE_SHARDS` |
+| `runs_on`, `image`, `shell`, `env`, `retries` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
+| `memory_mb`, `timeout_secs` | `0`, `3600` | Limits of each task |
+| `label`, `summary` | none | Text for people in place of the name and the command |
+| `groups`, `reports` | `[]`, `false` | Pass results and small outputs of a stage to later ones, in environment variables |
+
+A stage with a mistake, or that no connected node can run, is refused with `422` and its name.
+
+### `GET /v1/workflows`
+
+The 50 most recent, each with `id`, `status` (`running`, `done`, `failed` or `cancelled`), `created_ms`, `finished_ms`, `stages` and `settled`, the number of stages that ended.
+
+### `GET /v1/workflows/{id}`
+
+The same `id`, `status` and times, with `now` and the list of `stages`. Each has its `state` (`waiting`, `queued`, `running`, `done`, `failed`, `skipped` or `cancelled`), the `reason` it waits or failed, `job_id`, `shards`, `shards_done` and `shards_failed`.
+
+### `POST /v1/workflows/{id}/cancel`
+
+Removes the queued tasks, takes back the running ones and starts nothing else. An agent learns it from the `409` of its next heartbeat and kills the command.
+
+| Status | Meaning |
+|---|---|
+| `200` | Cancelled |
+| `404` | Unknown workflow |
+| `409` | The workflow already ended |
 
 ## Job history
 

@@ -1,5 +1,6 @@
 mod address;
 mod auth;
+mod controller;
 mod database;
 mod history;
 mod journal;
@@ -9,6 +10,7 @@ mod rate;
 mod store;
 mod usage;
 mod worker;
+mod workflow;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -180,6 +182,9 @@ pub async fn serve_until(
         .route("/v1/tasks/{id}/outputs/{name}", put(put_output).get(get_output))
         .route("/v1/tasks/{id}/log", post(append_log).get(get_log))
         .route("/v1/tasks/{id}/complete", post(complete))
+        .route("/v1/workflows", post(controller::create).get(controller::list))
+        .route("/v1/workflows/{id}", get(controller::read))
+        .route("/v1/workflows/{id}/cancel", post(controller::cancel))
         .route("/v1/jobs", get(jobs))
         .route("/v1/jobs/{id}", get(job))
         .route("/v1/history", get(history_jobs))
@@ -302,8 +307,14 @@ async fn revoke(
 ) -> Result<StatusCode, Denied> {
     let key = app.registry.revoke(&caller.cluster, &prefix)?;
 
-    if let Some(cluster) = app.lock().get_mut(&caller.cluster) {
-        cluster.expel(&key);
+    {
+        let mut store = app.lock();
+
+        if let Some(cluster) = store.get_mut(&caller.cluster) {
+            cluster.expel(&key, app.limits.retry_delay);
+        }
+
+        store.advance(&caller.cluster);
     }
 
     app.journal.saved().await?;
@@ -722,6 +733,7 @@ async fn complete(
         cluster.record_task(id);
         cluster.recount();
         cluster.notify.notify_waiters();
+        store.advance(&caller.cluster);
     }
 
     app.journal.saved().await?;

@@ -1,6 +1,6 @@
 # CLI reference
 
-The `synapse` binary has eleven subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
+The `synapse` binary has these subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
 
 ## Common options
 
@@ -80,12 +80,25 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 |---|---|---|
 | `--timeout-secs` | `3600` | The process tree is killed after this time |
 | `--shell` | `sh` | `cmd` sends the command to the command interpreter of a Windows agent |
+| `--retries` | `0` | Attempts after a failed one, or after one lost with its node. At most 10 |
 
-The command runs through `sh -c` on every system, in a temporary directory that is deleted afterwards. A failed command is not retried. The command prints the output when the task finishes; while it runs, the output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
+The command runs through `sh -c` on every system, in a temporary directory that is deleted afterwards. A failed command is not retried without `--retries`. The command prints the output when the task finishes; while it runs, the output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 
 ## `synapse workflow <file>`
 
-Runs the jobs of a YAML file on agents started with `--allow-shell`. See [Workflows](workflows.md).
+Sends the jobs of a YAML file to the server, which runs them on agents started with `--allow-shell`, and follows them until the last one ends. See [Workflows](workflows.md).
+
+| Option | Description |
+|---|---|
+| `--detach` | Print the id of the workflow and return |
+
+## `synapse workflows [id]`
+
+Lists the 50 most recent workflows. With an id, shows the jobs of that workflow, their state and why they wait or failed.
+
+## `synapse cancel <id>`
+
+Stops a workflow: the commands that are running are killed and the other jobs never start.
 
 ## `synapse revoke <key>`
 
@@ -97,7 +110,7 @@ synapse revoke --token "$ADMIN" 3f9a1c2b
 
 ## `synapse release <task id>`
 
-Queues a [quarantined](scheduling-and-reliability.md#quarantine) task again, with 3 new attempts. `synapse submit` prints the ids of the quarantined tasks of its job.
+Queues a [quarantined](scheduling-and-reliability.md#quarantine) task again, with a new set of attempts. `synapse submit` prints the ids of the quarantined tasks of its job.
 
 ```bash
 synapse release --token "$ADMIN" 7
@@ -135,6 +148,7 @@ synapse submit --module image-resize.wasm --input ./imgs --out ./resized --batch
 | `--args` | `image-resize /in /out 256` | Command line given to the module, split on whitespace |
 | `--memory-mb` | `512` | Memory limit per task. Refused when no node has that much |
 | `--validate` | off | Run each task on more nodes until two [return the same result](scheduling-and-reliability.md#validating-results) |
+| `--retries` | `2` | Attempts of each task after the first one. At most 10 |
 | `--timeout-secs` | `300` | Wall-clock limit per task |
 
 Behaviour:

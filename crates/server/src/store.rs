@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, Reputation, TaskInfo, LEASE_SECS};
+use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, Reputation, TaskInfo, LEASE_SECS, MAX_RETRIES};
 use tokio::sync::Notify;
 
 use crate::history::{self, millis, Jobs, TaskPage, TaskQuery};
@@ -15,8 +15,9 @@ use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits};
 use crate::live::LiveLog;
 use crate::usage::Meter;
+use crate::workflow::Workflow;
 
-pub const MAX_ATTEMPTS: u32 = 3;
+const MODULE_RETRIES: u32 = 2;
 pub const QUORUM: usize = 2;
 pub const MAX_RESULTS: usize = 3;
 pub const TRUSTED: u64 = 10;
@@ -27,7 +28,7 @@ const ITEM_BYTES: u64 = 1024;
 const TEXT_BYTES: u64 = 64;
 const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
-const KEEP_FINISHED: Duration = Duration::from_secs(600);
+pub const KEEP_FINISHED: Duration = Duration::from_secs(600);
 const SETTLE: Duration = Duration::from_secs(60);
 
 const NO_NODE: Denied = (
@@ -43,7 +44,7 @@ const NO_MEMORY: Denied = (
     "no node of this cluster has the memory this task asks for",
 );
 
-fn idle(since: SystemTime) -> Duration {
+pub fn idle(since: SystemTime) -> Duration {
     since.elapsed().unwrap_or_default()
 }
 
@@ -119,6 +120,11 @@ fn spec_size(spec: &NewTask, sent: u64) -> u64 {
     sent + TEXT_BYTES * texts as u64
 }
 
+/// The attempts a task gets when it is sent, and again each time it is released.
+fn budget(spec: &NewTask) -> u32 {
+    1 + spec.retries.unwrap_or(if spec.command.is_some() { 0 } else { MODULE_RETRIES })
+}
+
 pub struct SavedTask {
     pub spec: String,
     pub status: String,
@@ -159,7 +165,7 @@ impl Task {
     fn new(spec: NewTask, sent: u64) -> Self {
         Self {
             spec_bytes: spec_size(&spec, sent),
-            max_attempts: if spec.command.is_some() { 1 } else { MAX_ATTEMPTS },
+            max_attempts: budget(&spec),
             retry_at: None,
             quarantined: false,
             votes: Vec::new(),
@@ -181,6 +187,10 @@ impl Task {
 
     pub fn finished(&self) -> bool {
         matches!(self.status, Status::Done | Status::Failed)
+    }
+
+    pub fn failed(&self) -> bool {
+        matches!(self.status, Status::Failed)
     }
 
     pub fn set(&mut self, status: Status) {
@@ -207,13 +217,13 @@ impl Task {
     /// Ends an attempt without a result. The task waits for the next one, or is set aside after the last.
     pub fn fail(&mut self, delay: Duration) {
         if self.last_attempt() {
-            self.quarantined = self.spec.command.is_none();
+            self.quarantined = self.spec.command.is_none() || self.max_attempts > 1;
             self.set(Status::Failed);
 
             return;
         }
 
-        let failures = (self.attempts + MAX_ATTEMPTS).saturating_sub(self.max_attempts);
+        let failures = (self.attempts + budget(&self.spec)).saturating_sub(self.max_attempts);
 
         self.requeue(backoff(delay, failures));
     }
@@ -293,8 +303,8 @@ struct Module {
 
 #[derive(Default)]
 pub struct Cluster {
-    id: String,
-    journal: Journal,
+    pub id: String,
+    pub journal: Journal,
     next_task: u64,
     next_agent: u64,
     pub tasks: BTreeMap<u64, Task>,
@@ -305,6 +315,7 @@ pub struct Cluster {
     pub bytes: u64,
     pub notify: Arc<Notify>,
     pub jobs: Jobs,
+    pub workflows: HashMap<String, Workflow>,
 }
 
 impl Cluster {
@@ -331,11 +342,13 @@ impl Cluster {
     pub fn record_task(&mut self, id: u64) {
         self.count(id);
 
-        let Some(task) = self.tasks.get(&id) else {
-            return;
-        };
+        if self.tasks.contains_key(&id) {
+            self.journal.record(|| Change::Together(self.task_change(id).into_iter().collect()));
+        }
+    }
 
-        self.journal.record(|| Change::Task {
+    pub fn task_change(&self, id: u64) -> Option<Change> {
+        self.tasks.get(&id).map(|task| Change::Task {
             cluster: self.id.clone(),
             id,
             status: task.status.label(),
@@ -349,7 +362,40 @@ impl Cluster {
             outcome: task.outcome.clone(),
             changed: task.changed,
             started: task.started,
-        });
+        })
+    }
+
+    pub fn new_task_change(&self, id: u64) -> Option<Change> {
+        self.tasks.get(&id).map(|task| Change::NewTask {
+            cluster: self.id.clone(),
+            id,
+            job: task.spec.job_id.clone(),
+            spec: serde_json::to_string(&task.spec).unwrap_or_default(),
+            status: task.status.label(),
+            max_attempts: task.max_attempts,
+            changed: task.changed,
+        })
+    }
+
+    /// Ends the open tasks of a job. An agent that still runs one loses its lease.
+    pub fn cancel_job(&mut self, job: &str) -> Vec<u64> {
+        let ids: Vec<u64> = self.jobs.get(job).map_or_else(Vec::new, |stat| stat.tasks.iter().copied().collect());
+        let mut cancelled = Vec::new();
+
+        for id in ids {
+            let Some(task) = self.tasks.get_mut(&id).filter(|task| !task.finished()) else {
+                continue;
+            };
+
+            task.outcome = Some("cancelled".into());
+            task.retry_at = None;
+            task.set(Status::Failed);
+
+            self.count(id);
+            cancelled.push(id);
+        }
+
+        cancelled
     }
 
     pub fn record_file(&self, task: u64, direction: &'static str, name: &str, bytes: &Bytes) {
@@ -382,7 +428,9 @@ impl Cluster {
     pub fn recount(&mut self) {
         let modules: u64 = self.modules.values().map(|module| ITEM_BYTES + module.bytes.len() as u64).sum();
 
-        self.bytes = modules + self.tasks.values().map(Task::size).sum::<u64>();
+        let workflows: u64 = self.workflows.values().map(|workflow| ITEM_BYTES + workflow.size()).sum();
+
+        self.bytes = modules + workflows + self.tasks.values().map(Task::size).sum::<u64>();
     }
 
     pub fn running(&self, agent_id: &str) -> usize {
@@ -547,7 +595,7 @@ impl Cluster {
 
     /// Refuses a task that no known node can run. A cluster without nodes accepts any task, and so does one
     /// restored a moment ago, because its nodes are still coming back.
-    fn place(&self, spec: &NewTask) -> Result<(), Denied> {
+    pub fn place(&self, spec: &NewTask) -> Result<(), Denied> {
         if spec.wait_for_node || self.settling() || self.agents.is_empty() {
             return Ok(());
         }
@@ -571,8 +619,8 @@ impl Cluster {
         Ok(())
     }
 
-    /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and fails the tasks it holds.
-    pub fn expel(&mut self, key: &str) {
+    /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and ends the attempts it holds.
+    pub fn expel(&mut self, key: &str, delay: Duration) {
         let gone: Vec<String> = self
             .agents
             .iter()
@@ -585,7 +633,13 @@ impl Cluster {
         for (id, task) in &mut self.tasks {
             if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
                 task.outcome = Some("node revoked".into());
-                task.set(Status::Failed);
+
+                if task.spec.retries.is_some() {
+                    task.fail(delay);
+                } else {
+                    task.set(Status::Failed);
+                }
+
                 changed.push(*id);
             } else if !task.finished() && task.voted(key) {
                 task.votes.retain(|vote| vote.node != key);
@@ -642,6 +696,29 @@ impl Cluster {
         true
     }
 
+    pub fn drop_finished_workflow(&mut self, age: Duration) -> bool {
+        let oldest = self
+            .workflows
+            .iter()
+            .filter(|(_, workflow)| workflow.finished() && idle(workflow.changed) >= age)
+            .min_by_key(|(_, workflow)| workflow.changed)
+            .map(|(id, _)| id.clone());
+
+        let Some(id) = oldest else {
+            return false;
+        };
+
+        self.workflows.remove(&id);
+        self.recount();
+
+        self.journal.record(|| Change::DropWorkflow {
+            cluster: self.id.clone(),
+            id,
+        });
+
+        true
+    }
+
     fn drop_unused_module(&mut self, age: Duration) -> bool {
         let used: HashSet<&str> = self
             .tasks
@@ -674,7 +751,7 @@ impl Cluster {
     }
 
     fn release(&mut self, age: Duration) -> bool {
-        self.drop_finished_job(age) || self.drop_unused_module(age)
+        self.drop_finished_job(age) || self.drop_finished_workflow(age) || self.drop_unused_module(age)
     }
 
     /// Queues a quarantined task again, with a new set of attempts.
@@ -685,7 +762,7 @@ impl Cluster {
 
         task.quarantined = false;
         task.votes = Vec::new();
-        task.max_attempts = task.attempts + MAX_ATTEMPTS;
+        task.max_attempts = task.attempts + budget(&task.spec);
         task.requeue(Duration::ZERO);
 
         self.record_task(id);
@@ -757,7 +834,7 @@ impl Cluster {
     }
 
     fn empty(&self) -> bool {
-        self.tasks.is_empty() && self.agents.is_empty() && self.modules.is_empty()
+        self.tasks.is_empty() && self.agents.is_empty() && self.modules.is_empty() && self.workflows.is_empty()
     }
 
     pub fn job_info(&self, id: &str) -> JobInfo {
@@ -872,7 +949,7 @@ impl Store {
         }
     }
 
-    fn open(&mut self, id: &str) -> &mut Cluster {
+    pub fn open(&mut self, id: &str) -> &mut Cluster {
         self.clusters
             .entry(id.to_string())
             .or_insert_with(|| Cluster::new(id, &self.journal))
@@ -914,7 +991,10 @@ impl Store {
         };
 
         task.attempts = saved.attempts;
-        task.max_attempts = if task.spec.command.is_some() { 1 } else { saved.max_attempts };
+        task.max_attempts = match (&task.spec.command, task.spec.retries) {
+            (Some(_), None) => 1,
+            _ => saved.max_attempts,
+        };
         task.retry_at = saved.retry_at;
         task.quarantined = saved.quarantined;
         task.votes = serde_json::from_str(&saved.votes).unwrap_or_default();
@@ -973,6 +1053,21 @@ impl Store {
             }
 
             cluster.recount();
+        }
+
+        self.advance_all();
+    }
+
+    fn advance_all(&mut self) {
+        let open: Vec<String> = self
+            .clusters
+            .iter()
+            .filter(|(_, cluster)| cluster.workflows.values().any(|workflow| !workflow.finished()))
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        for id in open {
+            self.advance(&id);
         }
     }
 
@@ -1087,6 +1182,10 @@ impl Store {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, "only WebAssembly tasks can be validated"));
         }
 
+        if spec.retries.is_some_and(|retries| retries > MAX_RETRIES) {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, "a task can have at most 10 retries"));
+        }
+
         if spec.command.is_none() && !self.get_mut(id).is_some_and(|cluster| cluster.use_module(&spec.module_sha)) {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded"));
         }
@@ -1095,57 +1194,88 @@ impl Store {
             cluster.place(&spec)?;
         }
 
+        self.make_place(id, &spec.job_id, 1)?;
+        self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes))?;
+
+        let task_id = self.insert_task(id, Task::new(spec, spec_bytes));
+        let cluster = self.open(id);
+
+        cluster.journal.record(|| Change::Together(cluster.new_task_change(task_id).into_iter().collect()));
+        cluster.recount();
+
+        Ok(task_id)
+    }
+
+    /// Queues tasks of one job that need no input: all of them, or none. The caller records them.
+    pub fn queue_all(&mut self, id: &str, specs: Vec<NewTask>, bytes: u64) -> Result<Vec<u64>, Denied> {
+        let Some(first) = specs.first() else {
+            return Ok(Vec::new());
+        };
+
+        self.make_place(id, &first.job_id, specs.len())?;
+        self.make_room(id, (ITEM_BYTES + spec_size(first, bytes)).saturating_mul(specs.len() as u64))?;
+
+        let ids = specs
+            .into_iter()
+            .map(|spec| {
+                let mut task = Task::new(spec, bytes);
+
+                task.set(Status::Pending);
+
+                self.insert_task(id, task)
+            })
+            .collect();
+
+        self.open(id).recount();
+
+        Ok(ids)
+    }
+
+    fn insert_task(&mut self, id: &str, task: Task) -> u64 {
+        let cluster = self.open(id);
+
+        cluster.next_task += 1;
+
+        let task_id = cluster.next_task;
+
+        cluster.jobs.add(&task.spec.job_id, task_id, millis(task.changed));
+        cluster.tasks.insert(task_id, task);
+        cluster.count(task_id);
+
+        task_id
+    }
+
+    /// Deletes old jobs until `count` more tasks of `job` stay within the limits.
+    fn make_place(&mut self, id: &str, job: &str, count: usize) -> Result<(), Denied> {
         loop {
             let (jobs, tasks) = self.get(id).map_or((0, 0), |cluster| {
-                let jobs = &cluster.jobs;
-                let new = !jobs.contains(&spec.job_id);
+                let new = !cluster.jobs.contains(job);
 
-                (jobs.len() + usize::from(new), cluster.tasks.len() + 1)
+                (cluster.jobs.len() + usize::from(new), cluster.tasks.len() + count)
             });
 
             let full = if jobs > self.limits.cluster_jobs {
                 "this cluster has reached its job limit"
             } else if tasks > self.limits.cluster_tasks {
                 "this cluster has reached its task limit"
-            } else if self.total(|cluster| cluster.tasks.len()) >= self.limits.total_tasks {
+            } else if self.total(|cluster| cluster.tasks.len()) + count > self.limits.total_tasks {
                 "this server has reached its task limit, try again later"
             } else {
-                break;
+                return Ok(());
             };
 
             if !self.get_mut(id).is_some_and(|cluster| cluster.drop_finished_job(KEEP_FINISHED)) {
                 return Err((StatusCode::TOO_MANY_REQUESTS, full));
             }
         }
-
-        self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes))?;
-
-        let cluster = self.open(id);
-        cluster.next_task += 1;
-
-        let task_id = cluster.next_task;
-        let task = Task::new(spec, spec_bytes);
-
-        cluster.journal.record(|| Change::NewTask {
-            cluster: id.to_string(),
-            id: task_id,
-            job: task.spec.job_id.clone(),
-            spec: serde_json::to_string(&task.spec).unwrap_or_default(),
-            changed: task.changed,
-        });
-
-        cluster.jobs.add(&task.spec.job_id, task_id, millis(task.changed));
-        cluster.tasks.insert(task_id, task);
-        cluster.count(task_id);
-        cluster.recount();
-
-        Ok(task_id)
     }
 
     pub fn reap(&mut self) {
         for cluster in self.clusters.values_mut() {
             cluster.reap(&self.limits);
         }
+
+        self.advance_all();
 
         self.clusters.retain(|id, cluster| {
             if cluster.empty() {
@@ -1205,6 +1335,7 @@ mod tests {
             env: Default::default(),
             wait_for_node: false,
             validate: false,
+            retries: None,
         };
         let id = store.create_task("c", spec, 0).unwrap();
         let task = task(store, id);
@@ -1296,7 +1427,7 @@ mod tests {
         let node = join(&mut store, NODE);
         let id = queue(&mut store, None);
 
-        for _ in 0..MAX_ATTEMPTS {
+        for _ in 0..=MODULE_RETRIES {
             skip_wait(&mut store, id);
             claim(&mut store, &node).unwrap();
             silence(&mut store, id, Duration::from_secs(31));
@@ -1335,6 +1466,32 @@ mod tests {
     }
 
     #[test]
+    fn a_command_with_retries_moves_to_another_node_and_ends_in_quarantine() {
+        let mut store = store();
+        let node = join(&mut store, NODE);
+        let other = join(&mut store, "other");
+        let id = queue(&mut store, Some("true"));
+
+        task(&mut store, id).spec.retries = Some(1);
+        task(&mut store, id).max_attempts = 2;
+
+        claim(&mut store, &node).unwrap();
+        silence(&mut store, id, Duration::from_secs(31));
+
+        assert!(matches!(task(&mut store, id).status, Status::Pending));
+
+        skip_wait(&mut store, id);
+
+        assert_eq!(claim(&mut store, &other).unwrap().attempt_id, 2);
+
+        store.get_mut("c").unwrap().expel("other", Duration::ZERO);
+
+        assert!(task(&mut store, id).quarantined);
+        assert!(store.get_mut("c").unwrap().free(id));
+        assert_eq!(task(&mut store, id).max_attempts, 4);
+    }
+
+    #[test]
     fn a_trusted_node_is_checked_less_often_as_its_record_grows() {
         let checks = |valid| (0..5000).filter(|_| !spared(valid)).count();
 
@@ -1367,7 +1524,7 @@ mod tests {
 
         assert!(matches!(task(&mut store, id).status, Status::Pending));
 
-        store.get_mut("c").unwrap().expel("third");
+        store.get_mut("c").unwrap().expel("third", Duration::ZERO);
         store.reap();
 
         assert!(task(&mut store, id).quarantined);

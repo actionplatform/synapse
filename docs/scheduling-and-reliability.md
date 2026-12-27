@@ -51,15 +51,22 @@ This is how a machine that crashes, loses power or drops off the network gets it
 
 ## Attempts and retries
 
-Each claim increments the task's attempt counter. A task gets at most **3 attempts**.
+Each claim increments the task's attempt counter. A task that fails, or that is lost with its node, runs again until its attempts are used. How many it gets depends on `retries`:
+
+| Task | Without `retries` | With `retries: n` |
+|---|---|---|
+| WebAssembly module | 3 attempts | 1 + n attempts |
+| Shell or Docker command | 1 attempt, so nothing runs twice unless you ask | 1 + n attempts |
+
+Set it with `retries` in a [workflow](workflows.md), `--retries` in `synapse run` and `synapse submit`, or the `retries` field of [`POST /v1/tasks`](protocol-api.md#post-v1tasks). The most is 10.
 
 | Event | Result |
 |---|---|
 | Agent reports `completed: true` | Task is `done` |
-| Agent reports a failure or is lost, and attempts < 3 | Task returns to `pending` and waits before the next attempt |
-| Agent reports a failure or is lost, and attempts = 3 | Task is `failed`, in quarantine |
+| Agent reports a failure or is lost, and attempts are left | Task returns to `pending` and waits before the next attempt |
+| Agent reports a failure or is lost on the last attempt | Task is `failed`, in quarantine |
 
-A shell command gets a single attempt and never goes to quarantine. A failed task keeps the last outcome message so you can see why.
+A command without `retries` fails at once and never goes to quarantine. The output of a failed attempt is deleted when the task runs again. When a node is revoked, a task with `retries` goes to another node and any other task fails. A failed task keeps the last outcome message so you can see why.
 
 ### Wait between attempts
 
@@ -67,11 +74,11 @@ After a failure the task is not offered to any node for a while. The wait starts
 
 ### Quarantine
 
-A WebAssembly task that used all its attempts, whether it failed or took its nodes down with it, is set aside:
+A task that used all its attempts, whether it failed or took its nodes down with it, is set aside:
 
 - Its status is `failed`, with `quarantined` set to `true`. No node gets it again.
 - It keeps its inputs and its module, so it can run again without being sent again.
-- `synapse release <task id>` queues it once more, with 3 new attempts. Attempt numbers continue from where they stopped.
+- `synapse release <task id>` queues it once more, with a new set of attempts. Attempt numbers continue from where they stopped.
 
 It is deleted with its job, like any finished task.
 
@@ -148,11 +155,11 @@ Agents get `404` on their next poll, register again and continue. What happens t
 
 **In [PostgreSQL](deployment.md#keeping-the-state-in-postgresql):** jobs, modules, inputs and results are loaded back. A task that was running loses its lease, as if the lease had expired:
 
-- It returns to `pending`, without a wait, and its partial outputs are deleted. The interrupted attempt counts towards the 3 attempts.
+- It returns to `pending`, without a wait, and its partial outputs are deleted. The interrupted attempt counts.
 - If that was the last attempt, it is `failed`, in quarantine.
-- A shell command gets a single attempt, so an interrupted one is `failed` and never runs twice.
+- A command without `retries` gets a single attempt, so an interrupted one is `failed` and never runs twice.
 
-Quarantined tasks, the waits of tasks that failed, results that wait for confirmation and the reputation of nodes continue as they were.
+Workflows continue from the stage where they were. Quarantined tasks, the waits of tasks that failed, results that wait for confirmation and the reputation of nodes continue as they were.
 
 An agent that was still working on the interrupted attempt gets `403` or `409` and drops its result.
 
@@ -165,7 +172,7 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 | Browser page closed mid-task | Same as a killed agent. A page that is only hidden finishes its tasks and takes no new ones |
 | Agent loses network briefly | Heartbeats fail but the task keeps running, and the native agent repeats an upload or a result that did not arrive. If the network returns before the grace window ends, nothing is lost. After that the task may run twice, and only the attempt that holds the lease can finish it |
 | Task exceeds fuel, memory or time | The sandbox stops it, the agent reports the failure, the task is retried |
-| Module that always fails, or that takes its nodes down | Fails 3 times, then the task is `failed`, in quarantine. The rest of the job continues |
+| Module that always fails, or that takes its nodes down | Fails on every attempt, 3 by default, then the task is `failed`, in quarantine. The rest of the job continues |
 | Server unreachable from an agent | The agent logs the error and retries; registration retries use exponential backoff from 1 s to 15 s |
 | Node that returns a wrong result | Accepted, unless the task is [validated](#validating-results) |
 | Unknown task or stale attempt | The server answers `404` or `409` and the agent drops the result |
@@ -174,4 +181,4 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 
 - Skipping the retries of a failure that will repeat, such as an invalid module
 - A heartbeat interval that grows with the size of the cluster
-- Automatic cancellation of a running task when its lease is lost (the browser worker does it, the native agent does not)
+- Stopping a WebAssembly module on a native agent when its lease is lost. Commands and the browser worker stop

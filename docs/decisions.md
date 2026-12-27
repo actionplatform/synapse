@@ -58,7 +58,7 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 ## Leases decide who can finish a task
 
-**Chosen:** a task is leased for 30 s and renewed by heartbeats. A node that stays silent for 30 s more loses the task, which returns to the queue after a wait, up to 3 attempts. Only the agent and attempt that hold the lease can send results; others receive `409`.
+**Chosen:** a task is leased for 30 s and renewed by heartbeats. A node that stays silent for 30 s more loses the task, which returns to the queue after a wait, until its attempts are used. Only the agent and attempt that hold the lease can send results; others receive `409`.
 
 **Why:** machines vanish without notice. Lease expiry detects loss without trusting node state, and an agent that lost its lease cannot change the result.
 
@@ -71,6 +71,14 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 **Why:** a task keeps a single lease, so placement, retries and limits work as for any other task. Digests take no storage, and equal digests mean that the last files are the right ones. A node is never told that it is being checked.
 
 **Cost:** one validated task takes at least twice as long. A job of many tasks loses only the extra work, because the nodes stay busy with other tasks.
+
+## The server drives workflows
+
+**Chosen:** a client sends the whole workflow once. The server starts the stages, applies failures and skips, and saves the progress with the rest of its state.
+
+**Why:** a client that drives the stages stops them when a tab closes or a laptop sleeps. In the server, a finished task and the stages it starts are one change, so a restart cannot lose or repeat a stage.
+
+**Cost:** the server knows the dependencies between jobs, and a client needs a server that has these routes.
 
 ## State in memory, saved in PostgreSQL when asked
 

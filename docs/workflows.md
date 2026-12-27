@@ -27,6 +27,10 @@ jobs:
 synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 ```
 
+[The server runs the workflow](#the-server-runs-the-workflow): you can stop the command, and it goes on.
+
+The **Workflows** page of the dashboard also runs [GitHub Actions workflows and Jenkinsfiles](#github-actions-and-jenkins).
+
 ## Fields
 
 | Field | Default | Description |
@@ -39,6 +43,26 @@ synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 | `memory` | none | Memory the job needs, `512m` or `8g`. Only agents with that much free run it; with `image` it is also the container limit |
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
+| `retries` | `0` | Times each shard runs again after a failure or a lost node, at most 10. See [Retries](#retries) |
+
+## The server runs the workflow
+
+The CLI sends the whole file once. The server starts each job when the ones it needs succeed, skips it when one of them fails, and keeps going until the last one ends, with nobody connected.
+
+```bash
+synapse workflow --detach ci.yml   # prints the id and returns
+synapse workflows                  # the recent ones
+synapse workflows wf-1767225600000 # the jobs of one
+synapse cancel wf-1767225600000    # stops it
+```
+
+- Without `--detach` the command follows the workflow. `Ctrl+C` stops only the command.
+- **Cancel** kills the commands that are running, within about 10 seconds, and starts nothing else.
+- A server [with PostgreSQL](deployment.md#keeping-the-state-in-postgresql) continues its workflows after a restart. A job that was running at that moment is a lost attempt: it runs again only if it has [`retries`](#retries) left. Without PostgreSQL the workflows are lost.
+- A job that finds the queue full waits and starts later. A job that no node can run is refused when you send the workflow, unless no node is connected: then it waits for the first one.
+- A finished workflow is kept as long as its [jobs](deployment.md#limits). Releasing a task from quarantine does not start the jobs that were skipped because of it.
+
+This needs a server newer than 0.6.0. Commands of earlier versions still work with it, but they send the jobs one by one and must stay open, and so does the **Workflows** page of the dashboard.
 
 ## Containers and shards
 
@@ -53,6 +77,20 @@ jobs:
 ```
 
 With `image` a job uses the same tools on Windows, macOS and Linux.
+
+## Retries
+
+```yaml
+jobs:
+  deploy:
+    retries: 2
+    steps:
+      - run: ./deploy.sh
+```
+
+Without `retries` a job runs once, so nothing is repeated unless you ask. With it, a shard that fails, times out or is lost with its node runs again, on any node that can take it, after a [wait](scheduling-and-reliability.md#wait-between-attempts) that grows. The jobs that need it start only when it succeeds. Ask for retries only when the steps can safely run twice.
+
+The server must be newer than 0.6.0: an older one drops the field, and the job runs once.
 
 ## One workflow on every system
 
@@ -91,9 +129,82 @@ The server must be 0.5.1 or newer: an older one drops the field, and the job run
 
 Every agent has its operating system as a label (`windows`, `linux`, `macos`). An agent with `--allow-shell` also gets `docker` when `docker version` works. Add your own with `--label`, repeatable.
 
+## GitHub Actions and Jenkins
+
+The **Workflows** page of the dashboard reads a GitHub Actions workflow or a declarative Jenkinsfile and runs it on your nodes. Paste it or press **Open file**: the page recognizes the format. `synapse workflow` in the CLI reads only the format above.
+
+Fill in **Source**: the repository, as `owner/name` or a Git URL, and the branch, tag or commit. Nodes clone it with the Git access they already have.
+
+**Before you run** lists three things, and nothing is left out without being in this list:
+
+| List | Meaning |
+|---|---|
+| Not supported, left out | Steps or jobs that will not run. The button stays off until you accept them |
+| Works differently | What runs with another behavior |
+| Downloaded and run on your nodes | The actions, tools and container images of other people. Read [Security](security.md#actions-of-other-people) |
+
+The page sends the jobs, so keep the tab open until they finish.
+
+### What a node needs
+
+| For | The node must have |
+|---|---|
+| Any pipeline | An agent started with `--allow-shell` |
+| Checkout and actions | `git`. On Windows install [Git for Windows](https://git-scm.com/download/win): it also brings the real `bash` that `bash` steps use |
+| `setup-python`, `setup-node`, JavaScript actions | `curl`, which Windows 10 and macOS already have, and access to the internet |
+| `container`, `services`, Docker actions, Docker agents | Docker, so the agent has the label `docker` |
+| Everything else a step calls | The program, installed. The images of GitHub bring hundreds of tools that your nodes do not have |
+
+### GitHub Actions
+
+| Feature | Support |
+|---|---|
+| `jobs`, `needs`, `if`, `outputs`, `timeout-minutes`, `continue-on-error` | Yes |
+| `strategy.matrix` with `include` and `exclude` | Yes. A matrix made from the outputs of another job is not. A failure does not stop the other jobs, and `max-parallel` has no effect |
+| `env` and `defaults` | Yes, on the workflow, the job and the step |
+| Expressions | All operators, `contains`, `startsWith`, `endsWith`, `format`, `join`, `toJSON`, `fromJSON`, `hashFiles`, `success`, `failure`, `always` and `cancelled`, with the contexts `github`, `env`, `matrix`, `strategy`, `inputs`, `needs`, `steps`, `job` and `runner` |
+| `run` with `shell` and `working-directory` | `bash`, `sh`, `pwsh`, `powershell`, `cmd`, `python` and `command {0}` |
+| `GITHUB_ENV`, `GITHUB_OUTPUT`, `GITHUB_PATH`, `GITHUB_STATE`, `GITHUB_STEP_SUMMARY` | Yes. The summary is printed at the end of the log |
+| `runs-on` | `ubuntu-*` is any node, `windows-*` a Windows node and `macos-*` a macOS node. Other names are labels of your agents. A job that uses `sudo` or a Linux package manager goes to a Linux node, and one that calls `docker` to a node with Docker |
+| `container` and `services` | The image and `env` of a container; the image, `env`, `ports`, `volumes` and `options` of services. Not both in one job |
+| `actions/checkout` | Yes, with submodules, `ref`, `path`, `repository` and `fetch-depth` |
+| `actions/setup-python`, `actions/setup-node` | Yes, without the caches and registries |
+| `actions/cache` | Does nothing: no cache is kept between runs |
+| Other JavaScript, composite and Docker actions | They run for real, at the ref written in the file, with their inputs, state and `post` steps |
+| Actions and reusable workflows of the repository (`./`) | Yes, when the repository is public on GitHub |
+| `workflow_dispatch` inputs | Yes, as fields in **Source** |
+| `actions/upload-artifact`, `actions/download-artifact` | No: files do not pass between jobs |
+| CodeQL, Pages, attestations, dependency review | No: they need services of GitHub |
+
+`secrets`, `vars` and `github.token` are empty, `github.event_name` is `workflow_dispatch`, and other fields of `github.event` are empty. An action that needs a token of GitHub fails. `permissions`, `concurrency` and the rules of an `environment` have no effect.
+
+### Jenkins
+
+Only declarative pipelines, the ones with `pipeline { }` at the top. **Scripted Jenkinsfiles, with `node { }` at the top, are not supported**, and neither is Groovy code inside `script { }` beyond what this table names.
+
+| Feature | Support |
+|---|---|
+| `agent` | `any`, `none`, `label`, `node` and `docker` with an image. A label with `\|\|` and `dockerfile` are not |
+| `stages`, `parallel`, `matrix` with `excludes` | Yes. Stages that share an agent run in one directory on one node. Stages with their own agent become separate jobs, in a new directory |
+| `environment`, `parameters` | Yes. `credentials()` is not |
+| `when` | `branch`, `environment`, `equals`, `not`, `allOf`, `anyOf` and simple `expression` |
+| `post` | `always`, `success`, `failure`, `unsuccessful` and `cleanup` |
+| `sh`, `bat`, `powershell`, `pwsh` | Yes, without `returnStdout` and `returnStatus`. `bat` and `powershell` need a Windows node |
+| `echo`, `checkout scm`, `git`, `dir`, `withEnv`, `retry`, `catchError`, `warnError`, `error`, `sleep`, `writeFile`, `deleteDir`, `cleanWs`, `if` | Yes |
+| `timeout`, `lock`, `timestamps` | The steps inside run, without the limit or the lock |
+| `tools` | Installs nothing: the node must have the tools |
+| `input`, `junit`, `archiveArtifacts`, `stash`, `withCredentials`, shared libraries and steps of plugins | No |
+
+### Limits of translated pipelines
+
+- A workflow becomes at most 256 jobs, and a server keeps 100 jobs of a cluster by default. For a larger matrix raise [`--max-cluster-jobs`](deployment.md#limits).
+- Each job starts in a new directory, with its own home directory, that is deleted afterwards. Python, Node.js and uv stay in `~/.synapse/tools` on the node, so the next run does not download them.
+- A job that is killed at its time limit can leave its service containers running. Remove them with `docker rm -f`.
+- `cmd` and `bat` steps work with any version of the server.
+
 ## Limits
 
-- The CLI drives the workflow. If you stop it, queued jobs stay on the server and later jobs are not sent.
+- A workflow has at most as many jobs as the server keeps for a cluster, 100 by default. See [`--max-cluster-jobs`](deployment.md#limits).
 - Each job starts in an empty temporary directory that is deleted afterwards. Files do not pass between jobs.
 - The CLI prints logs when a job finishes. While a task runs, its output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
-- A failed job is not retried, and jobs that need it are skipped.
+- A failed job is not retried without `retries`, and jobs that need it are skipped.

@@ -17,6 +17,8 @@ interface Props {
 }
 
 export const WorkflowStage = memo(function WorkflowStage({ name, stage, state, job, x, y, width, height }: Props) {
+  const title = stage.label ?? name;
+
   const details = [
     stage.needs.length ? `After ${stage.needs.join(", ")}` : "Start",
     stage.shards > 1 ? `${stage.shards} shards` : "",
@@ -37,11 +39,11 @@ export const WorkflowStage = memo(function WorkflowStage({ name, stage, state, j
       <div className="flex items-center justify-between gap-3">
         {job ? (
           <Link href={`/jobs?job=${encodeURIComponent(job)}`} title={job} className="min-w-0 truncate font-mono text-sm font-semibold hover:underline">
-            {name}
+            {title}
           </Link>
         ) : (
-          <span title={name} className="min-w-0 truncate font-mono text-sm font-semibold">
-            {name}
+          <span title={title} className="min-w-0 truncate font-mono text-sm font-semibold">
+            {title}
           </span>
         )}
 
@@ -55,8 +57,8 @@ export const WorkflowStage = memo(function WorkflowStage({ name, stage, state, j
         {details}
       </p>
 
-      <p title={stage.command} className="truncate font-mono text-[13px] text-secondary">
-        $ {stage.command}
+      <p title={stage.summary ? undefined : stage.command} className="truncate font-mono text-[13px] text-secondary">
+        {stage.summary ?? `$ ${stage.command}`}
       </p>
     </li>
   );

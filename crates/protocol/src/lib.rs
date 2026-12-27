@@ -1,5 +1,6 @@
 pub mod cluster;
 pub mod identity;
+pub mod workflow;
 
 use std::thread;
 use std::time::Duration;
@@ -11,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use identity::Identity;
+use workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
 pub const LEASE_SECS: u64 = 30;
 pub const GRACE_SECS: u64 = 30;
@@ -20,6 +22,8 @@ pub const USAGE_SECS: u64 = 5;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
 /// Shells a command may ask for. Without one the agent uses `sh`.
 pub const SHELLS: [&str; 2] = ["sh", "cmd"];
+/// The most retries a task may ask for.
+pub const MAX_RETRIES: u32 = 10;
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
 const LOG_SECS: u64 = 10;
@@ -72,6 +76,9 @@ pub struct NewTask {
     /// Runs the task on more nodes until two of them return the same result.
     #[serde(default)]
     pub validate: bool,
+    /// Attempts after the first one. Without it a module gets 2 and a command none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retries: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -492,6 +499,27 @@ impl Client {
             )?
             .bytes()?
             .to_vec())
+    }
+
+    pub fn create_workflow(&self, workflow: &NewWorkflow) -> Result<NewWorkflowResponse> {
+        Ok(self
+            .send(self.http.post(self.url("/v1/workflows")).json(workflow))?
+            .json()?)
+    }
+
+    pub fn workflows(&self) -> Result<Vec<WorkflowSummary>> {
+        Ok(self.send(self.http.get(self.url("/v1/workflows")))?.json()?)
+    }
+
+    pub fn workflow(&self, id: &str) -> Result<WorkflowInfo> {
+        Ok(self
+            .send(self.http.get(self.url(&format!("/v1/workflows/{id}"))))?
+            .json()?)
+    }
+
+    pub fn cancel_workflow(&self, id: &str) -> Result<()> {
+        self.send(self.http.post(self.url(&format!("/v1/workflows/{id}/cancel"))))?;
+        Ok(())
     }
 
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {

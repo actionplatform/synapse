@@ -20,8 +20,9 @@ pub struct Follow {
 }
 
 impl Follow {
-    /// Sends the new output until `stop` is set. Gives up when the server refuses it.
-    pub fn run(&self, client: &Client, stop: Arc<AtomicBool>) {
+    /// Sends the new output until `stop` is set. Gives up when the server refuses it, and sets `lost` when it took
+    /// the task back.
+    pub fn run(&self, client: &Client, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) {
         let mut sent = 0;
 
         loop {
@@ -36,6 +37,8 @@ impl Follow {
 
             if let Err(error) = self.send(client, &mut sent) {
                 if refused(&error) {
+                    lost.fetch_or(taken_back(&error), Ordering::Relaxed);
+
                     return;
                 }
             }
@@ -75,6 +78,11 @@ impl Follow {
 
         Ok(Some((offset, bytes)))
     }
+}
+
+/// Only this answer means that the attempt no longer counts.
+pub fn taken_back(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 409)
 }
 
 /// A server without live logs answers 403, 404 or 405; 409 means the lease is gone.

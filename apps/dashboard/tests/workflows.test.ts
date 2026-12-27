@@ -14,7 +14,7 @@ const PARALLEL = `jobs:
   deploy:${job("package")}
 `;
 
-const nodes = (text: string) => check(text).stages.map(([name, stage]) => ({ name, needs: stage.needs }));
+const nodes = (text: string) => check(text).plan.stages.map(([name, stage]) => ({ name, needs: stage.needs }));
 
 test("groups parallel stages in one column", () => {
   assert.deepEqual(columns(nodes(PARALLEL)), [["build"], ["unit", "integration"], ["package"], ["deploy"]]);

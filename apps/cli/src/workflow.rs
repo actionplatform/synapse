@@ -2,11 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde::Deserialize;
-use synapse_protocol::{Client, LimitsSpec, NewTask, NodeInfo, TaskInfo, SHELLS};
+use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo};
+use synapse_protocol::{Client, Rejected, TaskInfo, MAX_RETRIES, SHELLS};
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +29,8 @@ struct Job {
     memory: Option<String>,
     #[serde(default = "default_shards")]
     shards: u32,
+    #[serde(default)]
+    retries: u32,
     steps: Vec<Step>,
 }
 
@@ -122,6 +125,10 @@ fn parse(text: &str) -> Result<Workflow> {
             bail!("job {name}: shards must be at least 1");
         }
 
+        if job.retries > MAX_RETRIES {
+            bail!("job {name}: at most {MAX_RETRIES} retries");
+        }
+
         job.memory_mb()?;
 
         if let Some(shell) = &job.shell {
@@ -170,119 +177,131 @@ fn reject_cycles(workflow: &Workflow) -> Result<()> {
     Ok(())
 }
 
-fn can_run(node: &NodeInfo, labels: &[String]) -> bool {
-    node.shell
-        && (node.state == "online" || node.state == "busy")
-        && labels.iter().all(|label| node.labels.contains(label))
+fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
+    let stages = workflow
+        .jobs
+        .iter()
+        .map(|(name, job)| {
+            Ok(NewStage {
+                name: name.clone(),
+                needs: job.needs.list(),
+                shards: job.shards,
+                command: job.script(),
+                runs_on: job.labels(),
+                image: job.image.clone(),
+                shell: job.shell.clone(),
+                memory_mb: job.memory_mb()?,
+                timeout_secs: job.timeout_secs,
+                retries: (job.retries > 0).then_some(job.retries),
+                ..NewStage::default()
+            })
+        })
+        .collect::<Result<_>>()?;
+
+    Ok(NewWorkflow { stages })
 }
 
-pub fn run(client: &Client, path: &Path) -> Result<()> {
-    let workflow = parse(&fs::read_to_string(path)?)?;
-    let nodes = client.nodes()?;
+fn too_old(error: anyhow::Error) -> anyhow::Error {
+    let missing = error
+        .downcast_ref::<Rejected>()
+        .is_some_and(|rejected| matches!(rejected.status.as_u16(), 404 | 405));
 
-    for (name, job) in &workflow.jobs {
-        let labels = job.labels();
-
-        let memory = job.memory_mb()?;
-
-        if !nodes.iter().any(|node| can_run(node, &labels) && node.memory_mb >= memory) {
-            bail!("job {name}: no online agent with --allow-shell, labels {labels:?} and {memory} MB");
-        }
+    if missing {
+        return anyhow!("this server cannot run workflows: update it to the version of this command");
     }
 
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-    let mut running: BTreeMap<String, String> = BTreeMap::new();
-    let mut finished: BTreeMap<String, bool> = BTreeMap::new();
+    error
+}
 
-    while finished.len() < workflow.jobs.len() {
-        for (name, job) in &workflow.jobs {
-            if running.contains_key(name) || finished.contains_key(name) {
+pub fn run(client: &Client, path: &Path, detach: bool) -> Result<()> {
+    let workflow = parse(&fs::read_to_string(path)?)?;
+    let id = client.create_workflow(&stages(&workflow)?).map_err(too_old)?.id;
+
+    println!("sent {id}");
+
+    if detach {
+        return Ok(());
+    }
+
+    println!("the server runs it even if you stop this command; `synapse cancel {id}` stops it");
+
+    follow(client, &id)
+}
+
+/// Prints each change of the stages, and the logs of those that ended.
+fn follow(client: &Client, id: &str) -> Result<()> {
+    let mut seen: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
+
+    let info = loop {
+        let info = client.workflow(id)?;
+
+        for stage in &info.stages {
+            let now = (stage.state.clone(), stage.reason.clone());
+
+            if stage.state == "waiting" && stage.reason.is_none() || seen.get(&stage.name) == Some(&now) {
                 continue;
             }
 
-            let needs = job.needs.list();
+            println!("=== {}: {}{}", stage.name, stage.state, reason(stage));
 
-            if needs.iter().any(|need| finished.get(need) == Some(&false)) {
-                println!("=== {name}: skipped");
-                finished.insert(name.clone(), false);
-                continue;
+            if matches!(stage.state.as_str(), "done" | "failed") {
+                if let Some(job) = &stage.job_id {
+                    for task in &client.job(job)?.tasks {
+                        report(client, &stage.name, task)?;
+                    }
+                }
             }
 
-            if needs.iter().all(|need| finished.get(need) == Some(&true)) {
-                let job_id = format!("wf-{stamp}-{name}");
+            seen.insert(stage.name.clone(), now);
+        }
 
-                submit(client, &job_id, job)?;
-                println!("=== {name}: queued");
-                running.insert(name.clone(), job_id);
-            }
+        if info.status != "running" {
+            break info;
         }
 
         thread::sleep(Duration::from_millis(500));
+    };
 
-        let mut done = Vec::new();
+    if info.status != "done" {
+        let bad = info.stages.iter().filter(|stage| stage.state != "done").count();
 
-        for (name, job_id) in &running {
-            let info = client.job(job_id)?;
-
-            if info.done + info.failed == info.total {
-                if info.tasks.is_empty() {
-                    bail!("the server lost job {name}");
-                }
-
-                for task in &info.tasks {
-                    report(client, name, task)?;
-                }
-
-                done.push((name.clone(), info.failed == 0));
-            }
-        }
-
-        for (name, success) in done {
-            running.remove(&name);
-            finished.insert(name, success);
-        }
+        bail!("workflow {}: {bad} of {} jobs did not succeed", info.status, info.stages.len());
     }
 
-    let failed = finished.values().filter(|success| !**success).count();
-
-    if failed > 0 {
-        bail!("{failed} of {} jobs did not succeed", finished.len());
-    }
-
-    println!("workflow succeeded: {} jobs", finished.len());
+    println!("workflow succeeded: {} jobs", info.stages.len());
 
     Ok(())
 }
 
-fn submit(client: &Client, job_id: &str, job: &Job) -> Result<()> {
-    let memory_mb = job.memory_mb()?;
+fn reason(stage: &StageInfo) -> String {
+    stage.reason.as_ref().map(|reason| format!(" ({reason})")).unwrap_or_default()
+}
 
-    for shard in 1..=job.shards {
-        let env = BTreeMap::from([
-            ("SYNAPSE_SHARD".to_string(), shard.to_string()),
-            ("SYNAPSE_SHARDS".to_string(), job.shards.to_string()),
-        ]);
+pub fn list(client: &Client) -> Result<()> {
+    println!("{:<20} {:<10} {:>8}", "ID", "STATUS", "JOBS");
 
-        let task = client.create_task(&NewTask {
-            job_id: job_id.to_string(),
-            module_sha: String::new(),
-            args: Vec::new(),
-            input_names: Vec::new(),
-            limits: LimitsSpec {
-                memory_mb,
-                fuel: 0,
-                timeout_secs: job.timeout_secs,
-            },
-            command: Some(job.script()),
-            runs_on: job.labels(),
-            image: job.image.clone(),
-            shell: job.shell.clone(),
-            env,
-            wait_for_node: false,
-            validate: false,
-        })?;
+    for workflow in client.workflows().map_err(too_old)? {
+        println!("{:<20} {:<10} {:>8}", workflow.id, workflow.status, format!("{}/{}", workflow.settled, workflow.stages));
+    }
 
-        client.ready(task.task_id)?;
+    Ok(())
+}
+
+pub fn show(client: &Client, id: &str) -> Result<()> {
+    let info = client.workflow(id)?;
+
+    println!("{} {}\n", info.id, info.status);
+    println!("{:<24} {:<10} {:>8}  JOB", "STAGE", "STATE", "SHARDS");
+
+    for stage in &info.stages {
+        println!(
+            "{:<24} {:<10} {:>8}  {}{}",
+            stage.name,
+            stage.state,
+            format!("{}/{}", stage.shards_done, stage.shards),
+            stage.job_id.as_deref().unwrap_or("-"),
+            reason(stage)
+        );
     }
 
     Ok(())
@@ -323,9 +342,27 @@ mod tests {
     }
 
     #[test]
+    fn sends_every_job_as_a_stage() {
+        let text = "jobs:\n  a:\n    image: alpine\n    memory: 1g\n    shards: 3\n    steps:\n      - run: ls\n  b:\n    needs: a\n    retries: 1\n    steps:\n      - run: pwd\n";
+        let sent = stages(&parse(text).unwrap()).unwrap().stages;
+
+        assert_eq!((sent[0].name.as_str(), sent[0].shards, sent[0].memory_mb, sent[0].retries), ("a", 3, 1024, None));
+        assert_eq!(sent[0].runs_on, ["docker"]);
+        assert_eq!((sent[1].needs.as_slice(), sent[1].retries, sent[1].timeout_secs), (["a".to_string()].as_slice(), Some(1), 3600));
+    }
+
+    #[test]
     fn rejects_a_shell_it_cannot_run() {
         assert!(parse("jobs:\n  a:\n    shell: fish\n    steps:\n      - run: ls\n").is_err());
         assert!(parse("jobs:\n  a:\n    shell: cmd\n    image: alpine\n    steps:\n      - run: ls\n").is_err());
+    }
+
+    #[test]
+    fn reads_the_retries_of_a_job() {
+        let workflow = parse("jobs:\n  a:\n    retries: 2\n    steps:\n      - run: ls\n").unwrap();
+
+        assert_eq!(workflow.jobs["a"].retries, 2);
+        assert!(parse("jobs:\n  a:\n    retries: 11\n    steps:\n      - run: ls\n").is_err());
     }
 
     #[test]
