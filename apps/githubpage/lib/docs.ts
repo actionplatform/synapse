@@ -1,5 +1,5 @@
-export const REPO = "https://github.com/actionplatform/synapse";
-export const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://actionplatform.github.io/synapse";
+export const REPO = "https://github.com/dotflow-io/synapse";
+export const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://dotflow-io.github.io/synapse";
 
 export type DocPage = { slug: string; title: string; description?: string };
 export type DocGroup = { title: string; pages: DocPage[] };
