@@ -83,7 +83,7 @@ Errors carry a short plain-text reason.
 | Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command. `retries` changes both |
 | Max lost nodes | 3 | Nodes a task may lose before it goes to quarantine, or 1 + `retries` if that is more |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
-| Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register`, `/v1/cluster`, `/v1/sessions` and `/v1/password` |
+| Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register`, `/v1/cluster`, `/v1/sessions`, `/v1/sessions/share`, `/v1/sessions/claim` and `/v1/password` |
 
 ## Cluster
 
@@ -125,6 +125,20 @@ Signs the owner in. No authentication.
 Response: `{ "token": "syn_session_...", "expires_secs": 604800 }`. The token works as a bearer token wherever the admin token does. `POST /v1/sessions/end` ends the session that calls it.
 
 A wrong email and a wrong password get the same `401`. In 15 minutes, one email takes 20 attempts and one public address 50.
+
+### `POST /v1/sessions/share`
+
+Offers an application a session of its own, so that it never sees the password or the token of the owner. The [MCP server](https://github.com/synapseclouddev/synapse-mcp) signs people in this way. The caller brings the admin token or a session, and the SHA-256 of a secret that only the application holds:
+
+```json
+{ "secret_sha256": "9f86d081..." }
+```
+
+Response: `{ "code": "...", "expires_secs": 60 }`. The code works once. A new one of the same cluster replaces it, and so does a new password. A session opened with a code gets `403`, so it cannot renew itself, and a cluster without an owner gets `409`.
+
+### `POST /v1/sessions/claim`
+
+Opens the session with `{ "code": "...", "secret": "..." }`. No authentication. The answer is that of `POST /v1/sessions`. A wrong secret gets `401` and spends the code.
 
 ### `POST /v1/password`
 

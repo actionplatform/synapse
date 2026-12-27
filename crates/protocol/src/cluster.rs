@@ -9,6 +9,8 @@ pub const MAX_PASSWORD: usize = 256;
 pub const ADMIN_PREFIX: &str = "syn_admin_";
 pub const JOIN_PREFIX: &str = "syn_join_";
 pub const SESSION_PREFIX: &str = "syn_session_";
+/// A session that the owner gave to an application.
+pub const APPLICATION_PREFIX: &str = "syn_session_app_";
 pub const MIN_TOKEN: usize = 32;
 pub const MAX_TOKEN: usize = 256;
 
@@ -31,6 +33,10 @@ pub fn create_session() -> String {
     format!("{SESSION_PREFIX}{}", random())
 }
 
+pub fn create_application_session() -> String {
+    format!("{APPLICATION_PREFIX}{}", random())
+}
+
 pub fn valid_admin(token: &str) -> bool {
     let mut distinct: Vec<u8> = token.bytes().collect();
     distinct.sort_unstable();
@@ -48,7 +54,11 @@ pub fn valid_join(token: &str) -> bool {
 }
 
 pub fn valid_session(token: &str) -> bool {
-    token.strip_prefix(SESSION_PREFIX).is_some_and(lower_hex)
+    valid_application_session(token) || token.strip_prefix(SESSION_PREFIX).is_some_and(lower_hex)
+}
+
+pub fn valid_application_session(token: &str) -> bool {
+    token.strip_prefix(APPLICATION_PREFIX).is_some_and(lower_hex)
 }
 
 pub fn lower_hex(text: &str) -> bool {
@@ -99,6 +109,9 @@ mod tests {
         assert!(valid_join(&join));
         assert!(!valid_admin(&join));
         assert!(!valid_admin(&create_session()) && valid_session(&create_session()));
+        assert!(!valid_application_session(&create_session()));
+        assert!(valid_session(&create_application_session()) && valid_application_session(&create_application_session()));
+        assert!(!valid_admin(&create_application_session()));
         assert_eq!(join, join_token(&admin));
         assert_ne!(id(&join), id(&join_token(&create_token())));
     }

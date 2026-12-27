@@ -7,6 +7,7 @@ use std::time::Duration;
 use common::{admin, agent, credentials, email, node, start, status, Server, PASSWORD};
 use reqwest::blocking::Client as Http;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use synapse_protocol::{cluster, Client, Credentials};
 use synapse_server::{local_key_file, Limits, Mail, Options};
 
@@ -235,4 +236,78 @@ fn the_machine_of_the_server_resets_a_password() {
     let closed = start(Limits::default());
 
     assert_eq!(status(guest(&closed).reset_password("", &credentials(&email))), 403);
+}
+
+fn share(client: &Client, secret: &str) -> (u16, String) {
+    let answer = Http::new()
+        .post(format!("{}/v1/sessions/share", client.base()))
+        .bearer_auth(client.token())
+        .json(&json!({ "secret_sha256": hex::encode(Sha256::digest(secret)) }))
+        .send()
+        .unwrap();
+    let code = answer.status().as_u16();
+    let body: serde_json::Value = serde_json::from_str(&answer.text().unwrap()).unwrap_or_default();
+
+    (code, body["code"].as_str().unwrap_or_default().to_string())
+}
+
+fn claim(base: &str, code: &str, secret: &str) -> (u16, String) {
+    let (status, body) = post(base, "/v1/sessions/claim", json!({ "code": code, "secret": secret }), "8.8.8.8");
+    let body: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+
+    (status, body["token"].as_str().unwrap_or_default().to_string())
+}
+
+#[test]
+fn an_owner_gives_an_application_a_session_of_its_own() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let other = admin(&base);
+    let email = owner.cluster().unwrap().email.unwrap();
+    let signed_in = Client::new(&base, &guest(&base).sign_in(&credentials(&email)).unwrap().token).unwrap();
+
+    agent(&base, &owner);
+
+    for client in [&signed_in, &owner] {
+        let (status, code) = share(client, "secret");
+        let (claimed, token) = claim(&base, &code, "secret");
+        let application = Client::new(&base, &token).unwrap();
+
+        assert_eq!((status, claimed), (200, 200));
+        assert_eq!(application.nodes().unwrap().len(), 1);
+        assert_ne!(token, signed_in.token());
+        assert_eq!(claim(&base, &code, "secret").0, 401);
+        assert_eq!(share(&application, "secret").0, 403);
+    }
+
+    assert!(other.nodes().unwrap().is_empty());
+}
+
+#[test]
+fn a_shared_session_needs_the_secret_and_the_owner() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let email = owner.cluster().unwrap().email.unwrap();
+    let signed_in = Client::new(&base, &guest(&base).sign_in(&credentials(&email)).unwrap().token).unwrap();
+
+    let code = share(&owner, "secret").1;
+
+    assert_eq!(claim(&base, &code, "guess").0, 401);
+    assert_eq!(claim(&base, &code, "secret").0, 401);
+    assert_eq!(claim(&base, "", "").0, 401);
+
+    let replaced = share(&owner, "secret").1;
+    let last = share(&owner, "secret").1;
+
+    assert_eq!(claim(&base, &replaced, "secret").0, 401);
+    assert_eq!(share(&guest(&base), "secret").0, 401);
+    assert_eq!(share(&node(&base, &cluster::join_token(owner.token())), "secret").0, 401);
+
+    let application = Client::new(&base, &claim(&base, &last, "secret").1).unwrap();
+    let waiting = share(&owner, "secret").1;
+
+    assert_eq!(status(application.nodes()), 200);
+    assert_eq!(change(&signed_in, PASSWORD, NEW_PASSWORD), 200);
+    assert_eq!(status(application.nodes()), 401);
+    assert_eq!(claim(&base, &waiting, "secret").0, 401);
 }
