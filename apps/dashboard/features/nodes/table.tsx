@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 import { ago } from "./format";
 import { CpuUsage, MemoryUsage, UsageHistory } from "./meters";
-import { NodeActions, NodeCapabilities, NodeIdentity, NodeStatusBadge } from "./parts";
+import { NodeActions, NodeCapabilities, NodeIdentity, NodeStatusBadge, type NodeHandlers } from "./parts";
 import { disk } from "./usage";
 
 const COLUMNS = [
@@ -27,12 +27,11 @@ function DiskFree({ node }: { node: Node }) {
   return free ? <span className="text-[13px] text-secondary tabular-nums">Disk {free}</span> : null;
 }
 
-interface Props {
+interface Props extends NodeHandlers {
   nodes: Node[];
-  onRevoke: (node: Node) => void;
 }
 
-function NodeRow({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => void }) {
+function NodeRow({ node, ...handlers }: { node: Node } & NodeHandlers) {
   return (
     <tbody className="border-t border-border transition-colors hover:bg-surface-hover/60">
       <tr className="h-15">
@@ -40,7 +39,7 @@ function NodeRow({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => voi
           <NodeIdentity node={node} />
         </td>
         <td className={cell}>
-          <NodeStatusBadge state={node.state} />
+          <NodeStatusBadge node={node} />
         </td>
         <td className={cell}>
           <CpuUsage node={node} />
@@ -62,7 +61,7 @@ function NodeRow({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => voi
             <NodeCapabilities node={node} />
             <div className="flex shrink-0 items-center gap-3">
               <DiskFree node={node} />
-              <NodeActions node={node} onRevoke={onRevoke} />
+              <NodeActions node={node} {...handlers} />
             </div>
           </div>
         </td>
@@ -71,7 +70,7 @@ function NodeRow({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => voi
   );
 }
 
-function NodeCard({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => void }) {
+function NodeCard({ node, ...handlers }: { node: Node } & NodeHandlers) {
   const values = [
     ["Running", running(node)],
     ["Completed", node.completed],
@@ -82,7 +81,7 @@ function NodeCard({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => vo
     <li className="space-y-3 rounded-lg border border-border bg-surface p-3">
       <div className="flex items-start justify-between gap-3">
         <NodeIdentity node={node} />
-        <NodeStatusBadge state={node.state} />
+        <NodeStatusBadge node={node} />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -104,13 +103,13 @@ function NodeCard({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => vo
 
       <div className="flex items-end justify-between gap-3 border-t border-border pt-3">
         <NodeCapabilities node={node} />
-        <NodeActions node={node} onRevoke={onRevoke} />
+        <NodeActions node={node} {...handlers} />
       </div>
     </li>
   );
 }
 
-export function NodesTable({ nodes, onRevoke }: Props) {
+export function NodesTable({ nodes, ...handlers }: Props) {
   return (
     <>
       <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface md:block 2xl:overflow-visible">
@@ -135,14 +134,14 @@ export function NodesTable({ nodes, onRevoke }: Props) {
           </thead>
 
           {nodes.map((node) => (
-            <NodeRow key={node.agent_id} node={node} onRevoke={onRevoke} />
+            <NodeRow key={node.agent_id} node={node} {...handlers} />
           ))}
         </table>
       </div>
 
       <ul className="space-y-3 md:hidden">
         {nodes.map((node) => (
-          <NodeCard key={node.agent_id} node={node} onRevoke={onRevoke} />
+          <NodeCard key={node.agent_id} node={node} {...handlers} />
         ))}
       </ul>
     </>

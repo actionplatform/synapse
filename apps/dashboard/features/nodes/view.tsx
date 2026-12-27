@@ -22,6 +22,7 @@ export function NodesView() {
   const [target, setTarget] = useState<Node | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [refused, setRefused] = useState("");
 
   const close = () => {
     setTarget(null);
@@ -43,6 +44,17 @@ export function NodesView() {
     }
   };
 
+  const drain = async (node: Node) => {
+    setRefused("");
+
+    try {
+      await api.drain(node.key, !node.drained);
+      await refresh();
+    } catch (failure) {
+      setRefused((failure as Error).message);
+    }
+  };
+
   const add = (
     <Button onClick={() => setAdding(true)}>
       <Plus /> Add a machine
@@ -57,6 +69,12 @@ export function NodesView() {
 
       {unreachable && <p className="mb-3 text-sm text-status-bad">{unreachable}</p>}
 
+      {refused && (
+        <p role="alert" className="mb-3 text-sm text-status-bad">
+          {refused}
+        </p>
+      )}
+
       {!loaded && !unreachable && <PageLoader label="Loading nodes" />}
 
       {loaded && (
@@ -64,7 +82,7 @@ export function NodesView() {
           <ClusterOverview nodes={nodes} />
 
           {nodes.length ? (
-            <NodesTable nodes={nodes} onRevoke={setTarget} />
+            <NodesTable nodes={nodes} onRevoke={setTarget} onDrain={drain} />
           ) : (
             <EmptyState icon={Monitor} title="No machine yet" text="Add a computer to this cluster to start running work." action={add} />
           )}
