@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.17.0 — 2026-12-27
+
+### Features
+- report the tools of each machine, route by them and install missing ones (#214) (#216)
+- **agent:** let an embedding app give its own shell (#220) (#221)
+- speak gRPC between agent and server, beside the HTTP API (#189) (#218)
+
+### Bug Fixes
+- bring the lock file to the version of the workspace (#189) (#222)
+
+### Docs
+- name 0.17.0 as the release that has gRPC (#189) (#225)
+
+### Chores
+- **platform:** remove platform.toml (#223) (#224)
+
 ## v0.16.0 — 2026-12-27
 
 ### Features
