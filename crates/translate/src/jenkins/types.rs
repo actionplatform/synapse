@@ -33,7 +33,11 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(agent: Option<Agent>) -> Self {
-        Workspace { agent, job: None, used: false }
+        Workspace {
+            agent,
+            job: None,
+            used: false,
+        }
     }
 }
 
@@ -47,7 +51,10 @@ pub struct Context {
 
 impl Context {
     pub fn at(&self, place: impl Into<String>) -> Self {
-        Context { place: place.into(), ..self.clone() }
+        Context {
+            place: place.into(),
+            ..self.clone()
+        }
     }
 
     pub fn with(&self, values: Values) -> Self {
@@ -55,7 +62,10 @@ impl Context {
 
         local.extend(values);
 
-        Context { local: Rc::new(RefCell::new(local)), ..self.clone() }
+        Context {
+            local: Rc::new(RefCell::new(local)),
+            ..self.clone()
+        }
     }
 }
 

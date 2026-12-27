@@ -59,9 +59,15 @@ pub fn cells_of(translator: &mut Translator, stage: &Stage) -> Result<Vec<Stage>
 
 fn axis(call: &Rc<Call>) -> Result<Axis> {
     let get = |name: &str| calls(call.statements()).find(|item| item.name == name);
-    let texts = |name: &str| get(name).map(|item| item.args.iter().map(|item| literal(Some(&item.value))).collect::<Result<Vec<_>>>()).transpose();
+    let texts = |name: &str| {
+        get(name).map(|item| item.args.iter().map(|item| literal(Some(&item.value))).collect::<Result<Vec<_>>>()).transpose()
+    };
 
-    Ok(Axis { name: literal(get("name").and_then(|item| item.first()))?, values: texts("values")?, not: texts("notValues")? })
+    Ok(Axis {
+        name: literal(get("name").and_then(|item| item.first()))?,
+        values: texts("values")?,
+        not: texts("notValues")?,
+    })
 }
 
 fn excluded(row: &Object, excludes: &[Vec<Axis>]) -> Result<bool> {
@@ -93,23 +99,37 @@ fn cell(stage: &Stage, block: &[Statement], row: &Object) -> Stage {
     let assign = |(name, value): (&String, &Json)| {
         let value = Rc::new(Expression::Text(vec![Part::Text(value.string())]));
 
-        Statement::Assign { name: name.clone(), value, line: 0 }
+        Statement::Assign {
+            name: name.clone(),
+            value,
+            line: 0,
+        }
     };
 
     let mut environment: Vec<Statement> = row.iter().map(assign).collect();
 
-    let mut sections: Sections =
-        calls(block).filter(|item| item.name != "axes" && item.name != "excludes").map(|item| (item.name.clone(), Rc::clone(item))).collect();
+    let mut sections: Sections = calls(block)
+        .filter(|item| item.name != "axes" && item.name != "excludes")
+        .map(|item| (item.name.clone(), Rc::clone(item)))
+        .collect();
 
     if let Some(own) = sections.get("environment") {
         environment.extend_from_slice(own.statements());
     }
 
-    let environment = Call { name: "environment".into(), block: Some(environment), ..Call::default() };
+    let environment = Call {
+        name: "environment".into(),
+        block: Some(environment),
+        ..Call::default()
+    };
 
     sections.insert("environment".into(), Rc::new(environment));
 
     let values: Vec<String> = row.values().map(Json::string).collect();
 
-    Stage { title: format!("Stage \"{}\"", stage.name), name: format!("{} ({})", stage.name, values.join(", ")), sections }
+    Stage {
+        title: format!("Stage \"{}\"", stage.name),
+        name: format!("{} ({})", stage.name, values.join(", ")),
+        sections,
+    }
 }

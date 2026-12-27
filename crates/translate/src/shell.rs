@@ -33,7 +33,10 @@ impl Dynamic {
     }
 
     pub fn tested(word: impl Into<String>, test: impl Into<String>) -> Self {
-        Dynamic { word: word.into(), test: test.into() }
+        Dynamic {
+            word: word.into(),
+            test: test.into(),
+        }
     }
 }
 
@@ -181,11 +184,7 @@ fn functions() -> Vec<(&'static str, &'static str)> {
 
     found.push(&PRELUDE[start..]);
 
-    found
-        .into_iter()
-        .map(trim)
-        .map(|body| (function_name(body).expect("a function"), body))
-        .collect()
+    found.into_iter().map(trim).map(|body| (function_name(body).expect("a function"), body)).collect()
 }
 
 fn needed(text: &str) -> Vec<String> {
@@ -222,7 +221,8 @@ const START: [&str; 5] = [
     "case $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac",
 ];
 
-const PROCESSOR: &str = "case $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac";
+const PROCESSOR: &str =
+    "case $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac";
 
 const PLACES: [&str; 6] = [
     "RUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c",
@@ -244,12 +244,16 @@ const GIT: &str = r#"[ -f "$HOME/.gitconfig" ] || printf '[core]\n\tautocrlf = f
 const STOP: &str = r#"docker ps -aq --filter "name=$sy_run-" | xargs docker rm -f > /dev/null 2>&1; "#;
 const SUMMARY: &str = r#"[ -s "$GITHUB_STEP_SUMMARY" ] && { sy_begin Summary; cat "$GITHUB_STEP_SUMMARY"; }"#;
 
-pub fn program(Program { directory, image, body, finish }: Program) -> String {
-    let mut lines: Vec<String> = vec![
-        "set +e".into(),
-        "sy_root=$PWD sy_code=0 sy_stack= sy_names=".into(),
-        format!("sy_image={}", u8::from(image)),
-    ];
+pub fn program(
+    Program {
+        directory,
+        image,
+        body,
+        finish,
+    }: Program,
+) -> String {
+    let mut lines: Vec<String> =
+        vec!["set +e".into(), "sy_root=$PWD sy_code=0 sy_stack= sy_names=".into(), format!("sy_image={}", u8::from(image))];
 
     lines.extend(START.map(String::from));
     lines.push(PROCESSOR.into());

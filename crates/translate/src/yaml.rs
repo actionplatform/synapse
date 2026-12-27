@@ -73,7 +73,15 @@ pub fn parse(text: &str) -> Result<Json> {
                     return Err(broken(TOO_DEEP, start));
                 }
 
-                composer.add(value, 0, Shape { depth, aliases: IndexSet::from([id]) }, start)?;
+                composer.add(
+                    value,
+                    0,
+                    Shape {
+                        depth,
+                        aliases: IndexSet::from([id]),
+                    },
+                    start,
+                )?;
             }
             Event::Scalar(value, style, anchor, tag) => {
                 let value = scalar(&value, style, tag.as_deref());
@@ -81,7 +89,15 @@ pub fn parse(text: &str) -> Result<Json> {
                 composer.add(value, anchor, Shape::default(), start)?;
             }
             Event::SequenceStart(anchor, _) => composer.open(Content::List(Vec::new()), anchor, start)?,
-            Event::MappingStart(anchor, _) => composer.open(Content::Map { object: Object::default(), keys: HashSet::new(), key: None }, anchor, start)?,
+            Event::MappingStart(anchor, _) => composer.open(
+                Content::Map {
+                    object: Object::default(),
+                    keys: HashSet::new(),
+                    key: None,
+                },
+                anchor,
+                start,
+            )?,
             Event::SequenceEnd | Event::MappingEnd => composer.close(start)?,
             _ => {}
         }
@@ -91,7 +107,11 @@ pub fn parse(text: &str) -> Result<Json> {
 }
 
 fn broken(message: &str, marker: &Marker) -> Failure {
-    Failure::Broken { message: message.to_string(), line: Some(marker.line()), column: Some(marker.col() + 1) }
+    Failure::Broken {
+        message: message.to_string(),
+        line: Some(marker.line()),
+        column: Some(marker.col() + 1),
+    }
 }
 
 impl Composer {
@@ -100,7 +120,11 @@ impl Composer {
             return Err(broken(TOO_DEEP, start));
         }
 
-        self.frames.push(Frame { content, anchor, shape: Shape::default() });
+        self.frames.push(Frame {
+            content,
+            anchor,
+            shape: Shape::default(),
+        });
 
         Ok(())
     }
@@ -120,7 +144,15 @@ impl Composer {
 
     fn add(&mut self, value: Json, anchor: usize, shape: Shape, start: &Marker) -> Result<()> {
         if anchor > 0 {
-            self.anchors.insert(anchor, Anchor { value: value.clone(), shape: shape.clone(), uses: 1, nested: 0 });
+            self.anchors.insert(
+                anchor,
+                Anchor {
+                    value: value.clone(),
+                    shape: shape.clone(),
+                    uses: 1,
+                    nested: 0,
+                },
+            );
         }
 
         let Some(frame) = self.frames.last_mut() else {
@@ -159,7 +191,8 @@ impl Composer {
         let mut nested = anchor.nested;
 
         if nested == 0 {
-            let inner = anchor.shape.aliases.iter().filter_map(|id| self.anchors.get(id)).map(|anchor| anchor.uses * anchor.nested).max();
+            let inner =
+                anchor.shape.aliases.iter().filter_map(|id| self.anchors.get(id)).map(|anchor| anchor.uses * anchor.nested).max();
 
             nested = inner.unwrap_or(0).max(1);
         }

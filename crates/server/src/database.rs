@@ -53,13 +53,7 @@ const READS: [(&str, Restore); 9] = [
     ("SELECT cluster_id, key, revoked, seen_at, drained FROM nodes", |row, registry, _| {
         let seen = value::micros(row.get(3).time()) / 1_000_000;
 
-        registry.restore(
-            row.get(0).text(),
-            row.get(1).text(),
-            row.get(2).flag(),
-            row.get(4).flag(),
-            seen as u64,
-        );
+        registry.restore(row.get(0).text(), row.get(1).text(), row.get(2).flag(), row.get(4).flag(), seen as u64);
     }),
     ("SELECT id, next_task, email, password, join_token FROM clusters", |row, registry, store| {
         let text = |index| row.get(index).present().map(Value::text);
@@ -82,13 +76,7 @@ const READS: [(&str, Restore); 9] = [
         store.restore_module(&row.get(0).text(), row.get(1).text(), row.get(2).bytes(), row.get(3).time());
     }),
     ("SELECT cluster_id, node, module, valid, invalid FROM trust", |row, _, store| {
-        store.restore_trust(
-            &row.get(0).text(),
-            row.get(1).text(),
-            row.get(2).text(),
-            row.get(3).number(),
-            row.get(4).number(),
-        );
+        store.restore_trust(&row.get(0).text(), row.get(1).text(), row.get(2).text(), row.get(3).number(), row.get(4).number());
     }),
     (
         "SELECT cluster_id, id, spec, status, attempts, node, elapsed_ms, outcome, changed_at, \
@@ -116,28 +104,13 @@ const READS: [(&str, Restore); 9] = [
     ("SELECT cluster_id, id, created_at FROM jobs", |row, _, store| {
         store.restore_job(&row.get(0).text(), &row.get(1).text(), row.get(2).time());
     }),
-    (
-        "SELECT cluster_id, id, spec, progress, created_at, changed_at FROM workflows",
-        |row, _, store| {
-            let (spec, progress) = (row.get(2).text(), row.get(3).text());
+    ("SELECT cluster_id, id, spec, progress, created_at, changed_at FROM workflows", |row, _, store| {
+        let (spec, progress) = (row.get(2).text(), row.get(3).text());
 
-            store.restore_workflow(
-                &row.get(0).text(),
-                row.get(1).text(),
-                [&spec, &progress],
-                row.get(4).time(),
-                row.get(5).time(),
-            );
-        },
-    ),
+        store.restore_workflow(&row.get(0).text(), row.get(1).text(), [&spec, &progress], row.get(4).time(), row.get(5).time());
+    }),
     ("SELECT cluster_id, task_id, direction = 'out', name, data FROM blobs", |row, _, store| {
-        store.restore_file(
-            &row.get(0).text(),
-            row.get(1).number(),
-            row.get(2).flag(),
-            row.get(3).text(),
-            row.get(4).bytes(),
-        );
+        store.restore_file(&row.get(0).text(), row.get(1).number(), row.get(2).flag(), row.get(3).text(), row.get(4).bytes());
     }),
 ];
 

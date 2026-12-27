@@ -61,16 +61,7 @@ impl<'a> FromSql<'a> for Value<'a> {
     }
 
     fn accepts(kind: &Type) -> bool {
-        [
-            Type::BOOL,
-            Type::INT4,
-            Type::INT8,
-            Type::TIMESTAMPTZ,
-            Type::BYTEA,
-            Type::TEXT,
-            Type::JSON,
-        ]
-        .contains(kind)
+        [Type::BOOL, Type::INT4, Type::INT8, Type::TIMESTAMPTZ, Type::BYTEA, Type::TEXT, Type::JSON].contains(kind)
     }
 }
 

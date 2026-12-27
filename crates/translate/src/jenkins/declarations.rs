@@ -44,6 +44,8 @@ pub fn note_tools(translator: &Translator, section: Option<&Rc<Call>>, place: &s
     if !names.is_empty() {
         let names: Vec<&str> = names.into_iter().collect();
 
-        translator.notes.change(format!("{place}: the node must have {} installed, \"tools\" installs nothing", names.join(", ")));
+        translator
+            .notes
+            .change(format!("{place}: the node must have {} installed, \"tools\" installs nothing", names.join(", ")));
     }
 }

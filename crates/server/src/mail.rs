@@ -114,11 +114,8 @@ mod tests {
                     break;
                 };
 
-                let answer: &[u8] = if line.starts_with("EHLO") {
-                    b"250-test\r\n250 AUTH PLAIN LOGIN\r\n"
-                } else {
-                    b"250 ok\r\n"
-                };
+                let answer: &[u8] =
+                    if line.starts_with("EHLO") { b"250-test\r\n250 AUTH PLAIN LOGIN\r\n" } else { b"250 ok\r\n" };
 
                 lines.push(line);
 

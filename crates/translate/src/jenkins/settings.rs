@@ -56,7 +56,9 @@ fn read_parameter(translator: &mut Translator, item: &Call, context: &Context) -
     if !["booleanParam", "choice", "string", "text"].contains(&item.name.as_str()) {
         let shown = if name.is_empty() { &item.name } else { &name };
 
-        translator.notes.gap(format!("The parameter \"{shown}\": the type \"{}\" is not supported, its value is empty", item.name));
+        translator
+            .notes
+            .gap(format!("The parameter \"{shown}\": the type \"{}\" is not supported, its value is empty", item.name));
     }
 
     let description = constant(translator, get("description"), context, "the description")?;
@@ -71,7 +73,14 @@ fn read_parameter(translator: &mut Translator, item: &Call, context: &Context) -
     let chosen: Json = if kind == Kind::Boolean { (chosen == "true").into() } else { chosen.as_str().into() };
 
     translator.params.insert(name.clone(), chosen);
-    translator.parameters.push(Parameter { name, description, kind, options, value, required: false });
+    translator.parameters.push(Parameter {
+        name,
+        description,
+        kind,
+        options,
+        value,
+        required: false,
+    });
 
     Ok(())
 }

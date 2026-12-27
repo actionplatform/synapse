@@ -20,8 +20,7 @@ use anyhow::{anyhow, bail, Result};
 use synapse_protocol::cluster;
 use synapse_protocol::identity::{safe_name, Identity};
 use synapse_protocol::{
-    Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
-    PROTOCOL_VERSION,
+    Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS, PROTOCOL_VERSION,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
@@ -59,9 +58,7 @@ struct Agent {
 }
 
 fn slots(requested: Option<usize>) -> usize {
-    requested
-        .unwrap_or_else(|| thread::available_parallelism().map_or(1, |cores| cores.get()))
-        .max(1)
+    requested.unwrap_or_else(|| thread::available_parallelism().map_or(1, |cores| cores.get())).max(1)
 }
 
 /// Repeats a call that did not reach the server, for as long as the server keeps the task for a silent node.
@@ -122,12 +119,7 @@ fn has_docker() -> bool {
     let mut command = Command::new("docker");
     shell::hide(&mut command);
 
-    command
-        .arg("version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    command.arg("version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success())
 }
 
 /// Works until the control of `config` stops it.
@@ -145,11 +137,7 @@ pub fn run(config: Config) -> Result<()> {
 
     let request = RegisterRequest {
         protocol: PROTOCOL_VERSION,
-        name: config
-            .name
-            .clone()
-            .or_else(System::host_name)
-            .unwrap_or_else(|| "agent".into()),
+        name: config.name.clone().or_else(System::host_name).unwrap_or_else(|| "agent".into()),
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
@@ -167,10 +155,9 @@ pub fn run(config: Config) -> Result<()> {
 
     let key_file = match &config.key_file {
         Some(path) => path.clone(),
-        None => std::env::home_dir()
-            .ok_or_else(|| anyhow!("no home directory, pass --key-file"))?
-            .join(".synapse")
-            .join("node.key"),
+        None => {
+            std::env::home_dir().ok_or_else(|| anyhow!("no home directory, pass --key-file"))?.join(".synapse").join("node.key")
+        }
     };
     let identity = Identity::load_or_create(&key_file)?;
 
@@ -216,10 +203,7 @@ pub fn run(config: Config) -> Result<()> {
 
 impl Agent {
     fn agent_id(&self) -> String {
-        self.agent_id
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
     fn register(&self) {
@@ -235,16 +219,10 @@ impl Agent {
                 Ok(response) => {
                     println!(
                         "registered as {} ({}, {} cpus, {} MB)",
-                        response.agent_id,
-                        self.request.name,
-                        self.request.cpus,
-                        self.request.memory_mb
+                        response.agent_id, self.request.name, self.request.cpus, self.request.memory_mb
                     );
 
-                    *self
-                        .agent_id
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
+                    *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
 
                     self.control.update(|status| {
                         status.joined = true;
@@ -263,17 +241,11 @@ impl Agent {
     }
 
     fn registration(&self) -> u64 {
-        *self
-            .registrations
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        *self.registrations.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn register_again(&self, seen: u64) {
-        let mut current = self
-            .registrations
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut current = self.registrations.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         if *current == seen {
             self.register();
@@ -314,9 +286,7 @@ impl Agent {
                 }
                 Ok(None) => self.control.update(|status| status.message.clear()),
                 Err(error) => {
-                    let unknown = error
-                        .downcast_ref::<Rejected>()
-                        .is_some_and(|rejected| rejected.status.as_u16() == 404);
+                    let unknown = error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 404);
 
                     if unknown {
                         self.register_again(seen);
@@ -343,9 +313,7 @@ impl Agent {
     }
 
     fn execute(&self, assignment: &Assignment) -> Result<bool> {
-        let dir = self
-            .work_dir
-            .join(format!("{}-{}", assignment.task_id, assignment.attempt_id));
+        let dir = self.work_dir.join(format!("{}-{}", assignment.task_id, assignment.attempt_id));
         let input = dir.join("in");
         let output = dir.join("out");
 
@@ -420,9 +388,9 @@ impl Agent {
 
         if log.is_file() {
             let attempt = attempt(assignment, &agent_id);
-            let uploaded = fs::read(&log).map_err(Into::into).and_then(|bytes| {
-                insist(|| self.client.put_output(task_id, Some(&attempt), shell::LOG_NAME, bytes.clone()))
-            });
+            let uploaded = fs::read(&log)
+                .map_err(Into::into)
+                .and_then(|bytes| insist(|| self.client.put_output(task_id, Some(&attempt), shell::LOG_NAME, bytes.clone())));
 
             if let Err(error) = uploaded {
                 completed = false;
@@ -484,12 +452,9 @@ impl Agent {
                 let elapsed = started.elapsed().as_millis() as u64;
 
                 match result {
-                    Ok(report) => (
-                        format!("{:?}", report.outcome),
-                        report.outcome == Outcome::Completed,
-                        report.fuel_used,
-                        elapsed,
-                    ),
+                    Ok(report) => {
+                        (format!("{:?}", report.outcome), report.outcome == Outcome::Completed, report.fuel_used, elapsed)
+                    }
                     Err(error) => (format!("runtime error: {error}"), false, 0, elapsed),
                 }
             }
@@ -514,10 +479,7 @@ impl Agent {
 
         drop(beat);
 
-        println!(
-            "task {task_id} attempt {}: {} in {} ms",
-            assignment.attempt_id, outcome, elapsed_ms
-        );
+        println!("task {task_id} attempt {}: {} in {} ms", assignment.attempt_id, outcome, elapsed_ms);
 
         let completion = Completion {
             agent_id,

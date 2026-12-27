@@ -88,12 +88,7 @@ pub fn join_token(server: &str, token: &str) -> Result<()> {
 }
 
 fn port(server: &str) -> u16 {
-    server
-        .trim_end_matches('/')
-        .rsplit(':')
-        .next()
-        .and_then(|port| port.parse().ok())
-        .unwrap_or(DEFAULT_PORT)
+    server.trim_end_matches('/').rsplit(':').next().and_then(|port| port.parse().ok()).unwrap_or(DEFAULT_PORT)
 }
 
 pub fn reset(server: &str, email: String, key_file: Option<PathBuf>) -> Result<()> {
@@ -108,9 +103,8 @@ pub fn reset(server: &str, email: String, key_file: Option<PathBuf>) -> Result<(
         }
     };
 
-    let key = fs::read_to_string(&file).with_context(|| {
-        format!("could not read {}: run this on the machine of the server, as its user", file.display())
-    })?;
+    let key = fs::read_to_string(&file)
+        .with_context(|| format!("could not read {}: run this on the machine of the server, as its user", file.display()))?;
 
     let password = new_password()?;
 

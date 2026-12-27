@@ -25,7 +25,13 @@ pub struct Parser {
 
 impl Parser {
     pub fn new(tokens: Vec<Token>) -> Self {
-        Parser { tokens, position: 0, depth: 0, blocks: 0, size: Size::default() }
+        Parser {
+            tokens,
+            position: 0,
+            depth: 0,
+            blocks: 0,
+            size: Size::default(),
+        }
     }
 
     pub fn token(&self) -> &Token {
@@ -115,7 +121,11 @@ impl Parser {
 
                     let broken = Some(failure.message().to_string());
 
-                    found.push(Statement::Call(Rc::new(Call { broken, line, ..Call::default() })));
+                    found.push(Statement::Call(Rc::new(Call {
+                        broken,
+                        line,
+                        ..Call::default()
+                    })));
 
                     break;
                 }

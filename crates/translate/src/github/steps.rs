@@ -66,7 +66,11 @@ fn title(step: &Doc, index: usize) -> String {
 }
 
 fn skipped() -> Outcome {
-    Outcome { outcome: "skipped".into(), conclusion: "skipped".into(), outputs: Lookup::new(|_| Ok("".into())) }
+    Outcome {
+        outcome: "skipped".into(),
+        conclusion: "skipped".into(),
+        outputs: Lookup::new(|_| Ok("".into())),
+    }
 }
 
 fn remember(scope: &Scope, step: &Doc, outcome: Outcome) {
@@ -75,7 +79,15 @@ fn remember(scope: &Scope, step: &Doc, outcome: Outcome) {
     scope.steps.borrow_mut().insert(id, outcome);
 }
 
-fn run_step(translator: &mut Translator, raw: &Doc, id: &str, title: &str, place: &str, scope: &Scope, build: &mut Build) -> Result<()> {
+fn run_step(
+    translator: &mut Translator,
+    raw: &Doc,
+    id: &str,
+    title: &str,
+    place: &str,
+    scope: &Scope,
+    build: &mut Build,
+) -> Result<()> {
     let functions = STEP_STATUS;
     let (mut contexts, inherited) = step_contexts(scope, build);
     let env = variables(raw.get("env"), &contexts, functions)?;
@@ -120,7 +132,21 @@ fn run_step(translator: &mut Translator, raw: &Doc, id: &str, title: &str, place
 
     let soft = flag(&known(evaluated(raw.get("continue-on-error"), &contexts, functions)?, "continue-on-error")?);
     let exported = export_named(translator, &merged(&scope.env, &env), place);
-    let step = Step { raw, id, title, place, name, test, scope, contexts, functions, env, exported, soft, ran: ran(id) };
+    let step = Step {
+        raw,
+        id,
+        title,
+        place,
+        name,
+        test,
+        scope,
+        contexts,
+        functions,
+        env,
+        exported,
+        soft,
+        ran: ran(id),
+    };
 
     if raw.contains("run") {
         return run_script(&step, build);

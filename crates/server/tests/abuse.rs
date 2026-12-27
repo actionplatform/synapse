@@ -42,8 +42,7 @@ fn unfinished_uploads_of_one_address_leave_room_for_the_others() {
         ..Limits::default()
     });
 
-    let _held: Vec<TcpStream> =
-        (0..8).map(|_| begin_upload(&base, admin(&base).token(), "8.8.8.8", 1 << 20)).collect();
+    let _held: Vec<TcpStream> = (0..8).map(|_| begin_upload(&base, admin(&base).token(), "8.8.8.8", 1 << 20)).collect();
 
     std::thread::sleep(std::time::Duration::from_millis(500));
 

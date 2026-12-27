@@ -16,7 +16,11 @@ use crate::unsupported::{refuse, Result};
 const POST: [&str; 5] = ["always", "success", "failure", "unsuccessful", "cleanup"];
 
 pub fn inside(translator: &mut Translator, stage: &Stage, job: usize, context: &Context) -> Result<()> {
-    let Stage { name, title: place, sections } = stage;
+    let Stage {
+        name,
+        title: place,
+        sections,
+    } = stage;
     let own = if context.place.starts_with("Stage") { context.clone() } else { context.at(place) };
     let when = stage_condition(translator, sections.get("when"), &own)?;
     let title = quote(&format!("Stage {name}"));
@@ -29,7 +33,11 @@ pub fn inside(translator: &mut Translator, stage: &Stage, job: usize, context: &
 
     translator.extend(
         job,
-        [format!("if sy_ok && {}; then", condition(&when)), format!("sy_begin {title}"), format!("export STAGE_NAME={}", quote(name))],
+        [
+            format!("if sy_ok && {}; then", condition(&when)),
+            format!("sy_begin {title}"),
+            format!("export STAGE_NAME={}", quote(name)),
+        ],
     );
 
     if let Some(steps) = sections.get("steps") {

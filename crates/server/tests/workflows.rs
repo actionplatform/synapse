@@ -39,7 +39,17 @@ fn the_server_runs_the_stages_in_order_without_the_client() {
     let base = start(Limits::default());
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
-    let workflow = send(&owner, vec![stage("deploy", &["test"]), stage("build", &[]), NewStage { shards: 2, ..stage("test", &["build"]) }]);
+    let workflow = send(
+        &owner,
+        vec![
+            stage("deploy", &["test"]),
+            stage("build", &[]),
+            NewStage {
+                shards: 2,
+                ..stage("test", &["build"])
+            },
+        ],
+    );
 
     assert_eq!(states(&owner.workflow(&workflow).unwrap()), ["waiting", "queued", "waiting"]);
     assert_eq!(work(&worker, &id, true), "echo build");
@@ -68,7 +78,10 @@ fn a_failure_skips_what_needs_it_and_runs_its_handler() {
     let base = start(Limits::default());
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
-    let alert = NewStage { when: When::Failure, ..stage("alert", &["deploy"]) };
+    let alert = NewStage {
+        when: When::Failure,
+        ..stage("alert", &["deploy"])
+    };
     let workflow = send(&owner, vec![stage("build", &[]), stage("deploy", &["build"]), alert, stage("docs", &[])]);
 
     assert_eq!(work(&worker, &id, false), "echo build");
@@ -94,7 +107,16 @@ fn a_stage_with_retries_fails_only_after_the_last_one() {
     });
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
-    let workflow = send(&owner, vec![NewStage { retries: Some(1), ..stage("build", &[]) }, stage("deploy", &["build"])]);
+    let workflow = send(
+        &owner,
+        vec![
+            NewStage {
+                retries: Some(1),
+                ..stage("build", &[])
+            },
+            stage("deploy", &["build"]),
+        ],
+    );
 
     work(&worker, &id, false);
 
@@ -111,7 +133,11 @@ fn outputs_reach_the_next_stage() {
     let base = start(Limits::default());
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
-    let build = NewStage { groups: vec!["build".into()], reports: true, ..stage("build", &[]) };
+    let build = NewStage {
+        groups: vec!["build".into()],
+        reports: true,
+        ..stage("build", &[])
+    };
 
     send(&owner, vec![build, stage("deploy", &["build"])]);
 
@@ -128,7 +154,10 @@ fn a_cancelled_workflow_gives_up_its_tasks() {
     let base = start(Limits::default());
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
-    let clean = NewStage { when: When::Always, ..stage("clean", &["build"]) };
+    let clean = NewStage {
+        when: When::Always,
+        ..stage("clean", &["build"])
+    };
     let workflow = send(&owner, vec![stage("build", &[]), stage("lint", &[]), clean]);
     let assignment = worker.next(&id).unwrap().unwrap();
 
@@ -156,12 +185,25 @@ fn a_workflow_no_node_can_run_is_refused_whole() {
 
     agent(&base, &owner);
 
-    let gpu = NewStage { runs_on: vec!["gpu".into()], ..stage("train", &["build"]) };
-    let error = owner.create_workflow(&NewWorkflow { stages: vec![stage("build", &[]), gpu] }).unwrap_err().to_string();
+    let gpu = NewStage {
+        runs_on: vec!["gpu".into()],
+        ..stage("train", &["build"])
+    };
+    let error = owner
+        .create_workflow(&NewWorkflow {
+            stages: vec![stage("build", &[]), gpu],
+        })
+        .unwrap_err()
+        .to_string();
 
     assert!(error.contains("422") && error.contains("stage train: no node"), "{error}");
     assert!(owner.workflows().unwrap().is_empty());
-    assert_eq!(status(owner.create_workflow(&NewWorkflow { stages: vec![stage("a", &["a"])] })), 422);
+    assert_eq!(
+        status(owner.create_workflow(&NewWorkflow {
+            stages: vec![stage("a", &["a"])]
+        })),
+        422
+    );
 }
 
 #[test]
@@ -175,11 +217,28 @@ fn a_stage_without_room_waits_for_it() {
     agent(&base, &owner);
     submit(&owner, "other", b"module");
 
-    let workflow = send(&owner, vec![NewStage { shards: 2, ..stage("build", &[]) }]);
+    let workflow = send(
+        &owner,
+        vec![NewStage {
+            shards: 2,
+            ..stage("build", &[])
+        }],
+    );
     let info = owner.workflow(&workflow).unwrap();
 
-    assert_eq!((states(&info), info.stages[0].reason.as_deref()), (vec!["waiting"], Some("this cluster has reached its task limit")));
-    assert_eq!(status(owner.create_workflow(&NewWorkflow { stages: vec![NewStage { shards: 3, ..stage("build", &[]) }] })), 422);
+    assert_eq!(
+        (states(&info), info.stages[0].reason.as_deref()),
+        (vec!["waiting"], Some("this cluster has reached its task limit"))
+    );
+    assert_eq!(
+        status(owner.create_workflow(&NewWorkflow {
+            stages: vec![NewStage {
+                shards: 3,
+                ..stage("build", &[])
+            }]
+        })),
+        422
+    );
 }
 
 #[test]
@@ -189,7 +248,11 @@ fn a_workflow_goes_on_after_a_restart() {
     let server = Server::start(database.clone(), Limits::default());
     let owner = admin(&server.base);
     let (worker, id) = agent(&server.base, &owner);
-    let build = NewStage { shards: 2, retries: Some(1), ..stage("build", &[]) };
+    let build = NewStage {
+        shards: 2,
+        retries: Some(1),
+        ..stage("build", &[])
+    };
     let workflow = send(&owner, vec![build, stage("deploy", &["build"]), stage("lint", &[])]);
 
     work(&worker, &id, true);

@@ -93,7 +93,11 @@ fn run_job(translator: &mut Translator, id: &str, job: &Doc, doc: &Doc, flow: &F
     check_place(&place)?;
     translator.budget.spend(JOB_WORK + size_of(&flow.inputs))?;
 
-    let mut group = Group { key: key(&format!("{}{id}", flow.prefix)), stages: Vec::new(), outputs: Lookup::new(|_| Ok("".into())) };
+    let mut group = Group {
+        key: key(&format!("{}{id}", flow.prefix)),
+        stages: Vec::new(),
+        outputs: Lookup::new(|_| Ok("".into())),
+    };
     let direct = many(job.get("needs"));
     let strategy = record(job.get("strategy"));
 
@@ -151,7 +155,15 @@ fn run_job(translator: &mut Translator, id: &str, job: &Doc, doc: &Doc, flow: &F
         local.insert("matrix", Json::Object(matrix).into());
         local.insert("strategy", Json::from(position).into());
 
-        let target = Target { job, id, suffix: parts.join("-"), label: label.clone(), contexts: local, flow, needs: &needs };
+        let target = Target {
+            job,
+            id,
+            suffix: parts.join("-"),
+            label: label.clone(),
+            contexts: local,
+            flow,
+            needs: &needs,
+        };
 
         let built = if job.get("uses").is_some_and(Json::truthy) {
             reusable(translator, &target, &mut group)
@@ -167,7 +179,15 @@ fn run_job(translator: &mut Translator, id: &str, job: &Doc, doc: &Doc, flow: &F
     Ok(group)
 }
 
-fn leave_out(translator: &mut Translator, id: &str, label: &str, failure: Failure, needs: &[String], flow: &Flow, group: &mut Group) -> Result<()> {
+fn leave_out(
+    translator: &mut Translator,
+    id: &str,
+    label: &str,
+    failure: Failure,
+    needs: &[String],
+    flow: &Flow,
+    group: &mut Group,
+) -> Result<()> {
     let message = unsupported(failure)?;
     let stage = translator.names.next(&format!("{}{id}", flow.prefix));
     let mut groups = flow.groups.clone();

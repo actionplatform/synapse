@@ -89,13 +89,7 @@ impl Uploads {
     }
 
     /// Takes room for a request body. Neither one cluster nor one address can hold more than its share.
-    pub fn reserve(
-        &self,
-        limits: &Limits,
-        cluster: &str,
-        address: Option<IpAddr>,
-        bytes: u64,
-    ) -> Result<Reservation, Denied> {
+    pub fn reserve(&self, limits: &Limits, cluster: &str, address: Option<IpAddr>, bytes: u64) -> Result<Reservation, Denied> {
         let mut reserved = self.lock();
         let by_cluster = reserved.clusters.get(cluster).copied().unwrap_or(0);
         let by_address = address.and_then(|address| reserved.addresses.get(&address).copied()).unwrap_or(0);

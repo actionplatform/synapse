@@ -50,7 +50,13 @@ fn run_step(translator: &mut Translator, item: &Statement, job: usize, context: 
 }
 
 fn run_call(translator: &mut Translator, call: &Call, job: usize, context: &Context) -> Result<()> {
-    let Call { name, args, block, broken, .. } = call;
+    let Call {
+        name,
+        args,
+        block,
+        broken,
+        ..
+    } = call;
 
     if let Some(broken) = broken {
         return refuse(format!("scripted code is not supported ({broken})"));

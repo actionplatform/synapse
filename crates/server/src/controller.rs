@@ -5,9 +5,7 @@ use axum::extract::{Extension, Path, State as Shared};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use synapse_protocol::workflow::{
-    NewStage, NewWorkflow, NewWorkflowResponse, When, WorkflowInfo, WorkflowSummary,
-};
+use synapse_protocol::workflow::{NewStage, NewWorkflow, NewWorkflowResponse, When, WorkflowInfo, WorkflowSummary};
 
 use crate::auth::Caller;
 use crate::history::{millis, FAILED};
@@ -79,12 +77,8 @@ impl Store {
             return;
         };
 
-        let open: Vec<String> = cluster
-            .workflows
-            .iter()
-            .filter(|(_, workflow)| !workflow.finished())
-            .map(|(name, _)| name.clone())
-            .collect();
+        let open: Vec<String> =
+            cluster.workflows.iter().filter(|(_, workflow)| !workflow.finished()).map(|(name, _)| name.clone()).collect();
 
         for name in open {
             self.advance_workflow(id, &name);

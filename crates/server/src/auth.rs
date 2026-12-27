@@ -39,10 +39,7 @@ const READ_BYTES_PER_SEC: u64 = 32 << 10;
 const DISCARD_TIMEOUT: Duration = Duration::from_secs(30);
 
 const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token");
-const NO_CLUSTER: Denied = (
-    StatusCode::UNAUTHORIZED,
-    "this server has no cluster with this token: create one with an email",
-);
+const NO_CLUSTER: Denied = (StatusCode::UNAUTHORIZED, "this server has no cluster with this token: create one with an email");
 const ENDED: Denied = (StatusCode::UNAUTHORIZED, "the session ended: sign in again");
 const BAD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this node is not admitted");
 pub const BAD_LOGIN: Denied = (StatusCode::UNAUTHORIZED, "wrong email or password");
@@ -172,7 +169,12 @@ impl Registry {
         nodes.adopt();
 
         Ok(Self {
-            file: path.map(|path| Arc::new(File { path, turn: Mutex::default() })),
+            file: path.map(|path| {
+                Arc::new(File {
+                    path,
+                    turn: Mutex::default(),
+                })
+            }),
             journal: Journal::default(),
             nodes: Arc::new(Mutex::new(nodes)),
             joins: Mutex::default(),
@@ -218,7 +220,14 @@ impl Registry {
     }
 
     pub fn restore(&self, cluster: String, key: String, revoked: bool, drained: bool, seen: u64) {
-        self.lock().clusters.entry(cluster).or_default().insert(key, Node { revoked, drained, seen });
+        self.lock().clusters.entry(cluster).or_default().insert(
+            key,
+            Node {
+                revoked,
+                drained,
+                seen,
+            },
+        );
     }
 
     pub fn restore_cluster(&self, cluster: String, owner: Option<Owner>) {
@@ -260,8 +269,7 @@ impl Registry {
 
     pub fn find(&self, email: &str) -> Option<(String, Owner)> {
         let nodes = self.lock();
-        let (cluster, owner) =
-            nodes.owners.iter().find(|(_, owner)| owner.as_ref().is_some_and(|owner| owner.email == email))?;
+        let (cluster, owner) = nodes.owners.iter().find(|(_, owner)| owner.as_ref().is_some_and(|owner| owner.email == email))?;
 
         Some((cluster.clone(), owner.clone()?))
     }
@@ -347,7 +355,13 @@ impl Registry {
             expires,
         });
 
-        nodes.sessions.insert(id, Session { cluster: cluster.to_string(), expires });
+        nodes.sessions.insert(
+            id,
+            Session {
+                cluster: cluster.to_string(),
+                expires,
+            },
+        );
 
         Ok(token)
     }
@@ -385,7 +399,9 @@ impl Registry {
         self.record_cluster(cluster, Some(owner));
 
         nodes.sessions.retain(|_, session| session.cluster != cluster);
-        self.journal.record(|| Change::DropSessions { cluster: cluster.to_string() });
+        self.journal.record(|| Change::DropSessions {
+            cluster: cluster.to_string(),
+        });
         self.recoveries().retain(|_, recovery| recovery.cluster != cluster);
 
         Ok(())
@@ -590,11 +606,7 @@ fn agent_only(method: &Method, path: &str) -> bool {
 
 fn agent_route(method: &Method, path: &str) -> bool {
     agent_only(method, path)
-        || (method == Method::GET
-            && matches!(
-                segments(path).as_slice(),
-                ["v1", "modules", _] | ["v1", "tasks", _, "inputs", _]
-            ))
+        || (method == Method::GET && matches!(segments(path).as_slice(), ["v1", "modules", _] | ["v1", "tasks", _, "inputs", _]))
 }
 
 fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -606,9 +618,8 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
 }
 
 fn operator(app: &App, parts: &Parts) -> Result<Caller, Denied> {
-    let token = bearer(&parts.headers)
-        .filter(|token| cluster::valid_admin(token) || cluster::valid_session(token))
-        .ok_or(BAD_TOKEN)?;
+    let token =
+        bearer(&parts.headers).filter(|token| cluster::valid_admin(token) || cluster::valid_session(token)).ok_or(BAD_TOKEN)?;
 
     if agent_only(&parts.method, parts.uri.path()) {
         return Err((StatusCode::FORBIDDEN, "only an agent can call this route"));
@@ -772,11 +783,7 @@ async fn receive(mut body: Body, size: u64) -> Option<Bytes> {
 }
 
 async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
-    let caller = if parts.headers.contains_key(KEY_HEADER) {
-        agent(app, &parts)
-    } else {
-        operator(app, &parts)
-    };
+    let caller = if parts.headers.contains_key(KEY_HEADER) { agent(app, &parts) } else { operator(app, &parts) };
 
     let node = caller.as_ref().is_ok_and(|caller| caller.key.is_some() && caller.join_token.is_empty());
     let address = address::of(&parts, &app.limits.dashboards);

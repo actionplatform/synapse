@@ -42,7 +42,11 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
             password.as_ref(),
             join_token.as_ref(),
         )],
-        Change::Session { cluster, id, expires } => vec![statement!(
+        Change::Session {
+            cluster,
+            id,
+            expires,
+        } => vec![statement!(
             "INSERT INTO sessions (id, cluster_id, expires_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
             id,
             cluster,
@@ -126,12 +130,9 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
                 bytes,
             ),
         ],
-        Change::UseModule { cluster, sha, used } => vec![statement!(
-            "UPDATE modules SET used_at = $3 WHERE cluster_id = $1 AND sha = $2",
-            cluster,
-            sha,
-            *used,
-        )],
+        Change::UseModule { cluster, sha, used } => {
+            vec![statement!("UPDATE modules SET used_at = $3 WHERE cluster_id = $1 AND sha = $2", cluster, sha, *used,)]
+        }
         Change::DropModule { cluster, sha } => {
             vec![statement!("DELETE FROM modules WHERE cluster_id = $1 AND sha = $2", cluster, sha)]
         }
@@ -214,12 +215,7 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
 
             vec![
                 update,
-                statement!(
-                    "DELETE FROM blobs WHERE cluster_id = $1 AND task_id = $2 AND direction = $3",
-                    cluster,
-                    *id,
-                    stale,
-                ),
+                statement!("DELETE FROM blobs WHERE cluster_id = $1 AND task_id = $2 AND direction = $3", cluster, *id, stale,),
             ]
         }
         Change::File {

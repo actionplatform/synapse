@@ -53,11 +53,7 @@ impl Meter {
 }
 
 fn bounded(usage: Usage) -> Usage {
-    let cpu_percent = if usage.cpu_percent.is_finite() {
-        usage.cpu_percent.clamp(0.0, 100.0)
-    } else {
-        0.0
-    };
+    let cpu_percent = if usage.cpu_percent.is_finite() { usage.cpu_percent.clamp(0.0, 100.0) } else { 0.0 };
 
     Usage {
         cpu_percent,

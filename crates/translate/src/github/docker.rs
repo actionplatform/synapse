@@ -44,7 +44,15 @@ pub struct Container<'a> {
 }
 
 pub fn docker_action(translator: &mut Translator, step: &Step, build: &mut Build, action: &Action) -> Result<()> {
-    let Action { given, runs, directory, base, fetch, inner, .. } = action;
+    let Action {
+        given,
+        runs,
+        directory,
+        base,
+        fetch,
+        inner,
+        ..
+    } = action;
 
     build.count += 1;
 
@@ -75,7 +83,13 @@ pub fn docker_action(translator: &mut Translator, step: &Step, build: &mut Build
     }
 
     let env = merged(&step.environment(), &own);
-    let container = Container { image: remote.unwrap_or(&tag), env, options, args, download: remote.is_some() };
+    let container = Container {
+        image: remote.unwrap_or(&tag),
+        env,
+        options,
+        args,
+        download: remote.is_some(),
+    };
 
     lines.extend(docker_run(translator, build, container)?);
     step.settle(build, lines);

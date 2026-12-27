@@ -10,7 +10,13 @@ const STOP_ON_ERROR: &str = "$ErrorActionPreference = 'stop'\n";
 const EXIT_CODE: &str = "\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }";
 
 pub fn run_script(step: &Step, build: &mut Build) -> Result<()> {
-    let Step { raw, scope, contexts, functions, .. } = step;
+    let Step {
+        raw,
+        scope,
+        contexts,
+        functions,
+        ..
+    } = step;
     let text = raw.get("run").map(Json::string).unwrap_or_default().replace("\r\n", "\n");
     let script = template(&text, contexts, functions)?;
     let shell = raw.some("shell").or(scope.defaults.shell.as_ref());

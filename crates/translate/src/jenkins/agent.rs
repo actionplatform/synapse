@@ -14,7 +14,12 @@ pattern!(GROUPED, r"^\(([^\n\r\x{2028}\x{2029}]*)\)$");
 const SYSTEMS: [&str; 4] = ["linux", "windows", "macos", "docker"];
 const DOCKER_SETTINGS: [&str; 4] = ["image", "label", "reuseNode", "alwaysPull"];
 
-pub fn read_agent(translator: &mut Translator, section: &Call, context: &Context, inherited: Option<Agent>) -> Result<Option<Agent>> {
+pub fn read_agent(
+    translator: &mut Translator,
+    section: &Call,
+    context: &Context,
+    inherited: Option<Agent>,
+) -> Result<Option<Agent>> {
     if let Some(plain) = section.first() {
         let kind = literal(Some(plain))?;
 

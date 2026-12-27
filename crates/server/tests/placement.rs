@@ -106,7 +106,13 @@ fn a_task_that_no_node_can_run_is_refused() {
 
     let sha = stranger.put_module(b"module".to_vec()).unwrap().sha;
 
-    assert_eq!(status(stranger.create_task(&NewTask { module_sha: sha, ..heavy })), 200);
+    assert_eq!(
+        status(stranger.create_task(&NewTask {
+            module_sha: sha,
+            ..heavy
+        })),
+        200
+    );
 }
 
 #[test]

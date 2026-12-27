@@ -202,13 +202,8 @@ impl Workflow {
     pub fn cancel(&mut self) {
         self.progress.cancelled = true;
 
-        let open: Vec<String> = self
-            .progress
-            .stages
-            .iter()
-            .filter(|(_, stage)| !stage.state.settled())
-            .map(|(name, _)| name.clone())
-            .collect();
+        let open: Vec<String> =
+            self.progress.stages.iter().filter(|(_, stage)| !stage.state.settled()).map(|(name, _)| name.clone()).collect();
 
         for name in open {
             self.set(&name, State::Cancelled, None);
@@ -455,7 +450,8 @@ fn check_stage(stage: &NewStage) -> Result<(), String> {
     let name = &stage.name;
     let texts = [&stage.label, &stage.summary];
 
-    if name.is_empty() || name.len() > MAX_STAGE_NAME || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if name.is_empty() || name.len() > MAX_STAGE_NAME || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         return Err(format!("stage name {name:?} may only use letters, digits, '-' and '_', at most {MAX_STAGE_NAME}"));
     }
 
@@ -577,9 +573,18 @@ mod tests {
 
     #[test]
     fn conditions_look_at_the_result_of_earlier_stages() {
-        let clean = NewStage { when: When::Always, ..stage("clean", &["b"]) };
-        let alert = NewStage { when: When::Failure, ..stage("alert", &["b"]) };
-        let never = NewStage { when: When::Never, ..stage("never", &["a"]) };
+        let clean = NewStage {
+            when: When::Always,
+            ..stage("clean", &["b"])
+        };
+        let alert = NewStage {
+            when: When::Failure,
+            ..stage("alert", &["b"])
+        };
+        let never = NewStage {
+            when: When::Never,
+            ..stage("never", &["a"])
+        };
         let mut workflow = workflow(vec![stage("a", &[]), stage("b", &["a"]), clean, alert, never]);
 
         assert_eq!(decide(&workflow, "never"), Decision::Skip);
@@ -598,7 +603,10 @@ mod tests {
 
     #[test]
     fn an_optional_stage_may_fail() {
-        let lint = NewStage { optional: true, ..stage("lint", &[]) };
+        let lint = NewStage {
+            optional: true,
+            ..stage("lint", &[])
+        };
         let mut workflow = workflow(vec![lint, stage("build", &["lint"])]);
 
         workflow.set("lint", State::Failed, None);
@@ -612,11 +620,22 @@ mod tests {
 
     #[test]
     fn later_stages_read_outputs_and_results() {
-        let build = NewStage { groups: vec!["all".into(), "build".into()], reports: true, ..stage("build", &[]) };
-        let deploy = NewStage { shards: 2, runs_on: vec!["linux".into()], image: Some("alpine".into()), ..stage("deploy", &["build"]) };
+        let build = NewStage {
+            groups: vec!["all".into(), "build".into()],
+            reports: true,
+            ..stage("build", &[])
+        };
+        let deploy = NewStage {
+            shards: 2,
+            runs_on: vec!["linux".into()],
+            image: Some("alpine".into()),
+            ..stage("deploy", &["build"])
+        };
         let mut workflow = workflow(vec![build.clone(), deploy.clone()]);
 
-        let report = Report::read(b"hello\n::synapse-output::path::QzpceA==\r\n::synapse-output::bad name::YQ==\n::synapse-output::odd::%\n");
+        let report = Report::read(
+            b"hello\n::synapse-output::path::QzpceA==\r\n::synapse-output::bad name::YQ==\n::synapse-output::odd::%\n",
+        );
 
         assert_eq!(report.outputs, [("path".to_string(), "C:\\x".to_string())]);
         assert_eq!(workflow.take(&build, report), Ok(false));
@@ -637,7 +656,10 @@ mod tests {
 
     #[test]
     fn outputs_have_a_limit() {
-        let build = NewStage { groups: vec!["build".into()], ..stage("build", &[]) };
+        let build = NewStage {
+            groups: vec!["build".into()],
+            ..stage("build", &[])
+        };
         let mut workflow = workflow(vec![build.clone()]);
 
         let report = Report {
@@ -675,8 +697,20 @@ mod tests {
         assert!(refused(vec![stage("a", &[]), stage("a", &[])]).contains("two stages"));
         assert!(refused(vec![stage("a", &["b"])]).contains("unknown stage b"));
         assert!(refused(vec![stage("a", &["b"]), stage("b", &["a"])]).contains("cycle"));
-        assert!(refused(vec![NewStage { shards: 0, ..stage("a", &[]) }]).contains("shards"));
-        assert!(refused(vec![NewStage { shell: Some("fish".into()), ..stage("a", &[]) }]).contains("shell"));
-        assert!(refused(vec![NewStage { command: " ".into(), ..stage("a", &[]) }]).contains("no command"));
+        assert!(refused(vec![NewStage {
+            shards: 0,
+            ..stage("a", &[])
+        }])
+        .contains("shards"));
+        assert!(refused(vec![NewStage {
+            shell: Some("fish".into()),
+            ..stage("a", &[])
+        }])
+        .contains("shell"));
+        assert!(refused(vec![NewStage {
+            command: " ".into(),
+            ..stage("a", &[])
+        }])
+        .contains("no command"));
     }
 }

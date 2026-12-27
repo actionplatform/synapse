@@ -39,7 +39,9 @@ impl Identity {
             let bytes = hex::decode(fs::read_to_string(path)?.trim())?;
             let seed: [u8; 32] = bytes.try_into().map_err(|_| anyhow!("bad key file {}", path.display()))?;
 
-            return Ok(Self { key: SigningKey::from_bytes(&seed) });
+            return Ok(Self {
+                key: SigningKey::from_bytes(&seed),
+            });
         }
 
         if let Some(parent) = path.parent() {
@@ -78,10 +80,7 @@ pub fn message(request: &Request) -> String {
         body,
     } = request;
 
-    format!(
-        "synapse request v2\n{host}\n{cluster}\n{method}\n{target}\n{time}\n{nonce}\n{}",
-        hex::encode(Sha256::digest(body))
-    )
+    format!("synapse request v2\n{host}\n{cluster}\n{method}\n{target}\n{time}\n{nonce}\n{}", hex::encode(Sha256::digest(body)))
 }
 
 pub fn create_nonce() -> String {
@@ -117,10 +116,7 @@ pub fn verify(public_key: &str, signature: &str, time: u64, message: &str) -> bo
         return false;
     };
 
-    let Some(signature) = hex::decode(signature)
-        .ok()
-        .and_then(|bytes| Signature::from_slice(&bytes).ok())
-    else {
+    let Some(signature) = hex::decode(signature).ok().and_then(|bytes| Signature::from_slice(&bytes).ok()) else {
         return false;
     };
 

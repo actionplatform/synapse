@@ -24,12 +24,7 @@ fn with_password(email: &str, password: &str) -> Credentials {
 }
 
 fn post(base: &str, path: &str, body: serde_json::Value, address: &str) -> (u16, String) {
-    let answer = Http::new()
-        .post(format!("{base}{path}"))
-        .header("x-forwarded-for", address)
-        .json(&body)
-        .send()
-        .unwrap();
+    let answer = Http::new().post(format!("{base}{path}")).header("x-forwarded-for", address).json(&body).send().unwrap();
 
     (answer.status().as_u16(), answer.text().unwrap())
 }
@@ -135,9 +130,8 @@ fn a_new_password_ends_the_sessions() {
 #[test]
 fn guesses_are_limited_per_email_and_per_address() {
     let base = start(Limits::default());
-    let guess = |email: &str, address: &str| {
-        post(&base, "/v1/sessions", json!({ "email": email, "password": "wrong" }), address).0
-    };
+    let guess =
+        |email: &str, address: &str| post(&base, "/v1/sessions", json!({ "email": email, "password": "wrong" }), address).0;
 
     let target = email();
     let answers: Vec<u16> = (0..21).map(|last| guess(&target, &format!("8.8.8.{last}"))).collect();

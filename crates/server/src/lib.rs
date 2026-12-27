@@ -32,8 +32,8 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use synapse_protocol::identity::{now, safe_name};
 use synapse_protocol::{
-    ClusterInfo, Completion, JobInfo, ModuleResponse, NewTask, NewTaskResponse, NodeInfo, RegisterRequest,
-    RegisterResponse, TaskDetail, TaskInfo, incompatible, LEASE_SECS,
+    incompatible, ClusterInfo, Completion, JobInfo, ModuleResponse, NewTask, NewTaskResponse, NodeInfo, RegisterRequest,
+    RegisterResponse, TaskDetail, TaskInfo, LEASE_SECS,
 };
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -139,11 +139,7 @@ async fn terminated() {
 }
 
 /// Serves until `stop` receives a message, then waits for the last changes to be saved.
-pub async fn serve_until(
-    listener: TcpListener,
-    options: Options,
-    stop: oneshot::Receiver<()>,
-) -> std::io::Result<()> {
+pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
     let database = Database::open(&options.storage).await?;
 
     let (journal, registry, store, writer) = match database {
@@ -283,9 +279,7 @@ async fn service() -> Json<serde_json::Value> {
 
 async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<ClusterInfo> {
     let store = app.lock();
-    let (nodes, bytes) = store
-        .get(&caller.cluster)
-        .map_or((0, 0), |cluster| (cluster.agents.len(), cluster.bytes));
+    let (nodes, bytes) = store.get(&caller.cluster).map_or((0, 0), |cluster| (cluster.agents.len(), cluster.bytes));
 
     Json(ClusterInfo {
         id: caller.cluster.chars().take(12).collect(),
@@ -469,8 +463,7 @@ async fn create_task(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Result<Json<NewTaskResponse>, Denied> {
-    let spec: NewTask =
-        serde_json::from_slice(&body).map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "not a valid task"))?;
+    let spec: NewTask = serde_json::from_slice(&body).map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "not a valid task"))?;
 
     if spec.job_id.is_empty() || spec.job_id.len() > MAX_NAME || spec.job_id.contains('\0') {
         return Err((StatusCode::BAD_REQUEST, "bad job id"));
@@ -493,9 +486,7 @@ async fn digesting<T: Send + 'static>(body: &Bytes, work: impl FnOnce() -> T + S
         return Ok(work());
     }
 
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "the upload could not be read"))
+    tokio::task::spawn_blocking(work).await.map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "the upload could not be read"))
 }
 
 async fn digest(body: &Bytes) -> Result<String, Denied> {
@@ -557,11 +548,7 @@ async fn get_input(
     task.inputs.get(&name).cloned().ok_or((StatusCode::NOT_FOUND, "no such input"))
 }
 
-async fn ready(
-    State(app): State<App>,
-    Extension(caller): Extension<Caller>,
-    Path(id): Path<u64>,
-) -> Result<StatusCode, Denied> {
+async fn ready(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<u64>) -> Result<StatusCode, Denied> {
     {
         let mut store = app.lock();
         let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
@@ -643,19 +630,13 @@ struct NextQuery {
     wait: Option<u64>,
 }
 
-async fn next_task(
-    State(app): State<App>,
-    Extension(caller): Extension<Caller>,
-    Query(query): Query<NextQuery>,
-) -> Response {
+async fn next_task(State(app): State<App>, Extension(caller): Extension<Caller>, Query(query): Query<NextQuery>) -> Response {
     let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(25).min(50));
 
     let notify = {
         let mut store = app.lock();
 
-        let cluster = store
-            .get_mut(&caller.cluster)
-            .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
+        let cluster = store.get_mut(&caller.cluster).filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
 
         let Some(cluster) = cluster else {
             return NO_AGENT.into_response();
@@ -676,9 +657,7 @@ async fn next_task(
         let assignment = {
             let mut store = app.lock();
 
-            let cluster = store
-                .get_mut(&caller.cluster)
-                .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
+            let cluster = store.get_mut(&caller.cluster).filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
 
             let Some(cluster) = cluster else {
                 return NO_AGENT.into_response();
@@ -775,11 +754,8 @@ async fn put_output(
 
     let key = caller.key.unwrap_or_default();
 
-    let validated = app
-        .lock()
-        .get(&caller.cluster)
-        .and_then(|cluster| cluster.tasks.get(&id))
-        .is_some_and(|task| task.spec.validate);
+    let validated =
+        app.lock().get(&caller.cluster).and_then(|cluster| cluster.tasks.get(&id)).is_some_and(|task| task.spec.validate);
 
     let digest = if validated { Some(digest(&body).await?) } else { None };
 
@@ -819,11 +795,7 @@ async fn task_detail(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
 ) -> Result<Json<TaskDetail>, Denied> {
-    app.lock()
-        .get(&caller.cluster)
-        .and_then(|cluster| cluster.task_detail(id))
-        .map(Json)
-        .ok_or(NO_TASK)
+    app.lock().get(&caller.cluster).and_then(|cluster| cluster.task_detail(id)).map(Json).ok_or(NO_TASK)
 }
 
 async fn get_output(
@@ -883,11 +855,7 @@ async fn append_log(
     Ok(StatusCode::OK)
 }
 
-async fn get_log(
-    State(app): State<App>,
-    Extension(caller): Extension<Caller>,
-    Path(id): Path<u64>,
-) -> Result<Bytes, Denied> {
+async fn get_log(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<u64>) -> Result<Bytes, Denied> {
     let store = app.lock();
     let task = store.get(&caller.cluster).and_then(|cluster| cluster.tasks.get(&id)).ok_or(NO_TASK)?;
 
@@ -1019,11 +987,7 @@ async fn history_tasks(
     Path(job): Path<String>,
     Query(query): Query<TaskQuery>,
 ) -> Result<Json<TaskPage>, Denied> {
-    app.lock()
-        .get(&caller.cluster)
-        .and_then(|cluster| cluster.task_page(&job, &query))
-        .map(Json)
-        .ok_or(NO_JOB)
+    app.lock().get(&caller.cluster).and_then(|cluster| cluster.task_page(&job, &query)).map(Json).ok_or(NO_JOB)
 }
 
 async fn history_task(
@@ -1031,11 +995,7 @@ async fn history_task(
     Extension(caller): Extension<Caller>,
     Path((job, id)): Path<(String, u64)>,
 ) -> Result<Json<TaskInfo>, Denied> {
-    app.lock()
-        .get(&caller.cluster)
-        .and_then(|cluster| cluster.task_of(&job, id))
-        .map(Json)
-        .ok_or(NO_TASK)
+    app.lock().get(&caller.cluster).and_then(|cluster| cluster.task_of(&job, id)).map(Json).ok_or(NO_TASK)
 }
 
 async fn history_log(

@@ -34,9 +34,7 @@ fn folder(name: &str) -> PathBuf {
 
 async fn open(dir: &Path) -> Desk {
     let folder = dir.to_path_buf();
-    let session = tokio::task::spawn_blocking(move || Session::open(folder, 0))
-        .await
-        .unwrap();
+    let session = tokio::task::spawn_blocking(move || Session::open(folder, 0)).await.unwrap();
     let session = Arc::new(Mutex::new(session));
     let assets = |path: &str| {
         (path == "/dashboard/nodes").then(|| Asset {
@@ -44,9 +42,7 @@ async fn open(dir: &Path) -> Desk {
             mime: "text/html".into(),
         })
     };
-    let router = Gateway::new(session.clone(), KEY.into(), Box::new(assets))
-        .unwrap()
-        .router();
+    let router = Gateway::new(session.clone(), KEY.into(), Box::new(assets)).unwrap().router();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
 
@@ -94,20 +90,13 @@ impl Desk {
     }
 
     async fn nodes(&self, token: &str) -> reqwest::Response {
-        self.client
-            .get(format!("{}/v1/nodes", self.base))
-            .bearer_auth(token)
-            .send()
-            .await
-            .unwrap()
+        self.client.get(format!("{}/v1/nodes", self.base)).bearer_auth(token).send().await.unwrap()
     }
 
     async fn close(&self) {
         let session = self.session.clone();
 
-        tokio::task::spawn_blocking(move || session.lock().unwrap().close())
-            .await
-            .unwrap();
+        tokio::task::spawn_blocking(move || session.lock().unwrap().close()).await.unwrap();
     }
 }
 
@@ -147,14 +136,7 @@ async fn runs_a_server_and_brings_it_back() {
         "limits": { "memory_mb": 1, "fuel": 1, "timeout_secs": 1 },
         "command": "true"
     });
-    let sent = desk
-        .client
-        .post(format!("{}/v1/tasks", desk.base))
-        .bearer_auth(&token)
-        .json(&task)
-        .send()
-        .await
-        .unwrap();
+    let sent = desk.client.post(format!("{}/v1/tasks", desk.base)).bearer_auth(&token).json(&task).send().await.unwrap();
 
     assert!(sent.status().is_success());
 
@@ -167,13 +149,7 @@ async fn runs_a_server_and_brings_it_back() {
 
     assert_eq!((&state["mode"], &state["token"]), (&json!("server"), &json!(token)));
 
-    let job = again
-        .client
-        .get(format!("{}/v1/jobs/kept", again.base))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .unwrap();
+    let job = again.client.get(format!("{}/v1/jobs/kept", again.base)).bearer_auth(&token).send().await.unwrap();
 
     assert_eq!(job.json::<Value>().await.unwrap()["total"], json!(1));
 
@@ -198,10 +174,7 @@ async fn joins_a_cluster_with_either_token() {
     let upstream = host.session.lock().unwrap().upstream().unwrap();
     let desk = open(&dir).await;
 
-    for (token, screens) in [
-        (cluster::join_token(&admin), Value::Null),
-        (admin.clone(), json!(admin)),
-    ] {
+    for (token, screens) in [(cluster::join_token(&admin), Value::Null), (admin.clone(), json!(admin))] {
         let body = json!({ "address": upstream, "token": token });
         let (status, state) = desk.control(Method::POST, "join", body).await;
 
@@ -223,9 +196,7 @@ async fn joins_a_cluster_with_either_token() {
 
     desk.control(Method::POST, "leave", json!({})).await;
 
-    assert!(!std::fs::read_to_string(dir.join("settings.json"))
-        .unwrap()
-        .contains(&admin));
+    assert!(!std::fs::read_to_string(dir.join("settings.json")).unwrap().contains(&admin));
 
     desk.close().await;
     host.close().await;
@@ -289,9 +260,7 @@ async fn an_owner_signs_in_and_out_while_the_machine_works() {
 
     let upstream = host.session.lock().unwrap().upstream().unwrap();
     let desk = open(&dir).await;
-    let owner = |password: &str| {
-        json!({ "address": upstream, "owner": { "email": "ana@example.com", "password": password } })
-    };
+    let owner = |password: &str| json!({ "address": upstream, "owner": { "email": "ana@example.com", "password": password } });
 
     let (status, answer) = desk.control(Method::POST, "sign-in", owner("a wrong password")).await;
 
@@ -317,12 +286,7 @@ async fn an_owner_signs_in_and_out_while_the_machine_works() {
 async fn refuses_strangers_and_bad_input() {
     let dir = folder("refuse");
     let desk = open(&dir).await;
-    let stranger = desk
-        .client
-        .get(format!("{}/desktop/state", desk.base))
-        .send()
-        .await
-        .unwrap();
+    let stranger = desk.client.get(format!("{}/desktop/state", desk.base)).send().await.unwrap();
 
     assert_eq!(stranger.status(), StatusCode::FORBIDDEN);
 
@@ -334,9 +298,7 @@ async fn refuses_strangers_and_bad_input() {
         ("http://me:secret@example.com", &token),
         ("http://127.0.0.1:1", "short"),
     ] {
-        let (status, _) = desk
-            .control(Method::POST, "join", json!({ "address": address, "token": token }))
-            .await;
+        let (status, _) = desk.control(Method::POST, "join", json!({ "address": address, "token": token })).await;
 
         assert_eq!(status, StatusCode::BAD_REQUEST, "{address}");
     }
@@ -347,15 +309,7 @@ async fn refuses_strangers_and_bad_input() {
 
     assert!(page.headers().contains_key("content-security-policy"));
     assert_eq!(page.text().await.unwrap(), "<html>");
-    assert_eq!(
-        desk.client
-            .get(format!("{}/missing", desk.base))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        StatusCode::NOT_FOUND
-    );
+    assert_eq!(desk.client.get(format!("{}/missing", desk.base)).send().await.unwrap().status(), StatusCode::NOT_FOUND);
 }
 
 #[cfg(unix)]
@@ -400,10 +354,7 @@ fn offers_only_the_lan_addresses() {
         interface("en0", [192, 168, 1, 5], true, false),
     ];
 
-    assert_eq!(
-        lan_addresses(&interfaces),
-        [[192, 168, 1, 5], [10, 0, 0, 7]].map(std::net::Ipv4Addr::from)
-    );
+    assert_eq!(lan_addresses(&interfaces), [[192, 168, 1, 5], [10, 0, 0, 7]].map(std::net::Ipv4Addr::from));
     assert!(lan_addresses(&interfaces[..8]).is_empty());
 }
 
@@ -417,10 +368,7 @@ async fn only_the_user_reads_the_token() {
 
     desk.control(Method::POST, "server", new_server()).await;
 
-    let mode = std::fs::metadata(dir.join("settings.json"))
-        .unwrap()
-        .permissions()
-        .mode();
+    let mode = std::fs::metadata(dir.join("settings.json")).unwrap().permissions().mode();
 
     assert_eq!(mode & 0o777, 0o600);
 

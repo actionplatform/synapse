@@ -236,7 +236,10 @@ fn an_output_counts_only_for_its_own_attempt() {
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
     let (task, _) = submit(&owner, "job", b"payload");
-    let attempt = |number| Attempt { agent_id: id.clone(), id: number };
+    let attempt = |number| Attempt {
+        agent_id: id.clone(),
+        id: number,
+    };
     let send = |attempt: Option<Attempt>| status(worker.put_output(task, attempt.as_ref(), "out.txt", b"x".to_vec()));
 
     let first = worker.next(&id).unwrap().unwrap();
@@ -247,7 +250,13 @@ fn an_output_counts_only_for_its_own_attempt() {
     worker.next(&id).unwrap().unwrap();
 
     assert_eq!(send(Some(attempt(1))), 409);
-    assert_eq!(send(Some(Attempt { agent_id: "a-9".into(), id: 2 })), 409);
+    assert_eq!(
+        send(Some(Attempt {
+            agent_id: "a-9".into(),
+            id: 2
+        })),
+        409
+    );
     assert_eq!(send(Some(attempt(2))), 200);
     assert_eq!(send(None), 200);
 }

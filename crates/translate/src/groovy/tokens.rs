@@ -46,7 +46,14 @@ pub fn tokenize(source: &str, line: usize, level: usize) -> Result<Vec<Token>> {
         return Err(Failure::at("the texts are nested too deep", line));
     }
 
-    let mut reader = Reader { source, position: 0, line, first: true, level, tokens: Vec::new() };
+    let mut reader = Reader {
+        source,
+        position: 0,
+        line,
+        first: true,
+        level,
+        tokens: Vec::new(),
+    };
 
     while reader.step()? {}
 
@@ -72,7 +79,14 @@ impl<'a> Reader<'a> {
     }
 
     fn push(&mut self, kind: Kind, text: &str) {
-        self.tokens.push(Token { kind, text: text.to_string(), parts: Vec::new(), size: Size::default(), line: self.line, first: self.first });
+        self.tokens.push(Token {
+            kind,
+            text: text.to_string(),
+            parts: Vec::new(),
+            size: Size::default(),
+            line: self.line,
+            first: self.first,
+        });
         self.first = false;
     }
 
@@ -186,7 +200,14 @@ impl<'a> Reader<'a> {
         }
 
         self.position += end.len();
-        self.tokens.push(Token { kind: Kind::Text, text: String::new(), parts, size: total, line: started, first: self.first });
+        self.tokens.push(Token {
+            kind: Kind::Text,
+            text: String::new(),
+            parts,
+            size: total,
+            line: started,
+            first: self.first,
+        });
         self.first = false;
 
         Ok(())

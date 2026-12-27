@@ -111,9 +111,7 @@ fn generate(dir: &Path, count: usize) -> Result<(), String> {
             ])
         });
 
-        image
-            .save(dir.join(format!("img-{index:04}.png")))
-            .map_err(|e| e.to_string())?;
+        image.save(dir.join(format!("img-{index:04}.png"))).map_err(|e| e.to_string())?;
     }
 
     Ok(())
@@ -125,10 +123,8 @@ fn batches(root: &Path, options: &Options) -> Result<Vec<(PathBuf, PathBuf)>, St
     println!("generating {} images (1600x1200)...", options.images);
     generate(&source, options.images)?;
 
-    let mut files: Vec<PathBuf> = fs::read_dir(&source)
-        .map_err(|e| e.to_string())?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .collect();
+    let mut files: Vec<PathBuf> =
+        fs::read_dir(&source).map_err(|e| e.to_string())?.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
 
     files.sort();
 
@@ -142,8 +138,7 @@ fn batches(root: &Path, options: &Options) -> Result<Vec<(PathBuf, PathBuf)>, St
         fs::create_dir_all(&output).map_err(|e| e.to_string())?;
 
         for file in chunk {
-            fs::copy(file, input.join(file.file_name().ok_or("file name")?))
-                .map_err(|e| e.to_string())?;
+            fs::copy(file, input.join(file.file_name().ok_or("file name")?)).map_err(|e| e.to_string())?;
         }
 
         result.push((input, output));
@@ -154,12 +149,7 @@ fn batches(root: &Path, options: &Options) -> Result<Vec<(PathBuf, PathBuf)>, St
 
 fn spec(input: &Path, output: &Path, width: u32, limits: Limits) -> TaskSpec {
     TaskSpec {
-        args: vec![
-            "image-resize".into(),
-            "/in".into(),
-            "/out".into(),
-            width.to_string(),
-        ],
+        args: vec!["image-resize".into(), "/in".into(), "/out".into(), width.to_string()],
         input_dir: input.to_path_buf(),
         output_dir: output.to_path_buf(),
         limits,
@@ -174,16 +164,8 @@ fn run(options: &Options, root: &Path) -> Result<(), String> {
     let bytes = fs::read(&options.wasm).map_err(|e| e.to_string())?;
     let module = runtime.compile(&bytes).map_err(|e| e.to_string())?;
 
-    println!(
-        "{} tasks of {} images each, resize to {}px\n",
-        tasks.len(),
-        options.batch,
-        options.width
-    );
-    println!(
-        "{:<8} {:>8} {:>12} {:>10} {:>10}",
-        "mode", "workers", "wall", "img/s", "speedup"
-    );
+    println!("{} tasks of {} images each, resize to {}px\n", tasks.len(), options.batch, options.width);
+    println!("{:<8} {:>8} {:>12} {:>10} {:>10}", "mode", "workers", "wall", "img/s", "speedup");
 
     let mut base_wasm: Option<Duration> = None;
     let mut base_native: Option<Duration> = None;
@@ -275,10 +257,7 @@ where
             })
             .collect();
 
-        handles
-            .into_iter()
-            .flat_map(|handle| handle.join().unwrap_or_default())
-            .collect()
+        handles.into_iter().flat_map(|handle| handle.join().unwrap_or_default()).collect()
     });
 
     if let Some(first) = failures.first() {
@@ -331,22 +310,13 @@ fn limits(options: &Options, root: &Path) -> Result<(), String> {
         ),
     ];
 
-    println!(
-        "{:<16} {:>10} {:>14}  outcome",
-        "scenario", "wall", "fuel used"
-    );
+    println!("{:<16} {:>10} {:>14}  outcome", "scenario", "wall", "fuel used");
 
     for (name, limits) in scenarios {
         let task = spec(input, output, options.width, limits);
         let report = runtime.run(&module, &task).map_err(|e| e.to_string())?;
 
-        println!(
-            "{:<16} {:>9.0}ms {:>14}  {:?}",
-            name,
-            report.elapsed.as_secs_f64() * 1000.0,
-            report.fuel_used,
-            report.outcome
-        );
+        println!("{:<16} {:>9.0}ms {:>14}  {:?}", name, report.elapsed.as_secs_f64() * 1000.0, report.fuel_used, report.outcome);
     }
 
     Ok(())

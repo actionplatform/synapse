@@ -11,7 +11,17 @@ use crate::shell::{quote, Dynamic, Values};
 use crate::unsupported::Result;
 
 pub fn run_composite(translator: &mut Translator, step: &Step, build: &mut Build, action: &Action, label: &str) -> Result<()> {
-    let Action { local, source, values, runs, metadata, base, fetch, inner, .. } = action;
+    let Action {
+        local,
+        source,
+        values,
+        runs,
+        metadata,
+        base,
+        fetch,
+        inner,
+        ..
+    } = action;
 
     let name = match step.raw.some("id") {
         Some(id) => id.string(),
@@ -58,7 +68,10 @@ pub fn run_composite(translator: &mut Translator, step: &Step, build: &mut Build
     let mut contexts = inner.clone();
 
     contexts.insert("steps", results(&nested.steps).into());
-    step.remember(Outcome { outputs: outputs(step, metadata, contexts), ..step.ran.clone() });
+    step.remember(Outcome {
+        outputs: outputs(step, metadata, contexts),
+        ..step.ran.clone()
+    });
 
     Ok(())
 }

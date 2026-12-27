@@ -20,14 +20,9 @@ pub const NO_PAIR: Denied = (
     StatusCode::UNPROCESSABLE_ENTITY,
     "no two nodes of this cluster can run this task, and validation compares the results of two",
 );
-pub const NO_MEMORY: Denied = (
-    StatusCode::UNPROCESSABLE_ENTITY,
-    "no node of this cluster has the memory this task asks for",
-);
-pub const NO_CPU: Denied = (
-    StatusCode::UNPROCESSABLE_ENTITY,
-    "no node of this cluster has the CPUs this task asks for together with its memory",
-);
+pub const NO_MEMORY: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "no node of this cluster has the memory this task asks for");
+pub const NO_CPU: Denied =
+    (StatusCode::UNPROCESSABLE_ENTITY, "no node of this cluster has the CPUs this task asks for together with its memory");
 
 /// What the tasks a node is running have reserved.
 #[derive(Clone, Copy, Default)]
@@ -183,7 +178,13 @@ impl Agent {
 }
 
 /// Whether a node that holds the task should leave it to another one, whose machine has more room right now.
-pub fn yields(agents: &HashMap<String, Agent>, loads: &HashMap<String, Load>, id: &str, spec: &NewTask, waited: Duration) -> bool {
+pub fn yields(
+    agents: &HashMap<String, Agent>,
+    loads: &HashMap<String, Load>,
+    id: &str,
+    spec: &NewTask,
+    waited: Duration,
+) -> bool {
     if waited >= PATIENCE || agents[id].relaxed(spec) {
         return false;
     }
@@ -191,7 +192,12 @@ pub fn yields(agents: &HashMap<String, Agent>, loads: &HashMap<String, Load>, id
     agents.iter().filter(|(other, _)| *other != id).any(|(other, agent)| {
         let load = loads.get(other).copied().unwrap_or_default();
 
-        !agent.drained && agent.accepts(spec) && agent.powered(spec) && agent.holds(spec, load) && agent.has_slot(load) && agent.relaxed(spec)
+        !agent.drained
+            && agent.accepts(spec)
+            && agent.powered(spec)
+            && agent.holds(spec, load)
+            && agent.has_slot(load)
+            && agent.relaxed(spec)
     })
 }
 
@@ -238,11 +244,26 @@ mod tests {
 
         assert!(lacks(&fitting).is_empty());
 
-        let command = NewTask { command: Some("true".into()), ..fitting.clone() };
-        let elsewhere = NewTask { runs_on: texts(&["node:new"]), ..fitting.clone() };
-        let avoiding = NewTask { avoid: texts(&["node:old"]), ..fitting.clone() };
-        let intolerant = NewTask { tolerates: texts(&[ON_BATTERY]), ..fitting.clone() };
-        let plugged = NewTask { avoid: texts(&[ON_BATTERY]), ..fitting };
+        let command = NewTask {
+            command: Some("true".into()),
+            ..fitting.clone()
+        };
+        let elsewhere = NewTask {
+            runs_on: texts(&["node:new"]),
+            ..fitting.clone()
+        };
+        let avoiding = NewTask {
+            avoid: texts(&["node:old"]),
+            ..fitting.clone()
+        };
+        let intolerant = NewTask {
+            tolerates: texts(&[ON_BATTERY]),
+            ..fitting.clone()
+        };
+        let plugged = NewTask {
+            avoid: texts(&[ON_BATTERY]),
+            ..fitting
+        };
 
         assert_eq!(lacks(&command), ["support for shell commands"]);
         assert_eq!(lacks(&elsewhere), ["the label node:new"]);

@@ -49,10 +49,7 @@ impl Row for rusqlite::Row<'_> {
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
         let refused = match error.sqlite_error_code() {
-            Some(code) => matches!(
-                code,
-                ErrorCode::ConstraintViolation | ErrorCode::TooBig | ErrorCode::TypeMismatch
-            ),
+            Some(code) => matches!(code, ErrorCode::ConstraintViolation | ErrorCode::TooBig | ErrorCode::TypeMismatch),
             None => true,
         };
 
@@ -119,9 +116,7 @@ impl Sqlite {
         let transaction = self.0.transaction()?;
 
         for statement in changes.iter().flat_map(Change::parts).flat_map(statements) {
-            transaction
-                .prepare_cached(&statement.sql.replace('$', "?"))?
-                .execute(params_from_iter(statement.values))?;
+            transaction.prepare_cached(&statement.sql.replace('$', "?"))?.execute(params_from_iter(statement.values))?;
         }
 
         Ok(transaction.commit()?)
@@ -129,14 +124,10 @@ impl Sqlite {
 }
 
 fn prepare(connection: &mut Connection) -> Result<(), String> {
-    let version: isize = connection
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .map_err(|error| error.to_string())?;
+    let version: isize = connection.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|error| error.to_string())?;
 
-    let missing = usize::try_from(version)
-        .ok()
-        .and_then(|version| MIGRATIONS.get(version..))
-        .ok_or("it was written by a newer version")?;
+    let missing =
+        usize::try_from(version).ok().and_then(|version| MIGRATIONS.get(version..)).ok_or("it was written by a newer version")?;
 
     let migrated = connection.transaction().and_then(|transaction| {
         for migration in missing {

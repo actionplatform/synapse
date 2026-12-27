@@ -48,7 +48,10 @@ pub fn run_uses(translator: &mut Translator, step: &Step, build: &mut Build) -> 
 
     let (source, path, known_action) = match &remote {
         Some(found) => {
-            let source = Source { repository: found[1].to_string(), reference: found[3].to_string() };
+            let source = Source {
+                repository: found[1].to_string(),
+                reference: found[3].to_string(),
+            };
             let path = found[2].strip_prefix('/').unwrap_or_default().to_string();
 
             (source, path, builtin(&format!("{}{}", &found[1], &found[2]).to_lowercase()))
@@ -60,10 +63,22 @@ pub fn run_uses(translator: &mut Translator, step: &Step, build: &mut Build) -> 
     translator.checkout |= local || (uses.starts_with("actions/checkout@") && checks_out_root(translator, &given));
 
     if let Some(builtin) = known_action {
-        let empty = |value: &Value| matches!(value, Value::Json(Json::Null)) || matches!(value, Value::Json(Json::String(text)) if text.is_empty());
+        let empty = |value: &Value| {
+            matches!(value, Value::Json(Json::Null)) || matches!(value, Value::Json(Json::String(text)) if text.is_empty())
+        };
         let filled: Values = given.into_iter().filter(|(_, value)| !empty(value)).collect();
-        let Source { repository, reference } = &translator.root;
-        let line = builtin(&filled, &Job { repository, reference, notes: &translator.notes })?;
+        let Source {
+            repository,
+            reference,
+        } = &translator.root;
+        let line = builtin(
+            &filled,
+            &Job {
+                repository,
+                reference,
+                notes: &translator.notes,
+            },
+        )?;
 
         step.settle(build, vec![format!("{line} || sy_rc=$?")]);
 
@@ -106,7 +121,17 @@ fn run_image(translator: &mut Translator, step: &Step, build: &mut Build, image:
 
     let entry = given.get("entrypoint").filter(|entry| entry.truthy());
     let options = entry.map(|entry| format!("--entrypoint {}", entry.word())).into_iter().collect();
-    let lines = docker_run(translator, build, Container { image, env: step.environment(), options, args, download: true })?;
+    let lines = docker_run(
+        translator,
+        build,
+        Container {
+            image,
+            env: step.environment(),
+            options,
+            args,
+            download: true,
+        },
+    )?;
 
     step.settle(build, lines);
     build.open.set(true);
@@ -141,7 +166,14 @@ fn folder(source: &Source) -> String {
     name
 }
 
-fn load_action(translator: &mut Translator, step: &Step, local: bool, source: Source, path: &str, given: Values) -> Result<Action> {
+fn load_action(
+    translator: &mut Translator,
+    step: &Step,
+    local: bool,
+    source: Source,
+    path: &str,
+    given: Values,
+) -> Result<Action> {
     let metadata = read_action(translator, &source, path)?;
     let runs = record(metadata.get("runs"));
     let mut values = Values::new();
@@ -184,5 +216,16 @@ fn load_action(translator: &mut Translator, step: &Step, local: bool, source: So
 
     inner.insert("inputs", Lookup::values(values.clone()).into());
 
-    Ok(Action { local, source, given, values, runs, metadata, directory, base, fetch, inner })
+    Ok(Action {
+        local,
+        source,
+        given,
+        values,
+        runs,
+        metadata,
+        directory,
+        base,
+        fetch,
+        inner,
+    })
 }

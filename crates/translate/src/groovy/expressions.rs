@@ -39,7 +39,10 @@ impl Parser {
     pub fn argument(&mut self) -> Result<Argument> {
         let name = self.argument_name();
 
-        Ok(Argument { name, value: Rc::new(self.expression()?) })
+        Ok(Argument {
+            name,
+            value: Rc::new(self.expression()?),
+        })
     }
 
     fn argument_name(&mut self) -> Option<String> {
@@ -97,7 +100,11 @@ impl Parser {
 
             self.raise(height.max(self.size.height) + 1)?;
 
-            return Ok(Expression::Choice { yes: Rc::clone(&test), test, no });
+            return Ok(Expression::Choice {
+                yes: Rc::clone(&test),
+                test,
+                no,
+            });
         }
 
         if !self.accept("?") {
@@ -113,7 +120,11 @@ impl Parser {
 
         self.raise(height.max(self.size.height) + 1)?;
 
-        Ok(Expression::Choice { test: Rc::new(test), yes, no })
+        Ok(Expression::Choice {
+            test: Rc::new(test),
+            yes,
+            no,
+        })
     }
 
     fn binary(&mut self, level: usize) -> Result<Expression> {

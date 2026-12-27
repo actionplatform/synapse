@@ -67,7 +67,8 @@ fn search(name: &str, args: &[Value], budget: &Budget) -> Result<Value> {
         (Value::Json(Json::Array(items)), Value::Dynamic(part)) => {
             budget.spend(items.iter().map(|item| item.size() + part.word.len()).sum())?;
 
-            let tests: Vec<String> = items.iter().map(|item| format!("sy_same {} {}", quote(&item.string()), part.word)).collect();
+            let tests: Vec<String> =
+                items.iter().map(|item| format!("sy_same {} {}", quote(&item.string()), part.word)).collect();
             let tests = if tests.is_empty() { "false".to_string() } else { tests.join(" || ") };
 
             return Ok(flag(format!("{{ {tests}; }}")));
