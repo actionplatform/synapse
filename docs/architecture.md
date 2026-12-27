@@ -50,8 +50,6 @@ The repositories depend on each other in three places:
 - The mobile app builds the agent and the runtime of `synapse` at the release tag in its `Cargo.toml`.
 - The website reads `docs/` of `synapse` when its image is built, so a change here reaches the site with the next deploy of the site.
 
-A copy of the Android app is still in `apps/android` and `crates/android` of `synapse`. Its removal is [planned](https://github.com/synapseclouddev/synapse/issues/171).
-
 ## The hosted service
 
 ```mermaid

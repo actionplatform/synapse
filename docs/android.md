@@ -6,7 +6,7 @@ An app for Android 8 or newer that runs WebAssembly tasks of your cluster, under
 
 The app is developed in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile) and is not in a store. Download `Synapse-Android.apk` from its [releases](https://github.com/synapseclouddev/synapse-mobile/releases) and open it on the phone. A release has the file once its build has run. Android asks for permission to install from the browser or file manager.
 
-Until a signing key is [configured](#signing-key), every build has a temporary one. Android then refuses to install a new version over the old: uninstall first. The phone gets a new node key and you have to enter the settings again.
+Until the project has a signing key, every build has a temporary one. Android then refuses to install a new version over the old: uninstall first. The phone gets a new node key and you have to enter the settings again.
 
 ## Joining
 
@@ -57,26 +57,7 @@ The app lets the phone sleep and wakes it every 15 minutes, or a little later, t
 
 ## Building
 
-The source, the build steps and the signing key are described in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/blob/main/docs/android.md). The copy in `apps/android` of this repository builds the same way until it is removed:
-
-```bash
-export ANDROID_NDK_HOME=/path/to/ndk
-apps/android/build-native.sh
-cd apps/android && gradle assembleDebug
-```
-
-It needs the Android SDK, NDK r27 or newer, JDK 17 or newer and Gradle 9.9.
-
-### Signing key
-
-Without a configured key, every build is signed with a temporary one. Create a key once and keep it safe: whoever has it can sign updates of the app.
-
-```bash
-keytool -genkeypair -keystore synapse.keystore -alias synapse -keyalg RSA -keysize 4096 -validity 10000
-base64 < synapse.keystore
-```
-
-The build workflows read the second output from the repository secret `ANDROID_KEYSTORE_BASE64` and the password from `ANDROID_KEYSTORE_PASSWORD`.
+The source, the build steps and the signing key are described in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/blob/main/docs/android.md).
 
 ## Not verified
 
