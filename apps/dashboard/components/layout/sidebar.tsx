@@ -8,12 +8,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Logo } from "@/components/logo";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useCluster } from "@/lib/cluster";
+import { DESKTOP } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 
 import { DESTINATIONS, pageActive } from "./nav";
 
 const STORAGE = "synapse-rail";
 const SHORTCUT = "[";
+const LEAVE = DESKTOP ? "Disconnect" : "Sign out";
 const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground";
 const idle = "text-secondary hover:bg-surface-hover hover:text-foreground";
 
@@ -142,9 +144,9 @@ export function Sidebar() {
               </button>
             </Tooltip>
 
-            <button type="button" title="Sign out" aria-label="Sign out" onClick={logout} className={cn(item, idle)}>
+            <button type="button" title={LEAVE} aria-label={LEAVE} onClick={logout} className={cn(item, idle)}>
               <LogOut className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              {expanded && <span className="flex-1 text-left">Sign out</span>}
+              {expanded && <span className="flex-1 text-left">{LEAVE}</span>}
             </button>
           </div>
         </div>
@@ -197,7 +199,7 @@ export function Sidebar() {
             <div className="flex flex-col gap-1.5 border-t border-border pt-3">
               <button type="button" onClick={logout} className={cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm", idle, focus)}>
                 <LogOut className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                Sign out
+                {LEAVE}
               </button>
             </div>
           </div>

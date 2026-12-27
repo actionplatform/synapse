@@ -1,6 +1,6 @@
 # Security
 
-**Anyone with a cluster admin token can run any command on every machine connected to that cluster with `synapse agent`, without a sandbox.** The command has the permissions of the user that runs the agent. No option turns this off. Browser and Android nodes run only WebAssembly.
+**Anyone with a cluster admin token can run any command on every machine connected to that cluster with `synapse agent` or the [desktop app](desktop.md), without a sandbox.** The command has the permissions of the user that runs the agent. No option turns this off. Browser and Android nodes run only WebAssembly.
 
 Synapse is an early spike that hosts isolated clusters. This page describes what protects you today, what does not, and how the model is meant to harden.
 

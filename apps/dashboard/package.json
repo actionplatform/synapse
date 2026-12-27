@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
+    "build:desktop": "node --env-file=desktop.env node_modules/next/dist/bin/next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/resolve.mjs --test tests/*.test.ts"

@@ -18,7 +18,7 @@ interface Cluster {
 
 const Context = createContext<Cluster | null>(null);
 
-export function ClusterProvider({ children }: { children: ReactNode }) {
+export function ClusterProvider({ children, onLeave }: { children: ReactNode; onLeave?: (reason: string) => void }) {
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [session, setSession] = useState("");
@@ -26,12 +26,18 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [denied, setDenied] = useState("");
 
-  const logout = useCallback(() => {
-    token.clear();
-    setSession("");
-    setNodes([]);
-    setLoaded(false);
-  }, []);
+  const end = useCallback(
+    (reason: string) => {
+      token.clear();
+      setSession("");
+      setNodes([]);
+      setLoaded(false);
+      onLeave?.(reason);
+    },
+    [onLeave],
+  );
+
+  const logout = useCallback(() => end(""), [end]);
 
   const login = useCallback((value: string) => {
     token.set(value);
@@ -59,13 +65,13 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
 
       if (failure instanceof Unauthorized) {
         setDenied(failure.message);
-        logout();
+        end(failure.message);
         return;
       }
 
       setError("server unreachable");
     }
-  }, [logout]);
+  }, [end]);
 
   useEffect(() => {
     setSession(token.get());

@@ -7,14 +7,14 @@ import { api } from "@/lib/api";
 const INSTALL = "cargo install --locked --git https://github.com/dotflow-io/synapse synapse-cli";
 
 interface Target {
-  server: string;
+  servers: string[];
   join: string;
 }
 
 async function load(): Promise<Target> {
   const [config, cluster] = await Promise.all([fetch("/config").then((response) => response.json()), api.cluster()]);
 
-  return { server: config.server, join: cluster.join_token };
+  return { servers: config.servers ?? [config.server], join: cluster.join_token };
 }
 
 export function AddMachine({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -32,14 +32,22 @@ export function AddMachine({ open, onClose }: { open: boolean; onClose: () => vo
       .catch((failure: Error) => setError(failure.message));
   }, [open]);
 
-  const command = target && `synapse agent --server ${target.server} --token ${target.join}`;
+  const commands = target?.servers.map((server) => `synapse agent --server ${server} --token ${target.join}`);
 
   return (
     <Dialog open={open} onClose={onClose} title="Add a machine" description="Run these on the computer that will do the work." className="max-w-xl">
       <div className="space-y-4">
         <Snippet label="Install (needs Rust)" text={INSTALL} />
 
-        {command && <Snippet label="Agent command" text={command} />}
+        {commands?.map((command) => (
+          <Snippet key={command} label="Agent command" text={command} />
+        ))}
+
+        {commands?.length === 0 && (
+          <p className="text-sm text-secondary">
+            Other machines cannot reach this server. Check that it lets them join and that this machine is on a local network.
+          </p>
+        )}
 
         <p className="text-sm text-status-warn">
           Whoever has the admin token can run any command on that machine, without a sandbox.

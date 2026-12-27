@@ -4,7 +4,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
 import { PageLoader } from "@/components/ui/loader";
+import { MachineProvider } from "@/features/desktop";
 import { ClusterProvider, useCluster } from "@/lib/cluster";
+import { DESKTOP } from "@/lib/desktop";
 
 import { Login } from "./login";
 import { DESTINATIONS, pageActive } from "./nav";
@@ -42,6 +44,14 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  if (DESKTOP) {
+    return (
+      <MachineProvider>
+        <Frame>{children}</Frame>
+      </MachineProvider>
+    );
+  }
+
   return (
     <ClusterProvider>
       <Frame>{children}</Frame>
