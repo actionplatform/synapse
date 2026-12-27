@@ -29,7 +29,6 @@ Open pull requests. None of this can be used yet.
 
 | Work | Where |
 |---|---|
-| Release 0.12.0: cancel any job, application sessions, a revoked machine stops, lost tasks move at once, one node per device, waiting reads of logs and usage of phones | [synapse#196](https://github.com/synapseclouddev/synapse/pull/196) |
 | Sign in to a hosted MCP server from the dashboard | [synapse-cloud#29](https://github.com/synapseclouddev/synapse-cloud/pull/29) |
 | Download of the Android app from its own repository on the website | [synapse-cloud#20](https://github.com/synapseclouddev/synapse-cloud/pull/20) |
 | Release 0.3.0 of the MCP server | [synapse-mcp#8](https://github.com/synapseclouddev/synapse-mcp/pull/8) |

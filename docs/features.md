@@ -2,7 +2,7 @@
 
 What Synapse does today, and where each feature is described. Work that is not released is in the [Roadmap](roadmap.md).
 
-Releases up to 0.11.1 do not have these yet, which come with 0.12.0: one node per device, moving the tasks of a lost or revoked node at once, a revoked machine that stops, waiting reads of a log and the machine usage of phones. So does cancelling a job sent on its own.
+Release 0.12.0 adds these, so a server or a client of an earlier release does not have them: cancelling a job sent on its own, application sessions, one node per device, moving the tasks of a lost or revoked node at once, a revoked machine that stops, waiting reads of a log and the machine usage of phones.
 
 ## Run work
 
