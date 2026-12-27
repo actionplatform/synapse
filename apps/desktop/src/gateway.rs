@@ -11,6 +11,7 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
+use synapse_protocol::Credentials;
 
 use crate::session::{self, Session};
 
@@ -40,6 +41,13 @@ type App = Arc<Gateway>;
 #[derive(Deserialize)]
 struct StartServer {
     shared: bool,
+    owner: Option<Credentials>,
+}
+
+#[derive(Deserialize)]
+struct SignIn {
+    address: String,
+    owner: Credentials,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +85,8 @@ impl Gateway {
             .route("/desktop/state", get(state))
             .route("/desktop/server", post(start_server))
             .route("/desktop/join", post(join))
+            .route("/desktop/sign-in", post(sign_in))
+            .route("/desktop/sign-out", post(sign_out))
             .route("/desktop/leave", post(leave))
             .layer(middleware::from_fn_with_state(app.clone(), only_the_window));
 
@@ -135,11 +145,19 @@ async fn state(State(app): State<App>) -> Response {
 }
 
 async fn start_server(State(app): State<App>, Json(request): Json<StartServer>) -> Response {
-    change(app, move |session| session.start_server(request.shared)).await
+    change(app, move |session| session.start_server(request.shared, request.owner)).await
 }
 
 async fn join(State(app): State<App>, Json(request): Json<Join>) -> Response {
     change(app, move |session| session.join(&request.address, &request.token)).await
+}
+
+async fn sign_in(State(app): State<App>, Json(request): Json<SignIn>) -> Response {
+    change(app, move |session| session.sign_in(&request.address, &request.owner)).await
+}
+
+async fn sign_out(State(app): State<App>) -> Response {
+    change(app, Session::sign_out).await
 }
 
 async fn leave(State(app): State<App>) -> Response {

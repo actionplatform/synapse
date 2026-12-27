@@ -18,12 +18,17 @@ pub enum Mode {
 pub struct Server {
     pub token: String,
     pub shared: bool,
+    #[serde(default)]
+    pub email: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Agent {
     pub address: String,
     pub token: String,
+    /// Opens the screens of the cluster when an owner signed in.
+    #[serde(default)]
+    pub session: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]

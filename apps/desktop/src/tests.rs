@@ -11,6 +11,11 @@ use crate::network::{lan_addresses, Interface};
 use crate::session::Session;
 
 const KEY: &str = "window-key";
+const PASSWORD: &str = "correct horse battery";
+
+fn new_server() -> Value {
+    json!({ "shared": false, "owner": { "email": "Ana@Example.com", "password": PASSWORD } })
+}
 
 struct Desk {
     base: String,
@@ -96,11 +101,12 @@ async fn runs_a_server_and_brings_it_back() {
     assert_eq!(desk.state().await["mode"], Value::Null);
     assert_eq!(desk.nodes("none").await.status(), StatusCode::SERVICE_UNAVAILABLE);
 
-    let (status, state) = desk.control(Method::POST, "server", json!({ "shared": false })).await;
+    let (status, state) = desk.control(Method::POST, "server", new_server()).await;
     let token = state["token"].as_str().unwrap().to_string();
 
     assert_eq!((status, &state["mode"]), (StatusCode::OK, &json!("server")));
     assert_eq!(state["addresses"], json!([]));
+    assert_eq!(state["cluster"]["email"], json!("ana@example.com"));
     assert_eq!(desk.nodes(&token).await.json::<Value>().await.unwrap(), json!([]));
     assert_eq!(desk.nodes("weak").await.status(), StatusCode::UNAUTHORIZED);
 
@@ -169,7 +175,7 @@ async fn runs_a_server_and_brings_it_back() {
 async fn joins_a_cluster_with_either_token() {
     let (host_dir, dir) = (folder("host"), folder("agent"));
     let host = open(&host_dir).await;
-    let (_, hosted) = host.control(Method::POST, "server", json!({ "shared": false })).await;
+    let (_, hosted) = host.control(Method::POST, "server", new_server()).await;
     let admin = hosted["token"].as_str().unwrap().to_string();
     let upstream = host.session.lock().unwrap().upstream().unwrap();
     let desk = open(&dir).await;
@@ -210,6 +216,86 @@ async fn joins_a_cluster_with_either_token() {
     assert!(!std::fs::read_to_string(dir.join("settings.json"))
         .unwrap()
         .contains(&admin));
+
+    desk.close().await;
+    host.close().await;
+    let _ = std::fs::remove_dir_all(host_dir);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_cluster_needs_an_owner() {
+    let dir = folder("owner");
+    let desk = open(&dir).await;
+
+    for body in [
+        json!({ "shared": false }),
+        json!({ "shared": false, "owner": { "email": "ana", "password": PASSWORD } }),
+        json!({ "shared": false, "owner": { "email": "ana@example.com", "password": "short" } }),
+    ] {
+        let (status, _) = desk.control(Method::POST, "server", body).await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    let state = desk.state().await;
+
+    assert_eq!((&state["mode"], &state["cluster"]), (&Value::Null, &Value::Null));
+
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cluster_without_an_owner_comes_back_and_gets_one() {
+    let dir = folder("legacy");
+    let token = cluster::create_token();
+    let old = json!({ "mode": "server", "server": { "token": token, "shared": false }, "agent": null });
+
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("settings.json"), old.to_string()).unwrap();
+
+    let desk = open(&dir).await;
+    let state = desk.state().await;
+
+    assert_eq!((&state["mode"], &state["token"]), (&json!("server"), &json!(token)));
+    assert_eq!(state["cluster"], json!({ "email": null }));
+    assert_eq!(desk.nodes(&token).await.status(), StatusCode::OK);
+
+    let (_, state) = desk.control(Method::POST, "server", new_server()).await;
+
+    assert_eq!(state["token"], json!(token));
+    assert_eq!(state["cluster"]["email"], json!("ana@example.com"));
+
+    desk.close().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_owner_signs_in_and_out_while_the_machine_works() {
+    let (host_dir, dir) = (folder("sign-host"), folder("sign-agent"));
+    let host = open(&host_dir).await;
+
+    host.control(Method::POST, "server", new_server()).await;
+
+    let upstream = host.session.lock().unwrap().upstream().unwrap();
+    let desk = open(&dir).await;
+    let owner = |password: &str| {
+        json!({ "address": upstream, "owner": { "email": "ana@example.com", "password": password } })
+    };
+
+    let (status, answer) = desk.control(Method::POST, "sign-in", owner("a wrong password")).await;
+
+    assert_eq!((status, &answer["detail"]), (StatusCode::BAD_REQUEST, &json!("wrong email or password")));
+
+    let (status, state) = desk.control(Method::POST, "sign-in", owner(PASSWORD)).await;
+    let session = state["token"].as_str().unwrap().to_string();
+
+    assert_eq!((status, &state["signed_in"]), (StatusCode::OK, &json!(true)));
+    assert_eq!(desk.nodes(&session).await.status(), StatusCode::OK);
+
+    let (_, state) = desk.control(Method::POST, "sign-out", json!({})).await;
+
+    assert_eq!((&state["mode"], &state["token"]), (&json!("agent"), &Value::Null));
 
     desk.close().await;
     host.close().await;
@@ -306,7 +392,7 @@ async fn only_the_user_reads_the_token() {
     let dir = folder("mode");
     let desk = open(&dir).await;
 
-    desk.control(Method::POST, "server", json!({ "shared": false })).await;
+    desk.control(Method::POST, "server", new_server()).await;
 
     let mode = std::fs::metadata(dir.join("settings.json"))
         .unwrap()
