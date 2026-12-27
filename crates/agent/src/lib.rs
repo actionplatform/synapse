@@ -461,7 +461,8 @@ impl Agent {
         let agent_id = self.agent_id();
         let task_id = assignment.task_id;
 
-        let beat = self.heartbeat(assignment, &agent_id, Arc::default())?;
+        let lost = Arc::new(AtomicBool::new(false));
+        let beat = self.heartbeat(assignment, &agent_id, lost.clone())?;
 
         let prepared = match self.control.signal.hold() {
             true => self.prepare(assignment, input),
@@ -480,6 +481,7 @@ impl Agent {
                         timeout: Duration::from_secs(assignment.limits.timeout_secs),
                     },
                     signal: self.control.signal.clone(),
+                    lost: lost.clone(),
                 };
 
                 let started = Instant::now();
@@ -498,6 +500,12 @@ impl Agent {
             }
             Err(error) => (format!("prepare failed: {error:#}"), false, 0, 0),
         };
+
+        if lost.load(Ordering::Relaxed) {
+            println!("task {task_id}: the server took it back after {elapsed_ms} ms");
+
+            return Ok(false);
+        }
 
         let mut completed = completed;
         let mut outcome = outcome;

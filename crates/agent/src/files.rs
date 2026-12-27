@@ -116,6 +116,7 @@ mod tests {
             output_dir: dir.join("out"),
             limits: Limits::default(),
             signal: Default::default(),
+            lost: Default::default(),
         };
 
         fs::create_dir(&spec.input_dir).unwrap();
