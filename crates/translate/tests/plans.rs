@@ -12,7 +12,7 @@ use synapse_translate::{translate_github, translate_jenkins, Options};
 const STUB: &str = "name: stub\nruns:\n  using: node24\n  main: dist/index.js\n";
 
 fn dashboard(path: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/dashboard/tests/fixtures").join(path)
+    own("dashboard").join(path)
 }
 
 fn text(case: &Json, name: &str) -> Option<String> {

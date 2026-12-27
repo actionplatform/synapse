@@ -7,10 +7,10 @@ import { detect, translate } from "@/features/workflows/translate/index";
 import { matrices } from "@/features/workflows/translate/matrix";
 import { Dynamic, quote, Unsupported, variable, words } from "@/features/workflows/translate/shell";
 
-const { parse } = createRequire(new URL("../../../apps/dashboard/package.json", import.meta.url))("yaml");
+const { parse } = createRequire(`${process.cwd()}/package.json`)("yaml");
 
 const own = new URL("./fixtures/", import.meta.url);
-const dashboard = new URL("../../../apps/dashboard/tests/fixtures/", import.meta.url);
+const dashboard = new URL("dashboard/", own);
 const load = (root, path) => readFileSync(new URL(path, root), "utf8");
 const save = (name, value) => writeFileSync(new URL(`expected/${name}.json`, own), `${JSON.stringify(value, null, 2)}\n`);
 
