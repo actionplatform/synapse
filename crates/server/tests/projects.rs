@@ -213,7 +213,8 @@ fn a_stage_of_a_workflow_takes_a_project() {
 
     assert_eq!(
         status(owner.create_workflow(&NewWorkflow {
-            stages: vec![unknown]
+            stages: vec![unknown],
+            ..NewWorkflow::default()
         })),
         422
     );
@@ -221,6 +222,7 @@ fn a_stage_of_a_workflow_takes_a_project() {
     let id = owner
         .create_workflow(&NewWorkflow {
             stages: vec![stage],
+            ..NewWorkflow::default()
         })
         .unwrap()
         .id;

@@ -320,6 +320,7 @@ Optional fields:
 | `cpu_millis` | `0` | Thousandths of a CPU [reserved](scheduling-and-reliability.md#placement) on the node |
 | `avoid` | `[]` | Labels the node must not have |
 | `tolerates` | `[]` | Taints of a node that do not matter to the task |
+| `request_key` | none | Name of the request, up to 255 bytes, so that [sending it again](#sending-a-request-again) does not run it twice |
 | `project` | none | Digest of the [project](#files-and-projects) the command starts in |
 | `artifacts` | `[]` | Patterns of the files the command returns as outputs, such as `dist/**/*.whl`, at most 64. Only for commands |
 | `patch` | `false` | Returns the changes the command made to its project as the output `changes.patch` |
@@ -329,6 +330,10 @@ Optional fields:
 `changes.patch` is for `git apply`. It has no output when nothing changed. It leaves out the files that a pattern returns and the new files that `.gitignore` names. Lines at its start that begin with `# changed, not in this patch:` name binary files, files above 4 MiB and files that became links.
 
 The files and the patch come back when the command fails too, so a test report is there after a failed test.
+
+#### Sending a request again
+
+A client that got no answer does not know whether its request arrived. With a `request_key` it can send the same body again: the server returns the first task with `"repeated": true` and creates nothing. When `ready` then answers `409`, the task was already sent. The same key with another body answers `409`. The key lives as long as the task, also after a restart of the server. To run failed work again, use a new key.
 
 ### `PUT /v1/tasks/{id}/inputs/{name}`
 
@@ -471,7 +476,7 @@ The server starts the stages of a workflow in order and saves their progress. Al
 
 ### `POST /v1/workflows`
 
-Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment.md#limits) of the cluster. Response: `{"id": "wf-1767225600000"}`.
+Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment.md#limits) of the cluster. Response: `{"id": "wf-1767225600000"}`. A `request_key` beside `stages` works as in [tasks](#sending-a-request-again).
 
 | Field | Default | Description |
 |---|---|---|
@@ -557,6 +562,10 @@ One task.
 ### `GET /v1/history/{job}/tasks/{id}/log`
 
 The last lines of a log. `bytes` sets the size, up to 128 KiB (default 32 KiB). `before` reads what ends before that position. Returns `{ "start": 0, "end": 120, "first": 0, "text": "..." }`, where `first` is the oldest position the server keeps.
+
+`total` is where the output ends now. `from` reads forward: the lines from that position on, up to `bytes`. Send the `end` of the answer as the next `from`, until it is equal to `total`, and nothing is missed or read twice. It takes `wait` as `after` does.
+
+`errors=true` returns only the lines that look like errors, with the lines around them, and the last lines of the log. `[...]` marks what was left out. `bytes` limits it. The first errors win when not all of them fit.
 
 To follow a running task, send the `end` of the last answer as `after` and a `wait` in seconds, up to 25. The server holds the request while the log still ends at `after`, and answers as soon as there is new output, the task stops running or the wait is over. The answer has the same format, with the last lines. It comes at once without these parameters, for a task that is not running, and when 64 requests of the cluster already wait. A server before 0.12.0 ignores both parameters, so a reader that got nothing new at once must pause before it asks again.
 

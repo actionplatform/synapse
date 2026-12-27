@@ -4,6 +4,7 @@ mod auth;
 mod controller;
 mod database;
 mod digest;
+mod excerpt;
 mod files;
 mod history;
 mod jobs;
