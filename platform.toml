@@ -6,7 +6,7 @@ language = "rust"
 
 [source_host]
 kind = "github"
-repo = "synapseclouddev/synapse"
+repo = "actionplatform/synapse"
 
 [release]
 strategy = "semver"
@@ -18,6 +18,9 @@ path = "sdk/python"
 [components.githubpage]
 path = "apps/githubpage"
 
+[components.client]
+path = "apps/desktop"
+
 [deploy]
 
 [[deploy.targets]]
@@ -25,7 +28,7 @@ name = "dokploy"
 kind = "dokploy"
 run_by = "platform"
 stages = ["server-production"]
-image = "ghcr.io/synapseclouddev/synapse"
+image = "ghcr.io/actionplatform/synapse"
 port = 7878
 health = "/"
 
@@ -34,16 +37,56 @@ name = "image"
 kind = "docker"
 run_by = "github_actions"
 workflow = "docker-publish.yml"
-image = "ghcr.io/synapseclouddev/synapse"
+image = "ghcr.io/actionplatform/synapse"
 stages = ["release-production"]
+
+[[deploy.targets]]
+name = "dashboard"
+kind = "dokploy"
+run_by = "platform"
+stages = ["web-production"]
+image = "ghcr.io/actionplatform/synapse-dashboard"
+port = 3000
+health = "/nodes"
+env = { SYNAPSE_API = "https://synapse-server.actionplatform.io" }
 
 [[deploy.targets]]
 name = "dashboard-image"
 kind = "docker"
 run_by = "github_actions"
 workflow = "dashboard-image.yml"
-image = "ghcr.io/synapseclouddev/synapse-dashboard"
+image = "ghcr.io/actionplatform/synapse-dashboard"
 stages = ["release-production"]
 
-[services]
-domains = "platform"
+[[deploy.targets]]
+name = "client-downloads"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "release-downloads.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["synapse-linux-x86_64.tar.gz", "synapse-linux-aarch64.tar.gz", "synapse-macos-aarch64.tar.gz", "synapse-macos-x86_64.tar.gz", "synapse-windows-x86_64.zip", "Synapse-Setup.exe", "SHA256SUMS"]
+stages = ["client-production"]
+
+[[deploy.targets]]
+name = "client-desktop"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "desktop.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["Synapse_{version}_aarch64.dmg", "Synapse_{version}_amd64.deb", "Synapse_{version}_amd64.AppImage", "Synapse_{version}_x64-setup.exe"]
+stages = ["client-production"]
+
+[[deploy.targets]]
+name = "client-android"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "android.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["Synapse-Android.apk"]
+stages = ["client-production"]
