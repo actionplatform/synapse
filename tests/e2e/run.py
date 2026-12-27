@@ -401,8 +401,15 @@ jobs:
 
 def install(cluster, name, tool):
     key = cluster.node(name)["key"]
+    print(f"    tools before installing {tool}:", cluster.node(name).get("tools"))
     done = cluster.cli("install", key, tool, timeout=1500, check=False)
-    assert done.returncode == 0, f"install of {tool} failed\n{done.stdout[-4000:]}{done.stderr}"
+    print(done.stdout[-4000:], done.stderr)
+    assert done.returncode == 0, f"install of {tool} failed"
+    time.sleep(20)
+    print(f"    tools after installing {tool}:", cluster.node(name).get("tools"))
+
+    if WINDOWS:
+        subprocess.run(["cmd", "/c", "where python python3 ruby go"])
     wait(f"{tool} to be detected", lambda: tool in [found["name"] for found in cluster.node(name).get("tools", [])], 90)
 
 
@@ -436,12 +443,30 @@ def test_windows_installs_tools(cluster):
 
     assert cluster.node("main")["remote_install"]
 
+    failed = []
+
     for tool in ["python", "ruby", "go"]:
-        install(cluster, "main", tool)
+        try:
+            install(cluster, "main", tool)
+        except AssertionError:
+            traceback.print_exc()
+            failed.append(tool)
+
+    assert not failed, f"not installed and detected: {failed}"
+
+
+def catalog_file():
+    for folder, inside, files in os.walk(ROOT):
+        inside[:] = [name for name in inside if name not in {"target", ".git", "node_modules"}]
+
+        if "tools.rs" in files and "pub const CATALOG" in read(os.path.join(folder, "tools.rs")):
+            return os.path.join(folder, "tools.rs")
+
+    raise AssertionError("no catalog of tools in the repository")
 
 
 def test_catalog_packages_exist(cluster):
-    catalog = read(os.path.join(ROOT, "crates", "protocol", "src", "tools.rs"))
+    catalog = read(catalog_file())
     missing = []
 
     if WINDOWS:
