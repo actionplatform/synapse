@@ -38,6 +38,7 @@ The total time for a job across two or more nodes, including transferring inputs
 
 - **`Runtime` trait** with backends: Wasmtime (default), Wasmi (devices without JIT) and a native executor (for libraries that cannot compile to WebAssembly, restricted to trusted nodes).
 - **Heartbeat TTL that scales** with cluster size, with jitter, to avoid synchronized heartbeat bursts from thousands of devices.
+- **[Heavy work](heavy-work.md):** project folders, generated files, dependency caches, application keys with limits and gRPC.
 - **Idempotency keys:** deterministic task keys (hash of module, input and resources) to deduplicate identical submissions.
 - **Optional gRPC** for the native agent. HTTP long-poll stays the baseline so browsers and phones share one protocol.
 

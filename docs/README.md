@@ -40,5 +40,6 @@ Documentation reflects the current code (early spike). Anything not implemented 
 |---|---|
 | [Development](development.md) | Repository layout, building, benchmarking, conventions |
 | [Roadmap](roadmap.md) | Phases and what is done |
+| [Heavy work](heavy-work.md) | The plan to send projects, split work and get files back |
 | [Decisions](decisions.md) | Why the design looks the way it does |
 | [Research](research.md) | Projects studied and what was taken from each |
