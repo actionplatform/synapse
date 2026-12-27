@@ -66,7 +66,9 @@ function onEvent(event) {
     case "refused":
       leave();
       $("error").textContent =
-        "The server refused this browser. Check the join token and the clock of this device. A revoked browser cannot come back.";
+        event.error.status === 426
+          ? "This page and the server are of different versions. Reload the page."
+          : "The server refused this browser. Check the join token and the clock of this device. A revoked browser cannot come back.";
       break;
     case "started":
       totals.running += 1;
