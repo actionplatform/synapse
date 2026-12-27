@@ -3,6 +3,7 @@
 ## v0.6.0 — 2026-12-27
 
 ### Features
+- show live CPU, memory and disk usage of each node (#90)
 - **server:** limit the requests of each address and cluster (#77) (#87)
 - **android:** run the agent on a phone under battery, heat and network rules (#38)
 
