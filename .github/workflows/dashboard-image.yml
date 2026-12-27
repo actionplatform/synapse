@@ -3,7 +3,7 @@ name: Package Dashboard
 on:
   pull_request:
     branches: [master]
-    paths: [apps/dashboard/Dockerfile, apps/dashboard/.dockerignore, apps/dashboard/package-lock.json, apps/dashboard/next.config.ts, .github/workflows/dashboard-image.yml]
+    paths: [apps/dashboard/Dockerfile, apps/dashboard/.dockerignore, apps/dashboard/package-lock.json, apps/dashboard/next.config.ts, .github/workflows/dashboard-image.yml, .github/actions/release-tag/**]
   workflow_dispatch:
     inputs:
       version:
@@ -30,16 +30,18 @@ jobs:
     env:
       IMAGE: ghcr.io/actionplatform/synapse-dashboard
     steps:
+      - uses: actions/checkout@v7
+        if: github.event_name != 'pull_request'
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
       - name: Version
         id: version
         if: github.event_name != 'pull_request'
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          TAG="v${VERSION#v}"
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-          echo "ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/release-tag
+        with:
+          version: ${{ inputs.version }}
 
       - uses: actions/checkout@v7
         with:

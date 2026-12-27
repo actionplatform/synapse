@@ -1,0 +1,29 @@
+name: Release tag
+description: Validates a release version and gives its tag and ref
+inputs:
+  version:
+    description: Release version, X.Y.Z or vX.Y.Z
+    required: true
+outputs:
+  tag:
+    description: vX.Y.Z
+    value: ${{ steps.tag.outputs.tag }}
+  version:
+    description: X.Y.Z
+    value: ${{ steps.tag.outputs.version }}
+  ref:
+    description: refs/tags/vX.Y.Z
+    value: ${{ steps.tag.outputs.ref }}
+runs:
+  using: composite
+  steps:
+    - id: tag
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        tag="v${VERSION#v}"
+        [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+        echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"

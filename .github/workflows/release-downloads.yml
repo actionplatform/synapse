@@ -3,7 +3,7 @@ name: Release downloads
 on:
   pull_request:
     branches: [master]
-    paths: [Cargo.toml, Cargo.lock, .github/workflows/release-downloads.yml, .github/workflows/windows-installer.yml, packaging/windows/busybox/**]
+    paths: [Cargo.toml, Cargo.lock, .github/workflows/release-downloads.yml, .github/workflows/windows-installer.yml, packaging/windows/busybox/**, .github/actions/release-tag/**]
   workflow_dispatch:
     inputs:
       version:
@@ -29,15 +29,18 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
       - name: Tag
         id: tag
         if: github.event_name == 'workflow_dispatch'
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          tag="v${VERSION#v}"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/release-tag
+        with:
+          version: ${{ inputs.version }}
 
   cli:
     needs: release

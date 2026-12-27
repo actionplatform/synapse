@@ -3,7 +3,7 @@ name: Package Docker
 on:
   pull_request:
     branches: [master]
-    paths: [Dockerfile, .dockerignore, Cargo.toml, Cargo.lock, crates/**, apps/cli/**, .github/workflows/docker-publish.yml]
+    paths: [Dockerfile, .dockerignore, Cargo.toml, Cargo.lock, crates/**, apps/cli/**, .github/workflows/docker-publish.yml, .github/actions/release-tag/**]
   workflow_dispatch:
     inputs:
       version:
@@ -25,22 +25,23 @@ concurrency:
 
 jobs:
   image:
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       IMAGE: ghcr.io/actionplatform/synapse
     steps:
+      - uses: actions/checkout@v7
+        if: github.event_name != 'pull_request'
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
       - name: Version
         id: version
         if: github.event_name != 'pull_request'
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          TAG="v${VERSION#v}"
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-          echo "ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/release-tag
+        with:
+          version: ${{ inputs.version }}
 
       - uses: actions/checkout@v7
         with:
