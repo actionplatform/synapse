@@ -76,7 +76,7 @@ jobs:
           curl -fsS -o /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:7878/
 
           code() { curl -s -o /dev/null -w '%{http_code}' "$@" http://127.0.0.1:7878/v1/cluster; }
-          token=$(docker run --rm "$IMAGE:check" token | sed -n 's/^admin token *//p')
+          token=$(docker exec -e SYNAPSE_PASSWORD=check-password synapse synapse token --email check@example.com | sed -n 's/^admin token *//p')
 
           test "$(code)" = 401
           test "$(code -H 'Authorization: Bearer short')" = 401
@@ -91,7 +91,8 @@ jobs:
           docker run -d --name synapse --network state -p 7878:7878 \
             -e DATABASE_URL=postgres://postgres:check@database/postgres "$IMAGE:check"
 
-          token=$(docker run --rm "$IMAGE:check" token | sed -n 's/^admin token *//p')
+          curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:7878/
+          token=$(docker exec -e SYNAPSE_PASSWORD=check-password synapse synapse token --email check@example.com | sed -n 's/^admin token *//p')
           call() { curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -H "Authorization: Bearer $token" "$@"; }
 
           call http://127.0.0.1:7878/v1/tasks -d '{"job_id":"check","module_sha":"","args":[],"input_names":[],"limits":{"memory_mb":1,"fuel":1,"timeout_secs":1},"command":"true"}'

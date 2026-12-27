@@ -13,10 +13,11 @@ foreach ($file in 'synapse.exe', 'busybox.exe', 'busybox-LICENSE.txt', 'busybox-
 
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:SYNAPSE_SERVER = 'http://127.0.0.1:7878'
-$env:SYNAPSE_TOKEN = ((& $synapse token 2>$null) | Select-String 'admin token\s+(\S+)').Matches[0].Groups[1].Value
 
 $server = Start-Process -PassThru -NoNewWindow $synapse -ArgumentList 'server', '--bind', '127.0.0.1:7878'
 Start-Sleep 3
+$env:SYNAPSE_PASSWORD = 'check-password'
+$env:SYNAPSE_TOKEN = ((& $synapse token --email check@example.com 2>$null) | Select-String 'admin token\s+(\S+)').Matches[0].Groups[1].Value
 $agent = Start-Process -PassThru -NoNewWindow $synapse -ArgumentList 'agent', '--concurrency', '2'
 Start-Sleep 5
 
