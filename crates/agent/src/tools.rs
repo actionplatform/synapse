@@ -1,0 +1,300 @@
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+use synapse_protocol::tools::Tool;
+
+use crate::shell;
+
+const ANSWER_LIMIT: Duration = Duration::from_secs(15);
+const STEP: Duration = Duration::from_millis(20);
+/// A shim, such as the one of rustup, changes its version without changing its file.
+const ASK_AGAIN: Duration = Duration::from_secs(600);
+
+/// The name of a tool, the programs that provide it and what makes them say their version.
+const PROBES: &[(&str, &[&str], &str)] = &[
+    ("cargo", &["cargo"], "--version"),
+    ("cmake", &["cmake"], "--version"),
+    ("dotnet", &["dotnet"], "--version"),
+    ("gcc", &["gcc"], "--version"),
+    ("git", &["git"], "--version"),
+    ("go", &["go"], "version"),
+    ("java", &["java"], "-version"),
+    ("make", &["make"], "--version"),
+    ("maven", &["mvn"], "--version"),
+    ("node", &["node"], "--version"),
+    ("php", &["php"], "--version"),
+    ("python", &["python3", "python"], "--version"),
+    ("ruby", &["ruby"], "--version"),
+];
+
+struct Known {
+    program: PathBuf,
+    changed: Option<SystemTime>,
+    asked: Instant,
+    version: Option<String>,
+}
+
+/// Looks for the tools, and asks a program for its version only when it is new or its file changed.
+#[derive(Default)]
+pub(crate) struct Scanner {
+    known: HashMap<&'static str, Known>,
+}
+
+impl Scanner {
+    pub(crate) fn forget(&mut self) {
+        self.known.clear();
+    }
+
+    pub(crate) fn scan(&mut self) -> Vec<Tool> {
+        adopt_path();
+
+        let path = std::env::var_os("PATH").unwrap_or_default();
+
+        self.scan_in(&path)
+    }
+
+    fn scan_in(&mut self, path: &OsStr) -> Vec<Tool> {
+        PROBES
+            .iter()
+            .filter_map(|(name, programs, flag)| {
+                let version =
+                    programs.iter().filter_map(|program| find(path, program)).find_map(|found| self.ask(name, found, flag))?;
+
+                Some(Tool {
+                    name: name.to_string(),
+                    version,
+                })
+            })
+            .collect()
+    }
+
+    fn ask(&mut self, name: &'static str, program: PathBuf, flag: &str) -> Option<String> {
+        let changed = program.metadata().and_then(|file| file.modified()).ok();
+
+        if let Some(known) = self.known.get(name) {
+            if known.program == program && known.changed == changed && known.asked.elapsed() < ASK_AGAIN {
+                return known.version.clone();
+            }
+        }
+
+        let version = usable(&program).then(|| answer(&program, flag)).flatten();
+
+        self.known.insert(
+            name,
+            Known {
+                program,
+                changed,
+                asked: Instant::now(),
+                version: version.clone(),
+            },
+        );
+
+        version
+    }
+}
+
+fn find(path: &OsStr, program: &str) -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat"] } else { &[""] };
+
+    std::env::split_paths(path)
+        .flat_map(|dir| names.iter().map(move |end| dir.join(format!("{program}{end}"))))
+        .find(|file| file.is_file())
+}
+
+/// macOS has programs in `/usr/bin` that only open a window which offers to install the developer tools.
+fn usable(program: &Path) -> bool {
+    if !cfg!(target_os = "macos") || !program.starts_with("/usr/bin") {
+        return true;
+    }
+
+    let mut command = Command::new("/usr/bin/xcode-select");
+
+    command.arg("-p").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success())
+}
+
+fn answer(program: &Path, flag: &str) -> Option<String> {
+    let mut command = Command::new(program);
+    shell::hide(&mut command);
+    command.arg(flag).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    let mut child = command.spawn().ok()?;
+    let deadline = Instant::now() + ANSWER_LIMIT;
+
+    loop {
+        match child.try_wait().ok()? {
+            Some(status) if status.success() => break,
+            None if Instant::now() < deadline => thread::sleep(STEP),
+            status => {
+                if status.is_none() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+
+                return None;
+            }
+        }
+    }
+
+    let mut text = String::new();
+
+    child.stdout.take()?.read_to_string(&mut text).ok()?;
+    child.stderr.take()?.read_to_string(&mut text).ok()?;
+
+    Some(version(&text))
+}
+
+/// The first word of the answer that reads as a version, or nothing.
+fn version(text: &str) -> String {
+    text.split_whitespace()
+        .map(|word| word.trim_start_matches(|c: char| !c.is_ascii_digit()))
+        .map(|word| word.chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '_').collect::<String>())
+        .find(|word| word.contains('.'))
+        .unwrap_or_default()
+}
+
+/// The folders of `more` that the path does not have yet, added at its end.
+#[cfg(any(windows, test))]
+fn joined(path: &OsStr, more: &str, variable: impl Fn(&str) -> Option<String>) -> Option<std::ffi::OsString> {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(path).collect();
+    let before = dirs.len();
+
+    for part in more.split(';').map(str::trim).filter(|part| !part.is_empty()) {
+        let dir = PathBuf::from(expand(part, &variable));
+
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+
+    (dirs.len() > before).then(|| std::env::join_paths(dirs).ok()).flatten()
+}
+
+/// Replaces `%NAME%` as Windows does.
+#[cfg(any(windows, test))]
+fn expand(text: &str, variable: &impl Fn(&str) -> Option<String>) -> String {
+    let mut parts = text.split('%');
+    let mut out = parts.next().unwrap_or_default().to_string();
+
+    while let Some(name) = parts.next() {
+        match (variable(name), parts.next()) {
+            (Some(value), Some(rest)) => {
+                out.push_str(&value);
+                out.push_str(rest);
+            }
+            (_, rest) => {
+                out.push('%');
+                out.push_str(name);
+
+                if let Some(rest) = rest {
+                    out.push('%');
+                    out.push_str(rest);
+                }
+            }
+        }
+    }
+
+    out
+}
+
+/// An installer changes the path of new processes only, so an agent that already runs reads it again.
+#[cfg(windows)]
+fn adopt_path() {
+    let keys = [r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment", r"HKCU\Environment"];
+
+    for key in keys {
+        let mut command = Command::new("reg");
+        shell::hide(&mut command);
+
+        let Ok(shown) = command.args(["query", key, "/v", "Path"]).output() else {
+            continue;
+        };
+
+        let text = String::from_utf8_lossy(&shown.stdout);
+        let value = text.lines().find_map(|line| line.split_once("_SZ").map(|(_, value)| value.trim()));
+        let path = std::env::var_os("PATH").unwrap_or_default();
+
+        if let Some(path) = value.and_then(|value| joined(&path, value, |name| std::env::var(name).ok())) {
+            std::env::set_var("PATH", path);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn adopt_path() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_version_is_read_from_what_each_tool_says() {
+        let answers = [
+            ("go version go1.22.1 linux/amd64", "1.22.1"),
+            ("openjdk version \"21.0.2\" 2024-01-16", "21.0.2"),
+            ("v22.3.0", "22.3.0"),
+            ("gcc (Ubuntu 13.2.0-23ubuntu4) 13.2.0", "13.2.0"),
+            ("git version 2.45.1.windows.1", "2.45.1."),
+            ("something", ""),
+        ];
+
+        for (text, expected) in answers {
+            assert_eq!(version(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_folders_an_installer_added_join_the_path_once() {
+        let path = std::env::join_paths(["first"]).unwrap();
+        let variable = |name: &str| (name == "HOME").then(|| "home".to_string());
+        let added = joined(&path, "first;%HOME%;%NONE%;", variable).unwrap();
+
+        assert_eq!(std::env::split_paths(&added).collect::<Vec<_>>(), ["first", "home", "%NONE%"].map(PathBuf::from));
+        assert_eq!(joined(&added, "home", variable), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_tool_appears_and_goes_with_its_program() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("synapse-tools-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut scanner = Scanner::default();
+        let path = dir.as_os_str();
+
+        assert_eq!(scanner.scan_in(path), []);
+
+        let program = dir.join("go");
+
+        std::fs::write(&program, "#!/bin/sh\necho go version go1.2.3\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(
+            scanner.scan_in(path),
+            [Tool {
+                name: "go".into(),
+                version: "1.2.3".into()
+            }]
+        );
+
+        std::fs::remove_file(program).unwrap();
+
+        assert_eq!(scanner.scan_in(path), []);
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn every_probe_is_in_the_catalog() {
+        let probed: Vec<&str> = PROBES.iter().map(|(name, ..)| *name).collect();
+        let listed: Vec<&str> = synapse_protocol::tools::CATALOG.iter().map(|entry| entry.name).collect();
+
+        assert_eq!(probed, listed);
+    }
+}

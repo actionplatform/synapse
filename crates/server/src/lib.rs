@@ -7,6 +7,7 @@ mod digest;
 mod excerpt;
 mod files;
 mod history;
+mod installs;
 mod jobs;
 mod journal;
 mod leases;

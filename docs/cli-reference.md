@@ -93,6 +93,9 @@ synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --
 | `--taint` | none | Refuse the jobs that do not [tolerate](workflows.md#nodes-that-refuse-jobs) this name, repeatable. `on-battery` counts only while the machine is not plugged in |
 | `--concurrency` | CPU count | Number of tasks to run in parallel |
 | `--memory-mb` | total memory | Memory offered to tasks. The limits of the tasks running at once never add up to more |
+| `--no-remote-install` | off | Refuse the tools the owner asks to [install](#synapse-install-key-tool) on this machine. Also `SYNAPSE_NO_REMOTE_INSTALL` |
+
+Remote installation is allowed on a machine unless you turn it off.
 
 The agent detects OS, architecture, CPU count and total memory automatically. By default it runs one task per core. Lower `--concurrency` on a machine you also use; roughly half your core count is a reasonable start.
 
@@ -106,7 +109,17 @@ Lists registered agents.
 synapse nodes --server http://127.0.0.1:7878 --token "$ADMIN"
 ```
 
-Columns: `ID`, `KEY`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (tasks running now), `DONE` (tasks completed), `WRONG` (results that [validation](scheduling-and-reliability.md#validating-results) refused).
+Columns: `ID`, `KEY`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (tasks running now), `DONE` (tasks completed), `WRONG` (results that [validation](scheduling-and-reliability.md#validating-results) refused). A second line lists the tools found on a machine.
+
+## `synapse install <key> <tool>`
+
+Installs a tool of the [catalog](protocol-api.md#post-v1nodeskeyinstall) on a machine with `winget` or `apt-get`, waits, and prints the log. Needs the admin token or a session of the owner. With `--detach` it only asks.
+
+```bash
+synapse install --token "$ADMIN" 3f9a1c2b go
+```
+
+On Windows without administrator rights only `python` and `cargo` can be installed, as they install for one user. On Linux the agent must run as root or have `sudo` that asks for no password.
 
 ## `synapse run`
 
@@ -125,6 +138,7 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 | `--memory-mb` | `0` | Memory to reserve |
 | `--runs-on`, `--avoid` | none | Label the node must have, or must not have, repeatable. See [Choosing the nodes](workflows.md#choosing-the-nodes) |
 | `--tolerate` | none | Taint of a node to ignore, repeatable |
+| `--requires` | none | Tool the machine must have, such as `go`, repeatable |
 
 The command runs through `sh -c` on every system, in a temporary directory that is deleted afterwards. A failed command is not retried without `--retries`. The command prints the output when the task finishes; while it runs, the output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 

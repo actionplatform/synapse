@@ -233,6 +233,7 @@ fn a_node_that_joins_again_replaces_itself() {
             cpu_millis: Some(500),
             ..NodeLimits::default()
         },
+        installs: Vec::new(),
     };
 
     cluster.rule(NODE, &rules);

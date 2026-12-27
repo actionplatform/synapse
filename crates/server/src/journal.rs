@@ -59,6 +59,8 @@ pub enum Change {
         drained: bool,
         /// JSON, or nothing for a node without limits.
         limits: Option<String>,
+        /// JSON, or nothing for a node that was never asked to install.
+        installs: Option<String>,
         seen: u64,
     },
     ForgetNodes {

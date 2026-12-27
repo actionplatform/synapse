@@ -1,9 +1,12 @@
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use synapse_protocol::Rejected;
+use synapse_protocol::{NodeLabels, Rejected};
 
 use crate::docker::{self, Docker};
+use crate::tools::Scanner;
 use crate::{Agent, LOOK};
 
 const CHECK: Duration = Duration::from_secs(15);
@@ -28,46 +31,54 @@ pub(crate) fn has_docker() -> bool {
     docker::state() == Docker::Running
 }
 
-/// The labels the machine has now, and those the server was last told.
+/// What the machine has now, and what the server was last told.
 #[derive(Default)]
 pub(crate) struct Labels {
-    current: Vec<String>,
-    told: Vec<String>,
+    current: NodeLabels,
+    told: Option<NodeLabels>,
 }
 
 impl Labels {
-    pub(crate) fn new(current: Vec<String>) -> Self {
+    pub(crate) fn new(current: NodeLabels) -> Self {
         Self {
             current,
-            told: Vec::new(),
+            told: None,
         }
     }
 
-    /// The labels to register with.
-    pub(crate) fn register(&self) -> Vec<String> {
+    /// What to register with.
+    pub(crate) fn register(&self) -> NodeLabels {
         self.current.clone()
     }
 
-    pub(crate) fn told(&mut self, labels: Vec<String>) {
-        self.told = labels;
+    pub(crate) fn told(&mut self, labels: NodeLabels) {
+        self.told = Some(labels);
     }
 
     /// Keeps what the machine has now, and answers it when the server does not know it.
-    pub(crate) fn changed(&mut self, current: Vec<String>) -> Option<Vec<String>> {
+    pub(crate) fn changed(&mut self, current: NodeLabels) -> Option<NodeLabels> {
         self.current = current;
 
-        (self.current != self.told).then(|| self.current.clone())
+        (self.told.as_ref() != Some(&self.current)).then(|| self.current.clone())
     }
 }
 
 impl Agent {
-    /// Looks for Docker again and again, and changes the labels of the node in place: a new registration would give
-    /// its tasks to other nodes.
-    pub(crate) fn watch_labels(&self, given: Vec<String>) {
+    /// Looks for Docker and the other tools again and again, and tells the server in place: a new registration would
+    /// give the tasks of the node to other ones.
+    pub(crate) fn watch_labels(self: &Arc<Self>, given: Vec<String>, mut scanner: Scanner) {
         let mut pause = CHECK;
 
         while self.rest(pause) {
-            let found = labels(&given, has_docker());
+            if self.stale.swap(false, Ordering::SeqCst) {
+                scanner.forget();
+            }
+
+            let found = NodeLabels {
+                labels: labels(&given, has_docker()),
+                tools: scanner.scan(),
+                remote_install: self.remote_install(),
+            };
             let changed = self.labels().changed(found);
 
             pause = CHECK;
@@ -78,7 +89,7 @@ impl Agent {
 
             match self.client.set_labels(&self.agent_id(), &changed) {
                 Ok(()) => {
-                    println!("labels changed to {}", changed.join(", "));
+                    println!("labels changed to {}", changed.labels.join(", "));
                     self.labels().told(changed);
                 }
                 Err(error) if self.control.heed(&error) => return,
@@ -96,11 +107,20 @@ impl Agent {
         }
     }
 
-    /// Waits for `time`, and answers whether the agent goes on.
+    pub(crate) fn remote_install(&self) -> bool {
+        self.request.shell && cfg!(any(windows, target_os = "linux")) && self.control.remote_install()
+    }
+
+    /// Makes the next look ask every tool again, at once.
+    pub(crate) fn rescan(&self) {
+        self.stale.store(true, Ordering::SeqCst);
+    }
+
+    /// Waits for `time`, or for a rescan, and answers whether the agent goes on.
     fn rest(&self, time: Duration) -> bool {
         let deadline = Instant::now() + time;
 
-        while Instant::now() < deadline && !self.control.signal.stopped() {
+        while Instant::now() < deadline && !self.control.signal.stopped() && !self.stale.load(Ordering::SeqCst) {
             thread::sleep(LOOK);
         }
 
@@ -111,6 +131,13 @@ impl Agent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn found(docker: bool) -> NodeLabels {
+        NodeLabels {
+            labels: labels(&[], docker),
+            ..NodeLabels::default()
+        }
+    }
 
     #[test]
     fn docker_is_a_label_only_while_its_engine_answers() {
@@ -126,20 +153,18 @@ mod tests {
 
     #[test]
     fn the_server_is_told_each_change_until_it_answers() {
-        let plain = labels(&[], false);
-        let docker = labels(&[], true);
-        let mut kept = Labels::new(plain.clone());
+        let mut kept = Labels::new(found(false));
 
         kept.told(kept.register());
 
-        assert_eq!(kept.changed(plain.clone()), None);
-        assert_eq!(kept.changed(docker.clone()), Some(docker.clone()));
-        assert_eq!(kept.changed(docker.clone()), Some(docker.clone()));
-        assert_eq!(kept.register(), docker);
+        assert_eq!(kept.changed(found(false)), None);
+        assert_eq!(kept.changed(found(true)), Some(found(true)));
+        assert_eq!(kept.changed(found(true)), Some(found(true)));
+        assert_eq!(kept.register(), found(true));
 
-        kept.told(docker.clone());
+        kept.told(found(true));
 
-        assert_eq!(kept.changed(docker.clone()), None);
-        assert_eq!(kept.changed(plain.clone()), Some(plain));
+        assert_eq!(kept.changed(found(true)), None);
+        assert_eq!(kept.changed(found(false)), Some(found(false)));
     }
 }

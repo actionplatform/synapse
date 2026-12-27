@@ -53,6 +53,7 @@ job.gather(timeout=600)
 | `cpu` | `1` | A task runs on one core. A larger value is refused |
 | `timeout` | `300`, `3600` for commands | Seconds of one attempt |
 | `runs_on` | `()` | Labels the node must have |
+| `requires` | `()` | Tools the node must have, such as `("go",)`. See [Tools](workflows.md#tools) |
 | `retries` | `0` | Times the SDK sends the task again |
 | `retry_exceptions` | `False` | Also retry errors of the task itself |
 | `pure` | `True`, `False` for commands | Equal tasks run once |

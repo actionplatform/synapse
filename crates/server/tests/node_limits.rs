@@ -94,11 +94,11 @@ fn a_running_agent_learns_its_limits_and_keeps_them_when_it_joins_again() {
     let owner = admin(&base);
     let (worker, id) = joined(&base, &owner, &big("big"));
 
-    assert!(worker.report_usage(&id, &Usage::default()).unwrap().is_empty());
+    assert!(worker.report_usage(&id, &Usage::default()).unwrap().limits.is_empty());
 
     owner.limit(&key(&owner), &hours(480, 1080)).unwrap();
 
-    assert_eq!(worker.report_usage(&id, &Usage::default()).unwrap(), hours(480, 1080));
+    assert_eq!(worker.report_usage(&id, &Usage::default()).unwrap().limits, hours(480, 1080));
 
     worker.leave(&id).unwrap();
 

@@ -140,6 +140,7 @@ impl Registry {
             revoked: node.revoked,
             drained: node.rules.drained,
             limits: node.rules.saved_limits(),
+            installs: node.rules.saved_installs(),
             seen: node.seen,
         });
     }

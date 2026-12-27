@@ -50,6 +50,9 @@ pub struct NewStage {
     pub command: String,
     #[serde(default)]
     pub runs_on: Vec<String>,
+    /// Tools the node must have.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub avoid: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

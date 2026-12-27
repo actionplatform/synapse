@@ -85,6 +85,7 @@ pub async fn report(
 
     Ok(Json(UsageResponse {
         limits: agent.rules.limits.clone(),
+        install: agent.rules.order(),
     }))
 }
 

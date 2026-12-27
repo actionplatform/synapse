@@ -193,6 +193,10 @@ impl Store {
             return Err(refused((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded")));
         }
 
+        if let Some(reason) = synapse_protocol::tools::unknown(&spec.requires) {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, reason));
+        }
+
         spec.check_files().map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, error.to_string()))?;
 
         if let Some(project) = &spec.project {

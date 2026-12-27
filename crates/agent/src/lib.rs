@@ -7,12 +7,14 @@ mod docker;
 mod files;
 mod follow;
 mod heartbeat;
+mod install;
 mod labels;
 mod modules;
 mod pause;
 mod project;
 mod shell;
 mod throttle;
+mod tools;
 mod usage;
 
 use std::fs;
@@ -27,7 +29,8 @@ use synapse_protocol::cluster;
 use synapse_protocol::identity::{self, safe_name, Identity};
 use synapse_protocol::project::{Project, CACHE_FEATURE, FILES_FEATURE, PATCH_NAME};
 use synapse_protocol::{
-    Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS, PROTOCOL_VERSION,
+    Assignment, Attempt, Client, Completion, NodeLabels, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
+    PROTOCOL_VERSION,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
@@ -64,6 +67,10 @@ struct Agent {
     agent_id: Mutex<String>,
     registrations: Mutex<u64>,
     labels: Mutex<Labels>,
+    /// Set when the tools may have changed.
+    stale: AtomicBool,
+    /// The last installation the agent took.
+    installed: Mutex<String>,
     runtime: Runtime,
     modules: Modules<Module>,
     projects: Projects,
@@ -129,6 +136,9 @@ pub fn run(config: Config) -> Result<()> {
     let mut system = System::new();
     system.refresh_memory();
 
+    let mut scanner = tools::Scanner::default();
+    let remote_install = !config.wasm_only && cfg!(any(windows, target_os = "linux")) && config.control.remote_install();
+
     let request = RegisterRequest {
         protocol: PROTOCOL_VERSION,
         name: config.name.clone().or_else(System::host_name).unwrap_or_else(|| "agent".into()),
@@ -142,6 +152,8 @@ pub fn run(config: Config) -> Result<()> {
         on_battery: None,
         features: vec![FILES_FEATURE.into(), CACHE_FEATURE.into()],
         device: config.control.device().or_else(device::machine).map(|machine| identity::device(&cluster::id(&token), &machine)),
+        tools: if config.wasm_only || cfg!(target_os = "android") { Vec::new() } else { scanner.scan() },
+        remote_install,
     };
 
     let parent = config.work_dir.clone().unwrap_or_else(std::env::temp_dir);
@@ -162,7 +174,13 @@ pub fn run(config: Config) -> Result<()> {
 
     let agent = Arc::new(Agent {
         client: Client::new(&config.server, &token)?.with_identity(identity),
-        labels: Mutex::new(Labels::new(request.labels.clone())),
+        labels: Mutex::new(Labels::new(NodeLabels {
+            labels: request.labels.clone(),
+            tools: request.tools.clone(),
+            remote_install: request.remote_install,
+        })),
+        stale: AtomicBool::new(false),
+        installed: Mutex::default(),
         request,
         agent_id: Mutex::new(String::new()),
         registrations: Mutex::new(0),
@@ -192,7 +210,7 @@ pub fn run(config: Config) -> Result<()> {
         let watcher = agent.clone();
         let given = config.labels.clone();
 
-        thread::spawn(move || watcher.watch_labels(given));
+        thread::spawn(move || watcher.watch_labels(given, scanner));
     }
 
     let workers: Vec<_> = (0..slots)
@@ -233,9 +251,12 @@ impl Agent {
         let mut delay = Duration::from_secs(1);
 
         while !self.control.signal.stopped() {
+            let has = self.labels().register();
             let request = RegisterRequest {
                 on_battery: self.control.on_battery(),
-                labels: self.labels().register(),
+                labels: has.labels.clone(),
+                tools: has.tools.clone(),
+                remote_install: has.remote_install,
                 ..self.request.clone()
             };
 
@@ -247,7 +268,7 @@ impl Agent {
                     );
 
                     *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
-                    self.labels().told(request.labels);
+                    self.labels().told(has);
 
                     self.control.set_limits(response.limits);
                     self.control.set_present(true);

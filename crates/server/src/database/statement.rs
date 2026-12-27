@@ -98,20 +98,23 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
             revoked,
             drained,
             limits,
+            installs,
             seen,
         } => vec![
             ensure_cluster(cluster),
             statement!(
-                "INSERT INTO nodes (cluster_id, key, revoked, seen_at, drained, limits) VALUES ($1, $2, $3, $4, $5, $6) \
+                "INSERT INTO nodes (cluster_id, key, revoked, seen_at, drained, limits, installs) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7) \
                  ON CONFLICT (cluster_id, key) DO UPDATE \
                  SET revoked = excluded.revoked, seen_at = excluded.seen_at, drained = excluded.drained, \
-                 limits = excluded.limits",
+                 limits = excluded.limits, installs = excluded.installs",
                 cluster,
                 key,
                 *revoked,
                 at(*seen),
                 *drained,
                 limits.as_deref(),
+                installs.as_deref(),
             ),
         ],
         Change::ForgetNodes { before } => {

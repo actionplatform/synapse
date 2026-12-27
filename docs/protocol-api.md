@@ -170,7 +170,7 @@ Registers an agent and returns its id.
 { "protocol": 1, "name": "laptop", "os": "windows", "arch": "x86_64", "cpus": 8, "memory_mb": 8192 }
 ```
 
-`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`, `device`, `features`. `protocol` is the [version](#versions) of the agent. The only feature is `files`: the agent can give a command a [project](#files-and-projects) and return its files. A task that needs a feature waits for a node that has it.
+`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`, `device`, `features`, `tools` (the programs found on the machine, as `{ "name": "go", "version": "1.24.2" }`) and `remote_install` (the machine accepts [installations](#post-v1nodeskeyinstall)). `protocol` is the [version](#versions) of the agent. The only feature is `files`: the agent can give a command a [project](#files-and-projects) and return its files. A task that needs a feature waits for a node that has it.
 
 One device is one node. A registration takes the place of the agent that has the same key or, when the request carries the join token, the same `device`. The completed count, the drained state and the [limits](#put-v1nodeskeylimits) stay, and the tasks of the old agent go back to the queue. The old agent gets `409` with `this device joined the cluster again, and this agent was replaced` when it asks for a task, and stops.
 
@@ -191,10 +191,10 @@ A server of an earlier version answers `403`, and the node leaves the list by it
 
 ### `POST /v1/agents/labels?agent_id={id}`
 
-Changes the labels of an agent that is registered. The new list takes the place of the old one, and the node keeps its id and its tasks. Only the agent itself can call it. The agent uses it when Docker starts or stops.
+Changes the labels, the tools and `remote_install` of an agent that is registered. The new values take the place of the old ones, and the node keeps its id and its tasks. Only the agent itself can call it. The agent uses it when Docker starts or stops and when a tool appears, changes or is removed.
 
 ```json
-{ "labels": ["docker", "linux"] }
+{ "labels": ["docker", "linux"], "tools": [{ "name": "go", "version": "1.24.2" }], "remote_install": true }
 ```
 
 A server of an earlier version answers `404`, and the labels stay as they were at the registration.
@@ -214,7 +214,7 @@ Reports the current use of the machine of an agent. The server keeps the last 60
 
 `cpu_percent`, `disk_free_mb`, `disk_total_mb` and `on_battery` are optional: a node leaves out what its system does not show. Android hides the processor use from apps, so a phone sends no `cpu_percent`. It reports every 15 seconds, and not while it is paused. For the choice of a node, unknown processor use counts as free.
 
-Response: `{}`, or `{ "limits": { ... } }` for a node with [limits](#put-v1nodeskeylimits). A running agent learns a change here.
+Response: `{}`, with `limits` for a node that has [limits](#put-v1nodeskeylimits) and `install` (`{ "id": "...", "tool": "go" }`) when the owner asked for an [installation](#post-v1nodeskeyinstall). A running agent learns both here.
 
 | Status | Meaning |
 |---|---|
@@ -233,6 +233,14 @@ Tells that an agent takes no task for now. The node stays in the list as `paused
 | `404` | Unknown agent id: register again |
 
 A server of an earlier version answers `403`.
+
+### `POST /v1/agents/install?agent_id={id}`
+
+Tells how an installation goes. Only the agent itself can call it. `state` is `running`, `succeeded` or `failed`, and the server keeps the last 4096 characters of `log`.
+
+```json
+{ "id": "...", "state": "succeeded", "log": "..." }
+```
 
 ### `GET /v1/nodes`
 
@@ -256,6 +264,8 @@ Lists registered agents.
 `state` is one of `online`, `busy`, `paused`, `unknown`, `lost`. See [Scheduling and reliability](scheduling-and-reliability.md#node-states).
 
 `drained` is true for a node that takes no new task.
+
+`tools` lists the programs of the machine and their versions, and `remote_install` says whether it accepts installations. `installable` names the tools of the catalog that can be installed on its system. `installs` holds its last 5 installations: `tool`, `state` (`pending`, `running`, `succeeded` or `failed`), `requested_by`, `requested_ms`, `finished_ms` and `log`.
 
 ### `POST /v1/nodes/{key}/drain` and `POST /v1/nodes/{key}/resume`
 
@@ -282,6 +292,28 @@ Replaces the [limits](scheduling-and-reliability.md#limits-of-a-node) of the nod
 | `404` | No single node has this key |
 
 `GET /v1/nodes` shows the same object as `limits`, empty for a node without limits. A server of an earlier version leaves the field out.
+
+### `POST /v1/nodes/{key}/install`
+
+Asks a machine to install one tool of the catalog with the package manager of its system: `winget` on Windows, `apt-get` on Linux. No command is taken, only a name.
+
+```json
+{ "tool": "go" }
+```
+
+The catalog is `cargo`, `cmake`, `dotnet`, `gcc`, `git`, `go`, `java`, `make`, `maven`, `node`, `php`, `python` and `ruby`. `gcc`, `make` and `maven` are not installable on Windows, and nothing is installable on macOS.
+
+Only the owner of the cluster may ask: with the admin token, with a session of the owner, or with a session an application got from the owner. A [key of an application](#authentication) may not. The server records who asked.
+
+| Status | Meaning |
+|---|---|
+| `200` | The machine gets the order with its next report |
+| `403` | Not the owner |
+| `404` | No single node has this key |
+| `409` | The machine does not allow remote installation, or it is installing a tool |
+| `422` | The tool is not in the catalog, or cannot be installed on this system |
+
+A machine allows remote installation unless it was [turned off](security.md#remote-installation-of-tools) on it.
 
 ## Modules
 

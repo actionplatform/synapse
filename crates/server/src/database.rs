@@ -52,12 +52,16 @@ pub enum Failure {
 type Restore = fn(&dyn Row, &Registry, &mut Store) -> Result<(), String>;
 
 const READS: [(&str, Restore); 9] = [
-    ("SELECT cluster_id, key, revoked, seen_at, drained, limits FROM nodes", |row, registry, _| {
+    ("SELECT cluster_id, key, revoked, seen_at, drained, limits, installs FROM nodes", |row, registry, _| {
         let limits: Option<String> = row.read("limits")?;
+        let installs: Option<String> = row.read("installs")?;
         let rules = Rules {
             drained: row.read("drained")?,
             limits: limits
                 .map_or_else(|| Ok(NodeLimits::default()), |limits| serde_json::from_str(&limits))
+                .map_err(|error| error.to_string())?,
+            installs: installs
+                .map_or_else(|| Ok(Vec::new()), |installs| serde_json::from_str(&installs))
                 .map_err(|error| error.to_string())?,
         };
 

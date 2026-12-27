@@ -51,6 +51,11 @@ struct Act {
 }
 
 #[derive(Deserialize)]
+struct RemoteInstall {
+    allowed: bool,
+}
+
+#[derive(Deserialize)]
 struct SignIn {
     address: String,
     owner: Credentials,
@@ -92,6 +97,7 @@ impl Gateway {
             .route("/desktop/sign-in", post(sign_in))
             .route("/desktop/sign-out", post(sign_out))
             .route("/desktop/leave", post(leave))
+            .route("/desktop/remote-install", post(remote_install))
             .route("/desktop/docker", get(engine).post(act_on_engine))
             .layer(middleware::from_fn_with_state(app.clone(), only_the_window));
 
@@ -165,6 +171,10 @@ async fn sign_out(State(app): State<App>) -> Response {
 
 async fn leave(State(app): State<App>) -> Response {
     change(app, Session::leave).await
+}
+
+async fn remote_install(State(app): State<App>, Json(request): Json<RemoteInstall>) -> Response {
+    change(app, move |session| session.allow_remote_install(request.allowed)).await
 }
 
 async fn engine() -> Response {

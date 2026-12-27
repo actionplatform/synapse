@@ -22,6 +22,8 @@ struct Job {
     #[serde(default)]
     runs_on: Labels,
     #[serde(default)]
+    requires: Labels,
+    #[serde(default)]
     avoid: Labels,
     #[serde(default)]
     tolerates: Labels,
@@ -205,6 +207,7 @@ fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
                 shards: job.shards,
                 command: job.script(),
                 runs_on: job.labels(),
+                requires: job.requires.list(),
                 avoid: job.avoid.list(),
                 tolerates: job.tolerates.list(),
                 image: job.image.clone(),
@@ -438,6 +441,14 @@ mod tests {
         assert_eq!(stages(&parse(&text("1.5")).unwrap()).unwrap().stages[0].cpu_millis, 1500);
         assert!(parse(&text("-1")).is_err());
         assert!(parse(&text(".nan")).is_err());
+    }
+
+    #[test]
+    fn reads_the_tools_a_job_requires() {
+        let text = "jobs:\n  a:\n    requires: [go, git]\n    steps:\n      - run: go test\n";
+        let sent = stages(&parse(text).unwrap()).unwrap().stages;
+
+        assert_eq!(sent[0].requires, ["go", "git"]);
     }
 
     #[test]

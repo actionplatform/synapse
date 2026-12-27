@@ -54,6 +54,12 @@ Docker tasks need a running Docker engine. The app looks for it every 15 seconds
 
 Nothing is installed or started before you confirm. On Linux, a user who is not in the `docker` group does not reach the engine even when it runs: add the user and log in again. On macOS and Linux the app also looks for programs in `/usr/local/bin` and `/opt/homebrew/bin`. On Windows the app ships `busybox.exe`, which runs the shell tasks.
 
+## Tools and remote installation
+
+The app reports the programs it finds, such as Go, Python and Node.js, and the owner of the cluster can send work only to the machines that have one. See [Tools](workflows.md#tools).
+
+The owner can also ask this machine to install a missing tool. **Remote installation is allowed by default.** Turn it off on the join screen, or later on **This machine**, and the choice stays. It works on Windows and Linux with the limits of [`synapse install`](cli-reference.md#synapse-install-key-tool): the app usually runs without administrator rights, so on Windows only `python` and `cargo` can be installed.
+
 ## What is stored
 
 | System | Folder |
