@@ -5,7 +5,8 @@ jobs:
     timeout-secs: 900
     steps:
       - run: git clone --quiet --depth 1 https://github.com/synapseclouddev/synapse-cloud.git src
-      - run: cd src/apps/dashboard
+      - run: git clone --quiet --depth 1 https://github.com/synapseclouddev/synapse.git synapse
+      - run: cd src
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: test -d .next
