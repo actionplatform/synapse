@@ -1,0 +1,201 @@
+use std::time::Instant;
+
+use axum::extract::{Extension, Path, Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use serde::Deserialize;
+use synapse_protocol::{incompatible, ClusterInfo, NodeInfo, RegisterRequest, RegisterResponse, LEASE_SECS};
+
+use crate::auth::Caller;
+use crate::limits::Denied;
+use crate::placement::ONLINE;
+use crate::store::FORGET_PAUSED;
+use crate::{App, MAX_NAME, NO_AGENT};
+
+const GONE_SECS: u64 = 30;
+const MAX_LABELS: usize = 100;
+
+pub async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<ClusterInfo> {
+    let store = app.lock();
+    let (nodes, bytes) = store.get(&caller.cluster).map_or((0, 0), |cluster| (cluster.agents.len(), cluster.bytes));
+
+    Json(ClusterInfo {
+        id: caller.cluster.chars().take(12).collect(),
+        email: app.registry.owner(&caller.cluster).map(|owner| owner.email),
+        join_token: caller.join_token,
+        nodes,
+        max_nodes: app.limits.cluster_nodes,
+        storage_bytes: bytes,
+        max_storage_bytes: app.limits.cluster_bytes,
+        max_upload_bytes: app.limits.upload_bytes,
+        retention_secs: app.limits.retention.as_secs(),
+    })
+}
+
+pub async fn register(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Json(request): Json<RegisterRequest>,
+) -> Result<Json<RegisterResponse>, Denied> {
+    if let Some(reason) = incompatible(request.protocol) {
+        return Err((StatusCode::UPGRADE_REQUIRED, reason));
+    }
+
+    let texts = [&request.name, &request.os, &request.arch];
+
+    let names = request.labels.iter().chain(&request.taints);
+
+    if names.clone().count() > MAX_LABELS || texts.into_iter().chain(names).any(|text| text.len() > MAX_NAME) {
+        return Err((StatusCode::BAD_REQUEST, "the name or the labels of the node are too long"));
+    }
+
+    let key = caller.key.unwrap_or_default();
+
+    let agent_id = {
+        let mut store = app.lock();
+        let drained = app.registry.drained(&caller.cluster, &key);
+
+        store.register(&caller.cluster, &key, request, drained)?
+    };
+
+    app.journal.saved().await?;
+
+    println!("cluster {}: agent {agent_id} registered", &caller.cluster[..12]);
+
+    Ok(Json(RegisterResponse { agent_id }))
+}
+
+pub async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<NodeInfo>> {
+    let store = app.lock();
+
+    let Some(cluster) = store.get(&caller.cluster) else {
+        return Json(Vec::new());
+    };
+
+    let mut list: Vec<NodeInfo> = cluster
+        .agents
+        .iter()
+        .map(|(id, agent)| (id, agent, agent.last_seen.elapsed().as_secs(), cluster.running(id)))
+        .filter(|(_, agent, idle, running)| {
+            let listed = if agent.paused { FORGET_PAUSED.as_secs() } else { GONE_SECS };
+
+            *idle <= listed || *running > 0
+        })
+        .map(|(id, agent, idle, running)| {
+            let (usage, history) = agent.meter.read(Instant::now());
+            let state = match idle {
+                _ if agent.paused => "paused",
+                idle if idle <= ONLINE.as_secs() && running > 0 => "busy",
+                idle if idle <= ONLINE.as_secs() => "online",
+                idle if idle <= LEASE_SECS + app.limits.grace.as_secs() => "unknown",
+                _ => "lost",
+            };
+
+            NodeInfo {
+                agent_id: id.clone(),
+                name: agent.request.name.clone(),
+                os: agent.request.os.clone(),
+                arch: agent.request.arch.clone(),
+                cpus: agent.request.cpus,
+                memory_mb: agent.request.memory_mb,
+                state: state.into(),
+                running,
+                completed: agent.completed,
+                last_seen_secs: idle,
+                shell: agent.request.shell,
+                key: agent.key.chars().take(12).collect(),
+                labels: agent.request.labels.clone(),
+                taints: agent.request.taints.clone(),
+                on_battery: agent.request.on_battery,
+                drained: agent.drained,
+                reputation: cluster.reputation(&agent.key),
+                usage,
+                history,
+            }
+        })
+        .collect();
+
+    list.sort_by(|a, b| a.agent_id.cmp(&b.agent_id));
+
+    Json(list)
+}
+
+pub async fn revoke(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(prefix): Path<String>,
+) -> Result<StatusCode, Denied> {
+    let key = app.registry.revoke(&caller.cluster, &prefix).await?;
+
+    {
+        let mut store = app.lock();
+
+        if let Some(cluster) = store.get_mut(&caller.cluster) {
+            cluster.expel(&key, app.limits.retry_delay);
+        }
+
+        store.advance(&caller.cluster);
+    }
+
+    app.journal.saved().await?;
+
+    Ok(StatusCode::OK)
+}
+
+pub async fn drain(state: State<App>, caller: Extension<Caller>, key: Path<String>) -> Result<StatusCode, Denied> {
+    set_drained(state, caller, key, true).await
+}
+
+pub async fn resume(state: State<App>, caller: Extension<Caller>, key: Path<String>) -> Result<StatusCode, Denied> {
+    set_drained(state, caller, key, false).await
+}
+
+async fn set_drained(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(prefix): Path<String>,
+    drained: bool,
+) -> Result<StatusCode, Denied> {
+    let key = app.registry.drain(&caller.cluster, &prefix, drained).await?;
+
+    {
+        let mut store = app.lock();
+        let drained = app.registry.drained(&caller.cluster, &key);
+
+        if let Some(cluster) = store.get_mut(&caller.cluster) {
+            cluster.drain(&key, drained);
+        }
+    }
+
+    app.journal.saved().await?;
+
+    Ok(StatusCode::OK)
+}
+
+#[derive(Deserialize)]
+pub struct PauseQuery {
+    agent_id: String,
+    paused: bool,
+}
+
+pub async fn pause(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<PauseQuery>,
+) -> Result<StatusCode, Denied> {
+    let mut store = app.lock();
+
+    let agent = store
+        .get_mut(&caller.cluster)
+        .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id))
+        .and_then(|cluster| cluster.agents.get_mut(&query.agent_id))
+        .ok_or(NO_AGENT)?;
+
+    agent.paused = query.paused;
+
+    if query.paused {
+        agent.last_seen = Instant::now();
+    }
+
+    Ok(StatusCode::OK)
+}

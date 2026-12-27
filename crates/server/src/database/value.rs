@@ -14,7 +14,19 @@ pub enum Value<'a> {
 }
 
 pub trait Row {
-    fn get(&self, index: usize) -> Value<'_>;
+    fn find(&self, column: &str) -> Result<Value<'_>, String>;
+}
+
+impl dyn Row + '_ {
+    pub fn read<T: Column>(&self, column: &str) -> Result<T, String> {
+        let value = self.find(column)?;
+
+        T::from_value(value).ok_or_else(|| format!("the column {column} holds {}", value.kind()))
+    }
+}
+
+pub trait Column: Sized {
+    fn from_value(value: Value<'_>) -> Option<Self>;
 }
 
 pub fn micros(time: SystemTime) -> i64 {
@@ -22,44 +34,76 @@ pub fn micros(time: SystemTime) -> i64 {
 }
 
 impl Value<'_> {
-    pub fn present(self) -> Option<Self> {
-        (self != Self::Null).then_some(self)
-    }
-
-    pub fn text(self) -> String {
+    fn kind(self) -> &'static str {
         match self {
-            Self::Text(text) => text.to_string(),
-            other => panic!("{other:?} is not a text"),
+            Self::Null => "nothing",
+            Self::Text(_) => "a text",
+            Self::Number(_) => "a number",
+            Self::Flag(_) => "a flag",
+            Self::Time(_) => "a time",
+            Self::Bytes(_) => "binary data",
         }
     }
+}
 
-    pub fn number(self) -> u64 {
-        match self {
-            Self::Number(number) => number as u64,
-            other => panic!("{other:?} is not a number"),
+impl Column for String {
+    fn from_value(value: Value<'_>) -> Option<Self> {
+        match value {
+            Value::Text(text) => Some(text.to_string()),
+            _ => None,
         }
     }
+}
 
-    pub fn flag(self) -> bool {
-        match self {
-            Self::Flag(flag) => flag,
-            Self::Number(number) => number != 0,
-            other => panic!("{other:?} is not a flag"),
+impl Column for u64 {
+    fn from_value(value: Value<'_>) -> Option<Self> {
+        match value {
+            Value::Number(number) => number.try_into().ok(),
+            _ => None,
         }
     }
+}
 
-    pub fn time(self) -> SystemTime {
-        match self {
-            Self::Time(time) => time,
-            Self::Number(micros) => UNIX_EPOCH + Duration::from_micros(micros.max(0) as u64),
-            other => panic!("{other:?} is not a time"),
+impl Column for u32 {
+    fn from_value(value: Value<'_>) -> Option<Self> {
+        u64::from_value(value)?.try_into().ok()
+    }
+}
+
+impl Column for bool {
+    fn from_value(value: Value<'_>) -> Option<Self> {
+        match value {
+            Value::Flag(flag) => Some(flag),
+            Value::Number(number) => Some(number != 0),
+            _ => None,
         }
     }
+}
 
-    pub fn bytes(self) -> Bytes {
-        match self {
-            Self::Bytes(bytes) => Bytes::copy_from_slice(bytes),
-            other => panic!("{other:?} is not binary"),
+impl Column for SystemTime {
+    fn from_value(value: Value<'_>) -> Option<Self> {
+        match value {
+            Value::Time(time) => Some(time),
+            Value::Number(micros) => Some(UNIX_EPOCH + Duration::from_micros(micros.max(0) as u64)),
+            _ => None,
+        }
+    }
+}
+
+impl Column for Bytes {
+    fn from_value(value: Value<'_>) -> Option<Self> {
+        match value {
+            Value::Bytes(bytes) => Some(Bytes::copy_from_slice(bytes)),
+            _ => None,
+        }
+    }
+}
+
+impl<T: Column> Column for Option<T> {
+    fn from_value(value: Value<'_>) -> Option<Self> {
+        match value {
+            Value::Null => Some(None),
+            value => T::from_value(value).map(Some),
         }
     }
 }

@@ -35,14 +35,16 @@ impl ToSql for Value<'_> {
 }
 
 impl Row for rusqlite::Row<'_> {
-    fn get(&self, index: usize) -> Value<'_> {
-        match self.get_ref_unwrap(index) {
+    fn find(&self, column: &str) -> Result<Value<'_>, String> {
+        Ok(match self.get_ref(column).map_err(|error| format!("the column {column}: {error}"))? {
             ValueRef::Null => Value::Null,
             ValueRef::Integer(number) => Value::Number(number),
-            ValueRef::Text(text) => Value::Text(std::str::from_utf8(text).expect("a text column")),
+            ValueRef::Text(text) => {
+                Value::Text(std::str::from_utf8(text).map_err(|error| format!("the column {column}: {error}"))?)
+            }
             ValueRef::Blob(bytes) => Value::Bytes(bytes),
-            ValueRef::Real(number) => panic!("{number} is not an integer"),
-        }
+            ValueRef::Real(_) => return Err(format!("the column {column} holds a fraction")),
+        })
     }
 }
 
@@ -101,12 +103,12 @@ impl Sqlite {
         Ok(Self(connection))
     }
 
-    pub fn read(&self, sql: &str, mut each: impl FnMut(&dyn Row)) -> rusqlite::Result<()> {
-        let mut statement = self.0.prepare(sql)?;
-        let mut rows = statement.query([])?;
+    pub fn read(&self, sql: &str, mut each: impl FnMut(&dyn Row) -> Result<(), String>) -> Result<(), String> {
+        let mut statement = self.0.prepare(sql).map_err(|error| error.to_string())?;
+        let mut rows = statement.query([]).map_err(|error| error.to_string())?;
 
-        while let Some(row) = rows.next()? {
-            each(row);
+        while let Some(row) = rows.next().map_err(|error| error.to_string())? {
+            each(row)?;
         }
 
         Ok(())
@@ -124,7 +126,8 @@ impl Sqlite {
 }
 
 fn prepare(connection: &mut Connection) -> Result<(), String> {
-    let version: isize = connection.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|error| error.to_string())?;
+    let version: isize =
+        connection.query_row("PRAGMA user_version", [], |row| row.get("user_version")).map_err(|error| error.to_string())?;
 
     let missing =
         usize::try_from(version).ok().and_then(|version| MIGRATIONS.get(version..)).ok_or("it was written by a newer version")?;

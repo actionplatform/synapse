@@ -114,7 +114,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 
 | Task | Where |
 |---|---|
-| New API endpoint | Route and handler in `crates/server/src/lib.rs`, client method and types in `crates/protocol/src/lib.rs` |
+| New API endpoint | Route in `crates/server/src/routes.rs`, handler in the module of its subject, client method and types in `crates/protocol/src/lib.rs` |
 | New CLI command | `Command` enum and function in `apps/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
 | Android rule | `Rules.kt`, `Sensors.kt` and `Settings.kt` in `apps/android/app/src/main/kotlin` |
@@ -127,7 +127,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 cargo test --workspace
 ```
 
-The tests in `crates/server/tests` run a real server and speak to it as clients and agents. Leases, waits and quarantine are tested in `crates/server/src/store.rs`. Set `SYNAPSE_TEST_DATABASE_URL` to a PostgreSQL address to run the same tests against PostgreSQL. Without it, the tests that restart the server use SQLite and the others keep the state in memory. The [Python SDK](python-sdk.md) has its own tests, which run real agents.
+The tests in `crates/server/tests` run a real server and speak to it as clients and agents. Leases, waits and quarantine are tested in `crates/server/src/store/tests.rs`. Set `SYNAPSE_TEST_DATABASE_URL` to a PostgreSQL address to run the same tests against PostgreSQL. Without it, the tests that restart the server use SQLite and the others keep the state in memory. The [Python SDK](python-sdk.md) has its own tests, which run real agents.
 
 The browser worker is tested with Node 24, without a browser. The tests compile a small task with `rustc`, run it under every limit, and join a real server:
 

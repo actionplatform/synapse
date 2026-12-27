@@ -213,7 +213,7 @@ pub async fn create(
 
     app.journal.saved().await?;
 
-    Ok(crate::cluster(State(app), Extension(caller)).await)
+    Ok(crate::nodes::cluster(State(app), Extension(caller)).await)
 }
 
 pub async fn sign_in(
