@@ -98,7 +98,7 @@ Each release publishes an image for `linux/amd64`:
 ```bash
 docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse \
-  ghcr.io/synapseclouddev/synapse:0.11.0
+  ghcr.io/synapseclouddev/synapse:0.11.1
 ```
 
 Use the same version for the server and the agents. The container keeps jobs and results in memory. To keep them across restarts, [choose a file or PostgreSQL](docs/deployment.md#where-the-state-is-kept).
@@ -200,6 +200,7 @@ for future in job.as_completed(timeout=600):
 | **Result validation** | `synapse submit --validate` runs each task on two machines and compares the files, with a third to decide. Machines that prove reliable are checked less often |
 | **Browser nodes** | Open `/join` on your server and a phone or computer runs small WebAssembly tasks while the page is visible |
 | **Android app** | A phone runs WebAssembly tasks in the background under battery, temperature, network and time rules that its owner sets. See [Android agent](docs/android.md) |
+| **Assistants** | The [MCP server](https://github.com/synapseclouddev/synapse-mcp) lets an MCP client run work on the cluster |
 | **Desktop app** | Run a server or join a cluster from an app for macOS, Linux and Windows. See [Desktop app](docs/desktop.md) |
 | **Isolated clusters** | One server holds many clusters. Each admin token sees only its own |
 | **Live logs** | Read the output of shell and Docker tasks while they run, through the [HTTP API](docs/protocol-api.md) |
@@ -260,6 +261,7 @@ Synapse is not made for tightly coupled work, such as distributed model training
 
 | Start | Build | Understand |
 |---|---|---|
+| [Features](docs/features.md) | | |
 | [Getting started](docs/getting-started.md) | [Writing tasks](docs/writing-tasks.md) | [Architecture](docs/architecture.md) |
 | [CLI reference](docs/cli-reference.md) | [Workflows](docs/workflows.md) | [Runtime and sandbox](docs/runtime-and-sandbox.md) |
 | [Deployment](docs/deployment.md) | [Python SDK](docs/python-sdk.md) | [Scheduling and reliability](docs/scheduling-and-reliability.md) |
@@ -270,6 +272,7 @@ Synapse is not made for tightly coupled work, such as distributed model training
 ## Related projects
 
 - [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud): web dashboard for Synapse clusters, with nodes, jobs, workflows and live logs in the browser, and the source of the website.
+- [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile): the Android app. iOS is not implemented.
 - [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp): Model Context Protocol (MCP) server and Python library that let an assistant run jobs on your own machines.
 
 ## Contributing

@@ -41,6 +41,7 @@ The server refuses admin tokens shorter than 32 characters or with little variet
 ## Owners and passwords
 
 - The server keeps an argon2id hash of the password, and only a SHA-256 of each session and recovery token.
+- An application can get [a session of its own](protocol-api.md#post-v1sessionsshare) with a code that works once, for 60 seconds, so it never sees the password or the admin token. That session has the same rights as any other, and cannot hand out more.
 - A new password ends every session and recovery link of the cluster. It does not change the admin token or the join token.
 - Attempts to sign in are limited per email and per public address. Someone who knows the email can use up its attempts and keep the owner from signing in for 15 minutes. Open sessions and the admin token go on working.
 - A [recovery link](deployment.md#password-recovery) works once and for 30 minutes. Asking for one gives the same answer for every email. Creating a cluster does tell that an email is taken.
@@ -71,9 +72,14 @@ Two windows remain:
 
 Signatures do not encrypt. Over plain HTTP the tokens can be read on the network.
 
+## Dashboard and MCP server
+
+- The [dashboard](https://github.com/synapseclouddev/synapse-cloud) keeps the token or the session in the `localStorage` of the browser, and its own server forwards every call, so whoever runs it sees what passes through.
+- The [MCP server](https://github.com/synapseclouddev/synapse-mcp) keeps the login in a file that only your user can read. An assistant that uses it can run any command on the machines of the cluster, so approve its calls as you would your own commands. Text that a task prints comes back to the assistant and can try to steer it.
+
 ## Android nodes
 
-The app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a [signing key](android.md#signing-key) of the project, an APK proves nothing about who built it, so download it only from the releases of this repository.
+The app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a [signing key](android.md#signing-key) of the project, an APK proves nothing about who built it, so download it only from the releases of [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/releases).
 
 ## Browser nodes
 

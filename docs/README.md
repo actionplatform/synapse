@@ -2,15 +2,16 @@
 
 Synapse turns idle machines into one private compute cluster. Tasks are WebAssembly modules, agents dial out to the server, and every task runs in a resource-capped sandbox.
 
-Documentation reflects the current code (early spike). Anything not implemented yet is marked **Planned**.
+Synapse is early-stage software. These pages describe the code on the `master` branch, which can be ahead of the latest release. Anything not implemented yet is marked **Planned**.
 
 ## Start here
 
 | Document | What it covers |
 |---|---|
 | [Pipeline examples](https://github.com/synapseclouddev/synapse/tree/master/examples/pipelines) | Runnable CI pipelines, GitHub Actions and Jenkins |
+| [Features](features.md) | Everything Synapse does today |
 | [Getting started](getting-started.md) | Build, run a server and two agents, submit your first job |
-| [Architecture](architecture.md) | Components, data flow, state model |
+| [Architecture](architecture.md) | Repositories, components, data flow, state model |
 | [CLI reference](cli-reference.md) | Every `synapse` command and flag |
 
 ## Using Synapse

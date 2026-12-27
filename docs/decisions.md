@@ -4,7 +4,7 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 ## Agents pull work; the server never dials in
 
-**Chosen:** every agent opens an outbound HTTPS connection and long-polls `/v1/tasks/next`.
+**Chosen:** every agent opens an outbound HTTP or HTTPS connection and long-polls `/v1/tasks/next`.
 
 **Why:** machines behind home routers, corporate NAT and mobile networks cannot accept inbound connections. A pull model needs no port forwarding, no VPN and no public address on the agent.
 
@@ -16,7 +16,7 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Why:** HTTP passes through every proxy, is trivial to debug with `curl`, and needs no extra infrastructure. Peer-to-peer transports solve discovery and hole punching, which a private cluster with one known server does not need.
 
-**Cost:** the server is a single coordination point. Federation and multi-server setups are on the [roadmap](roadmap.md), not in the spike.
+**Cost:** the server is a single coordination point. Federation and multi-server setups are not planned.
 
 ## Tasks are WebAssembly modules (WASI preview1)
 
@@ -26,11 +26,11 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Cost:** tasks are single-core, and code must compile to WASI. Libraries that need threads, sockets or system calls outside preview1 do not work. See [Writing tasks](writing-tasks.md).
 
-## Runtime behind a trait: Wasmtime first
+## Wasmtime first
 
-**Chosen:** a `Runtime` abstraction with Wasmtime as the default engine.
+**Chosen:** Wasmtime is the engine of the native agent. A `Runtime` trait with other backends is planned and not written.
 
-**Why:** Wasmtime is Apache-2.0, mature, and supports fuel metering, epoch interruption and memory limits. Wasmi (interpreter, small footprint) and a native runner can slot in later for devices where JIT is unavailable or for trusted workloads.
+**Why:** Wasmtime is Apache-2.0, mature, and supports fuel metering, epoch interruption and memory limits. Wasmi (interpreter, small footprint) and a native runner can be added later for devices where JIT is unavailable or for trusted workloads.
 
 **Cost:** Android is a Tier 3 Wasmtime target. The app uses it without signal handlers, and Wasmi stays the way out if phones show problems.
 
@@ -103,6 +103,22 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 **Why:** people lose tokens. A password can be recovered through the email, or on the machine of the server.
 
 **Cost:** the server now keeps emails, password hashes and the join tokens of clusters with an owner. It refuses a token until its cluster is created.
+
+## One web application
+
+**Chosen:** the website, the documentation and the dashboard are one Next.js application, [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud). The server is an API with no web interface, apart from the browser worker.
+
+**Why:** one address and one build serve people, and the desktop app uses the same screens as a static export.
+
+**Cost:** someone who runs a server alone has no dashboard until they also run this application or the desktop app.
+
+## The mobile apps have their own repository
+
+**Chosen:** the Android app is developed in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile) and takes the agent from a release tag of `synapse`.
+
+**Why:** app releases and store rules move at another pace than the server.
+
+**Cost:** a change in the agent reaches the phone only after a release and a new tag there.
 
 ## Concepts borrowed, code not
 

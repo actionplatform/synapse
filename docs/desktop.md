@@ -11,7 +11,7 @@ The app remembers the choice and starts it again when it opens. **Disconnect** i
 
 ## Install
 
-The [releases](https://github.com/synapseclouddev/synapse/releases) that have the app carry these files:
+The [releases](https://github.com/synapseclouddev/synapse/releases) tagged `client/vX.Y.Z` carry the app. Linux and Windows files are published. The macOS files are built by the workflow but are not in a release up to `client/v0.11.1`:
 
 | System | File |
 |---|---|
@@ -83,4 +83,4 @@ cargo test
 npm ci && npm run build
 ```
 
-The installers are in `apps/desktop/target/release/bundle`. The **Desktop** workflow builds them for Linux and Windows. On a pull request it keeps them as artifacts of the run. Dispatched with a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.
+The installers are in `apps/desktop/target/release/bundle`. The **Desktop** workflow, started by hand, builds them for macOS, Linux and Windows and keeps them as artifacts of the run. Given a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.

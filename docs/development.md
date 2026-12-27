@@ -23,7 +23,13 @@
 └── README.md
 ```
 
-The web dashboard and the website are in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud).
+The web dashboard and the website are in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), the MCP server in [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp) and the mobile apps in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). The copy of the Android app here is [to be removed](https://github.com/synapseclouddev/synapse/issues/171).
+
+`crates/translate` is a Rust version of the GitHub Actions and Jenkins translators. Only its tests use it; the translation that runs is in the dashboard.
+
+## Releases
+
+The server and the clients are released apart: tags `vX.Y.Z` for the server and its image, and `client/vX.Y.Z` for the command line, the installers and the desktop app. The workflows that build release files and images are started by hand, on an existing tag.
 
 ### Crates and dependencies
 
@@ -138,4 +144,4 @@ SYNAPSE_BIN=target/debug/synapse node --test crates/server/tests/worker/*.test.m
 
 The page itself (`index.html` and `page.js`) has no automated test. After changing it, open `/join` and run a job.
 
-The Android app is built and tested by the **Android** workflow: unit tests for the rules, lint, and a job that runs on an emulator joined to a real server. See [Android agent](android.md#building).
+The **Android** workflow, started by hand, builds and tests the Android app: unit tests for the rules, lint, and a job that runs on an emulator joined to a real server. See [Android agent](android.md#building).
