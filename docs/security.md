@@ -66,6 +66,8 @@ The join token cannot be changed, so to shut the PC out create a new cluster and
 
 A signature covers the cluster, the host name, the whole request and a random value that the server remembers while the signature is valid, five minutes on each side of its time. So a captured request cannot be sent again, to another cluster or to another host. Machine clocks must agree within those five minutes. The server compares the host with the `Host` header, or with the names in [`--hosts`](deployment.md#behind-a-proxy) when they are set. Set them when other machines can reach the port of the server directly.
 
+Over [gRPC](protocol-api.md#grpc) the signature of the call covers the same parts, and the agent signs each frame of a stream too.
+
 Two windows remain:
 
 - **Old agents.** Agents up to 0.6.0 sign neither the cluster nor the host, and their requests can be sent again for five minutes. The server refuses that signature from 27 January 2027.

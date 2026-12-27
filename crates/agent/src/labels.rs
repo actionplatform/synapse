@@ -87,7 +87,7 @@ impl Agent {
                 continue;
             };
 
-            match self.client.set_labels(&self.agent_id(), &changed) {
+            match self.server.http().set_labels(&self.agent_id(), &changed) {
                 Ok(()) => {
                     println!("labels changed to {}", changed.labels.join(", "));
                     self.labels().told(changed);

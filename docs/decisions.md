@@ -8,7 +8,7 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Why:** machines behind home routers, corporate NAT and mobile networks cannot accept inbound connections. A pull model needs no port forwarding, no VPN and no public address on the agent.
 
-**Cost:** latency is bounded by the poll window (25 s) when the queue is empty, and the server cannot push cancellation instantly. Heartbeats carry control signals instead.
+**Cost:** latency is bounded by the poll window (25 s) when the queue is empty, and over HTTP the server cannot push cancellation instantly. Heartbeats carry control signals instead.
 
 ## Plain HTTP and JSON, not libp2p, NATS or WebRTC
 
@@ -17,6 +17,14 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 **Why:** HTTP passes through every proxy, is trivial to debug with `curl`, and needs no extra infrastructure. Peer-to-peer transports solve discovery and hole punching, which a private cluster with one known server does not need.
 
 **Cost:** the server is a single coordination point. Federation and multi-server setups are not planned.
+
+## gRPC beside HTTP, not in its place
+
+**Chosen:** agents use [gRPC](protocol-api.md#grpc) for work, logs and files, and the HTTP API for the rest and whenever gRPC does not pass. Both call the same code.
+
+**Why:** a stream tells an agent at once that a task was taken back, and one connection carries everything. Browsers, scripts and older agents keep the simple API.
+
+**Cost:** two ways to test, and a proxy that must speak HTTP/2 to the server for the faster one.
 
 ## Tasks are WebAssembly modules (WASI preview1)
 

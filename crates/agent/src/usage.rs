@@ -83,7 +83,7 @@ impl Agent {
 
             let usage = sampler.sample(&self.work_dir, self.control.on_battery());
 
-            let unsupported = match self.client.report_usage(&self.agent_id(), &usage) {
+            let unsupported = match self.server.http().report_usage(&self.agent_id(), &usage) {
                 Ok(answer) => {
                     self.control.set_limits(answer.limits);
 

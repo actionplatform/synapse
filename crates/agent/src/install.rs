@@ -202,7 +202,7 @@ impl Agent {
             log,
         };
 
-        if let Err(error) = self.client.report_install(&self.agent_id(), &report) {
+        if let Err(error) = self.server.http().report_install(&self.agent_id(), &report) {
             eprintln!("could not report the installation of {}: {error:#}", order.tool);
         }
     }

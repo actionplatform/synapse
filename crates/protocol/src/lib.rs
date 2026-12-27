@@ -30,6 +30,8 @@ pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
 pub const USAGE_SECS: u64 = 5;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
+/// The feature of a server that also speaks gRPC, on the same port.
+pub const GRPC_FEATURE: &str = "grpc";
 pub const NODE_REVOKED: &str = "this node was revoked";
 pub const NODE_REPLACED: &str = "this device joined the cluster again, and this agent was replaced";
 /// Shells a command may ask for. Without one the agent uses `sh`.
@@ -41,11 +43,11 @@ const MAX_CPUS: f64 = 4096.0;
 pub const ON_BATTERY: &str = "on-battery";
 /// Before the name of a node, a label that only that node has.
 pub const NODE_PREFIX: &str = "node:";
-const TRANSFER_SECS: u64 = 900;
+pub const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
 /// The time of a small report, which must end well before the lease does.
-const REPORT_SECS: u64 = 10;
-const CONNECT_SECS: u64 = 10;
+pub const REPORT_SECS: u64 = 10;
+pub const CONNECT_SECS: u64 = 10;
 /// A connection that stays silent this long is dead, such as after the machine changed networks.
 #[cfg(any(target_os = "android", target_os = "linux"))]
 const DEAD_SECS: u64 = 20;
@@ -131,6 +133,9 @@ pub struct RegisterResponse {
     pub agent_id: String,
     #[serde(default, skip_serializing_if = "NodeLimits::is_empty")]
     pub limits: NodeLimits,
+    /// What the server can do beyond the first version of the protocol.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
 }
 
 /// Answers a report of usage, so a change of the limits reaches a running agent.
@@ -486,6 +491,25 @@ pub fn replaced(error: &anyhow::Error) -> bool {
     answered(error, StatusCode::CONFLICT, NODE_REPLACED)
 }
 
+/// The error of a refusal that did not come over the HTTP API.
+pub fn rejected(status: u16, reason: &str) -> anyhow::Error {
+    anyhow!(Rejected {
+        status: StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+        reason: reason.into(),
+    })
+}
+
+/// Splits packed files, which must be the ones with these digests.
+pub fn matching_files(packed: &[u8], shas: &[String]) -> Result<Vec<Vec<u8>>> {
+    let files = project::unpack(packed)?;
+
+    if files.len() != shas.len() || files.iter().zip(shas).any(|(file, sha)| hex::encode(Sha256::digest(file)) != *sha) {
+        bail!("a file of the project does not match its digest");
+    }
+
+    Ok(files.into_iter().map(<[u8]>::to_vec).collect())
+}
+
 fn accepted(response: Response) -> Result<Response> {
     let status = response.status();
 
@@ -763,14 +787,8 @@ impl Client {
         let request = self.http.post(self.address(&["projects", project, "files"])?).json(&Digests {
             shas: shas.to_vec(),
         });
-        let body = self.transfer(request)?.bytes()?;
-        let files = project::unpack(&body)?;
 
-        if files.len() != shas.len() || files.iter().zip(shas).any(|(file, sha)| hex::encode(Sha256::digest(file)) != *sha) {
-            bail!("a file of the project does not match its digest");
-        }
-
-        Ok(files.into_iter().map(<[u8]>::to_vec).collect())
+        matching_files(&self.transfer(request)?.bytes()?, shas)
     }
 
     pub fn create_task(&self, task: &NewTask) -> Result<NewTaskResponse> {

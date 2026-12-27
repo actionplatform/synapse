@@ -8,7 +8,8 @@ use std::time::SystemTime;
 use anyhow::{bail, ensure, Result};
 use sha2::{Digest, Sha256};
 use synapse_protocol::project::{Project, ProjectFile, BATCH_BYTES};
-use synapse_protocol::Client;
+
+use crate::server::Server;
 
 const CACHE_BYTES: u64 = 2 << 30;
 
@@ -84,12 +85,12 @@ impl Projects {
     }
 
     /// The bytes of a file of a project, from this machine or from the server.
-    pub fn read(&self, client: &Client, project: &str, file: &ProjectFile) -> Result<Vec<u8>> {
+    pub fn read(&self, server: &Server, project: &str, file: &ProjectFile) -> Result<Vec<u8>> {
         if let Some(bytes) = self.load(&file.sha) {
             return Ok(bytes);
         }
 
-        let Some(bytes) = client.read_files(project, std::slice::from_ref(&file.sha))?.pop() else {
+        let Some(bytes) = server.read_files(project, std::slice::from_ref(&file.sha))?.pop() else {
             bail!("the server did not send {:?}", file.path);
         };
 
@@ -99,8 +100,8 @@ impl Projects {
     }
 
     /// Rebuilds the folder of a project in `work`, which is empty.
-    pub fn prepare(&self, client: &Client, sha: &str, work: &Path, lost: &AtomicBool) -> Result<Project> {
-        let project: Project = serde_json::from_slice(&client.get_module(sha)?)?;
+    pub fn prepare(&self, server: &Server, sha: &str, work: &Path, lost: &AtomicBool) -> Result<Project> {
+        let project: Project = serde_json::from_slice(&server.get_module(sha)?)?;
 
         project.check()?;
 
@@ -113,7 +114,7 @@ impl Projects {
 
             let shas: Vec<String> = batch.iter().map(|file| file.sha.clone()).collect();
 
-            for (sha, bytes) in shas.iter().zip(client.read_files(sha, &shas)?) {
+            for (sha, bytes) in shas.iter().zip(server.read_files(sha, &shas)?) {
                 self.store(sha, &bytes)?;
             }
         }
@@ -122,7 +123,7 @@ impl Projects {
             ensure!(!lost.load(Ordering::Relaxed), "the server took the task back");
 
             let path = work.join(&file.path);
-            let bytes = self.read(client, sha, file)?;
+            let bytes = self.read(server, sha, file)?;
 
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent)?;

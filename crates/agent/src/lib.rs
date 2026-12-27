@@ -12,6 +12,7 @@ mod labels;
 mod modules;
 mod pause;
 mod project;
+mod server;
 mod shell;
 mod throttle;
 mod tools;
@@ -29,8 +30,8 @@ use synapse_protocol::cluster;
 use synapse_protocol::identity::{self, safe_name, Identity};
 use synapse_protocol::project::{Project, CACHE_FEATURE, FILES_FEATURE, PATCH_NAME};
 use synapse_protocol::{
-    Assignment, Attempt, Client, Completion, NodeLabels, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
-    PROTOCOL_VERSION,
+    Assignment, Attempt, Client, Completion, NodeLabels, RegisterRequest, Rejected, GRACE_SECS, GRPC_FEATURE, HEARTBEAT_SECS,
+    LEASE_SECS, PROTOCOL_VERSION,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
@@ -40,6 +41,7 @@ use heartbeat::Heartbeat;
 use labels::{has_docker, labels, Labels};
 use modules::Modules;
 use project::Projects;
+use server::Server;
 
 pub use control::{Control, Status};
 pub use docker::{desktop_dir as docker_desktop_dir, state as docker_state, Docker};
@@ -64,7 +66,7 @@ pub struct Config {
 }
 
 struct Agent {
-    client: Client,
+    server: Server,
     request: RegisterRequest,
     agent_id: Mutex<String>,
     registrations: Mutex<u64>,
@@ -176,7 +178,7 @@ pub fn run(config: Config) -> Result<()> {
     println!("node key {}", &identity.public_key()[..12]);
 
     let agent = Arc::new(Agent {
-        client: Client::new(&config.server, &token)?.with_identity(identity),
+        server: Server::new(Client::new(&config.server, &token)?.with_identity(identity)),
         labels: Mutex::new(Labels::new(NodeLabels {
             labels: request.labels.clone(),
             tools: request.tools.clone(),
@@ -263,13 +265,14 @@ impl Agent {
                 ..self.request.clone()
             };
 
-            match self.client.register(&request) {
+            match self.server.http().register(&request) {
                 Ok(response) => {
                     println!(
                         "registered as {} ({}, {} cpus, {} MB)",
                         response.agent_id, self.request.name, self.request.cpus, self.request.memory_mb
                     );
 
+                    self.server.speaks_grpc(response.features.iter().any(|feature| feature == GRPC_FEATURE));
                     *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
                     self.labels().told(has);
 
@@ -301,7 +304,7 @@ impl Agent {
         let agent_id = self.agent_id();
 
         if !agent_id.is_empty() && self.control.status().joined {
-            let _ = self.client.leave(&agent_id);
+            let _ = self.server.http().leave(&agent_id);
             self.control.update(|status| status.joined = false);
         }
 
@@ -331,7 +334,7 @@ impl Agent {
             let seen = self.registration();
             let agent_id = self.agent_id();
 
-            match self.client.next(&agent_id) {
+            match self.server.next(&agent_id) {
                 Ok(Some(assignment)) => {
                     let task_id = assignment.task_id;
 
@@ -373,7 +376,7 @@ impl Agent {
             return Ok(module);
         }
 
-        let bytes = self.client.get_module(sha)?;
+        let bytes = self.server.get_module(sha)?;
         let module = self.runtime.compile(&bytes).map_err(|e| anyhow!("{e}"))?;
 
         self.modules.keep(sha, module.clone());
@@ -453,7 +456,7 @@ impl Agent {
         let opened = allowed.and_then(|()| cache.as_ref().map(drop).map_err(|error| anyhow!("{error:#}")));
         let ready = opened.and_then(|()| Ok(fs::create_dir_all(&work)?));
         let project = ready.and_then(|()| match &assignment.project {
-            Some(sha) => self.projects.prepare(&self.client, sha, &work, &lost).map(Some),
+            Some(sha) => self.projects.prepare(&self.server, sha, &work, &lost).map(Some),
             None => Ok(None),
         });
         let result = match &project {
@@ -487,7 +490,7 @@ impl Agent {
             let attempt = attempt(assignment, &agent_id);
             let uploaded = fs::read(&log)
                 .map_err(Into::into)
-                .and_then(|bytes| insist(|| self.client.put_output(task_id, Some(&attempt), shell::LOG_NAME, bytes.clone())));
+                .and_then(|bytes| insist(|| self.server.put_output(task_id, &attempt, shell::LOG_NAME, bytes.clone())));
 
             if let Err(error) = uploaded {
                 completed = false;
@@ -516,7 +519,7 @@ impl Agent {
             elapsed_ms,
         };
 
-        insist(|| self.client.complete(task_id, &completion))?;
+        insist(|| self.server.http().complete(task_id, &completion))?;
 
         Ok(completed)
     }
@@ -525,9 +528,8 @@ impl Agent {
     fn return_files(&self, assignment: &Assignment, agent_id: &str, project: Option<&Project>, work: &Path) -> Result<()> {
         let attempt = attempt(assignment, agent_id);
         let patterns = artifacts::patterns(&assignment.artifacts)?;
-        let send = |name: &str, bytes: Vec<u8>| {
-            insist(|| self.client.put_output(assignment.task_id, Some(&attempt), name, bytes.clone()))
-        };
+        let send =
+            |name: &str, bytes: Vec<u8>| insist(|| self.server.put_output(assignment.task_id, &attempt, name, bytes.clone()));
         let mut result = Ok(());
 
         for (name, path) in artifacts::matching(work, &patterns)? {
@@ -544,7 +546,7 @@ impl Agent {
 
         if let Some(project) = project.filter(|_| assignment.patch) {
             let sha = assignment.project.as_deref().unwrap_or_default();
-            let patch = artifacts::patch(work, project, &patterns, |file| self.projects.read(&self.client, sha, file))?;
+            let patch = artifacts::patch(work, project, &patterns, |file| self.projects.read(&self.server, sha, file))?;
 
             if let Some(patch) = patch {
                 send(PATCH_NAME, patch.into_bytes())?;
@@ -634,7 +636,7 @@ impl Agent {
             elapsed_ms,
         };
 
-        insist(|| self.client.complete(task_id, &completion))?;
+        insist(|| self.server.http().complete(task_id, &completion))?;
 
         Ok(completed)
     }
@@ -647,7 +649,7 @@ impl Agent {
                 bail!("unsafe file name {name:?}");
             }
 
-            let bytes = self.client.get_input(assignment.task_id, name)?;
+            let bytes = self.server.get_input(assignment.task_id, name)?;
             fs::write(input.join(name), bytes)?;
         }
 
@@ -658,42 +660,36 @@ impl Agent {
         for (name, path) in files::outputs(output)? {
             let bytes = fs::read(&path)?;
 
-            insist(|| self.client.put_output(task_id, Some(attempt), &name, bytes.clone()))?;
+            insist(|| self.server.put_output(task_id, attempt, &name, bytes.clone()))?;
         }
 
         Ok(())
     }
 
     fn heartbeat(&self, assignment: &Assignment, agent_id: &str, lost: Arc<AtomicBool>) -> Result<Heartbeat> {
-        let client = self.side_client()?;
+        let server = self.server.beside()?;
         let agent_id = agent_id.to_string();
         let (task_id, attempt_id) = (assignment.task_id, assignment.attempt_id);
+        let watch = server.watch(task_id, attempt_id, &lost);
 
         let control = self.control.clone();
 
         Ok(Heartbeat::start(task_id, Duration::from_secs(HEARTBEAT_SECS), lost, move || {
-            client.heartbeat(task_id, &agent_id, attempt_id).inspect_err(|error| {
+            let _watching = &watch;
+
+            server.heartbeat(task_id, &agent_id, attempt_id).inspect_err(|error| {
                 control.heed(error);
             })
         }))
     }
 
     fn follow(&self, follow: follow::Follow, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) -> thread::JoinHandle<()> {
-        let client = self.side_client();
+        let server = self.server.beside();
 
         thread::spawn(move || {
-            if let Ok(client) = client {
-                follow.run(&client, stop, lost);
+            if let Ok(server) = server {
+                follow.run(&server, stop, lost);
             }
-        })
-    }
-
-    fn side_client(&self) -> Result<Client> {
-        let client = Client::new(self.client.base(), self.client.token())?;
-
-        Ok(match self.client.identity() {
-            Some(identity) => client.with_identity(identity),
-            None => client,
         })
     }
 }

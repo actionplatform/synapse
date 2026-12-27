@@ -16,15 +16,16 @@ use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
-use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER};
+use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
 use synapse_protocol::NODE_REVOKED;
 
 use crate::digest::digesting;
 use crate::limits::{Denied, REGISTER_BYTES};
 use crate::{address, App};
-use body::{body_limit, discard, read_timeout, receive, READ_START};
+use body::{body_limit, discard, receive, READ_START};
 use signature::check_signature;
 
+pub use body::read_timeout;
 pub use registry::{write_private, Owner, Registry};
 pub use sessions::{digest, SESSION_SECS, SHARE_SECS};
 
@@ -145,6 +146,10 @@ fn agent(app: &App, parts: &Parts) -> Result<Caller, Denied> {
         return Err((StatusCode::FORBIDDEN, "an agent cannot call this route"));
     }
 
+    node(app, parts)
+}
+
+fn node(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     let key = text(&parts.headers, KEY_HEADER).filter(|key| cluster::lower_hex(key)).ok_or(BAD_NODE)?;
 
     let join_token = text(&parts.headers, JOIN_HEADER)
@@ -229,6 +234,43 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
     parts.extensions.insert(Caller { address, ..caller });
 
     Ok(next.run(Request::from_parts(parts, Body::from(body))).await)
+}
+
+/// The key and the nonce of a call, which sign its frames too.
+#[derive(Clone)]
+pub struct Signed {
+    pub key: String,
+    pub nonce: String,
+}
+
+/// Admits a call of an agent whose body comes in signed frames.
+pub async fn admit_stream(app: &App, mut parts: Parts) -> Result<Parts, Denied> {
+    let address = address::of(&parts, &app.limits.dashboards);
+    let caller = node(app, &parts);
+
+    app.rates.address(address, caller.is_ok())?;
+
+    let caller = Caller { address, ..caller? };
+    let key = caller.key.clone().ok_or(BAD_NODE)?;
+    let nonce = text(&parts.headers, NONCE_HEADER).ok_or(BAD_NODE)?.to_string();
+
+    check_signature(app, &parts, &caller.cluster, &key, &[])?;
+    app.registry.admit(&caller.cluster, &key, false, address).await?;
+    app.rates.cluster(&caller.cluster, true)?;
+
+    parts.extensions.insert(caller);
+    parts.extensions.insert(Signed { key, nonce });
+
+    Ok(parts)
+}
+
+/// Whether the node of a long call may still go on.
+pub fn still_admitted(app: &App, caller: &Caller) -> Result<(), Denied> {
+    match app.registry.revoked(&caller.cluster, caller.key.as_deref().unwrap_or_default()) {
+        Some(false) => Ok(()),
+        Some(true) => Err(REVOKED),
+        None => Err(BAD_NODE),
+    }
 }
 
 pub async fn auth(State(app): State<App>, request: Request, next: Next) -> Response {

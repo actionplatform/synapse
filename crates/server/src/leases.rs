@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 use synapse_protocol::project::safe_path;
-use synapse_protocol::{Completion, LEASE_SECS};
+use synapse_protocol::{Assignment, Completion, LEASE_SECS};
 
 use crate::auth::Caller;
 use crate::digest::digest;
@@ -23,21 +23,25 @@ pub struct NextQuery {
     wait: Option<u64>,
 }
 
-pub async fn next_task(State(app): State<App>, Extension(caller): Extension<Caller>, Query(query): Query<NextQuery>) -> Response {
-    let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(25).min(50));
+/// Refuses an agent id that is not of this caller, and tells why.
+pub fn known(app: &App, caller: &Caller, agent_id: &str) -> Result<(), Denied> {
+    let store = app.lock();
+    let cluster = store.get(&caller.cluster).ok_or(NO_AGENT)?;
+
+    cluster.owns(caller.key.as_deref(), agent_id).then_some(()).ok_or_else(|| cluster.missing(agent_id))
+}
+
+/// Waits for a task that the agent can take, for no longer than `wait` seconds.
+pub async fn next(app: &App, caller: &Caller, agent_id: &str, wait: u64) -> Result<Option<Assignment>, Denied> {
+    let deadline = Instant::now() + Duration::from_secs(wait);
+
+    known(app, caller, agent_id)?;
 
     let notify = {
         let mut store = app.lock();
+        let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
 
-        let Some(cluster) = store.get_mut(&caller.cluster) else {
-            return NO_AGENT.into_response();
-        };
-
-        if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
-            return cluster.missing(&query.agent_id).into_response();
-        }
-
-        if let Some(agent) = cluster.agents.get_mut(&query.agent_id) {
+        if let Some(agent) = cluster.agents.get_mut(agent_id) {
             agent.paused = false;
         }
 
@@ -49,45 +53,47 @@ pub async fn next_task(State(app): State<App>, Extension(caller): Extension<Call
         tokio::pin!(notified);
         notified.as_mut().enable();
 
+        known(app, caller, agent_id)?;
+
         let assignment = {
             let mut store = app.lock();
+            let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
 
-            let Some(cluster) = store.get_mut(&caller.cluster) else {
-                return NO_AGENT.into_response();
-            };
-
-            if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
-                return cluster.missing(&query.agent_id).into_response();
+            if cluster.agents.get(agent_id).is_some_and(|agent| agent.paused) {
+                return Ok(None);
             }
 
-            if cluster.agents.get(&query.agent_id).is_some_and(|agent| agent.paused) {
-                return StatusCode::NO_CONTENT.into_response();
-            }
-
-            cluster.claim(&query.agent_id)
+            cluster.claim(agent_id)
         };
 
-        if let Some(assignment) = assignment {
-            return match app.journal.saved().await {
-                Ok(()) => Json(assignment).into_response(),
-                Err(denied) => denied.into_response(),
-            };
+        if assignment.is_some() {
+            app.journal.saved().await?;
+
+            return Ok(assignment);
         }
 
         let remaining = deadline.saturating_duration_since(Instant::now());
 
         if remaining.is_zero() {
-            return StatusCode::NO_CONTENT.into_response();
+            return Ok(None);
         }
 
         let _ = tokio::time::timeout(remaining.min(Duration::from_secs(1)), notified).await;
     }
 }
 
+pub async fn next_task(State(app): State<App>, Extension(caller): Extension<Caller>, Query(query): Query<NextQuery>) -> Response {
+    match next(&app, &caller, &query.agent_id, query.wait.unwrap_or(25).min(50)).await {
+        Ok(Some(assignment)) => Json(assignment).into_response(),
+        Ok(None) => StatusCode::NO_CONTENT.into_response(),
+        Err(denied) => denied.into_response(),
+    }
+}
+
 #[derive(Deserialize)]
 pub struct HeartbeatQuery {
-    agent_id: String,
-    attempt_id: u64,
+    pub agent_id: String,
+    pub attempt_id: u64,
 }
 
 pub async fn heartbeat(
@@ -124,8 +130,8 @@ pub async fn heartbeat(
 /// The attempt that sends an output. Older agents do not name it.
 #[derive(Deserialize)]
 pub struct OutputQuery {
-    agent_id: Option<String>,
-    attempt_id: Option<u64>,
+    pub agent_id: Option<String>,
+    pub attempt_id: Option<u64>,
 }
 
 impl OutputQuery {
@@ -211,12 +217,7 @@ pub async fn complete(
 
         let task = cluster.tasks.get_mut(&id).ok_or(NO_TASK)?;
 
-        let leased = matches!(
-            &task.status,
-            Status::Leased { agent, attempt, .. } if *agent == completion.agent_id && *attempt == completion.attempt_id
-        );
-
-        if !leased {
+        if !task.leased(&completion.agent_id, completion.attempt_id) {
             return Err(NOT_LEASED);
         }
 

@@ -3,7 +3,7 @@ use axum::routing::{get, post, put};
 use axum::{middleware, Json, Router};
 
 use crate::{
-    account, applications, auth, controller, files, installs, jobs, journal, leases, logs, nodes, tasks, usage, worker, App,
+    account, applications, auth, controller, files, grpc, installs, jobs, journal, leases, logs, nodes, tasks, usage, worker, App,
 };
 
 pub fn router(shared: App) -> Router {
@@ -65,6 +65,7 @@ pub fn router(shared: App) -> Router {
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
         .merge(open)
+        .merge(grpc::router(shared.clone()))
         .route("/", get(service))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))

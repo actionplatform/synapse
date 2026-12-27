@@ -19,9 +19,9 @@ const RECHECK: Duration = Duration::from_secs(1);
 
 #[derive(Deserialize)]
 pub struct LogQuery {
-    agent_id: String,
-    attempt_id: u64,
-    offset: u64,
+    pub agent_id: String,
+    pub attempt_id: u64,
+    pub offset: u64,
 }
 
 pub async fn append_log(
@@ -40,12 +40,7 @@ pub async fn append_log(
 
     let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
 
-    let leased = matches!(
-        &task.status,
-        Status::Leased { agent, attempt, .. } if *agent == query.agent_id && *attempt == query.attempt_id
-    );
-
-    if !leased {
+    if !task.leased(&query.agent_id, query.attempt_id) {
         return Err(NOT_LEASED);
     }
 

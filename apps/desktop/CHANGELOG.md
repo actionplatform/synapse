@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.16.0 — 2026-12-27
+
+### Features
+- give applications keys with limits, and let machines run only containers (#186, #187, #188) (#212)
+
 ## v0.15.0 — 2026-12-27
 
 ### Features

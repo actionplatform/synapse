@@ -10,6 +10,7 @@
 │   └── desktop/            Desktop app (Tauri, separate workspace)
 ├── crates/
 │   ├── runtime/            Wasmtime sandbox with limits
+│   ├── link/               gRPC between agent and server
 │   ├── protocol/           API types and blocking HTTP client
 │   ├── server/             Queue, leases, API and browser worker (axum)
 │   ├── agent/              Long-poll worker
@@ -36,6 +37,9 @@ flowchart TD
     cli[synapse-cli] --> server[synapse-server]
     cli --> agent[synapse-agent]
     cli --> protocol[synapse-protocol]
+    server --> link[synapse-link]
+    agent --> link
+    link --> protocol
     server --> protocol
     agent --> protocol
     agent --> runtime[synapse-runtime]
@@ -46,6 +50,7 @@ flowchart TD
 |---|---|
 | `synapse-runtime` | `wasmtime`, `wasmtime-wasi` |
 | `synapse-protocol` | `reqwest` (blocking, with rustls), `serde` |
+| `synapse-link` | `tonic`, `prost`. `protox` reads the `.proto` file, so no `protoc` is needed |
 | `synapse-server` | `axum`, `tokio`, `sha2` |
 | `synapse-agent` | `sysinfo`, `reqwest` through protocol |
 | `synapse-cli` | `clap`, `image` (for `gen-images`) |
