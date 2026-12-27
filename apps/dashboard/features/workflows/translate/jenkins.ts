@@ -499,7 +499,7 @@ class Translator {
     return this.stageList(inner, `"${stage.name}"`);
   }
 
-  cells(stage: Stage, context: Context): Stage[] {
+  cells(stage: Stage): Stage[] {
     const parallel = stage.sections.get("parallel");
 
     if (parallel) {
@@ -623,7 +623,7 @@ class Translator {
     if (sections.has("stages")) {
       ends = this.arrange(this.stageList(sections.get("stages"), `"${stage.name}"`), workspace, needs, context, inner);
     } else {
-      ends = this.cells(stage, context).flatMap((cell) => {
+      ends = this.cells(stage).flatMap((cell) => {
         const own: Workspace = { agent: workspace.agent, job: null, used: false };
 
         return this.arrange([cell], own, needs, context, inner);
@@ -677,7 +677,7 @@ class Translator {
     } else if (sections.has("stages")) {
       this.sequence(this.stageList(sections.get("stages"), `"${stage.name}"`), job, own);
     } else {
-      this.together(this.cells(stage, own), job, own);
+      this.together(this.cells(stage), job, own);
     }
 
     this.finish(sections.get("post"), job, own);
