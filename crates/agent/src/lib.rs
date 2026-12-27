@@ -3,11 +3,11 @@ mod control;
 mod files;
 mod follow;
 mod heartbeat;
+mod modules;
 mod pause;
 mod shell;
 mod usage;
 
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -26,6 +26,7 @@ use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
 
 use heartbeat::Heartbeat;
+use modules::Modules;
 
 pub use control::{Control, Status};
 
@@ -51,7 +52,7 @@ struct Agent {
     agent_id: Mutex<String>,
     registrations: Mutex<u64>,
     runtime: Runtime,
-    modules: Mutex<HashMap<String, Module>>,
+    modules: Modules<Module>,
     work_dir: PathBuf,
     control: Arc<Control>,
 }
@@ -179,7 +180,7 @@ pub fn run(config: Config) -> Result<()> {
         agent_id: Mutex::new(String::new()),
         registrations: Mutex::new(0),
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
-        modules: Mutex::new(HashMap::new()),
+        modules: Modules::default(),
         work_dir,
         control: config.control.clone(),
     });
@@ -327,22 +328,14 @@ impl Agent {
     }
 
     fn module(&self, sha: &str) -> Result<Module> {
-        if let Some(module) = self
-            .modules
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(sha)
-        {
-            return Ok(module.clone());
+        if let Some(module) = self.modules.get(sha) {
+            return Ok(module);
         }
 
         let bytes = self.client.get_module(sha)?;
         let module = self.runtime.compile(&bytes).map_err(|e| anyhow!("{e}"))?;
 
-        self.modules
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(sha.to_string(), module.clone());
+        self.modules.keep(sha, module.clone());
 
         Ok(module)
     }
