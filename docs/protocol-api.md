@@ -62,10 +62,14 @@ Errors carry a short plain-text reason.
 | `401` | Bad token, a token without a cluster, an ended session, a wrong email or password, bad or repeated signature, an agent that is too old, or a node that is not admitted. The text `this node was revoked` marks a revoked node, whose agent stops |
 | `403` | The route is for the other kind of caller |
 | `404` | Not found in this cluster |
+| `408` | An upload arrived too slowly |
 | `409` | The email or the cluster already has an owner, the state of the task does not allow it, or the agent was replaced |
 | `413` | The request body is larger than allowed |
+| `422` | The request is not valid, or no node of the cluster can run it |
+| `426` | The protocol version of the agent is not accepted |
 | `429` | Limit of nodes, jobs, tasks, new clusters or attempts to sign in reached |
 | `500` | The change could not be saved in the database |
+| `501` | The server has no SMTP, so it sends no recovery link |
 | `503` | Too many uploads in progress, or [too many requests](deployment.md#limits) in the last minute. Try again |
 | `507` | Storage of the cluster or of the server is full |
 
@@ -526,7 +530,7 @@ To follow a running task, send the `end` of the last answer as `after` and a `wa
 Names the service and its version. No authentication. Use it as a health check.
 
 ```json
-{ "service": "synapse-server", "version": "0.4.0" }
+{ "service": "synapse-server", "version": "0.11.1" }
 ```
 
 ## Example with curl

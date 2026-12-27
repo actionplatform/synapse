@@ -79,9 +79,9 @@ synapse nodes --server http://127.0.0.1:7878
 ```
 
 ```text
-ID     NAME               OS       ARCH      CPU  RAM(MB)  STATE      RUN  DONE
-a-1    desktop            macos    x86_64     12    16384  online       0     0
-a-2    laptop             windows  x86_64      8     8192  online       0     0
+ID     KEY       NAME               OS       ARCH      CPU  RAM(MB)  STATE      RUN  DONE  WRONG
+a-1    3f9a1c2b  desktop            macos    x86_64     12    16384  online       0     0      0
+a-2    8d41e07a  laptop             windows  x86_64      8     8192  online       0     0      0
 ```
 
 ## 4. Run a job

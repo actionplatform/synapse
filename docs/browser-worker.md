@@ -21,7 +21,8 @@ The node appears with the system `browser`, the architecture `wasm32` and the la
 ## When it works
 
 - The page takes tasks only while it is open **and visible**. In a hidden tab it finishes what is running and takes nothing new.
-- Closing the page or pressing **Leave** stops the running tasks. The server gives them to another node when the lease and the grace window end, after about 60 seconds.
+- Closing the page or pressing **Leave** stops the running tasks and takes the browser out of the cluster, so the server gives them to another node at once. If the request does not arrive, that happens after about 60 seconds.
+- One browser is one node. When another tab joins the cluster, the tab before stops.
 - If the connection drops, the page tries again by itself.
 
 ## Rules

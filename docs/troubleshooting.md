@@ -7,7 +7,7 @@ Symptom: the agent prints `register failed: ... retrying in Ns`.
 - Check the server is running and listening on the address you gave. Start it with `--bind 0.0.0.0:7878` to accept other machines. `127.0.0.1` accepts only local connections.
 - Check you used the server machine's real address, not `localhost`, on the other machines.
 - Check the firewall allows TCP `7878` on the server machine. See [Deployment](deployment.md#network-requirements).
-- Test from the agent machine: `curl http://SERVER:7878/` should return HTML.
+- Test from the agent machine: `curl http://SERVER:7878/` should return JSON that names `synapse-server` and its version.
 
 ## `server answered 401 Unauthorized`
 
@@ -133,7 +133,7 @@ The sandbox stopped it. See [Runtime and sandbox](runtime-and-sandbox.md#outcome
 
 - Check the job with `GET /v1/jobs/{id}`: a task marked `failed` has no outputs.
 - Output files are uploaded only when a task succeeds, and only files directly inside `/out` (not subdirectories).
-- If you cancel a job by stopping the server, state is lost. Resubmit.
+- With `--state memory`, as in the container image, a restart of the server loses jobs and results. Submit them again.
 
 ## Still stuck
 

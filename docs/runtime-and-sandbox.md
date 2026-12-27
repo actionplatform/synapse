@@ -48,6 +48,7 @@ Killing a module mid-run is safe: the trap unwinds and the store is dropped.
 | `OutOfFuel` | Fuel budget exhausted | Yes |
 | `TimedOut` | Wall-clock limit exceeded | Yes |
 | `Stopped` | The agent was stopped, or [paused](android.md#what-a-pause-does) for more than a minute | Yes |
+| `Cancelled` | The task was taken back: cancelled, or its lease was lost | No result is kept |
 | `Trapped(message)` | Any other trap, including memory limit and invalid operations | Yes |
 
 A task that fails on all 3 attempts is marked `failed`.
