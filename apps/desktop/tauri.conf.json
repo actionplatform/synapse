@@ -3,8 +3,8 @@
   "productName": "Synapse",
   "identifier": "dev.synapsecloud.synapse",
   "build": {
-    "beforeBuildCommand": { "script": "npm run build:desktop", "cwd": "../../synapse-cloud/apps/dashboard" },
-    "frontendDist": "../../synapse-cloud/apps/dashboard/out"
+    "beforeBuildCommand": { "script": "npm run build:desktop", "cwd": "../../synapse-cloud" },
+    "frontendDist": "../../synapse-cloud/out"
   },
   "app": {
     "windows": [],
