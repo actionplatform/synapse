@@ -15,6 +15,20 @@ export interface Card {
   job?: string | null;
 }
 
+export const splitTitle = (title: string) => {
+  const match = /^(.*\S) \(([^()]*)\)$/.exec(title);
+
+  return match ? { name: match[1], values: match[2] } : { name: title, values: "" };
+};
+
+export const splitSource = (source: string) => {
+  const [repository = "", ref = ""] = source.trim().split(/[#\s]+/);
+
+  return { repository, ref };
+};
+
+export const joinSource = (repository: string, ref: string) => (ref ? `${repository}#${ref}` : repository);
+
 export const drafted = (stages: Entry[]): Card[] =>
   stages.map(([name, stage]) => ({
     name,

@@ -9,12 +9,12 @@ export interface Edge {
   path: string;
 }
 
-export const CARD_HEIGHT = 112;
+export const CARD_HEIGHT = 64;
 export const COLUMN_GAP = 56;
 export const ROW_GAP = 12;
 
-const MIN_WIDTH = 260;
-const MAX_WIDTH = 640;
+const MIN_WIDTH = 200;
+const MAX_WIDTH = 280;
 
 export function columns(nodes: GraphNode[]) {
   const needs = new Map(nodes.map((node) => [node.name, node.needs]));

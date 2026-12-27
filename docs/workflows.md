@@ -188,15 +188,19 @@ To take a machine away for a while, [drain it](cli-reference.md#synapse-drain-ke
 
 The **Workflows** page of the dashboard reads a GitHub Actions workflow or a declarative Jenkinsfile and runs it on your nodes. Paste it or press **Open file**: the page recognizes the format. `synapse workflow` in the CLI reads only the format above.
 
-Fill in **Source**: the repository, as `owner/name` or a Git URL, and the branch, tag or commit. Nodes clone it with the Git access they already have.
+The page is the editor and, under it, the graph of the jobs: one node for each job, with a line from each job it needs. Jobs of a matrix show their values. While a run goes on, the nodes show its state. Click a node to see its command and its log. **Recent runs** at the top opens an earlier one.
 
-**Before you run** lists three things, and nothing is left out without being in this list:
+When the pipeline needs the code (a checkout, a `./` action or reusable workflow, the automatic checkout of Jenkins, or the branch), a field appears beside **Run workflow**. Write `owner/name` or a Git URL, followed by `#` and the branch, tag or commit when it is not the default one. Nodes clone it with the Git access they already have, and the page remembers it.
+
+A line under the editor, such as `2 things work differently`, opens what changes on your nodes. Nothing is left out without being listed there:
 
 | List | Meaning |
 |---|---|
-| Not supported, left out | Steps or jobs that will not run. The button stays off until you accept them |
+| Not supported, left out | Steps or jobs that will not run |
 | Works differently | What runs with another behavior |
 | Downloaded and run on your nodes | The actions, tools and container images of other people. Read [Security](security.md#actions-of-other-people) |
+
+When something is left out or downloaded, **Run workflow** stays off until you agree.
 
 The server runs the translated jobs, so you can close the page.
 
@@ -227,7 +231,7 @@ The server runs the translated jobs, so you can close the page.
 | `actions/cache` | Does nothing: no cache is kept between runs |
 | Other JavaScript, composite and Docker actions | They run for real, at the ref written in the file, with their inputs, state and `post` steps |
 | Actions and reusable workflows of the repository (`./`) | Yes, when the repository is public on GitHub |
-| `workflow_dispatch` inputs | Yes, as fields in **Source** |
+| `workflow_dispatch` inputs | Yes, as fields under the editor, in **inputs** |
 | `actions/upload-artifact`, `actions/download-artifact` | No: files do not pass between jobs |
 | CodeQL, Pages, attestations, dependency review | No: they need services of GitHub |
 

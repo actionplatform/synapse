@@ -46,7 +46,7 @@ export function detect(text: string): Format {
   return foreign ? "github" : "synapse";
 }
 
-export const EMPTY: Plan = { stages: [], notes: [], parameters: [], sources: [] };
+export const EMPTY: Plan = { stages: [], notes: [], parameters: [], sources: [], checkout: false };
 
 export async function translate(text: string, format: "github" | "jenkins", options: Options): Promise<{ plan: Plan; problem: Problem | null }> {
   try {
