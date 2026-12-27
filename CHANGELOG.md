@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.11.1 — 2026-12-27
+
+### Features
+- **desktop:** build the dashboard from the single synapse-cloud app (#159) (#160)
+
+### CI
+- bring back the macOS downloads (#161) (#162)
+
 ## v0.11.0 — 2026-12-27
 
 ### Breaking Changes
