@@ -27,6 +27,8 @@ jobs:
 synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 ```
 
+[The server runs the workflow](#the-server-runs-the-workflow): you can stop the command, and it goes on.
+
 The **Workflows** page of the dashboard also runs [GitHub Actions workflows and Jenkinsfiles](#github-actions-and-jenkins).
 
 ## Fields
@@ -42,6 +44,25 @@ The **Workflows** page of the dashboard also runs [GitHub Actions workflows and 
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
 | `retries` | `0` | Times each shard runs again after a failure or a lost node, at most 10. See [Retries](#retries) |
+
+## The server runs the workflow
+
+The CLI sends the whole file once. The server starts each job when the ones it needs succeed, skips it when one of them fails, and keeps going until the last one ends, with nobody connected.
+
+```bash
+synapse workflow --detach ci.yml   # prints the id and returns
+synapse workflows                  # the recent ones
+synapse workflows wf-1767225600000 # the jobs of one
+synapse cancel wf-1767225600000    # stops it
+```
+
+- Without `--detach` the command follows the workflow. `Ctrl+C` stops only the command.
+- **Cancel** kills the commands that are running, within about 10 seconds, and starts nothing else.
+- A server [with PostgreSQL](deployment.md#keeping-the-state-in-postgresql) continues its workflows after a restart. A job that was running at that moment is a lost attempt: it runs again only if it has [`retries`](#retries) left. Without PostgreSQL the workflows are lost.
+- A job that finds the queue full waits and starts later. A job that no node can run is refused when you send the workflow, unless no node is connected: then it waits for the first one.
+- A finished workflow is kept as long as its [jobs](deployment.md#limits). Releasing a task from quarantine does not start the jobs that were skipped because of it.
+
+This needs a server newer than 0.6.0. Commands of earlier versions still work with it, but they send the jobs one by one and must stay open, and so does the **Workflows** page of the dashboard.
 
 ## Containers and shards
 
@@ -183,7 +204,7 @@ Only declarative pipelines, the ones with `pipeline { }` at the top. **Scripted 
 
 ## Limits
 
-- The CLI drives the workflow. If you stop it, queued jobs stay on the server and later jobs are not sent.
+- A workflow has at most as many jobs as the server keeps for a cluster, 100 by default. See [`--max-cluster-jobs`](deployment.md#limits).
 - Each job starts in an empty temporary directory that is deleted afterwards. Files do not pass between jobs.
 - The CLI prints logs when a job finishes. While a task runs, its output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 - A failed job is not retried without `retries`, and jobs that need it are skipped.
