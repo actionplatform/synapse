@@ -1,4 +1,4 @@
-const SITE = "https://actionplatform.github.io/synapse";
+const SITE = "https://synapseclouddev.github.io/synapse";
 
 const link = "underline underline-offset-2 hover:text-foreground";
 

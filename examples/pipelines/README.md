@@ -51,14 +51,14 @@ Both use [`ci/commit.yml`](ci/commit.yml), a workflow that tests one commit. Wor
 To try it without a CI:
 
 ```bash
-sed -e "s|@REPOSITORY@|actionplatform/synapse|g" -e "s|@COMMIT@|$(git rev-parse origin/master)|g" \
+sed -e "s|@REPOSITORY@|synapseclouddev/synapse|g" -e "s|@COMMIT@|$(git rev-parse origin/master)|g" \
   examples/pipelines/ci/commit.yml > synapse-ci.yml
 synapse workflow synapse-ci.yml
 ```
 
 Setup:
 
-- The runner or Jenkins agent needs Docker and a network path to the Synapse server. It runs the CLI from `ghcr.io/actionplatform/synapse`.
+- The runner or Jenkins agent needs Docker and a network path to the Synapse server. It runs the CLI from `ghcr.io/synapseclouddev/synapse`.
 - A server on the same machine as the runner is not reachable as `127.0.0.1` from inside the container. Use the machine's network address.
 - GitHub Actions: set the variable `SYNAPSE_SERVER` and the secret `SYNAPSE_TOKEN`.
 - Jenkins: set `SYNAPSE_SERVER` as a global environment variable and add a secret text credential with the ID `synapse-admin-token`.

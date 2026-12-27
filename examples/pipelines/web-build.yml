@@ -4,7 +4,7 @@ jobs:
     memory: 2g
     timeout-secs: 900
     steps:
-      - run: git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
+      - run: git clone --quiet --depth 1 https://github.com/synapseclouddev/synapse.git src
       - run: cd src/apps/githubpage
       - run: npm ci --no-audit --no-fund
       - run: npm run build
