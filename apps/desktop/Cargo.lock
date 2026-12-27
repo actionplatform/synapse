@@ -4275,18 +4275,20 @@ dependencies = [
  "globset",
  "hex",
  "ignore",
+ "libc",
  "serde_json",
  "sha2 0.10.9",
  "similar",
  "synapse-protocol",
  "synapse-runtime",
  "sysinfo",
+ "walkdir",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "synapse-desktop"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "axum",

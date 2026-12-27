@@ -5,11 +5,13 @@ use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
 use synapse_protocol::identity::valid_device;
-use synapse_protocol::{incompatible, ClusterInfo, NodeInfo, NodeLabels, RegisterRequest, RegisterResponse, LEASE_SECS};
+use synapse_protocol::{
+    incompatible, ClusterInfo, NodeInfo, NodeLabels, NodeLimits, RegisterRequest, RegisterResponse, LEASE_SECS,
+};
 
 use crate::auth::Caller;
 use crate::limits::Denied;
-use crate::placement::ONLINE;
+use crate::placement::{Rules, ONLINE};
 use crate::store::FORGET_PAUSED;
 use crate::{App, MAX_NAME, NO_AGENT};
 
@@ -56,22 +58,25 @@ pub async fn register(
 
     request.device = request.device.filter(|device| trusted && valid_device(device));
 
-    let (agent_id, drained) = {
+    let (agent_id, rules) = {
         let mut store = app.lock();
-        let drained = app.registry.drained(&caller.cluster, &key);
+        let rules = app.registry.rules(&caller.cluster, &key);
 
-        store.register(&caller.cluster, &key, request, drained)?
+        store.register(&caller.cluster, &key, request, rules)?
     };
 
-    if drained && !app.registry.drained(&caller.cluster, &key) {
-        app.registry.drain(&caller.cluster, &key, true).await?;
+    if rules != app.registry.rules(&caller.cluster, &key) {
+        app.registry.rule(&caller.cluster, &key, |saved| *saved = rules.clone()).await?;
     }
 
     app.journal.saved().await?;
 
     println!("cluster {}: agent {agent_id} registered", &caller.cluster[..12]);
 
-    Ok(Json(RegisterResponse { agent_id }))
+    Ok(Json(RegisterResponse {
+        agent_id,
+        limits: rules.limits,
+    }))
 }
 
 pub async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<NodeInfo>> {
@@ -116,7 +121,8 @@ pub async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>)
                 labels: agent.request.labels.clone(),
                 taints: agent.request.taints.clone(),
                 on_battery: agent.request.on_battery,
-                drained: agent.drained,
+                drained: agent.rules.drained,
+                limits: agent.rules.limits.clone(),
                 reputation: cluster.reputation(&agent.key),
                 usage,
                 history,
@@ -152,27 +158,40 @@ pub async fn revoke(
 }
 
 pub async fn drain(state: State<App>, caller: Extension<Caller>, key: Path<String>) -> Result<StatusCode, Denied> {
-    set_drained(state, caller, key, true).await
+    rule(state, caller, key, |rules| rules.drained = true).await
 }
 
 pub async fn resume(state: State<App>, caller: Extension<Caller>, key: Path<String>) -> Result<StatusCode, Denied> {
-    set_drained(state, caller, key, false).await
+    rule(state, caller, key, |rules| rules.drained = false).await
 }
 
-async fn set_drained(
+pub async fn limit(
+    state: State<App>,
+    caller: Extension<Caller>,
+    key: Path<String>,
+    Json(limits): Json<NodeLimits>,
+) -> Result<StatusCode, Denied> {
+    if let Some(reason) = limits.invalid() {
+        return Err((StatusCode::BAD_REQUEST, reason));
+    }
+
+    rule(state, caller, key, |rules| rules.limits = limits).await
+}
+
+async fn rule(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     Path(prefix): Path<String>,
-    drained: bool,
+    edit: impl FnOnce(&mut Rules),
 ) -> Result<StatusCode, Denied> {
-    let key = app.registry.drain(&caller.cluster, &prefix, drained).await?;
+    let key = app.registry.rule(&caller.cluster, &prefix, edit).await?;
 
     {
         let mut store = app.lock();
-        let drained = app.registry.drained(&caller.cluster, &key);
+        let rules = app.registry.rules(&caller.cluster, &key);
 
         if let Some(cluster) = store.get_mut(&caller.cluster) {
-            cluster.drain(&key, drained);
+            cluster.rule(&key, &rules);
         }
     }
 

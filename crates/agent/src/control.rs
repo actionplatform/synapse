@@ -3,12 +3,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use synapse_protocol::{replaced, revoked};
+use synapse_protocol::{replaced, revoked, NodeLimits};
 use synapse_runtime::Signal;
 
 use crate::battery;
 
 const STEP: Duration = Duration::from_millis(20);
+const MIN_PACE: u64 = 10;
 const LEAVE_LIMIT: Duration = Duration::from_secs(3);
 pub(crate) const REVOKED: &str = "this machine was revoked: it joins again only as a new node, with a new key";
 const REPLACED: &str = "another agent of this device joined the cluster, so this one stopped";
@@ -35,6 +36,7 @@ pub struct Control {
     present: AtomicBool,
     device: Mutex<Option<String>>,
     battery: Mutex<Option<bool>>,
+    limits: Mutex<NodeLimits>,
 }
 
 /// Counts a command until it and its processes ended.
@@ -123,6 +125,30 @@ impl Control {
 
     pub(crate) fn update(&self, change: impl FnOnce(&mut Status)) {
         change(&mut self.lock());
+        self.share();
+    }
+
+    /// Takes the limits the server keeps for this node. They apply to the running tasks too.
+    pub(crate) fn set_limits(&self, limits: NodeLimits) {
+        let mut current = self.limits.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        if *current == limits {
+            return;
+        }
+
+        println!("new limits of this node: {limits:?}");
+        *current = limits;
+        drop(current);
+
+        self.share();
+    }
+
+    /// Splits the processors the node may use evenly between its tasks.
+    fn share(&self) {
+        let running = self.lock().running.max(1) as u64;
+        let limit = self.limits.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).cpu_millis;
+
+        self.signal.set_pace(limit.map(|millis| (millis / running).max(MIN_PACE)));
     }
 
     /// Keeps the last problem. Nothing replaces the message of a node that was revoked or replaced.
@@ -154,5 +180,30 @@ impl Control {
         self.stop();
 
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn running_tasks_share_the_processors() {
+        let control = Control::default();
+        let limits = NodeLimits {
+            cpu_millis: Some(2000),
+            ..NodeLimits::default()
+        };
+
+        assert_eq!(control.signal.pace(), None);
+
+        control.set_limits(limits);
+        assert_eq!(control.signal.pace(), Some(2000));
+
+        control.update(|status| status.running = 4);
+        assert_eq!(control.signal.pace(), Some(500));
+
+        control.set_limits(NodeLimits::default());
+        assert_eq!(control.signal.pace(), None);
     }
 }

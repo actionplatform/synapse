@@ -3,7 +3,9 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
-use synapse_protocol::{NewTask, RegisterRequest, NODE_PREFIX, ON_BATTERY};
+use serde::{Deserialize, Serialize};
+use synapse_protocol::identity::now;
+use synapse_protocol::{NewTask, NodeLimits, RegisterRequest, NODE_PREFIX, ON_BATTERY};
 
 use crate::limits::{Denied, Refused};
 use crate::usage::Meter;
@@ -100,14 +102,33 @@ pub fn no_node<'a>(agents: impl Iterator<Item = &'a Agent>, spec: &'a NewTask) -
     (StatusCode::UNPROCESSABLE_ENTITY, format!("no node of this cluster accepts this task: {detail}"))
 }
 
+/// What the owner of the cluster decided about a node. It stays with the key of the node.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+pub struct Rules {
+    /// Takes no new task, and finishes the ones it has.
+    #[serde(default)]
+    pub drained: bool,
+    #[serde(default, skip_serializing_if = "NodeLimits::is_empty")]
+    pub limits: NodeLimits,
+}
+
+impl Rules {
+    pub fn saved_limits(&self) -> Option<String> {
+        if self.limits.is_empty() {
+            return None;
+        }
+
+        serde_json::to_string(&self.limits).ok()
+    }
+}
+
 pub struct Agent {
     pub request: RegisterRequest,
     pub last_seen: Instant,
     pub completed: u64,
     pub key: String,
     pub meter: Meter,
-    /// Takes no new task, and finishes the ones it has.
-    pub drained: bool,
+    pub rules: Rules,
     /// Takes no task until a rule of its owner allows it, and may be silent for long.
     pub paused: bool,
 }
@@ -147,7 +168,7 @@ impl Agent {
     }
 
     pub fn has_memory(&self, spec: &NewTask, load: Load) -> bool {
-        load.memory_mb.saturating_add(spec.limits.memory_mb) <= self.request.memory_mb
+        load.memory_mb.saturating_add(spec.limits.memory_mb) <= self.memory_mb()
     }
 
     fn has_cpu(&self, spec: &NewTask, load: Load) -> bool {
@@ -163,8 +184,12 @@ impl Agent {
             lacks.push("a connection: the node is offline".to_string());
         }
 
-        if self.drained {
+        if self.rules.drained {
             lacks.push("a resume: the node is drained".to_string());
+        }
+
+        if let Some(hours) = self.rules.limits.hours.filter(|hours| !hours.contain(now())) {
+            lacks.push(format!("its hours: the node takes tasks from {hours}"));
         }
 
         lacks.extend(self.refusals(spec).map(|refusal| refusal.to_string()));
@@ -174,7 +199,7 @@ impl Agent {
         }
 
         if !self.has_memory(spec, load) {
-            let free = self.request.memory_mb.saturating_sub(load.memory_mb);
+            let free = self.memory_mb().saturating_sub(load.memory_mb);
 
             lacks.push(format!("memory: {} MB asked, {free} MB not reserved", spec.limits.memory_mb));
         }
@@ -196,8 +221,23 @@ impl Agent {
         self.has_memory(spec, load) && self.has_cpu(spec, load)
     }
 
-    fn cpu_millis(&self) -> u64 {
+    fn machine_millis(&self) -> u64 {
         self.request.cpus as u64 * 1000
+    }
+
+    fn cpu_millis(&self) -> u64 {
+        self.rules.limits.cpu_millis.map_or(self.machine_millis(), |limit| limit.min(self.machine_millis()))
+    }
+
+    fn memory_mb(&self) -> u64 {
+        self.rules.limits.memory_mb.map_or(self.request.memory_mb, |limit| limit.min(self.request.memory_mb))
+    }
+
+    /// Whether the rules of the owner let the node take one more task now.
+    pub fn open(&self, load: Load) -> bool {
+        let limits = &self.rules.limits;
+
+        !self.rules.drained && load.tasks < limits.tasks() && limits.hours.is_none_or(|hours| hours.contain(now()))
     }
 
     /// Whether the last report of the machine shows the resources as free. A node that reports nothing is trusted.
@@ -208,7 +248,7 @@ impl Agent {
 
         let free_mb = usage.memory_total_mb.saturating_sub(usage.memory_used_mb);
         let has_cpu = usage.cpu_percent.is_none_or(|percent| {
-            let idle = self.cpu_millis() as f64 * f64::from(100.0 - percent) / 100.0;
+            let idle = self.machine_millis() as f64 * f64::from(100.0 - percent) / 100.0;
 
             spec.cpu_millis as f64 <= idle
         });
@@ -217,7 +257,7 @@ impl Agent {
     }
 
     fn slots(&self) -> usize {
-        self.meter.last(Instant::now()).map_or(1, |usage| usage.slots.max(1))
+        self.meter.last(Instant::now()).map_or(1, |usage| usage.slots.max(1)).min(self.rules.limits.tasks())
     }
 
     fn has_slot(&self, load: Load) -> bool {
@@ -240,7 +280,7 @@ pub fn yields(
     agents.iter().filter(|(other, _)| *other != id).any(|(other, agent)| {
         let load = loads.get(other).copied().unwrap_or_default();
 
-        !agent.drained
+        agent.open(load)
             && agent.accepts(spec)
             && agent.powered(spec)
             && agent.holds(spec, load)
@@ -260,7 +300,7 @@ mod tests {
             completed: 0,
             key: "key".into(),
             meter: Meter::default(),
-            drained: false,
+            rules: Rules::default(),
             paused: false,
         }
     }

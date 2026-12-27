@@ -147,18 +147,31 @@ impl Store {
         stage: &NewStage,
         queued: &mut Vec<u64>,
     ) -> Option<(State, Option<String>)> {
-        let tasks = workflow.tasks(name, stage);
-        let bytes = tasks.first().and_then(|task| serde_json::to_vec(task).ok()).map_or(0, |text| text.len() as u64);
+        let sent = self.hand_over(id, name, workflow, stage).and_then(|project| {
+            let mut tasks = workflow.tasks(name, stage);
 
-        match self.queue_all(id, tasks, bytes) {
+            for task in &mut tasks {
+                task.project = project.clone();
+            }
+
+            let bytes = tasks.first().and_then(|task| serde_json::to_vec(task).ok()).map_or(0, |text| text.len() as u64);
+
+            self.queue_all(id, tasks, bytes).map_err(refused)
+        });
+
+        match sent {
             Ok(ids) => {
                 queued.extend(ids);
 
                 Some((State::Running, None))
             }
-            Err((_, reason)) if idle(workflow.changed) >= self.limits.retention => Some((State::Failed, Some(reason.into()))),
+            Err((status, reason))
+                if status == StatusCode::UNPROCESSABLE_ENTITY || idle(workflow.changed) >= self.limits.retention =>
+            {
+                Some((State::Failed, Some(reason)))
+            }
             Err((_, reason)) => {
-                workflow.explain(&stage.name, reason);
+                workflow.explain(&stage.name, &reason);
 
                 None
             }

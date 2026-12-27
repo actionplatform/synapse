@@ -2,10 +2,9 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use axum::extract::{Extension, Query, State};
-use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
-use synapse_protocol::{Sample, Usage, USAGE_SECS};
+use synapse_protocol::{Sample, Usage, UsageResponse, USAGE_SECS};
 
 use crate::auth::Caller;
 use crate::limits::Denied;
@@ -71,7 +70,7 @@ pub async fn report(
     Extension(caller): Extension<Caller>,
     Query(query): Query<UsageQuery>,
     Json(usage): Json<Usage>,
-) -> Result<StatusCode, Denied> {
+) -> Result<Json<UsageResponse>, Denied> {
     let mut store = app.lock();
     let cluster = store.get_mut(&caller.cluster).ok_or(NOT_YOURS)?;
 
@@ -79,12 +78,14 @@ pub async fn report(
         return Err(NOT_YOURS);
     }
 
-    if let Some(agent) = cluster.agents.get_mut(&query.agent_id) {
-        agent.request.on_battery = usage.on_battery;
-        agent.meter.record(bounded(usage), Instant::now());
-    }
+    let agent = cluster.agents.get_mut(&query.agent_id).ok_or(NOT_YOURS)?;
 
-    Ok(StatusCode::OK)
+    agent.request.on_battery = usage.on_battery;
+    agent.meter.record(bounded(usage), Instant::now());
+
+    Ok(Json(UsageResponse {
+        limits: agent.rules.limits.clone(),
+    }))
 }
 
 #[cfg(test)]

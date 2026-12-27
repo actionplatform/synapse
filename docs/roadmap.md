@@ -43,7 +43,6 @@ Open pull requests. None of this can be used yet.
 | Repeated submits, partial log reads, dependency cache, files between stages | [#182](https://github.com/synapseclouddev/synapse/issues/182) to [#185](https://github.com/synapseclouddev/synapse/issues/185) |
 | Container-only machines, application keys with limits, record of what each application ran | [#186](https://github.com/synapseclouddev/synapse/issues/186) to [#188](https://github.com/synapseclouddev/synapse/issues/188) |
 | gRPC | [#189](https://github.com/synapseclouddev/synapse/issues/189) |
-| Limit the CPU, memory and hours a device gives | [#174](https://github.com/synapseclouddev/synapse/issues/174) |
 | Reorganisation: translators out of the dashboard, business rules in a core, folders by role, Android app out of this repository | [#145](https://github.com/synapseclouddev/synapse/issues/145), [#146](https://github.com/synapseclouddev/synapse/issues/146), [#142](https://github.com/synapseclouddev/synapse/issues/142), [#171](https://github.com/synapseclouddev/synapse/issues/171) |
 | iOS app | [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile) |
 

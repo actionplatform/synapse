@@ -204,10 +204,13 @@ async fn supervise<T>(
 
     loop {
         let left = limit.saturating_sub(started.elapsed());
+        let turn = Instant::now();
 
         if let Ok(output) = tokio::time::timeout(left.min(CHECK_INTERVAL), &mut task).await {
             return Ok(output);
         }
+
+        let worked = turn.elapsed();
 
         if lost.load(Ordering::Relaxed) {
             return Err(Outcome::Cancelled);
@@ -224,6 +227,7 @@ async fn supervise<T>(
         }
 
         limit = limit.saturating_add(paused.elapsed());
+        signal.rest(worked);
     }
 }
 
