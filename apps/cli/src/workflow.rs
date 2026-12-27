@@ -21,6 +21,10 @@ struct Job {
     #[serde(default)]
     runs_on: Labels,
     #[serde(default)]
+    avoid: Labels,
+    #[serde(default)]
+    tolerates: Labels,
+    #[serde(default)]
     needs: Labels,
     #[serde(default = "default_timeout")]
     timeout_secs: u64,
@@ -191,6 +195,8 @@ fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
                 shards: job.shards,
                 command: job.script(),
                 runs_on: job.labels(),
+                avoid: job.avoid.list(),
+                tolerates: job.tolerates.list(),
                 image: job.image.clone(),
                 shell: job.shell.clone(),
                 memory_mb: job.memory_mb()?,
@@ -376,6 +382,14 @@ mod tests {
         assert_eq!(stages(&parse(&text("1.5")).unwrap()).unwrap().stages[0].cpu_millis, 1500);
         assert!(parse(&text("-1")).is_err());
         assert!(parse(&text(".nan")).is_err());
+    }
+
+    #[test]
+    fn reads_the_nodes_a_job_avoids_and_tolerates() {
+        let text = "jobs:\n  a:\n    avoid: [on-battery, node:old]\n    tolerates: gpu\n    steps:\n      - run: ls\n";
+        let sent = stages(&parse(text).unwrap()).unwrap().stages;
+
+        assert_eq!((sent[0].avoid.len(), sent[0].tolerates.as_slice()), (2, ["gpu".to_string()].as_slice()));
     }
 
     #[test]
