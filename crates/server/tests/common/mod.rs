@@ -115,6 +115,14 @@ pub struct Server {
 
 impl Server {
     pub fn start(database: Option<String>, limits: Limits) -> Self {
+        Self::with(Options {
+            database,
+            limits,
+            ..Options::default()
+        })
+    }
+
+    pub fn with(options: Options) -> Self {
         let (send, receive) = mpsc::channel();
         let (stop, stopped) = oneshot::channel();
         let (kill, killed) = oneshot::channel();
@@ -123,12 +131,6 @@ impl Server {
             tokio::runtime::Runtime::new().unwrap().block_on(async {
                 let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
                 send.send(listener.local_addr().unwrap()).unwrap();
-
-                let options = Options {
-                    registry: None,
-                    database,
-                    limits,
-                };
 
                 tokio::select! {
                     served = synapse_server::serve_until(listener, options, stopped) => served,

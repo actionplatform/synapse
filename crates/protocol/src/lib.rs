@@ -299,15 +299,32 @@ impl Client {
             None => url.path().to_string(),
         };
 
-        let body = request.body().and_then(|body| body.as_bytes()).unwrap_or_default();
-        let signature = identity.sign(request.method().as_str(), &target, time, body);
+        let host = match (url.host_str().unwrap_or_default(), url.port()) {
+            (host, Some(port)) => format!("{host}:{port}"),
+            (host, None) => host.to_string(),
+        };
+
+        let cluster = cluster::id(&self.token);
+        let nonce = identity::create_nonce();
+
+        let message = identity::message(&identity::Request {
+            host: &host,
+            cluster: &cluster,
+            method: request.method().as_str(),
+            target: &target,
+            time,
+            nonce: &nonce,
+            body: request.body().and_then(|body| body.as_bytes()).unwrap_or_default(),
+        });
+
         let registering = url.path().ends_with("/v1/agents/register");
         let headers = request.headers_mut();
 
-        headers.insert(cluster::CLUSTER_HEADER, cluster::id(&self.token).parse()?);
+        headers.insert(cluster::CLUSTER_HEADER, cluster.parse()?);
         headers.insert(identity::KEY_HEADER, identity.public_key().parse()?);
         headers.insert(identity::TIME_HEADER, time.to_string().parse()?);
-        headers.insert(identity::SIGNATURE_HEADER, signature.parse()?);
+        headers.insert(identity::NONCE_HEADER, nonce.parse()?);
+        headers.insert(identity::SIGNATURE_HEADER, identity.sign(&message).parse()?);
 
         if registering {
             headers.insert(identity::JOIN_HEADER, self.token.parse()?);

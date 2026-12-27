@@ -6,6 +6,7 @@ mod history;
 mod journal;
 mod limits;
 mod live;
+mod nonces;
 mod rate;
 mod store;
 mod usage;
@@ -26,7 +27,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use synapse_protocol::identity::safe_name;
+use synapse_protocol::identity::{now, safe_name};
 use synapse_protocol::{
     ClusterInfo, Completion, JobInfo, ModuleResponse, NewTask, NewTaskResponse, NodeInfo, RegisterRequest,
     RegisterResponse, TaskInfo, LEASE_SECS,
@@ -39,6 +40,7 @@ use database::Database;
 use history::{ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
 use journal::Journal;
 use limits::{Denied, Uploads};
+use nonces::Nonces;
 use rate::Rates;
 use store::{file_size, Status, Store, LOG_NAME};
 
@@ -62,6 +64,8 @@ struct Shared {
     journal: Journal,
     uploads: Uploads,
     rates: Rates,
+    nonces: Nonces,
+    hosts: Vec<String>,
     store: Mutex<Store>,
 }
 
@@ -77,6 +81,8 @@ impl Shared {
 pub struct Options {
     pub registry: Option<PathBuf>,
     pub database: Option<String>,
+    /// The names agents reach the server by. Empty to trust the name in each request.
+    pub hosts: Vec<String>,
     pub limits: Limits,
 }
 
@@ -144,6 +150,8 @@ pub async fn serve_until(
         journal: journal.clone(),
         uploads: Uploads::default(),
         rates: Rates::new(&options.limits),
+        nonces: Nonces::default(),
+        hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
         store: Mutex::new(store),
         limits: options.limits,
     });
@@ -162,6 +170,7 @@ pub async fn serve_until(
             tokio::time::sleep(Duration::from_secs(1)).await;
             reaper.lock().reap();
             reaper.rates.forget_full();
+            reaper.nonces.forget_expired(now());
         }
     });
 

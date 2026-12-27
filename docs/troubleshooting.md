@@ -11,7 +11,13 @@ Symptom: the agent prints `register failed: ... retrying in Ns`.
 
 ## `server answered 401 Unauthorized`
 
-The token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that its key was revoked.
+The token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that:
+
+- its key was revoked;
+- its clock is wrong by more than five minutes;
+- it is newer than 0.6.0 and the server is not: [upgrade the server first](deployment.md#upgrading);
+- it is 0.6.0 or older and the date is after 26 January 2027: update it;
+- a proxy changes the `Host` header: see [Behind a proxy](deployment.md#behind-a-proxy).
 
 ## The cluster is empty
 

@@ -60,12 +60,15 @@ export class Client {
 
   headers(method, url, body, joining) {
     const time = Math.floor(Date.now() / 1000);
-    const message = `${method}\n${url.pathname}${url.search}\n${time}\n${hash(body)}`;
+    const nonce = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    const target = `${url.pathname}${url.search}`;
+    const message = ["synapse request v2", url.host, this.cluster, method, target, time, nonce, hash(body)].join("\n");
 
     const headers = {
       "x-synapse-cluster": this.cluster,
       "x-synapse-key": this.publicKey,
       "x-synapse-time": String(time),
+      "x-synapse-nonce": nonce,
       "x-synapse-signature": bytesToHex(ed25519.sign(encoder.encode(message), this.key)),
     };
 
