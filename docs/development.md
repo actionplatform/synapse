@@ -6,7 +6,6 @@
 .
 ├── Cargo.toml              Workspace
 ├── apps/
-│   ├── android/            Android app (Kotlin, Gradle)
 │   ├── cli/                The `synapse` binary
 │   └── desktop/            Desktop app (Tauri, separate workspace)
 ├── crates/
@@ -15,7 +14,6 @@
 │   ├── server/             Queue, leases, API and browser worker (axum)
 │   ├── agent/              Long-poll worker
 │   ├── translate/          GitHub Actions and Jenkins translators
-│   ├── android/            The agent as a native library for the app
 │   └── bench/              Local benchmark harness (`synapse-bench`)
 ├── examples/
 │   └── image-resize/       WebAssembly task (separate workspace)
@@ -23,7 +21,7 @@
 └── README.md
 ```
 
-The web dashboard and the website are in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), the MCP server in [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp) and the mobile apps in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). The copy of the Android app here is [to be removed](https://github.com/synapseclouddev/synapse/issues/171).
+The web dashboard and the website are in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), the MCP server in [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp) and the mobile apps in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). The Android app uses `synapse-agent` from a release tag of this repository, so a change to `Config` or `Control` reaches it when its tag is raised.
 
 `crates/translate` is a Rust version of the GitHub Actions and Jenkins translators. Only its tests use it; the translation that runs is in the dashboard.
 
@@ -41,7 +39,6 @@ flowchart TD
     server --> protocol
     agent --> protocol
     agent --> runtime[synapse-runtime]
-    android[synapse-android] --> agent
     bench[synapse-bench] --> runtime
 ```
 
@@ -123,7 +120,6 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 | New API endpoint | Route in `crates/server/src/routes.rs`, handler in the module of its subject, client method and types in `crates/protocol/src/lib.rs` |
 | New CLI command | `Command` enum and function in `apps/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
-| Android rule | `Rules.kt`, `Sensors.kt` and `Settings.kt` in `apps/android/app/src/main/kotlin` |
 | Browser worker | `crates/server/src/worker/`. List new files in `crates/server/src/worker.rs` |
 | Agent behaviour | `crates/agent/src/lib.rs` |
 
@@ -143,5 +139,3 @@ SYNAPSE_BIN=target/debug/synapse node --test crates/server/tests/worker/*.test.m
 ```
 
 The page itself (`index.html` and `page.js`) has no automated test. After changing it, open `/join` and run a job.
-
-The **Android** workflow, started by hand, builds and tests the Android app: unit tests for the rules, lint, and a job that runs on an emulator joined to a real server. See [Android agent](android.md#building).

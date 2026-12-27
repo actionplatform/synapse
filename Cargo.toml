@@ -6,7 +6,6 @@ members = [
     "crates/server",
     "crates/translate",
     "crates/agent",
-    "crates/android",
     "apps/cli",
     "crates/bench",
 ]

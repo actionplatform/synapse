@@ -79,7 +79,7 @@ Signatures do not encrypt. Over plain HTTP the tokens can be read on the network
 
 ## Android nodes
 
-The app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a [signing key](android.md#signing-key) of the project, an APK proves nothing about who built it, so download it only from the releases of [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/releases).
+The app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a signing key of the project, an APK proves nothing about who built it, so download it only from the releases of [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/releases).
 
 ## Browser nodes
 
