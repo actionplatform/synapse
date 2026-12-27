@@ -19,6 +19,8 @@ pub const CACHE_DIR: &str = "/cache";
 const STOPPED: &str = "Stopped";
 /// Docker reads no line of an environment file longer than 64 KiB.
 const MAX_LINE: usize = 32 << 10;
+/// How the names begin under which the Docker client passes on the variables that a file cannot hold.
+const PASSED: &str = "SYNAPSE_PASSED_";
 
 pub struct Script<'a> {
     pub line: &'a str,
@@ -121,10 +123,22 @@ fn fits_file(key: &str, value: &str) -> bool {
         && key.len() + value.len() < MAX_LINE
 }
 
+/// Whether a shell can export a variable with this name.
+fn exportable(name: &str) -> bool {
+    name.starts_with(|letter: char| letter.is_ascii_alphabetic() || letter == '_')
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
 /// Gives the variables to the container in a file beside `dir`, so they neither show in the process list nor change the
-/// Docker client, which reads names such as `PATH` and `DOCKER_HOST`. The client passes on only those a file cannot hold.
+/// Docker client, which reads names such as `PATH` and `DOCKER_HOST`. The client passes on only those a file cannot hold,
+/// under names that mean nothing to it, and the shell in the container gives them their own names back.
 fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result<Command> {
     let (filed, passed): (Vec<_>, Vec<_>) = script.env.iter().partition(|(key, value)| fits_file(key, value));
+
+    if let Some((key, _)) = passed.iter().find(|(key, _)| !exportable(key)) {
+        bail!("the variable {key:?} cannot be given to a container");
+    }
+
     let lines: String = filed.iter().map(|(key, value)| format!("{key}={value}\n")).collect();
     let file = dir.with_extension("env");
 
@@ -151,11 +165,17 @@ fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result
 
     command.arg("--env-file").arg(&file);
 
-    for (key, value) in passed {
-        command.env(key, value).arg("-e").arg(key);
+    let mut line = String::new();
+
+    for (number, (key, value)) in passed.into_iter().enumerate() {
+        let name = format!("{PASSED}{number}");
+
+        command.env(&name, value).arg("-e").arg(&name);
+        line.push_str(&format!("export {key}=\"${name}\"; unset {name}\n"));
     }
 
-    command.args([image, "sh", "-ec", script.line]);
+    line.push_str(script.line);
+    command.args([image, "sh", "-ec", &line]);
 
     Ok(command)
 }
@@ -589,7 +609,7 @@ mod tests {
     fn the_variables_of_a_container_reach_neither_the_process_list_nor_the_client() {
         let dir = work("container");
         let variables = BTreeMap::from(
-            [("API_KEY", "s3cret"), ("CERT", "two\nlines"), ("DOCKER_HOST", "tcp://docker:2375"), ("PATH", "/app/bin")]
+            [("API_KEY", "s3cret"), ("CERT", "two\nlines"), ("DOCKER_HOST", "tcp://docker:2375"), ("PATH", ".:\n")]
                 .map(|(key, value)| (key.to_string(), value.to_string())),
         );
         let script = Script {
@@ -609,13 +629,79 @@ mod tests {
         let file = dir.with_extension("env");
 
         assert!(args.windows(2).any(|pair| pair[0] == "--env-file" && pair[1] == file.to_string_lossy()));
-        assert!(args.windows(2).any(|pair| pair == ["-e", "CERT"]));
+        assert!(args.windows(2).any(|pair| pair == ["-e", "SYNAPSE_PASSED_0"]));
         assert!(!args.iter().any(|arg| arg.contains("s3cret") || arg.contains("lines")));
-        assert_eq!(given, ["CERT"]);
-        assert_eq!(fs::read_to_string(&file).unwrap(), "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\nPATH=/app/bin\n");
+        assert_eq!(given, ["SYNAPSE_PASSED_0", "SYNAPSE_PASSED_1"]);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\n");
 
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_file(&file);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_variable_of_many_lines_comes_back_under_its_own_name() {
+        let dir = work("passed");
+        let variables = BTreeMap::from([("CERT".to_string(), "two\n$HOME \"lines\"".to_string())]);
+        let mut script = Script {
+            line: "printf %s \"$CERT|$SYNAPSE_PASSED_0\"",
+            image: Some("alpine"),
+            shell: None,
+            posix: &[],
+            env: &variables,
+            container: "name".into(),
+            memory_mb: 0,
+            cache: None,
+            max_cpu_millis: None,
+        };
+        let command = docker(&script, "alpine", &dir, None).unwrap();
+        let given = command.get_envs().filter_map(|(key, value)| Some((key, value?)));
+        let shown = Command::new("sh").arg("-ec").arg(command.get_args().last().unwrap()).envs(given).output().unwrap();
+
+        assert_eq!(String::from_utf8_lossy(&shown.stdout), "two\n$HOME \"lines\"|");
+
+        let unsafe_name = BTreeMap::from([("A; id #".to_string(), "two\nlines".to_string())]);
+
+        script.env = &unsafe_name;
+
+        assert!(docker(&script, "alpine", &dir, None).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_file(dir.with_extension("env"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_task_in_a_container_never_chooses_the_docker_client() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = work("client");
+        let log = dir.with_extension("log");
+        let fake = dir.join("docker");
+        let variables = BTreeMap::from([("PATH".to_string(), ".:\n".to_string())]);
+
+        fs::write(&fake, "#!/bin/sh\n/usr/bin/touch chosen\n").unwrap();
+        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let script = Script {
+            line: "true",
+            image: Some("synapse.invalid/none"),
+            shell: None,
+            posix: &[],
+            env: &variables,
+            container: "synapse-client-test".into(),
+            memory_mb: 0,
+            cache: None,
+            max_cpu_millis: None,
+        };
+        let _ = run(&script, &dir, &log, Duration::from_secs(10), &AtomicBool::new(false), &Signal::default());
+        let chosen = dir.join("chosen").exists();
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_file(&log);
+        let _ = fs::remove_file(dir.with_extension("env"));
+
+        assert!(!chosen);
     }
 
     #[test]
