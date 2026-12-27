@@ -303,7 +303,7 @@ async fn revoke(
     let key = app.registry.revoke(&caller.cluster, &prefix)?;
 
     if let Some(cluster) = app.lock().get_mut(&caller.cluster) {
-        cluster.expel(&key);
+        cluster.expel(&key, app.limits.retry_delay);
     }
 
     app.journal.saved().await?;

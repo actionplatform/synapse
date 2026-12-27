@@ -38,6 +38,7 @@ pub enum Change {
         id: u64,
         job: String,
         spec: String,
+        max_attempts: u32,
         changed: SystemTime,
     },
     Task {
