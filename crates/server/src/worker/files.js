@@ -21,6 +21,10 @@ export class Quota {
 
     this.left -= bytes;
   }
+
+  give(bytes) {
+    this.left += bytes;
+  }
 }
 
 export class File {
@@ -30,6 +34,8 @@ export class File {
     this.quota = quota;
     this.data = data;
     this.size = data.length;
+    this.overhead = 0;
+    this.unlinked = false;
     this.inode = nextInode++;
     this.modified = now();
   }
@@ -48,7 +54,8 @@ export class File {
       data.set(this.bytes());
       this.data = data;
     } else if (size < this.size) {
-      this.data.fill(0, size, this.size);
+      this.quota.give(this.data.length - size);
+      this.data = this.data.slice(0, size);
     }
 
     this.size = size;
@@ -64,6 +71,13 @@ export class File {
 
     this.data.set(bytes, offset);
     this.modified = now();
+  }
+
+  release() {
+    this.quota.give(this.data.length + this.overhead);
+    this.data = new Uint8Array(0);
+    this.size = 0;
+    this.overhead = 0;
   }
 
   read(offset, length) {
