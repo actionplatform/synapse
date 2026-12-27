@@ -61,7 +61,7 @@ const USES = [
 ];
 
 const QUICKSTART = [
-  { title: "1. Install (Rust 1.98 or newer)", text: "$ cargo install --locked --git https://github.com/actionplatform/synapse synapse-cli" },
+  { title: "1. Install (Rust 1.98 or newer)", text: "$ cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli" },
   { title: "2. Start your server and create your tokens", text: "$ synapse server --bind 0.0.0.0:7878\n# in another terminal\n$ synapse token --email you@example.com" },
   { title: "3. Join each machine", text: "$ synapse agent --server http://SERVER_IP:7878 --token syn_join_..." },
   { title: "4. Send work", text: "$ export SYNAPSE_SERVER=http://SERVER_IP:7878\n$ export SYNAPSE_TOKEN=syn_admin_...\n$ synapse nodes\n$ synapse run uname -a" },

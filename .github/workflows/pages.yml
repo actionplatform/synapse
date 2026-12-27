@@ -35,7 +35,7 @@ jobs:
       - run: npm run build
         env:
           NEXT_BASE_PATH: /synapse
-          NEXT_PUBLIC_SITE_URL: https://actionplatform.github.io/synapse
+          NEXT_PUBLIC_SITE_URL: https://synapseclouddev.github.io/synapse
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'

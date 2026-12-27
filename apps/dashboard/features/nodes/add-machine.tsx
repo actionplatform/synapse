@@ -4,7 +4,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Snippet } from "@/components/ui/snippet";
 import { api } from "@/lib/api";
 
-const INSTALL = "cargo install --locked --git https://github.com/actionplatform/synapse synapse-cli";
+const INSTALL = "cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli";
 
 interface Target {
   servers: string[];

@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      IMAGE: ghcr.io/actionplatform/synapse
+      IMAGE: ghcr.io/synapseclouddev/synapse
     steps:
       - uses: actions/checkout@v7
         if: github.event_name != 'pull_request'

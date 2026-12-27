@@ -8,7 +8,7 @@ Documentation reflects the current code (early spike). Anything not implemented 
 
 | Document | What it covers |
 |---|---|
-| [Pipeline examples](https://github.com/actionplatform/synapse/tree/master/examples/pipelines) | Runnable CI pipelines, GitHub Actions and Jenkins |
+| [Pipeline examples](https://github.com/synapseclouddev/synapse/tree/master/examples/pipelines) | Runnable CI pipelines, GitHub Actions and Jenkins |
 | [Getting started](getting-started.md) | Build, run a server and two agents, submit your first job |
 | [Architecture](architecture.md) | Components, data flow, state model |
 | [CLI reference](cli-reference.md) | Every `synapse` command and flag |
