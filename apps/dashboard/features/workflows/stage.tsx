@@ -2,28 +2,25 @@ import Link from "next/link";
 import { memo } from "react";
 
 import { StatusIcon } from "@/components/ui/status-icon";
-import type { Stage, StageState } from "@/lib/jobs";
 import { cn } from "@/lib/utils";
 
+import type { Card } from "./card";
+
 interface Props {
-  name: string;
-  stage: Stage;
-  state: StageState;
-  job?: string;
+  stage: Card;
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
-export const WorkflowStage = memo(function WorkflowStage({ name, stage, state, job, x, y, width, height }: Props) {
-  const title = stage.label ?? name;
+export const WorkflowStage = memo(function WorkflowStage({ stage, x, y, width, height }: Props) {
+  const { title, state, job } = stage;
 
   const details = [
     stage.needs.length ? `After ${stage.needs.join(", ")}` : "Start",
-    stage.shards > 1 ? `${stage.shards} shards` : "",
-    stage.image,
-    ...stage.runsOn,
+    stage.shards > 1 ? `${stage.finished ? `${stage.finished} of ` : ""}${stage.shards} shards` : "",
+    ...stage.details,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -57,8 +54,8 @@ export const WorkflowStage = memo(function WorkflowStage({ name, stage, state, j
         {details}
       </p>
 
-      <p title={stage.summary ? undefined : stage.command} className="truncate font-mono text-[13px] text-secondary">
-        {stage.summary ?? `$ ${stage.command}`}
+      <p title={stage.reason ?? stage.text} className={cn("truncate font-mono text-[13px]", stage.reason && state === "failed" ? "text-status-bad" : "text-secondary")}>
+        {stage.reason ?? stage.text}
       </p>
     </li>
   );

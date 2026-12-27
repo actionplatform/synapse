@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { LazyCodeEditor } from "@/components/ui/lazy-code-editor";
-import { list, runCommand } from "@/lib/jobs";
+import { list, MAX_RETRIES, runCommand } from "@/lib/jobs";
 
 import { Section, TextField } from "./fields";
 import { RunForm } from "./form";
@@ -14,8 +14,9 @@ export function CommandForm({ hidden }: { hidden: boolean }) {
   const [shards, setShards] = useState("1");
   const [memory, setMemory] = useState("0");
   const [timeout, setTimeoutSecs] = useState("3600");
+  const [retries, setRetries] = useState("0");
 
-  const errors = { shards: integer(shards, 1), memory: integer(memory, 0), timeout: integer(timeout, 1) };
+  const errors = { shards: integer(shards, 1), memory: integer(memory, 0), timeout: integer(timeout, 1), retries: integer(retries, 0, MAX_RETRIES) };
   const invalid = !command.trim() || Object.values(errors).some(Boolean);
 
   const send = () =>
@@ -26,6 +27,7 @@ export function CommandForm({ hidden }: { hidden: boolean }) {
       image: image.trim(),
       memoryMb: Number(memory),
       timeoutSecs: Number(timeout),
+      retries: Number(retries),
     });
 
   return (
@@ -39,10 +41,11 @@ export function CommandForm({ hidden }: { hidden: boolean }) {
         <TextField label="Docker image" placeholder="alpine:3" value={image} onChange={setImage} />
       </Section>
 
-      <Section title="Resources" className="sm:grid-cols-3">
+      <Section title="Resources" className="sm:grid-cols-2 lg:grid-cols-4">
         <TextField label="Shards" numeric value={shards} onChange={setShards} error={errors.shards} />
         <TextField label="Reserved memory" numeric unit="MB" value={memory} onChange={setMemory} error={errors.memory} />
         <TextField label="Timeout" numeric unit="s" value={timeout} onChange={setTimeoutSecs} error={errors.timeout} />
+        <TextField label="Retries" numeric value={retries} onChange={setRetries} error={errors.retries} />
       </Section>
     </RunForm>
   );

@@ -1,17 +1,23 @@
 "use client";
 
-import { FileCode, FolderOpen, Play, TriangleAlert } from "lucide-react";
+import { FileCode, FolderOpen, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PageHeader } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { LazyCodeEditor } from "@/components/ui/lazy-code-editor";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { runWorkflow, type StageState } from "@/lib/jobs";
+import { StatusIcon } from "@/components/ui/status-icon";
+import { api, type WorkflowInfo, type WorkflowSummary } from "@/lib/api";
+import { runWorkflow } from "@/lib/jobs";
+import { usePoll } from "@/lib/use-poll";
 
+import { drafted, started } from "./card";
 import { WorkflowNotes } from "./notes";
 import { WorkflowPipeline } from "./pipeline";
+import { RecentWorkflows } from "./recent";
 import { WorkflowSource } from "./source";
 import { detect, type Entry, type Format } from "./translate";
 import { forget, readGithub } from "./translate/read";
@@ -19,6 +25,7 @@ import { check, describe, inspect } from "./validate";
 
 const STORAGE = "synapse-workflow";
 const SOURCE_STORAGE = "synapse-workflow-source";
+const RUN_STORAGE = "synapse-workflow-run";
 const DEBOUNCE = 350;
 const MAX_FILE = 1024 * 1024;
 
@@ -46,13 +53,6 @@ interface Draft {
   inputs: Record<string, string>;
 }
 
-interface Run {
-  draft: Draft;
-  stages: Entry[];
-  states: Record<string, StageState>;
-  stamp?: number;
-}
-
 const INITIAL: Draft = { text: EXAMPLE, repository: "", ref: "", inputs: {} };
 
 function restore(): Draft {
@@ -71,13 +71,31 @@ export function WorkflowView() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [parsed, setParsed] = useState(() => ({ draft: INITIAL, ...check(EXAMPLE) }));
   const [valid, setValid] = useState<Entry[]>(parsed.plan.stages);
-  const [run, setRun] = useState<Run | null>(null);
+  const [shown, setShown] = useState("");
+  const [cancelling, setCancelling] = useState("");
   const [accepted, setAccepted] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const picker = useRef<HTMLInputElement>(null);
 
-  useEffect(() => setDraft(restore()), []);
+  const run = usePoll<WorkflowInfo>(shown ? `/v1/workflows/${encodeURIComponent(shown)}` : null, 1000, (data) => data.status === "running");
+  const recent = usePoll<WorkflowSummary[]>("/v1/workflows", 3000).data ?? [];
+
+  const show = (id: string) => {
+    setShown(id);
+    localStorage.setItem(RUN_STORAGE, id);
+  };
+
+  useEffect(() => {
+    setDraft(restore());
+    setShown(localStorage.getItem(RUN_STORAGE) ?? "");
+  }, []);
+
+  useEffect(() => {
+    if (run.status === 404) {
+      show("");
+    }
+  }, [run.status]);
 
   useEffect(() => {
     if (!draft) {
@@ -112,14 +130,19 @@ export function WorkflowView() {
   const current = parsed.draft === draft;
   const gaps = plan.notes.filter((note) => note.level === "gap").map((note) => note.message).join("\n");
   const agreed = !gaps || accepted === gaps;
-  const executed = run && (busy || run.draft === draft) ? run : null;
-  const none = useMemo(() => ({}), []);
+  const executed = shown ? run.data : null;
+  const cards = useMemo(() => (executed ? started(executed) : drafted(valid)), [executed, valid]);
 
   const change = (values: Partial<Draft>) => {
     const next = { ...(draft ?? INITIAL), ...values };
 
     setDraft(next);
     setError("");
+
+    if (executed?.status !== "running") {
+      show("");
+    }
+
     localStorage.setItem(STORAGE, next.text);
     localStorage.setItem(SOURCE_STORAGE, JSON.stringify({ repository: next.repository, ref: next.ref }));
   };
@@ -140,18 +163,27 @@ export function WorkflowView() {
   };
 
   const submit = async () => {
-    const submitted = draft!;
-
     setBusy(true);
     setError("");
-    setRun({ draft: submitted, stages: plan.stages, states: {} });
 
     try {
-      await runWorkflow(plan.stages, (states, stamp) => setRun((previous) => previous && { ...previous, states, stamp }));
+      show(await runWorkflow(plan.stages));
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    setError("");
+
+    try {
+      await api.cancelWorkflow(cancelling);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setCancelling("");
     }
   };
 
@@ -167,11 +199,6 @@ export function WorkflowView() {
       />
 
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-        <p className="flex items-start gap-3 rounded-[6px] border border-status-warn/40 bg-status-warn/10 px-4 py-2.5 text-sm text-status-warn">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Keep this page open. If you leave, remaining stages won’t be submitted.
-        </p>
-
         {error && (
           <p role="alert" className="rounded-[6px] border border-status-bad/40 bg-status-bad/10 px-4 py-2.5 text-sm text-status-bad">
             {error}
@@ -190,7 +217,34 @@ export function WorkflowView() {
           />
         )}
 
-        <WorkflowPipeline stages={executed ? executed.stages : valid} states={executed?.states ?? none} stamp={executed?.stamp} outdated={!executed && !!problem} />
+        <WorkflowPipeline
+          title={
+            executed ? (
+              <>
+                <StatusIcon status={executed.status} /> <span className="font-mono">{executed.id}</span>
+              </>
+            ) : (
+              "Stages"
+            )
+          }
+          stages={cards}
+          outdated={!executed && !!problem}
+          aside={
+            executed && (
+              <>
+                {executed.status === "running" && (
+                  <Button variant="secondary" size="sm" onClick={() => setCancelling(executed.id)}>
+                    Cancel run
+                  </Button>
+                )}
+
+                <Button variant="ghost" size="sm" onClick={() => show("")}>
+                  Show the file
+                </Button>
+              </>
+            )
+          }
+        />
 
         {format !== "synapse" && !problem && <WorkflowNotes notes={plan.notes} sources={plan.sources} accepted={agreed} onAccept={(value) => setAccepted(value ? gaps : "")} />}
 
@@ -233,7 +287,19 @@ export function WorkflowView() {
             </p>
           )}
         </Panel>
+
+        <RecentWorkflows workflows={recent} shown={shown} onShow={show} />
       </div>
+
+      <ConfirmDialog
+        open={!!cancelling}
+        onClose={() => setCancelling("")}
+        onConfirm={cancel}
+        title="Cancel this run?"
+        description="Its running jobs are stopped and the remaining stages do not start."
+        confirmLabel="Cancel run"
+        danger
+      />
     </>
   );
 }

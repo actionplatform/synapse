@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { columns, layout } from "@/features/workflows/graph";
 import { check, describe } from "@/features/workflows/validate";
+import { runWorkflow } from "@/lib/jobs";
 
 const job = (needs = "") => `\n    ${needs ? `needs: ${needs}\n    ` : ""}steps:\n      - run: echo ok`;
 
@@ -50,6 +51,46 @@ test("reports the position of broken YAML", () => {
   const { problem } = check("jobs:\n  build:\n    steps: [\n");
 
   assert.ok(problem?.line);
+});
+
+test("reads the retries of a stage", () => {
+  const text = (retries: string) => `jobs:\n  a:\n    retries: ${retries}\n    steps:\n      - run: echo\n`;
+
+  assert.equal(check(text("2")).plan.stages[0][1].retries, 2);
+  assert.match(check(text("11")).problem!.message, /retries/);
+});
+
+test("sends the whole workflow in one request", async (context) => {
+  const sent: { path: string; body: any }[] = [];
+
+  Object.assign(globalThis, { localStorage: { getItem: () => "token" } });
+  context.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
+    sent.push({ path, body: JSON.parse(String(init.body)) });
+
+    return Response.json({ id: "wf-1" });
+  });
+
+  const { stages } = check(`jobs:\n  build:${job()}\n  test:\n    needs: build\n    image: node:22\n    shards: 2\n    retries: 1\n    steps:\n      - run: npm test\n`).plan;
+
+  assert.equal(await runWorkflow(stages), "wf-1");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, "/v1/workflows");
+  assert.deepEqual(sent[0].body.stages[1], {
+    name: "test",
+    needs: ["build"],
+    when: "success",
+    optional: false,
+    groups: [],
+    reports: false,
+    shards: 2,
+    command: "npm test",
+    runs_on: ["docker"],
+    image: "node:22",
+    env: {},
+    memory_mb: 0,
+    timeout_secs: 3600,
+    retries: 1,
+  });
 });
 
 test("rejects cycles, missing steps and bad shard counts", () => {

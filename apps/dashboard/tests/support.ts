@@ -46,6 +46,16 @@ export function execute(stage: Stage, env: Record<string, string> = {}, edit = (
   }
 }
 
+export function readReport(log: string, group: string) {
+  const outputs: Record<string, string> = {};
+
+  for (const [, name, value] of log.matchAll(/^::synapse-output::(\w+)::([A-Za-z0-9+/=]*)$/gm)) {
+    outputs[`SYNAPSE_OUTPUT_${group}_${name}`] = Buffer.from(value, "base64").toString("utf8").replaceAll("\\", "\x01");
+  }
+
+  return { outputs, skipped: /^::synapse-skipped::$/m.test(log) };
+}
+
 export async function run(text: string, options: Partial<Options> = {}, env: Record<string, string> = {}) {
   const { stages, notes, problem } = await plan(text, options);
 
