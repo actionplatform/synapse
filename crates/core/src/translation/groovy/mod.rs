@@ -4,7 +4,7 @@ mod statements;
 mod syntax;
 mod tokens;
 
-use crate::unsupported::Result;
+use crate::translation::unsupported::Result;
 use parser::Parser;
 use tokens::tokenize;
 

@@ -8,11 +8,11 @@ use super::types::{merged, Build, Doc, Outcome, Scope, Step};
 use super::uses::run_uses;
 use super::values::{evaluated, flag, known, results};
 use super::variables::{export_named, variables};
-use crate::expression::{evaluate, template, Contexts, Item, Lookup};
-use crate::json::Json;
-use crate::shell::{is_identifier, quote, size_of, variable, Dynamic, Value};
-use crate::text::{prefix, trim};
-use crate::unsupported::{refuse, unsupported, Result};
+use crate::translation::expression::{evaluate, template, Contexts, Item, Lookup};
+use crate::translation::json::Json;
+use crate::translation::shell::{is_identifier, quote, size_of, variable, Dynamic, Value};
+use crate::translation::text::{prefix, trim};
+use crate::translation::unsupported::{refuse, unsupported, Result};
 
 const STEP_WORK: usize = 512;
 

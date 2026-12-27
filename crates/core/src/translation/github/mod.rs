@@ -19,12 +19,12 @@ mod uses;
 mod values;
 mod variables;
 
-use crate::json::Json;
-use crate::plan::{Kind, Options, Plan, Translation, When};
-use crate::shell::Values;
-use crate::text::code_units;
-use crate::unsupported::{Failure, Result};
-use crate::yaml;
+use crate::translation::json::Json;
+use crate::translation::plan::{Kind, Options, Plan, Translation, When};
+use crate::translation::shell::Values;
+use crate::translation::text::code_units;
+use crate::translation::unsupported::{Failure, Result};
+use crate::translation::yaml;
 use jobs::run_jobs;
 use keys::{IGNORED_WORKFLOW_KEYS, WORKFLOW_KEYS};
 use parameters::parameters;

@@ -22,6 +22,8 @@ pub use plan::{plan, Rights, Step};
 pub use portable::{dirs, root, steps, PORTABLE};
 
 pub(crate) use placement::{yields, Agent, Load};
+#[cfg(test)]
+pub(crate) use trust::{spared, TRUSTED};
 pub(crate) use trust::{Trust, QUORUM};
 
 pub const NO_AGENT: Denied = (StatusCode::NOT_FOUND, "no such agent");

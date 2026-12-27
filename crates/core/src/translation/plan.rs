@@ -7,9 +7,9 @@ use serde::Serialize;
 pub use synapse_protocol::translation::{Kind, Level, Note, Parameter, Problem};
 pub use synapse_protocol::workflow::When;
 
-use crate::budget::Budget;
-use crate::text::is_word;
-use crate::unsupported::Failure;
+use crate::translation::budget::Budget;
+use crate::translation::text::is_word;
+use crate::translation::unsupported::Failure;
 
 pattern!(LINUX, r"(?m)(?:^|[;&|(]|", space!(), r")(?:sudo|apt|apt-get|dpkg|snap|systemctl|dnf|yum)", space!());
 pattern!(DOCKER, r"(?m)(?:^|[;&|(]|", space!(), r")(?:docker|docker-compose)", space!());

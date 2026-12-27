@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use crate::budget::Budget;
-use crate::json::{Json, Object};
-use crate::unsupported::{refuse, Failure, Result};
+use crate::translation::budget::Budget;
+use crate::translation::json::{Json, Object};
+use crate::translation::unsupported::{refuse, Failure, Result};
 
 const MAX_ROWS: usize = 65_536;
 const CELL_WORK: usize = 32;

@@ -11,11 +11,11 @@ use super::reusable::reusable;
 use super::translator::{check_keys, check_place, Translator};
 use super::types::{Doc, Flow, Group, Target};
 use super::values::{evaluated, key, known, leaves, many, record};
-use crate::expression::{Contexts, Item, Lookup};
-use crate::json::{Json, Object};
-use crate::matrix::matrices;
-use crate::shell::{size_of, variable};
-use crate::unsupported::{unsupported, Failure, Result};
+use crate::translation::expression::{Contexts, Item, Lookup};
+use crate::translation::json::{Json, Object};
+use crate::translation::matrix::matrices;
+use crate::translation::shell::{size_of, variable};
+use crate::translation::unsupported::{unsupported, Failure, Result};
 
 const MAX_JOBS: usize = 256;
 const JOB_WORK: usize = 1 << 14;

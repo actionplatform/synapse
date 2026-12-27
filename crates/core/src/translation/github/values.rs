@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
 use super::types::{Doc, Steps};
-use crate::budget::Budget;
-use crate::expression::{template, Contexts, Functions, Item, Lookup};
-use crate::json::Json;
-use crate::shell::{quote_all, words, Value};
-use crate::text::is_word;
-use crate::unsupported::{refuse, Result};
+use crate::translation::budget::Budget;
+use crate::translation::expression::{template, Contexts, Functions, Item, Lookup};
+use crate::translation::json::Json;
+use crate::translation::shell::{quote_all, words, Value};
+use crate::translation::text::is_word;
+use crate::translation::unsupported::{refuse, Result};
 
 const WORDS_SHARE: usize = 16;
 

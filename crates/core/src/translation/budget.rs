@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::unsupported::{refuse, Failure, Result};
+use crate::translation::unsupported::{refuse, Failure, Result};
 
 const MAX_WORK: usize = 1 << 26;
 const MAX_DEPTH: usize = 600;

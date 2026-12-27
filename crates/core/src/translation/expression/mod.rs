@@ -8,11 +8,11 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 
-use crate::budget::Budget;
-use crate::json::Json;
-use crate::shell::{size_of, Dynamic, Value, Values};
-use crate::text::same_name;
-use crate::unsupported::Result;
+use crate::translation::budget::Budget;
+use crate::translation::json::Json;
+use crate::translation::shell::{size_of, Dynamic, Value, Values};
+use crate::translation::text::same_name;
+use crate::translation::unsupported::Result;
 
 pub use evaluate::evaluate;
 pub use template::{template, unwrap};

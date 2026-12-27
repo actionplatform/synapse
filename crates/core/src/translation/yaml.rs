@@ -4,8 +4,8 @@ use std::mem::{discriminant, Discriminant};
 use indexmap::IndexSet;
 use saphyr_parser::{Event, Marker, Parser, ScalarStyle, Tag};
 
-use crate::json::{radix_number, Json, Object};
-use crate::unsupported::{Failure, Result};
+use crate::translation::json::{radix_number, Json, Object};
+use crate::translation::unsupported::{Failure, Result};
 
 const MAX_DEPTH: usize = 128;
 const MAX_ALIASES: usize = 100;

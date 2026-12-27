@@ -4,7 +4,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
-use crate::text::trim;
+use crate::translation::text::trim;
 
 pattern!(DECIMAL, r"^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?$");
 

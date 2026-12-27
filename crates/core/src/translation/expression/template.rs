@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use super::{evaluate, Contexts, Functions};
-use crate::shell::{concat, Value};
-use crate::unsupported::Result;
+use crate::translation::shell::{concat, Value};
+use crate::translation::unsupported::Result;
 
 const TEMPLATE_WORK: usize = 64;
 

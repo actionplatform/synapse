@@ -16,9 +16,9 @@ mod translator;
 mod types;
 mod values;
 
-use crate::groovy::parse_groovy;
-use crate::plan::{Options, Plan, Translation};
-use crate::unsupported::Result;
+use crate::translation::groovy::parse_groovy;
+use crate::translation::plan::{Options, Plan, Translation};
+use crate::translation::unsupported::Result;
 use pipeline::run_pipeline;
 use translator::Translator;
 

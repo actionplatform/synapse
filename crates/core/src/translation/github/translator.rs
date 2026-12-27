@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use indexmap::IndexSet;
 
 use super::types::{Doc, Source};
-use crate::budget::Budget;
-use crate::plan::{Entry, Names, Notes, Options, Stage, When};
-use crate::text::trim;
-use crate::unsupported::{Failure, Result};
+use crate::translation::budget::Budget;
+use crate::translation::plan::{Entry, Names, Notes, Options, Stage, When};
+use crate::translation::text::trim;
+use crate::translation::unsupported::{Failure, Result};
 
 pub const MAX_DEPTH: usize = 8;
 

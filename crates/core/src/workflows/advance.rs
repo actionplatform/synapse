@@ -40,7 +40,7 @@ impl Cluster {
         Some((State::Failed, reason))
     }
 
-    fn workflow_change(&self, id: &str) -> Option<Change> {
+    pub(crate) fn workflow_change(&self, id: &str) -> Option<Change> {
         self.workflows.get(id).map(|workflow| Change::Workflow {
             cluster: self.id.clone(),
             id: id.to_string(),
@@ -51,7 +51,7 @@ impl Cluster {
 }
 
 impl Store {
-    fn advance_all(&mut self) {
+    pub(crate) fn advance_all(&mut self) {
         let open: Vec<String> = self
             .clusters
             .iter()
@@ -78,7 +78,7 @@ impl Store {
         }
     }
 
-    fn advance_workflow(&mut self, id: &str, name: &str) {
+    pub(crate) fn advance_workflow(&mut self, id: &str, name: &str) {
         let Some(mut workflow) = self.get_mut(id).and_then(|cluster| cluster.workflows.remove(name)) else {
             return;
         };

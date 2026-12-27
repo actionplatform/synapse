@@ -5,12 +5,12 @@ use indexmap::IndexSet;
 use super::syntax::round;
 use super::translator::Translator;
 use super::types::{Context, Job, Workspace};
-use crate::builtins::git_url;
-use crate::plan::{tool_labels, Entry, Stage, When};
-use crate::script::{absolute, exportable};
-use crate::shell::{is_identifier, program, quote, size_of, Program};
-use crate::text::trim;
-use crate::unsupported::Result;
+use crate::translation::builtins::git_url;
+use crate::translation::plan::{tool_labels, Entry, Stage, When};
+use crate::translation::script::{absolute, exportable};
+use crate::translation::shell::{is_identifier, program, quote, size_of, Program};
+use crate::translation::text::trim;
+use crate::translation::unsupported::Result;
 
 const JOB_WORK: usize = 1 << 14;
 const NEED_WORK: usize = 64;

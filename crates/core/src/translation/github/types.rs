@@ -3,10 +3,10 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 
-use crate::expression::{Contexts, Functions, Lookup};
-use crate::json::{Json, Object};
-use crate::plan::When;
-use crate::shell::{quote, Value, Values};
+use crate::translation::expression::{Contexts, Functions, Lookup};
+use crate::translation::json::{Json, Object};
+use crate::translation::plan::When;
+use crate::translation::shell::{quote, Value, Values};
 
 pub type Doc = Rc<Object>;
 pub type Steps = Rc<RefCell<IndexMap<String, Outcome>>>;

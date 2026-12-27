@@ -1,10 +1,10 @@
 use super::types::{Build, Step};
 use super::values::{evaluated, known};
-use crate::expression::template;
-use crate::json::Json;
-use crate::script::{absolute, script_lines, CMD, PLAIN_BASH, POWERSHELL};
-use crate::shell::{concat, quote, Value};
-use crate::unsupported::{refuse, Result};
+use crate::translation::expression::template;
+use crate::translation::json::Json;
+use crate::translation::script::{absolute, script_lines, CMD, PLAIN_BASH, POWERSHELL};
+use crate::translation::shell::{concat, quote, Value};
+use crate::translation::unsupported::{refuse, Result};
 
 const STOP_ON_ERROR: &str = "$ErrorActionPreference = 'stop'\n";
 const EXIT_CODE: &str = "\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }";

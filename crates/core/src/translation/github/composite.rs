@@ -5,10 +5,10 @@ use super::translator::Translator;
 use super::types::{Build, Defaults, Doc, Outcome, Scope, Step, Steps};
 use super::uses::Action;
 use super::values::{record, results};
-use crate::expression::{template, Contexts, Lookup};
-use crate::json::Json;
-use crate::shell::{quote, Dynamic, Values};
-use crate::unsupported::Result;
+use crate::translation::expression::{template, Contexts, Lookup};
+use crate::translation::json::Json;
+use crate::translation::shell::{quote, Dynamic, Values};
+use crate::translation::unsupported::Result;
 
 pub fn run_composite(translator: &mut Translator, step: &Step, build: &mut Build, action: &Action, label: &str) -> Result<()> {
     let Action {
@@ -85,7 +85,7 @@ fn outputs(step: &Step, metadata: &Doc, contexts: Contexts) -> Lookup {
         .collect();
 
     Lookup::new(move |name| match outputs.get(&name.to_lowercase()) {
-        Some(crate::shell::Value::Json(Json::String(text))) => Ok(template(text, &contexts, functions)?.into()),
+        Some(crate::translation::shell::Value::Json(Json::String(text))) => Ok(template(text, &contexts, functions)?.into()),
         _ => Ok("".into()),
     })
 }

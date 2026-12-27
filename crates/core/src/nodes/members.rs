@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use http::StatusCode;
-use synapse_protocol::identity::{now, valid_device};
-use synapse_protocol::tools::{installable, InstallState, Tool, CATALOG};
+use synapse_protocol::identity::valid_device;
+use synapse_protocol::tools::{installable, Tool, CATALOG};
 use synapse_protocol::{incompatible, NodeInfo, NodeLabels, RegisterRequest, LEASE_SECS};
 
 use super::placement::{Agent, Rules, ONLINE};

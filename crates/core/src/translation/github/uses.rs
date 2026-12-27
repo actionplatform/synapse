@@ -8,12 +8,12 @@ use super::translator::{Translator, MAX_DEPTH};
 use super::types::{Build, Doc, Source, Step};
 use super::values::{arguments, evaluated, known, record};
 use super::variables::variables;
-use crate::builtins::{builtin, Job};
-use crate::expression::{Contexts, Lookup};
-use crate::json::{parse_number, Json};
-use crate::shell::{quote, Value, Values};
-use crate::text::is_word;
-use crate::unsupported::{refuse, Result};
+use crate::translation::builtins::{builtin, Job};
+use crate::translation::expression::{Contexts, Lookup};
+use crate::translation::json::{parse_number, Json};
+use crate::translation::shell::{quote, Value, Values};
+use crate::translation::text::is_word;
+use crate::translation::unsupported::{refuse, Result};
 
 pattern!(REMOTE, r"^([0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+)((?:/[^@]+)?)@([^\n\r\x{2028}\x{2029}]+)$");
 pattern!(NODE, r"^node([0-9]+)$");

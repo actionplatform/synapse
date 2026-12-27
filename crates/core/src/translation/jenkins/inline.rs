@@ -8,10 +8,10 @@ use super::steps::{run_steps, STEP_WORK};
 use super::syntax::calls;
 use super::translator::Translator;
 use super::types::{Context, Stage};
-use crate::expression::condition;
-use crate::groovy::Call;
-use crate::shell::quote;
-use crate::unsupported::{refuse, Result};
+use crate::translation::expression::condition;
+use crate::translation::groovy::Call;
+use crate::translation::shell::quote;
+use crate::translation::unsupported::{refuse, Result};
 
 const POST: [&str; 5] = ["always", "success", "failure", "unsuccessful", "cleanup"];
 

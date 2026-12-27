@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use regex::Captures;
 
-use crate::json::Json;
-use crate::text::{is_word, trim};
+use crate::translation::json::Json;
+use crate::translation::text::{is_word, trim};
 
 const PRELUDE: &str = include_str!("prelude.sh");
 const VALUE_WORK: usize = 64;

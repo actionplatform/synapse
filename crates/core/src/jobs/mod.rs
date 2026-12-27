@@ -20,6 +20,8 @@ pub use settled::settled;
 
 pub(crate) use history::{Jobs, DONE, FAILED};
 pub(crate) use live::Readers;
+#[cfg(test)]
+pub(crate) use task::{backoff, MAX_LOSSES};
 pub(crate) use task::{chance, file_size, Status, Task, Vote};
 
 pub const LOG_NAME: &str = "output.log";

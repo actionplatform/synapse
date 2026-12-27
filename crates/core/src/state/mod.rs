@@ -33,7 +33,7 @@ pub(crate) fn millis(time: SystemTime) -> u64 {
 pub struct Store {
     pub limits: Limits,
     journal: Journal,
-    clusters: HashMap<String, Cluster>,
+    pub(crate) clusters: HashMap<String, Cluster>,
 }
 
 impl Store {

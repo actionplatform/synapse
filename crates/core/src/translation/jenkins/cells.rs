@@ -4,10 +4,10 @@ use super::sections::stage_list;
 use super::syntax::{calls, needed};
 use super::translator::Translator;
 use super::types::{Sections, Stage};
-use crate::groovy::{literal, Call, Expression, Part, Statement};
-use crate::json::{Json, Object};
-use crate::matrix::matrices;
-use crate::unsupported::Result;
+use crate::translation::groovy::{literal, Call, Expression, Part, Statement};
+use crate::translation::json::{Json, Object};
+use crate::translation::matrix::matrices;
+use crate::translation::unsupported::Result;
 
 const CELL_WORK: usize = 256;
 const STATEMENT_WORK: usize = 32;

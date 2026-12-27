@@ -2,10 +2,10 @@ use super::inputs::settings;
 use super::translator::Translator;
 use super::types::{Build, Step};
 use super::uses::Action;
-use crate::expression::{condition, evaluate, unwrap};
-use crate::json::{number_text, Json};
-use crate::shell::quote;
-use crate::unsupported::Result;
+use crate::translation::expression::{condition, evaluate, unwrap};
+use crate::translation::json::{number_text, Json};
+use crate::translation::shell::quote;
+use crate::translation::unsupported::Result;
 
 pub fn run_javascript(translator: &mut Translator, step: &Step, build: &mut Build, action: &Action, version: f64) -> Result<()> {
     let Action {

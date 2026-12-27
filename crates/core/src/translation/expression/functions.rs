@@ -1,11 +1,11 @@
 use super::compare::same;
 use super::evaluate::known;
 use super::{flag, Functions};
-use crate::budget::Budget;
-use crate::json::Json;
-use crate::shell::{concat, quote, Dynamic, Value};
-use crate::text::prefix;
-use crate::unsupported::{refuse, Result};
+use crate::translation::budget::Budget;
+use crate::translation::json::Json;
+use crate::translation::shell::{concat, quote, Dynamic, Value};
+use crate::translation::text::prefix;
+use crate::translation::unsupported::{refuse, Result};
 
 pattern!(PIECE, r"\{\{|\}\}|\{[0-9]+\}");
 

@@ -4,11 +4,11 @@ use super::condition::NONE;
 use super::translator::Translator;
 use super::values::{arguments, evaluated, known, many, record};
 use super::variables::variables;
-use crate::expression::{template, Contexts};
-use crate::json::Json;
-use crate::script::container_image;
-use crate::shell::quote;
-use crate::unsupported::Result;
+use crate::translation::expression::{template, Contexts};
+use crate::translation::json::Json;
+use crate::translation::script::container_image;
+use crate::translation::shell::quote;
+use crate::translation::unsupported::Result;
 
 pub fn runner_labels(translator: &Translator, value: &Json, place: &str) -> IndexSet<String> {
     let names = match value {

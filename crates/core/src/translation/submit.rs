@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use synapse_protocol::translation::TranslationInfo;
 use synapse_protocol::workflow::NewStage;
 
-use crate::plan::{Entry, Options, Translation};
-use crate::{detect, synapse, translate_github, translate_jenkins, Format};
+use crate::translation::plan::{Entry, Options, Translation};
+use crate::translation::{detect, synapse, translate_github, translate_jenkins, Format};
 
 const CHUNK: usize = 16_000;
 pub(crate) const DEFAULT_TIMEOUT: u64 = 3600;

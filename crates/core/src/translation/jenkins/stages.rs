@@ -10,10 +10,10 @@ use super::sections::{children, owns_agent, stage_list};
 use super::steps::{run_steps, STEP_WORK};
 use super::translator::Translator;
 use super::types::{Context, Stage, Workspace};
-use crate::groovy::Call;
-use crate::plan::When;
-use crate::shell::{quote, Value};
-use crate::unsupported::{refuse, Result};
+use crate::translation::groovy::Call;
+use crate::translation::plan::When;
+use crate::translation::shell::{quote, Value};
+use crate::translation::unsupported::{refuse, Result};
 
 type Needs = Vec<String>;
 

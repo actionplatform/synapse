@@ -1,4 +1,4 @@
-use crate::shell::{is_identifier, Values};
+use crate::translation::shell::{is_identifier, Values};
 
 pub const CMD: &str = r#"sy_cmd "$RUNNER_TEMP/step""#;
 pub const POWERSHELL: &str = r#"sy_powershell "$RUNNER_TEMP/step.ps1""#;

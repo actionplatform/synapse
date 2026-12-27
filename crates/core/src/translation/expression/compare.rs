@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::json::Json;
+use crate::translation::json::Json;
 
 pub fn number(value: &Json) -> f64 {
     if value.is_primitive() {
@@ -27,7 +27,7 @@ pub fn compare(operator: &str, left: &Json, right: &Json) -> bool {
     }
 
     if let (Json::String(left), Json::String(right)) = (left, right) {
-        let order = crate::text::code_units(&left.to_lowercase(), &right.to_lowercase());
+        let order = crate::translation::text::code_units(&left.to_lowercase(), &right.to_lowercase());
 
         return match operator {
             "<" => order.is_lt(),

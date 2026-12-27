@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use super::syntax::{argument, calls};
 use super::types::{Sections, Stage};
-use crate::groovy::{literal, Call, Statement};
-use crate::unsupported::{Failure, Result};
+use crate::translation::groovy::{literal, Call, Statement};
+use crate::translation::unsupported::{Failure, Result};
 
 pub const PIPELINE: [&str; 9] =
     ["agent", "stages", "environment", "options", "parameters", "triggers", "tools", "post", "libraries"];

@@ -7,12 +7,12 @@ use super::translator::{Translator, MAX_DEPTH};
 use super::types::{Flow, Group, Source, Target};
 use super::values::{evaluated, record};
 use super::variables::variables;
-use crate::expression::{template, Lookup};
-use crate::json::Json;
-use crate::plan::When;
-use crate::shell::Values;
-use crate::unsupported::{refuse, Result};
-use crate::yaml;
+use crate::translation::expression::{template, Lookup};
+use crate::translation::json::Json;
+use crate::translation::plan::When;
+use crate::translation::shell::Values;
+use crate::translation::unsupported::{refuse, Result};
+use crate::translation::yaml;
 
 pattern!(REMOTE, r"^([0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+)/([^\n\r\x{2028}\x{2029}]+)@([^\n\r\x{2028}\x{2029}]+)$");
 

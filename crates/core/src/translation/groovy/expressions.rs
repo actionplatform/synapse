@@ -4,8 +4,8 @@ use super::parser::{Parser, MAX_DEPTH};
 use super::statements::is_scripted;
 use super::syntax::{Argument, Expression, Part};
 use super::tokens::Kind;
-use crate::json::{parse_number, Json};
-use crate::unsupported::Result;
+use crate::translation::json::{parse_number, Json};
+use crate::translation::unsupported::Result;
 
 const LEVELS: [&[&str]; 5] = [&["||"], &["&&"], &["==", "!=", "<", ">", "<=", ">="], &["+", "-"], &["*", "/", "%"]];
 

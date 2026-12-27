@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use super::syntax::{Call, Expression, Statement};
 use super::tokens::{Kind, Token};
-use crate::unsupported::{Failure, Result};
+use crate::translation::unsupported::{Failure, Result};
 
 pub const MAX_DEPTH: usize = 50;
 

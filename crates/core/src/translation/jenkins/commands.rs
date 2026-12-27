@@ -3,12 +3,12 @@ use super::syntax::{argument, join, named, needed};
 use super::translator::Translator;
 use super::types::Context;
 use super::values::{constant, resolve};
-use crate::groovy::{Call, Expression};
-use crate::json::Json;
-use crate::script::{exportable, script_lines, CMD, PLAIN_BASH, POWERSHELL};
-use crate::shell::Value;
-use crate::text::{is_space, trim};
-use crate::unsupported::{refuse, Result};
+use crate::translation::groovy::{Call, Expression};
+use crate::translation::json::Json;
+use crate::translation::script::{exportable, script_lines, CMD, PLAIN_BASH, POWERSHELL};
+use crate::translation::shell::Value;
+use crate::translation::text::{is_space, trim};
+use crate::translation::unsupported::{refuse, Result};
 
 pattern!(SHEBANG, "^", space!(), r"*#![^\n\r\x{2028}\x{2029}]*(?-u:\b)(bash|python3?|perl|ruby|node)(?-u:\b)");
 

@@ -1,9 +1,9 @@
 use super::translator::Translator;
 use super::types::{Doc, Source};
 use super::values::record;
-use crate::builtins::git_url;
-use crate::unsupported::{refuse, Failure, Result};
-use crate::yaml;
+use crate::translation::builtins::git_url;
+use crate::translation::unsupported::{refuse, Failure, Result};
+use crate::translation::yaml;
 
 pattern!(HOSTED, r"^https://github\.com/([0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+?)\.git$");
 

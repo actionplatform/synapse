@@ -2,9 +2,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::groovy::Call;
-use crate::plan::When;
-use crate::shell::Values;
+use crate::translation::groovy::Call;
+use crate::translation::plan::When;
+use crate::translation::shell::Values;
 
 #[derive(Clone, Default)]
 pub struct Agent {

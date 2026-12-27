@@ -4,11 +4,11 @@ use super::types::{merged, Build, Step};
 use super::uses::Action;
 use super::values::{arguments, known, many};
 use super::variables::variables;
-use crate::expression::template;
-use crate::json::Json;
-use crate::script::container_image;
-use crate::shell::{quote, Value, Values};
-use crate::unsupported::{refuse, Result};
+use crate::translation::expression::template;
+use crate::translation::json::Json;
+use crate::translation::script::container_image;
+use crate::translation::shell::{quote, Value, Values};
+use crate::translation::unsupported::{refuse, Result};
 
 const PASSED: [&str; 22] = [
     "CI",

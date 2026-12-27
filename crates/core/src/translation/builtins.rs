@@ -1,8 +1,8 @@
-use crate::json::Json;
-use crate::plan::Notes;
-use crate::shell::{quote, Value, Values};
-use crate::text::trim;
-use crate::unsupported::{refuse, Result};
+use crate::translation::json::Json;
+use crate::translation::plan::Notes;
+use crate::translation::shell::{quote, Value, Values};
+use crate::translation::text::trim;
+use crate::translation::unsupported::{refuse, Result};
 
 pattern!(REPOSITORY, r"^[0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+$");
 pattern!(PYTHON_FILE, r"(?:^|/)(?:\.python-version|pyproject\.toml)$");

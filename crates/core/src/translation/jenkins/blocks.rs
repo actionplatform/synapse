@@ -4,10 +4,10 @@ use super::syntax::{argument, join, named};
 use super::translator::Translator;
 use super::types::Context;
 use super::values::{constant, resolve_parts};
-use crate::groovy::{Call, Expression, Part};
-use crate::json::{number_text, parse_number};
-use crate::shell::{is_identifier, size_of};
-use crate::unsupported::{refuse, Result};
+use crate::translation::groovy::{Call, Expression, Part};
+use crate::translation::json::{number_text, parse_number};
+use crate::translation::shell::{is_identifier, size_of};
+use crate::translation::unsupported::{refuse, Result};
 
 pub fn in_directory(translator: &mut Translator, call: &Call, job: usize, context: &Context) -> Result<()> {
     let path = constant(translator, argument(&call.args, "path"), context, "the directory")?;

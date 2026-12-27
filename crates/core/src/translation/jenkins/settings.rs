@@ -4,10 +4,10 @@ use super::syntax::{argument, calls, minutes, named};
 use super::translator::Translator;
 use super::types::{Context, Sections};
 use super::values::constant;
-use crate::groovy::{literal, Call, Expression};
-use crate::json::{parse_number, Json};
-use crate::plan::{Kind, Parameter};
-use crate::unsupported::Result;
+use crate::translation::groovy::{literal, Call, Expression};
+use crate::translation::json::{parse_number, Json};
+use crate::translation::plan::{Kind, Parameter};
+use crate::translation::unsupported::Result;
 
 pub fn read_settings(translator: &mut Translator, sections: &Sections, context: &Context) -> Result<()> {
     for item in inside(sections, "options") {

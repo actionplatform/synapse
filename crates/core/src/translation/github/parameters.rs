@@ -1,7 +1,7 @@
 use super::types::Doc;
 use super::values::{many, record};
-use crate::json::Json;
-use crate::plan::{Kind, Parameter};
+use crate::translation::json::Json;
+use crate::translation::plan::{Kind, Parameter};
 
 pub fn parameters(doc: &Doc) -> Vec<Parameter> {
     let triggers = record(doc.get("on"));

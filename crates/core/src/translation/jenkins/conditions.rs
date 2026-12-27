@@ -4,10 +4,10 @@ use super::syntax::{argument, calls, named, needed};
 use super::translator::Translator;
 use super::types::Context;
 use super::values::{compare, constant, lookup_name, negate, resolve};
-use crate::expression::flag;
-use crate::groovy::{Call, Expression, Statement};
-use crate::shell::Value;
-use crate::unsupported::{refuse, Result};
+use crate::translation::expression::flag;
+use crate::translation::groovy::{Call, Expression, Statement};
+use crate::translation::shell::Value;
+use crate::translation::unsupported::{refuse, Result};
 
 pub fn stage_condition(translator: &mut Translator, section: Option<&Rc<Call>>, context: &Context) -> Result<Value> {
     match section {

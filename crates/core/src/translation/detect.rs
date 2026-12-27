@@ -1,7 +1,7 @@
 pub use synapse_protocol::translation::Format;
 
-use crate::json::{Json, Object};
-use crate::yaml;
+use crate::translation::json::{Json, Object};
+use crate::translation::yaml;
 
 macro_rules! line {
     () => {

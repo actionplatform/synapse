@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use crate::json::{number_text, Json};
-use crate::unsupported::{refuse, Result};
+use crate::translation::json::{number_text, Json};
+use crate::translation::unsupported::{refuse, Result};
 
 #[derive(Debug)]
 pub enum Part {

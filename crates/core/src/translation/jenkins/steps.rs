@@ -7,10 +7,10 @@ use super::syntax::{argument, minutes, named, needed, round};
 use super::translator::Translator;
 use super::types::Context;
 use super::values::{constant, resolve};
-use crate::groovy::{Branch, Call, Expression, Statement};
-use crate::json::{number_text, parse_number};
-use crate::shell::{quote, variable, Value};
-use crate::unsupported::{refuse, Result};
+use crate::translation::groovy::{Branch, Call, Expression, Statement};
+use crate::translation::json::{number_text, parse_number};
+use crate::translation::shell::{quote, variable, Value};
+use crate::translation::unsupported::{refuse, Result};
 
 pub const STEP_WORK: usize = 64;
 

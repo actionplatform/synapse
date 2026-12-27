@@ -4,10 +4,10 @@ use super::syntax::calls;
 use super::translator::Translator;
 use super::types::{Agent, Context};
 use super::values::constant;
-use crate::groovy::{literal, Call};
-use crate::script::container_image;
-use crate::text::trim;
-use crate::unsupported::{refuse, Result};
+use crate::translation::groovy::{literal, Call};
+use crate::translation::script::container_image;
+use crate::translation::text::trim;
+use crate::translation::unsupported::{refuse, Result};
 
 pattern!(GROUPED, r"^\(([^\n\r\x{2028}\x{2029}]*)\)$");
 

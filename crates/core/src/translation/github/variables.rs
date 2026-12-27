@@ -1,10 +1,10 @@
 use super::translator::Translator;
 use super::values::{evaluated, known, record};
-use crate::expression::{template, Contexts, Functions};
-use crate::json::Json;
-use crate::script::exportable;
-use crate::shell::{is_identifier, Values};
-use crate::unsupported::Result;
+use crate::translation::expression::{template, Contexts, Functions};
+use crate::translation::json::Json;
+use crate::translation::script::exportable;
+use crate::translation::shell::{is_identifier, Values};
+use crate::translation::unsupported::Result;
 
 const NAME_WORK: usize = 32;
 

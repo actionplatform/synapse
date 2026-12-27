@@ -124,7 +124,7 @@ impl Cluster {
     }
 
     /// Queues again the tasks that these agents run.
-    fn take_back(&mut self, agents: &[String], reason: &str, delay: Duration) {
+    pub(crate) fn take_back(&mut self, agents: &[String], reason: &str, delay: Duration) {
         let mut changed = Vec::new();
 
         for (id, task) in &mut self.tasks {

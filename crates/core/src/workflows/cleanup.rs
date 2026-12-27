@@ -7,7 +7,7 @@ use crate::state::{idle, Cluster};
 
 impl Cluster {
     /// The jobs whose files a stage that has not started will read.
-    fn awaited_jobs(&self) -> HashSet<String> {
+    pub(crate) fn awaited_jobs(&self) -> HashSet<String> {
         self.workflows
             .iter()
             .flat_map(|(id, workflow)| {

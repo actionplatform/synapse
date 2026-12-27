@@ -1,6 +1,6 @@
-use crate::json::{parse_number, Json};
-use crate::text::trim;
-use crate::unsupported::{refuse, Result};
+use crate::translation::json::{parse_number, Json};
+use crate::translation::text::trim;
+use crate::translation::unsupported::{refuse, Result};
 
 const MAX_TOKENS: usize = 1000;
 const MAX_DEPTH: usize = 50;

@@ -1,5 +1,5 @@
 use super::uses::Action;
-use crate::shell::{quote, Value};
+use crate::translation::shell::{quote, Value};
 
 pub fn settings(action: &Action) -> Vec<String> {
     let line = |(name, value): (&str, &Value)| {

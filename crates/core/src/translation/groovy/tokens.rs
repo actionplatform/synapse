@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use super::parser::{Parser, Size, MAX_DEPTH};
 use super::syntax::Part;
-use crate::text::is_space;
-use crate::unsupported::{Failure, Result};
+use crate::translation::text::is_space;
+use crate::translation::unsupported::{Failure, Result};
 
 const MAX_NAME: usize = 4096;
 const MAX_SIMPLE: usize = 200;

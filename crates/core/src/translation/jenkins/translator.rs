@@ -1,11 +1,11 @@
 use indexmap::{IndexMap, IndexSet};
 
 use super::types::Job;
-use crate::budget::Budget;
-use crate::json::Json;
-use crate::plan::{Names, Notes, Options, Parameter};
-use crate::shell::Values;
-use crate::unsupported::{unsupported, Failure, Result};
+use crate::translation::budget::Budget;
+use crate::translation::json::Json;
+use crate::translation::plan::{Names, Notes, Options, Parameter};
+use crate::translation::shell::Values;
+use crate::translation::unsupported::{unsupported, Failure, Result};
 
 pub struct Translator<'a> {
     pub budget: Budget,

@@ -6,11 +6,11 @@ use synapse_protocol::translation::Problem;
 use synapse_protocol::workflow::NewStage;
 use synapse_protocol::{cpu_millis, MAX_RETRIES, SHELLS};
 
-use crate::json::{Json, Object};
-use crate::submit::{labels, DEFAULT_TIMEOUT};
-use crate::text::trim;
-use crate::unsupported::Failure;
-use crate::yaml;
+use crate::translation::json::{Json, Object};
+use crate::translation::submit::{labels, DEFAULT_TIMEOUT};
+use crate::translation::text::trim;
+use crate::translation::unsupported::Failure;
+use crate::translation::yaml;
 
 pattern!(NAME, r"^[0-9A-Za-z_-]+$");
 pattern!(MEMORY, r"^([0-9]+)\s*([mMgG]?)$");

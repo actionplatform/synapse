@@ -2,12 +2,12 @@ use std::rc::Rc;
 
 use super::translator::Translator;
 use super::types::Context;
-use crate::expression::{condition, flag};
-use crate::groovy::{Argument, Expression, Part};
-use crate::json::Json;
-use crate::shell::{concat, quote, variable, Dynamic, Value};
-use crate::text::trim;
-use crate::unsupported::{refuse, Failure, Result};
+use crate::translation::expression::{condition, flag};
+use crate::translation::groovy::{Argument, Expression, Part};
+use crate::translation::json::Json;
+use crate::translation::shell::{concat, quote, variable, Dynamic, Value};
+use crate::translation::text::trim;
+use crate::translation::unsupported::{refuse, Failure, Result};
 
 const MAX_LISTS: usize = 500;
 

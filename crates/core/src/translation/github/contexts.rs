@@ -1,10 +1,10 @@
 use super::translator::Translator;
 use super::types::Source;
-use crate::expression::{Contexts, Item, Lookup};
-use crate::json::{Json, Object};
-use crate::plan::Notes;
-use crate::shell::{quote, variable, Dynamic, Value, Values};
-use crate::unsupported::{refuse, Result};
+use crate::translation::expression::{Contexts, Item, Lookup};
+use crate::translation::json::{Json, Object};
+use crate::translation::plan::Notes;
+use crate::translation::shell::{quote, variable, Dynamic, Value, Values};
+use crate::translation::unsupported::{refuse, Result};
 use indexmap::IndexSet;
 
 pattern!(REPOSITORY, r"^([0-9A-Za-z_.-]+)/([0-9A-Za-z_.-]+)$");

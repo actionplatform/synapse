@@ -3,7 +3,7 @@ use std::rc::Rc;
 use super::parser::{Parser, MAX_DEPTH};
 use super::syntax::{Argument, Branch, Call, Statement};
 use super::tokens::{Kind, Token};
-use crate::unsupported::{Failure, Result};
+use crate::translation::unsupported::{Failure, Result};
 
 const LAZY: [&str; 4] = ["script", "expression", "triggers", "libraries"];
 const WORDS: [&str; 9] = ["try", "for", "while", "switch", "throw", "new", "import", "class", "assert"];

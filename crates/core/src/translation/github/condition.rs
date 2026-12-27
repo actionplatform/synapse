@@ -1,8 +1,8 @@
-use crate::expression::{condition, evaluate, unwrap, Contexts, Functions};
-use crate::json::Json;
-use crate::plan::When;
-use crate::shell::{Dynamic, Value};
-use crate::unsupported::Result;
+use crate::translation::expression::{condition, evaluate, unwrap, Contexts, Functions};
+use crate::translation::json::Json;
+use crate::translation::plan::When;
+use crate::translation::shell::{Dynamic, Value};
+use crate::translation::unsupported::Result;
 
 pattern!(STATUS, r"(?-u:\b)(?i-u:always|success|failure|cancelled)", space!(), r"*\(");
 

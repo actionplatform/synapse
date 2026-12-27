@@ -9,12 +9,12 @@ use super::translator::Translator;
 use super::types::{Build, Defaults, Doc, Group, Scope, Source, Steps, Target};
 use super::values::{evaluated, flag, key, known, many, record, results, text};
 use super::variables::{export_named, variables};
-use crate::expression::{template, Contexts, Lookup};
-use crate::json::{Json, Object};
-use crate::plan::{tool_labels, Stage, When};
-use crate::script::container_image;
-use crate::shell::{is_identifier, program, quote, Dynamic, Program, Value, Values};
-use crate::unsupported::{refuse, Failure, Result};
+use crate::translation::expression::{template, Contexts, Lookup};
+use crate::translation::json::{Json, Object};
+use crate::translation::plan::{tool_labels, Stage, When};
+use crate::translation::script::container_image;
+use crate::translation::shell::{is_identifier, program, quote, Dynamic, Program, Value, Values};
+use crate::translation::unsupported::{refuse, Failure, Result};
 
 pattern!(REPOSITORY_NAME, r"^[0-9A-Za-z_.-]+/([0-9A-Za-z_.-]+)$");
 

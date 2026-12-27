@@ -10,10 +10,10 @@ use super::stages::{after_stages, arrange};
 use super::translator::Translator;
 use super::types::{Agent, Context, Workspace};
 use super::values::resolve;
-use crate::groovy::Statement;
-use crate::plan::Plan;
-use crate::text::{code_units, trim};
-use crate::unsupported::{refuse, Failure, Result};
+use crate::translation::groovy::Statement;
+use crate::translation::plan::Plan;
+use crate::translation::text::{code_units, trim};
+use crate::translation::unsupported::{refuse, Failure, Result};
 
 const ONLY_DECLARATIVE: &str = "only declarative pipelines are supported: a Jenkinsfile with pipeline { } at the top";
 

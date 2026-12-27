@@ -2,10 +2,10 @@ use super::compare::{compare, number};
 use super::functions::call;
 use super::parse::{parse, Node};
 use super::{condition, flag, Contexts, Functions, Item};
-use crate::json::Json;
-use crate::shell::{Dynamic, Value};
-use crate::text::same_name;
-use crate::unsupported::{refuse, Result};
+use crate::translation::json::Json;
+use crate::translation::shell::{Dynamic, Value};
+use crate::translation::text::same_name;
+use crate::translation::unsupported::{refuse, Result};
 
 const EXPRESSION_WORK: usize = 64;
 const FIELD_WORK: usize = 16;
