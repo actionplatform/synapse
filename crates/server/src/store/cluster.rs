@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -11,9 +11,10 @@ use super::trust::{Trust, QUORUM};
 use super::ITEM_BYTES;
 use crate::history::{millis, Jobs};
 use crate::journal::{Change, Journal};
-use crate::limits::{refused, Refused};
+use crate::limits::{refused, Denied, Refused};
 use crate::placement::{no_node, yields, Agent, Load, NO_CPU, NO_MEMORY, NO_PAIR};
 use crate::workflow::Workflow;
+use crate::{NO_AGENT, REPLACED};
 
 pub(super) struct Module {
     pub(super) bytes: Bytes,
@@ -28,6 +29,7 @@ pub struct Cluster {
     pub(super) next_agent: u64,
     pub tasks: BTreeMap<u64, Task>,
     pub agents: HashMap<String, Agent>,
+    pub(super) replaced: VecDeque<String>,
     pub(super) modules: HashMap<String, Module>,
     pub(super) trust: HashMap<(String, String), Trust>,
     pub(super) settles: Option<Instant>,
@@ -162,6 +164,15 @@ impl Cluster {
 
     pub fn owns(&self, key: Option<&str>, agent_id: &str) -> bool {
         self.agents.get(agent_id).is_some_and(|agent| key == Some(agent.key.as_str()))
+    }
+
+    /// Why an agent id is not known.
+    pub fn missing(&self, agent_id: &str) -> Denied {
+        if self.replaced.iter().any(|replaced| replaced == agent_id) {
+            REPLACED
+        } else {
+            NO_AGENT
+        }
     }
 
     pub fn leased_to(&self, task: &Task, key: &str) -> bool {

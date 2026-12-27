@@ -29,11 +29,13 @@ pub async fn next_task(State(app): State<App>, Extension(caller): Extension<Call
     let notify = {
         let mut store = app.lock();
 
-        let cluster = store.get_mut(&caller.cluster).filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
-
-        let Some(cluster) = cluster else {
+        let Some(cluster) = store.get_mut(&caller.cluster) else {
             return NO_AGENT.into_response();
         };
+
+        if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
+            return cluster.missing(&query.agent_id).into_response();
+        }
 
         if let Some(agent) = cluster.agents.get_mut(&query.agent_id) {
             agent.paused = false;
@@ -50,11 +52,13 @@ pub async fn next_task(State(app): State<App>, Extension(caller): Extension<Call
         let assignment = {
             let mut store = app.lock();
 
-            let cluster = store.get_mut(&caller.cluster).filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
-
-            let Some(cluster) = cluster else {
+            let Some(cluster) = store.get_mut(&caller.cluster) else {
                 return NO_AGENT.into_response();
             };
+
+            if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
+                return cluster.missing(&query.agent_id).into_response();
+            }
 
             if cluster.agents.get(&query.agent_id).is_some_and(|agent| agent.paused) {
                 return StatusCode::NO_CONTENT.into_response();

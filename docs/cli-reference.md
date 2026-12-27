@@ -88,6 +88,7 @@ synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --
 | `--token` | required | Join token, used to register. Given an admin token, the agent derives the join token and sends only that |
 | `--name` | hostname | Name shown in the node list |
 | `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
+| `--device` | identifier of the machine | Name of this device. Agents with the same one are one node, and the last to join stays |
 | `--label` | none | Extra label for `runs-on`, repeatable |
 | `--taint` | none | Refuse the jobs that do not [tolerate](workflows.md#nodes-that-refuse-jobs) this name, repeatable. `on-battery` counts only while the machine is not plugged in |
 | `--concurrency` | CPU count | Number of tasks to run in parallel |

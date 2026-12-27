@@ -6,12 +6,14 @@ use std::fs;
 use std::io::Write;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
+use synapse_agent::Control;
 use synapse_protocol::identity::{create_nonce, safe_name};
 use synapse_protocol::{
     cpu_millis, Client, JobInfo, LimitsSpec, NewTask, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
@@ -244,6 +246,11 @@ enum Command {
 
         #[arg(long)]
         key_file: Option<PathBuf>,
+
+        /// Name of this device. Two agents of one device are one node, and the last to join stays. The default is the
+        /// identifier the system gave to the machine
+        #[arg(long)]
+        device: Option<String>,
     },
     Workflow {
         #[command(flatten)]
@@ -384,6 +391,16 @@ fn storage(database_url: Option<String>, state: Option<PathBuf>, home: Option<&P
     }
 }
 
+fn control(device: Option<String>) -> Arc<Control> {
+    let control = Arc::new(Control::default());
+
+    if let Some(device) = device {
+        control.set_device(device);
+    }
+
+    control
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Server {
@@ -441,6 +458,7 @@ fn main() -> Result<()> {
             labels,
             taints,
             key_file,
+            device,
         } => synapse_agent::run(synapse_agent::Config {
             server: connection.server,
             token: connection.token,
@@ -452,7 +470,7 @@ fn main() -> Result<()> {
             taints,
             key_file,
             work_dir: None,
-            control: Default::default(),
+            control: control(device),
         }),
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;

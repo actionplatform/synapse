@@ -25,7 +25,7 @@ fn join(store: &mut Store, key: &str) -> String {
         ..RegisterRequest::default()
     };
 
-    store.register("c", key, request, false).unwrap()
+    store.register("c", key, request, false).unwrap().0
 }
 
 fn queue(store: &mut Store, command: Option<&str>) -> u64 {
@@ -212,6 +212,47 @@ fn a_lost_node_does_not_use_the_retries_of_a_command() {
     assert!(task(&mut store, id).quarantined);
     assert!(store.get_mut("c").unwrap().free(id));
     assert_eq!((task(&mut store, id).max_attempts, task(&mut store, id).losses), (5, 0));
+}
+
+#[test]
+fn a_node_that_joins_again_replaces_itself() {
+    let mut store = store();
+    let old = join(&mut store, NODE);
+    let id = queue(&mut store, Some("true"));
+
+    claim(&mut store, &old).unwrap();
+
+    let cluster = store.get_mut("c").unwrap();
+    let agent = cluster.agents.get_mut(&old).unwrap();
+
+    agent.completed = 7;
+    agent.request.device = Some("device".into());
+    cluster.drain(NODE, true);
+
+    let request = RegisterRequest {
+        name: "renamed".into(),
+        device: Some("device".into()),
+        ..RegisterRequest::default()
+    };
+    let (new, drained) = store.register("c", "new key", request, false).unwrap();
+    let cluster = store.get("c").unwrap();
+
+    assert!(drained);
+    assert_eq!(cluster.agents.keys().collect::<Vec<_>>(), [&new]);
+    assert_eq!((cluster.agents[&new].completed, cluster.agents[&new].drained), (7, true));
+    assert_eq!((cluster.missing(&old).0, cluster.missing("a-99").0), (StatusCode::CONFLICT, StatusCode::NOT_FOUND));
+    assert!(matches!(task(&mut store, id).status, Status::Pending));
+}
+
+#[test]
+fn a_full_cluster_takes_a_node_back() {
+    let mut store = store();
+
+    store.limits.cluster_nodes = 1;
+    join(&mut store, NODE);
+    join(&mut store, NODE);
+
+    assert_eq!(store.register("c", "other", RegisterRequest::default(), false).unwrap_err().0, StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[test]

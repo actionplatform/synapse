@@ -125,6 +125,7 @@ class ServerTest(unittest.TestCase):
             "--label", name,
             "--concurrency", "2",
             "--key-file", os.path.join(cls.directory.name, f"{name}.key"),
+            "--device", name,
         )
         until(lambda: any(node["name"] == name for node in cls.client().nodes()))
 

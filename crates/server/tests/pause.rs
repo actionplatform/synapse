@@ -53,7 +53,8 @@ fn an_agent_tells_when_it_is_paused_and_when_it_works_again() {
 
     control.stop();
     running.join().unwrap().unwrap();
-    until(&owner, "online");
+
+    assert!(owner.nodes().unwrap().is_empty());
 
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -143,7 +144,9 @@ fn a_stopped_agent_leaves_no_command_behind() {
 
     running.join().unwrap().unwrap();
 
-    assert_eq!(owner.task(task).unwrap().task.outcome.as_deref(), Some("Stopped"));
+    let info = owner.task(task).unwrap().task;
+
+    assert_eq!((info.status.as_str(), info.outcome.as_deref()), ("pending", Some("the node left")));
 
     std::fs::remove_dir_all(dir).unwrap();
 }

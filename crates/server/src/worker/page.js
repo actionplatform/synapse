@@ -68,6 +68,8 @@ function onEvent(event) {
       $("error").textContent =
         event.error.status === 426
           ? "This page and the server are of different versions. Reload the page."
+          : event.error.status === 409
+          ? "Another tab of this browser joined the cluster, so this one stopped."
           : "The server refused this browser. Check the join token and the clock of this device. A revoked browser cannot come back.";
       break;
     case "started":

@@ -83,6 +83,15 @@ pub fn message(request: &Request) -> String {
     format!("synapse request v2\n{host}\n{cluster}\n{method}\n{target}\n{time}\n{nonce}\n{}", hex::encode(Sha256::digest(body)))
 }
 
+/// Names a machine for one cluster, so the identifier of the machine is not sent and two clusters cannot compare theirs.
+pub fn device(cluster: &str, machine: &str) -> String {
+    hex::encode(Sha256::digest(format!("synapse device v1\n{cluster}\n{machine}")))
+}
+
+pub fn valid_device(device: &str) -> bool {
+    device.len() == 64 && device.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 pub fn create_nonce() -> String {
     let mut bytes = [0u8; 16];
     OsRng.fill_bytes(&mut bytes);

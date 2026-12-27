@@ -29,7 +29,6 @@ pub use task::{file_size, Status, Task};
 pub const LOG_NAME: &str = "output.log";
 
 const ITEM_BYTES: u64 = 1024;
-const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
 /// A paused phone sleeps, and reports about every 15 minutes.
 pub const FORGET_PAUSED: Duration = Duration::from_secs(3600);
@@ -103,24 +102,12 @@ impl Store {
         }
     }
 
-    pub fn register(&mut self, id: &str, key: &str, request: RegisterRequest, drained: bool) -> Result<String, Denied> {
-        if let Some(cluster) = self.get_mut(id) {
-            let stale: Vec<String> = cluster
-                .agents
-                .iter()
-                .filter(|(agent_id, agent)| {
-                    agent.key == key
-                        && agent.request.name == request.name
-                        && agent.last_seen.elapsed().as_secs() >= REPLACE_SECS
-                        && cluster.running(agent_id) == 0
-                })
-                .map(|(agent_id, _)| agent_id.clone())
-                .collect();
-
-            for agent_id in stale {
-                cluster.agents.remove(&agent_id);
-            }
-        }
+    /// Adds a node, in the place of the one its key or its device already has. Answers whether it is drained.
+    pub fn register(&mut self, id: &str, key: &str, request: RegisterRequest, drained: bool) -> Result<(String, bool), Denied> {
+        let delay = self.limits.retry_delay;
+        let old = self.get_mut(id).map_or_else(Vec::new, |cluster| cluster.replace(key, request.device.as_deref(), delay));
+        let completed = old.iter().map(|agent| agent.completed).sum();
+        let drained = drained || old.iter().any(|agent| agent.drained);
 
         if self.get(id).map_or(0, |cluster| cluster.agents.len()) >= self.limits.cluster_nodes {
             return Err((StatusCode::TOO_MANY_REQUESTS, "this cluster has reached its node limit"));
@@ -141,14 +128,14 @@ impl Store {
                 request,
                 key: key.to_string(),
                 last_seen: Instant::now(),
-                completed: 0,
+                completed,
                 meter: Meter::default(),
                 drained,
                 paused: false,
             },
         );
 
-        Ok(agent_id)
+        Ok((agent_id, drained))
     }
 
     pub fn put_module(&mut self, id: &str, sha: &str, bytes: Bytes) -> Result<(), Denied> {
