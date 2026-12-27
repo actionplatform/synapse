@@ -2,6 +2,7 @@ mod control;
 mod files;
 mod follow;
 mod shell;
+mod usage;
 
 use std::collections::HashMap;
 use std::fs;
@@ -167,7 +168,12 @@ pub fn run(config: Config) -> Result<()> {
 
     agent.register();
 
-    let workers: Vec<_> = (0..slots(config.concurrency))
+    let slots = slots(config.concurrency);
+    let reporter = agent.clone();
+
+    thread::spawn(move || reporter.report_usage(slots));
+
+    let workers: Vec<_> = (0..slots)
         .map(|_| {
             let agent = agent.clone();
             thread::spawn(move || agent.work())
