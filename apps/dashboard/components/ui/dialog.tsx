@@ -169,9 +169,20 @@ export function ConfirmDialog({
 }) {
   const formId = useId();
   const [fired, setFired] = useState(false);
+  const [wasPending, setWasPending] = useState(!!pending);
+
+  if (wasPending !== !!pending) {
+    setWasPending(!!pending);
+
+    if (!pending) {
+      setFired(false);
+    }
+  }
+
   useEffect(() => {
     if (!open) setFired(false);
   }, [open]);
+
   const busy = !!pending || fired;
   const blocked = busy || !!disabled;
 
