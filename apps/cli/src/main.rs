@@ -116,6 +116,41 @@ impl From<ServerLimits> for Limits {
     }
 }
 
+#[derive(Args)]
+struct SubmitArgs {
+    #[command(flatten)]
+    connection: Connection,
+
+    #[arg(long)]
+    module: PathBuf,
+
+    #[arg(long)]
+    input: PathBuf,
+
+    #[arg(long)]
+    out: PathBuf,
+
+    #[arg(long, default_value_t = 4)]
+    batch: usize,
+
+    #[arg(long, default_value = "image-resize /in /out 256")]
+    args: String,
+
+    #[arg(long, default_value_t = 512)]
+    memory_mb: u64,
+
+    /// Run each task on more nodes until two return the same result
+    #[arg(long)]
+    validate: bool,
+
+    /// Attempts of each task after the first one. The default is 2
+    #[arg(long, value_parser = retries())]
+    retries: Option<u32>,
+
+    #[arg(long, default_value_t = 300)]
+    timeout_secs: u64,
+}
+
 #[derive(Subcommand)]
 enum Command {
     Server {
@@ -323,39 +358,7 @@ enum Command {
         #[arg(long, default_value_t = 1200)]
         height: u32,
     },
-    Submit {
-        #[command(flatten)]
-        connection: Connection,
-
-        #[arg(long)]
-        module: PathBuf,
-
-        #[arg(long)]
-        input: PathBuf,
-
-        #[arg(long)]
-        out: PathBuf,
-
-        #[arg(long, default_value_t = 4)]
-        batch: usize,
-
-        #[arg(long, default_value = "image-resize /in /out 256")]
-        args: String,
-
-        #[arg(long, default_value_t = 512)]
-        memory_mb: u64,
-
-        /// Run each task on more nodes until two return the same result
-        #[arg(long)]
-        validate: bool,
-
-        /// Attempts of each task after the first one. The default is 2
-        #[arg(long, value_parser = retries())]
-        retries: Option<u32>,
-
-        #[arg(long, default_value_t = 300)]
-        timeout_secs: u64,
-    },
+    Submit(SubmitArgs),
 }
 
 fn retries() -> clap::builder::RangedI64ValueParser<u32> {
@@ -526,29 +529,7 @@ fn main() -> Result<()> {
             width,
             height,
         } => gen_images(&out, count, width, height),
-        Command::Submit {
-            connection,
-            module,
-            input,
-            out,
-            batch,
-            args,
-            memory_mb,
-            validate,
-            retries,
-            timeout_secs,
-        } => submit(
-            &connection,
-            &module,
-            &input,
-            &out,
-            batch,
-            &args,
-            memory_mb,
-            validate,
-            retries,
-            timeout_secs,
-        ),
+        Command::Submit(options) => submit(&options),
     }
 }
 
@@ -709,7 +690,6 @@ fn settled(job: &JobInfo, sent: usize) -> Result<bool> {
     Ok(job.done + job.failed == sent)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     let client = Client::new(&connection.server, &connection.token)?;
     let runs_on = &task.runs_on;
@@ -765,18 +745,16 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     Ok(())
 }
 
-fn submit(
-    connection: &Connection,
-    module: &Path,
-    input: &Path,
-    out: &Path,
-    batch: usize,
-    args: &str,
-    memory_mb: u64,
-    validate: bool,
-    retries: Option<u32>,
-    timeout_secs: u64,
-) -> Result<()> {
+fn submit(options: &SubmitArgs) -> Result<()> {
+    let SubmitArgs {
+        connection,
+        input,
+        out,
+        batch,
+        ..
+    } = options;
+    let batch = *batch;
+
     if batch == 0 {
         bail!("--batch must be positive");
     }
@@ -798,9 +776,9 @@ fn submit(
 
     let sent = files.len().div_ceil(batch);
     let started = Instant::now();
-    let sha = client.put_module(fs::read(module)?)?.sha;
+    let sha = client.put_module(fs::read(&options.module)?)?.sha;
     let job_id = job_name("job")?;
-    let args: Vec<String> = args.split_whitespace().map(String::from).collect();
+    let args: Vec<String> = options.args.split_whitespace().map(String::from).collect();
 
     for chunk in files.chunks(batch) {
         let names: Vec<String> = chunk
@@ -818,12 +796,12 @@ fn submit(
             module_sha: sha.clone(),
             args: args.clone(),
             input_names: names.clone(),
-            validate,
-            retries,
+            validate: options.validate,
+            retries: options.retries,
             limits: LimitsSpec {
-                memory_mb,
+                memory_mb: options.memory_mb,
                 fuel: u64::MAX / 2,
-                timeout_secs,
+                timeout_secs: options.timeout_secs,
             },
             ..NewTask::default()
         })?;
