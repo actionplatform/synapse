@@ -74,6 +74,7 @@ pub(super) fn spec_size(spec: &NewTask, sent: u64) -> u64 {
         + spec.runs_on.len()
         + spec.avoid.len()
         + spec.tolerates.len()
+        + spec.artifacts.len()
         + 2 * spec.env.len();
 
     sent + TEXT_BYTES * texts as u64

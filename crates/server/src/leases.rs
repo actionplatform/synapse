@@ -6,13 +6,13 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
+use synapse_protocol::project::safe_path;
 use synapse_protocol::{Completion, LEASE_SECS};
 
 use crate::auth::Caller;
 use crate::digest::digest;
 use crate::limits::Denied;
 use crate::store::{file_size, Status, Task, LOG_NAME};
-use crate::tasks::good_name;
 use crate::{App, NOT_LEASED, NOT_YOURS, NO_AGENT, NO_TASK};
 
 const MAX_OUTCOME: usize = 4096;
@@ -145,7 +145,7 @@ pub async fn put_output(
     Query(query): Query<OutputQuery>,
     body: Bytes,
 ) -> Result<StatusCode, Denied> {
-    if !good_name(&name) {
+    if !safe_path(&name) {
         return Err((StatusCode::BAD_REQUEST, "bad output name"));
     }
 
