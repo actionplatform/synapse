@@ -30,7 +30,7 @@ export function TextField({ label, value, onChange, unit, error, placeholder, nu
       <span className="relative block">
         <Input
           type="text"
-          inputMode={numeric ? "numeric" : undefined}
+          inputMode={numeric ? "decimal" : undefined}
           value={value}
           placeholder={placeholder}
           aria-invalid={!!error || undefined}

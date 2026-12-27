@@ -10,6 +10,7 @@ export interface Command {
   memoryMb: number;
   timeoutSecs: number;
   retries?: number;
+  cpus?: number;
 }
 
 export interface Module {
@@ -35,6 +36,9 @@ export interface Stage extends Command {
 const FUEL = 2 ** 62;
 
 export const MAX_RETRIES = 10;
+export const MAX_CPUS = 4096;
+
+const millis = (cpus: number) => Math.round(cpus * 1000);
 
 const labels = (command: Command & { shell?: string }) => [
   ...new Set([...command.runsOn, ...(command.image ? ["docker"] : []), ...(command.shell === "cmd" ? ["windows"] : [])]),
@@ -52,11 +56,16 @@ function assertRunnable(nodes: Node[], command: Command, name: string) {
       node.shell &&
       online(node) &&
       node.memory_mb >= command.memoryMb &&
+      node.cpus >= (command.cpus ?? 0) &&
       labels(command).every((label) => node.labels.includes(label)),
   );
 
   if (!fits) {
-    const wanted = [...labels(command), ...(command.memoryMb ? [`${command.memoryMb} MB of memory`] : [])];
+    const wanted = [
+      ...labels(command),
+      ...(command.memoryMb ? [`${command.memoryMb} MB of memory`] : []),
+      ...(command.cpus ? [`${command.cpus} CPUs`] : []),
+    ];
 
     throw new Error(`${name}: no online agent with --allow-shell ${wanted.length ? `has ${wanted.join(", ")}` : "is connected"}`);
   }
@@ -94,6 +103,7 @@ async function queue(jobId: string, command: Command) {
       runs_on: labels(command),
       image: command.image || null,
       ...(command.retries ? { retries: command.retries } : {}),
+      ...(command.cpus ? { cpu_millis: millis(command.cpus) } : {}),
       env: { SYNAPSE_SHARD: String(shard), SYNAPSE_SHARDS: String(command.shards) },
     });
 
@@ -152,7 +162,7 @@ function megabytes(value: unknown) {
   return Number(match[1]) * (match[2].toLowerCase() === "g" ? 1024 : 1);
 }
 
-const JOB_KEYS = ["steps", "needs", "runs-on", "image", "shell", "memory", "shards", "timeout-secs", "retries"];
+const JOB_KEYS = ["steps", "needs", "runs-on", "image", "shell", "memory", "cpu", "shards", "timeout-secs", "retries"];
 
 export function parseWorkflow(text: string) {
   const jobs: Record<string, any> = parse(text)?.jobs ?? {};
@@ -196,6 +206,7 @@ export function parseWorkflow(text: string) {
     const unknown = needs.find((need) => !names.includes(need));
     const shards = Number(job.shards ?? 1);
     const retries = Number(job.retries ?? 0);
+    const cpus = Number(job.cpu ?? 0);
 
     if (unknown) {
       throw new Error(`Stage "${name}" depends on unknown stage "${unknown}".`);
@@ -209,6 +220,10 @@ export function parseWorkflow(text: string) {
       throw new Error(`Stage "${name}" has invalid retries, use 0 to ${MAX_RETRIES}.`);
     }
 
+    if (!(cpus >= 0 && cpus <= MAX_CPUS)) {
+      throw new Error(`Stage "${name}" has an invalid cpu, use a number such as 0.5 or 2.`);
+    }
+
     stages.set(name, {
       command,
       needs,
@@ -219,6 +234,7 @@ export function parseWorkflow(text: string) {
       memoryMb: megabytes(job.memory),
       timeoutSecs: Number(job["timeout-secs"] ?? 3600),
       retries,
+      cpus,
     });
   }
 
@@ -258,6 +274,7 @@ function toStage([name, stage]: [string, Stage]): NewStage {
     memory_mb: stage.memoryMb,
     timeout_secs: stage.timeoutSecs,
     ...(stage.retries ? { retries: stage.retries } : {}),
+    ...(stage.cpus ? { cpu_millis: millis(stage.cpus) } : {}),
   };
 }
 

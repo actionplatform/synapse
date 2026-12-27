@@ -60,6 +60,13 @@ test("reads the retries of a stage", () => {
   assert.match(check(text("11")).problem!.message, /retries/);
 });
 
+test("reads the CPUs of a stage", () => {
+  const text = (cpu: string) => `jobs:\n  a:\n    cpu: ${cpu}\n    steps:\n      - run: echo\n`;
+
+  assert.equal(check(text("1.5")).plan.stages[0][1].cpus, 1.5);
+  assert.match(check(text("lots")).problem!.message, /invalid cpu/);
+});
+
 test("sends the whole workflow in one request", async (context) => {
   const sent: { path: string; body: any }[] = [];
 
@@ -70,7 +77,7 @@ test("sends the whole workflow in one request", async (context) => {
     return Response.json({ id: "wf-1" });
   });
 
-  const { stages } = check(`jobs:\n  build:${job()}\n  test:\n    needs: build\n    image: node:22\n    shards: 2\n    retries: 1\n    steps:\n      - run: npm test\n`).plan;
+  const { stages } = check(`jobs:\n  build:${job()}\n  test:\n    needs: build\n    image: node:22\n    shards: 2\n    retries: 1\n    cpu: 0.5\n    steps:\n      - run: npm test\n`).plan;
 
   assert.equal(await runWorkflow(stages), "wf-1");
   assert.equal(sent.length, 1);
@@ -90,6 +97,7 @@ test("sends the whole workflow in one request", async (context) => {
     memory_mb: 0,
     timeout_secs: 3600,
     retries: 1,
+    cpu_millis: 500,
   });
 });
 

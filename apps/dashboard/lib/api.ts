@@ -101,6 +101,7 @@ export interface NewTask {
   shell?: string;
   env?: Record<string, string>;
   retries?: number;
+  cpu_millis?: number;
 }
 
 export interface NewStage {
@@ -121,6 +122,7 @@ export interface NewStage {
   memory_mb: number;
   timeout_secs: number;
   retries?: number;
+  cpu_millis?: number;
 }
 
 export type StageState = "waiting" | "queued" | "running" | "done" | "failed" | "skipped" | "cancelled";
