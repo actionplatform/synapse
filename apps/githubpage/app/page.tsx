@@ -131,7 +131,7 @@ export default async function Home() {
     label,
     panel: (
       <Mock label={`${label} page of the Synapse web dashboard`} caption={SAMPLE}>
-        <Window title={`${label} · synapse`}>{mock}</Window>
+        <Window title={`${label} · synapse`} clip>{mock}</Window>
       </Mock>
     ),
   }));
@@ -178,10 +178,10 @@ export default async function Home() {
           <Heading eyebrow="Desktop app · in review, not released yet" title="A server or a worker, without a terminal">Choose to run a server or join a cluster. The desktop app runs WebAssembly tasks only, and its server keeps jobs in memory while the app is open.</Heading>
           <div className="mt-10 grid grid-cols-1 items-start gap-8 xl:grid-cols-2">
             <Mock label="Desktop app first screen: run a server or join a cluster" caption="Illustration of the first screen.">
-              <Window title="Synapse"><DesktopSetupMock /></Window>
+              <Window title="Synapse" clip><DesktopSetupMock /></Window>
             </Mock>
             <Mock label="Desktop app running a server" caption={SAMPLE}>
-              <Window title="Synapse"><DesktopServerMock /></Window>
+              <Window title="Synapse" clip><DesktopServerMock /></Window>
             </Mock>
           </div>
         </Section>
@@ -193,8 +193,10 @@ export default async function Home() {
               <p className="mt-4 max-w-[62ch] text-secondary">It is built from source for now, tested on an emulator and not yet on physical phones.</p>
               <Link href="/docs/android/" className={cn(button({ variant: "outline", size: "xl" }), "mt-8")}>Android guide</Link>
             </div>
-            <Mock label="Android app of Synapse, with its status and working rules" caption={SAMPLE}>
-              <AndroidMock />
+            <Mock label="Android app of Synapse, with its status and working rules" caption={SAMPLE} className="text-center">
+              <div className="text-left">
+                <AndroidMock />
+              </div>
             </Mock>
           </div>
         </Section>
