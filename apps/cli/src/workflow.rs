@@ -7,7 +7,7 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::Deserialize;
 use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo};
-use synapse_protocol::{Client, Rejected, TaskInfo, MAX_RETRIES, SHELLS};
+use synapse_protocol::{cpu_millis, Client, Rejected, TaskInfo, MAX_RETRIES, SHELLS};
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +27,8 @@ struct Job {
     image: Option<String>,
     shell: Option<String>,
     memory: Option<String>,
+    #[serde(default)]
+    cpu: f64,
     #[serde(default = "default_shards")]
     shards: u32,
     #[serde(default)]
@@ -130,6 +132,7 @@ fn parse(text: &str) -> Result<Workflow> {
         }
 
         job.memory_mb()?;
+        cpu_millis(job.cpu).with_context(|| format!("job {name}"))?;
 
         if let Some(shell) = &job.shell {
             if !SHELLS.contains(&shell.as_str()) {
@@ -191,6 +194,7 @@ fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
                 image: job.image.clone(),
                 shell: job.shell.clone(),
                 memory_mb: job.memory_mb()?,
+                cpu_millis: cpu_millis(job.cpu)?,
                 timeout_secs: job.timeout_secs,
                 retries: (job.retries > 0).then_some(job.retries),
                 ..NewStage::default()
@@ -363,6 +367,15 @@ mod tests {
 
         assert_eq!(workflow.jobs["a"].retries, 2);
         assert!(parse("jobs:\n  a:\n    retries: 11\n    steps:\n      - run: ls\n").is_err());
+    }
+
+    #[test]
+    fn reads_the_cpus_of_a_job() {
+        let text = |cpu: &str| format!("jobs:\n  a:\n    cpu: {cpu}\n    steps:\n      - run: ls\n");
+
+        assert_eq!(stages(&parse(&text("1.5")).unwrap()).unwrap().stages[0].cpu_millis, 1500);
+        assert!(parse(&text("-1")).is_err());
+        assert!(parse(&text(".nan")).is_err());
     }
 
     #[test]
