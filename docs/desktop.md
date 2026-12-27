@@ -28,7 +28,7 @@ The machine gets the label `desktop` and runs WebAssembly, shell and Docker task
 
 Pipelines of the cluster run on this computer with your user's permissions and no sandbox. Join only clusters you trust.
 
-Docker tasks need Docker to be running when the app joins, and the machine then also gets the label `docker`. On macOS and Linux the app also looks for programs in `/usr/local/bin` and `/opt/homebrew/bin`. On Windows, shell tasks need `sh.exe` (from Git for Windows) on the `PATH`, or `busybox.exe` beside the app.
+Docker tasks need Docker to be running when the app joins, and the machine then also gets the label `docker`. On macOS and Linux the app also looks for programs in `/usr/local/bin` and `/opt/homebrew/bin`. On Windows the app ships `busybox.exe`, which runs the shell tasks.
 
 ## What is stored
 

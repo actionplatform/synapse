@@ -9,6 +9,7 @@ on:
       - apps/dashboard/next.config.ts
       - apps/dashboard/lib/desktop.ts
       - apps/dashboard/features/desktop/**
+      - packaging/windows/busybox/**
       - .github/workflows/desktop.yml
   workflow_dispatch:
 

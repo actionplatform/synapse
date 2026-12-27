@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "../../packaging/windows/busybox/busybox.exe": "busybox.exe",
+      "../../packaging/windows/busybox/busybox-LICENSE.txt": "busybox-LICENSE.txt",
+      "../../packaging/windows/busybox/busybox-NOTICE.txt": "busybox-NOTICE.txt"
+    }
+  }
+}
