@@ -4,7 +4,7 @@ A workflow is a YAML file with jobs that run shell commands on your agents. Jobs
 
 Start from the [pipeline examples](https://github.com/dotflow-io/synapse/tree/master/examples/pipelines): sharded tests, matrices, web and Docker builds, GitHub Actions and Jenkins.
 
-Agents must be started with `--allow-shell`. Read [Security](security.md) first.
+Every `synapse agent` runs commands, without a sandbox. Read [Security](security.md) first.
 
 ```yaml
 jobs:
@@ -145,7 +145,7 @@ The server must be 0.5.1 or newer: an older one drops the field, and the job run
 
 ## Labels
 
-Every agent has its operating system as a label (`windows`, `linux`, `macos`). An agent with `--allow-shell` also gets `docker` when `docker version` works. Add your own with `--label`, repeatable.
+Every agent has its operating system as a label (`windows`, `linux`, `macos`). An agent also gets `docker` when `docker version` works. Add your own with `--label`, repeatable.
 
 ## Choosing the nodes
 
@@ -174,8 +174,8 @@ jobs:
 `--taint` keeps jobs away from an agent, except those that name it in `tolerates`:
 
 ```bash
-synapse agent --token "$JOIN" --allow-shell --taint gpu         # only jobs with `tolerates: gpu`
-synapse agent --token "$JOIN" --allow-shell --taint on-battery  # no new job while on battery
+synapse agent --token "$JOIN" --taint gpu         # only jobs with `tolerates: gpu`
+synapse agent --token "$JOIN" --taint on-battery  # no new job while on battery
 ```
 
 `tolerates` allows the node, and does not ask for it: add `runs-on` when the job must run there. Losing power does not stop a job that already started. The agent reads the power source on Windows, macOS and Linux.
@@ -202,7 +202,7 @@ The server runs the translated jobs, so you can close the page.
 
 | For | The node must have |
 |---|---|
-| Any pipeline | An agent started with `--allow-shell` |
+| Any pipeline | A `synapse agent` |
 | Checkout and actions | `git`. On Windows install [Git for Windows](https://git-scm.com/download/win): it also brings the real `bash` that `bash` steps use |
 | `setup-python`, `setup-node`, JavaScript actions | `curl`, which Windows 10 and macOS already have, and access to the internet |
 | `container`, `services`, Docker actions, Docker agents | Docker, so the agent has the label `docker` |

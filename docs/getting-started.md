@@ -54,6 +54,8 @@ export SYNAPSE_TOKEN=syn_admin_...
 export JOIN=syn_join_...
 ```
 
+Every agent runs shell commands without a sandbox: whoever holds the admin token can run any command on that machine. See [Security](security.md).
+
 Start an agent on the same machine:
 
 ```bash

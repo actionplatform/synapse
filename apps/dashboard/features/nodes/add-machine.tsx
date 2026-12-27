@@ -19,7 +19,6 @@ async function load(): Promise<Target> {
 
 export function AddMachine({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [target, setTarget] = useState<Target | null>(null);
-  const [shell, setShell] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -33,7 +32,7 @@ export function AddMachine({ open, onClose }: { open: boolean; onClose: () => vo
       .catch((failure: Error) => setError(failure.message));
   }, [open]);
 
-  const command = target && `synapse agent --server ${target.server} --token ${target.join}${shell ? " --allow-shell" : ""}`;
+  const command = target && `synapse agent --server ${target.server} --token ${target.join}`;
 
   return (
     <Dialog open={open} onClose={onClose} title="Add a machine" description="Run these on the computer that will do the work." className="max-w-xl">
@@ -42,15 +41,9 @@ export function AddMachine({ open, onClose }: { open: boolean; onClose: () => vo
 
         {command && <Snippet label="Agent command" text={command} />}
 
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={shell} onChange={(event) => setShell(event.target.checked)} />
-          <span>
-            Allow shell commands
-            <span className="block text-xs text-muted-foreground">
-              Needed by Run commands and Workflows. Whoever has the admin token can run any command on that machine.
-            </span>
-          </span>
-        </label>
+        <p className="text-sm text-status-warn">
+          Whoever has the admin token can run any command on that machine, without a sandbox.
+        </p>
 
         {target && <Snippet label="Join token" text={target.join} />}
 
