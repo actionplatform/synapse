@@ -1,6 +1,8 @@
 mod signal;
 
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -8,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use wasmtime::{Error, Result};
 pub use wasmtime::Module;
-use wasmtime::{Config, Engine, Linker, Store, StoreLimits, StoreLimitsBuilder, Trap, UpdateDeadline};
+use wasmtime::{Config, Engine, Linker, Store, StoreLimits, StoreLimitsBuilder, Trap};
 use wasmtime_wasi::p1::{self, WasiP1Ctx};
 use wasmtime_wasi::{FsPerms, I32Exit, WasiCtxBuilder};
 
@@ -16,6 +18,7 @@ pub use signal::Signal;
 
 const EPOCH_TICK: Duration = Duration::from_millis(10);
 const CHECK_TICKS: u64 = 10;
+const CHECK_INTERVAL: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Clone)]
 pub struct Limits {
@@ -138,52 +141,34 @@ impl Runtime {
         store.limiter(|state| &mut state.limits);
         store.set_fuel(spec.limits.fuel)?;
 
-        let ticks = (spec.limits.timeout.as_millis() / EPOCH_TICK.as_millis()).max(1) as u64;
-        let stopped = Arc::new(AtomicBool::new(false));
-        let started = Instant::now();
-
-        store.set_epoch_deadline(ticks.min(CHECK_TICKS));
-        store.epoch_deadline_callback({
-            let signal = spec.signal.clone();
-            let stopped = stopped.clone();
-            let mut limit = spec.limits.timeout;
-
-            move |_| {
-                if started.elapsed() >= limit {
-                    return Ok(UpdateDeadline::Interrupt);
-                }
-
-                let paused = Instant::now();
-
-                if !signal.hold() {
-                    stopped.store(true, Ordering::Relaxed);
-
-                    return Ok(UpdateDeadline::Interrupt);
-                }
-
-                limit = limit.saturating_add(paused.elapsed());
-
-                let left = limit.saturating_sub(started.elapsed());
-                let next = left.as_millis().div_ceil(EPOCH_TICK.as_millis()).clamp(1, CHECK_TICKS.into());
-
-                Ok(UpdateDeadline::Continue(next as u64))
-            }
-        });
+        store.epoch_deadline_async_yield_and_update(CHECK_TICKS);
+        store.set_epoch_deadline(CHECK_TICKS);
 
         let mut linker: Linker<State> = Linker::new(&self.engine);
-        p1::add_to_linker_sync(&mut linker, |state: &mut State| &mut state.wasi)?;
+        p1::add_to_linker_async(&mut linker, |state: &mut State| &mut state.wasi)?;
 
-        let instance = linker.instantiate(&mut store, module)?;
-        let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
-        let result = start.call(&mut store, ());
+        let executor = tokio::runtime::Builder::new_current_thread().enable_time().build()?;
+        let started = Instant::now();
+
+        let finished = executor.block_on(supervise(
+            async {
+                let instance = linker.instantiate_async(&mut store, module).await?;
+                let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
+
+                start.call_async(&mut store, ()).await
+            },
+            started,
+            spec.limits.timeout,
+            &spec.signal,
+        ));
 
         let elapsed = started.elapsed();
         let fuel_used = spec.limits.fuel.saturating_sub(store.get_fuel().unwrap_or(0));
 
-        let outcome = match result {
-            Ok(()) => Outcome::Completed,
-            Err(_) if stopped.load(Ordering::Relaxed) => Outcome::Stopped,
-            Err(error) => classify(&error),
+        let outcome = match finished {
+            Ok(Ok(())) => Outcome::Completed,
+            Ok(Err(error)) => classify(&error),
+            Err(interrupted) => interrupted,
         };
 
         Ok(Report {
@@ -204,6 +189,35 @@ impl Drop for Runtime {
     }
 }
 
+async fn supervise<T>(
+    task: impl Future<Output = T>,
+    started: Instant,
+    mut limit: Duration,
+    signal: &Signal,
+) -> std::result::Result<T, Outcome> {
+    let mut task = pin!(task);
+
+    loop {
+        let left = limit.saturating_sub(started.elapsed());
+
+        if let Ok(output) = tokio::time::timeout(left.min(CHECK_INTERVAL), &mut task).await {
+            return Ok(output);
+        }
+
+        if started.elapsed() >= limit {
+            return Err(Outcome::TimedOut);
+        }
+
+        let paused = Instant::now();
+
+        if !signal.hold() {
+            return Err(Outcome::Stopped);
+        }
+
+        limit = limit.saturating_add(paused.elapsed());
+    }
+}
+
 fn classify(error: &Error) -> Outcome {
     if let Some(exit) = error.downcast_ref::<I32Exit>() {
         return match exit.0 {
@@ -214,7 +228,6 @@ fn classify(error: &Error) -> Outcome {
 
     match error.downcast_ref::<Trap>() {
         Some(Trap::OutOfFuel) => Outcome::OutOfFuel,
-        Some(Trap::Interrupt) => Outcome::TimedOut,
         _ => Outcome::Trapped(format!("{error:#}")),
     }
 }

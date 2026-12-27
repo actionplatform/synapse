@@ -6,12 +6,24 @@ use synapse_runtime::{Limits, Outcome, Runtime, Signal, TaskSpec};
 
 const ENDLESS: &[u8] = br#"(module (memory (export "memory") 1) (func (export "_start") (loop br 0)))"#;
 
+const SLEEPING: &[u8] = br#"(module
+    (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll (param i32 i32 i32 i32) (result i32)))
+    (memory (export "memory") 1)
+    (func (export "_start")
+        (i32.store (i32.const 16) (i32.const 1))
+        (i64.store (i32.const 24) (i64.const 8000000000))
+        (drop (call $poll (i32.const 0) (i32.const 64) (i32.const 1) (i32.const 128)))))"#;
+
 fn run(name: &str, timeout: Duration, signal: Arc<Signal>) -> Outcome {
+    execute(ENDLESS, name, timeout, signal)
+}
+
+fn execute(wasm: &[u8], name: &str, timeout: Duration, signal: Arc<Signal>) -> Outcome {
     let dir = std::env::temp_dir().join(format!("synapse-control-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
 
     let runtime = Runtime::new().unwrap();
-    let module = runtime.compile(ENDLESS).unwrap();
+    let module = runtime.compile(wasm).unwrap();
 
     let spec = TaskSpec {
         args: Vec::new(),
@@ -36,6 +48,34 @@ fn a_task_ends_at_its_time_limit() {
 
     assert_eq!(run("limit", Duration::from_millis(300), Arc::default()), Outcome::TimedOut);
     assert!(started.elapsed() >= Duration::from_millis(300));
+}
+
+#[test]
+fn a_sleeping_task_ends_at_its_time_limit() {
+    let started = Instant::now();
+
+    assert_eq!(execute(SLEEPING, "sleep", Duration::from_secs(1), Arc::default()), Outcome::TimedOut);
+    assert!(started.elapsed() < Duration::from_secs(4));
+}
+
+#[test]
+fn a_sleeping_task_stops_when_the_agent_does() {
+    let signal = Arc::new(Signal::default());
+
+    let stopping = thread::spawn({
+        let signal = signal.clone();
+
+        move || {
+            thread::sleep(Duration::from_millis(300));
+            signal.stop();
+        }
+    });
+
+    let started = Instant::now();
+
+    assert_eq!(execute(SLEEPING, "sleep-stop", Duration::from_secs(60), signal), Outcome::Stopped);
+    assert!(started.elapsed() < Duration::from_secs(4));
+    stopping.join().unwrap();
 }
 
 #[test]
