@@ -14,7 +14,7 @@ pub(super) const RECOVERY_SECS: u64 = 30 * 60;
 pub const SHARE_SECS: u64 = 60;
 pub const SESSION_SECS: u64 = 7 * DAY_SECS;
 
-pub(super) fn digest(token: &str) -> String {
+pub fn digest(token: &str) -> String {
     hex::encode(Sha256::digest(token))
 }
 

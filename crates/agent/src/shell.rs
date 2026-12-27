@@ -29,6 +29,8 @@ pub struct Script<'a> {
     pub memory_mb: u64,
     /// A folder of the machine that the container sees at `CACHE_DIR`.
     pub cache: Option<&'a Path>,
+    /// Thousandths of a CPU that the command may not exceed.
+    pub max_cpu_millis: Option<u64>,
 }
 
 /// Runs until the script ends, the time is over, the agent stops or `lost` is set, because the server took the task
@@ -44,7 +46,8 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
 
     let file = File::create(log)?;
 
-    let pace = signal.pace();
+    let paced = || signal.pace().into_iter().chain(script.max_cpu_millis).min();
+    let pace = paced();
 
     let mut command = match script.image {
         Some(image) => docker(script, image, dir, pace)?,
@@ -74,8 +77,8 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
         }
 
         match script.image {
-            Some(_) => container.keep(signal.pace()),
-            None => tree.keep(&child, signal.pace()),
+            Some(_) => container.keep(paced()),
+            None => tree.keep(&child, paced()),
         }
 
         paused = signal.paused().then(|| paused.unwrap_or_else(Instant::now));
@@ -387,6 +390,7 @@ mod tests {
             container: String::new(),
             memory_mb: 0,
             cache: None,
+            max_cpu_millis: None,
         };
 
         let timeout = Duration::from_secs(timeout_secs);
@@ -505,6 +509,7 @@ mod tests {
             container: String::new(),
             memory_mb: 0,
             cache: None,
+            max_cpu_millis: None,
         };
 
         let outcome = thread::scope(|scope| {
@@ -540,6 +545,7 @@ mod tests {
             container: String::new(),
             memory_mb: 0,
             cache: None,
+            max_cpu_millis: None,
         };
         let execute = || run(&script, &dir, &log, Duration::from_secs(60), &lost, &signal).unwrap();
 
@@ -581,6 +587,7 @@ mod tests {
             container: "name".into(),
             memory_mb: 0,
             cache: None,
+            max_cpu_millis: None,
         };
         let command = docker(&script, "alpine", &dir, Some(1500)).unwrap();
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy()).collect();
@@ -608,6 +615,7 @@ mod tests {
             container: String::new(),
             memory_mb: 0,
             cache: None,
+            max_cpu_millis: None,
         };
 
         assert!(shell(&script).is_err());
@@ -621,6 +629,42 @@ mod tests {
             ("Completed".into(), "2".into())
         );
         assert_eq!(execute("cmd-exit", "exit 5", Some("cmd"), 60).0, "exit code 5");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_takes_no_more_cpu_than_its_task_allows() {
+        let dir = work("capped");
+        let log = dir.with_extension("log");
+        let env = BTreeMap::new();
+
+        let took = |max_cpu_millis: Option<u64>| {
+            let script = Script {
+                line: "i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done",
+                image: None,
+                shell: Some("sh"),
+                env: &env,
+                container: String::new(),
+                memory_mb: 0,
+                cache: None,
+                max_cpu_millis,
+            };
+            let started = Instant::now();
+            let outcome =
+                run(&script, &dir, &log, Duration::from_secs(120), &AtomicBool::new(false), &Signal::default()).unwrap();
+
+            assert_eq!(outcome, "Completed");
+
+            started.elapsed()
+        };
+
+        let free = took(None);
+        let capped = took(Some(200));
+
+        assert!(capped > free * 2, "{free:?} without a limit, {capped:?} with 0.2 CPUs");
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_file(&log);
     }
 
     #[cfg(unix)]

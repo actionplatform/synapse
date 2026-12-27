@@ -248,7 +248,7 @@ impl Store {
         Ok((name, false))
     }
 
-    fn cancel_workflow(&mut self, id: &str, name: &str) -> Result<(), Denied> {
+    pub fn cancel_workflow(&mut self, id: &str, name: &str) -> Result<(), Denied> {
         let cluster = self.get_mut(id).ok_or(NO_WORKFLOW)?;
         let workflow = cluster.workflows.get_mut(name).ok_or(NO_WORKFLOW)?;
 
@@ -292,12 +292,18 @@ impl Store {
 }
 
 pub async fn create(Shared(app): Shared<App>, Extension(caller): Extension<Caller>, body: Bytes) -> Response {
-    let spec: NewWorkflow = match serde_json::from_slice(&body) {
+    let mut spec: NewWorkflow = match serde_json::from_slice(&body) {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, format!("not a valid workflow: {error}")).into_response(),
     };
 
-    let created = app.lock().create_workflow(&caller.cluster, spec, body.len() as u64);
+    let created = {
+        let mut store = app.lock();
+
+        store
+            .sign_workflow(&caller.cluster, caller.application.as_deref(), &mut spec)
+            .and_then(|()| store.create_workflow(&caller.cluster, spec, body.len() as u64))
+    };
 
     let (id, repeated) = match created {
         Ok(created) => created,
@@ -317,7 +323,12 @@ pub async fn list(Shared(app): Shared<App>, Extension(caller): Extension<Caller>
         return Json(Vec::new());
     };
 
-    let mut found: Vec<_> = cluster.workflows.iter().collect();
+    let sender = caller.application.as_deref();
+    let mut found: Vec<_> = cluster
+        .workflows
+        .iter()
+        .filter(|(_, workflow)| sender.is_none() || workflow.spec.application.as_deref() == sender)
+        .collect();
 
     found.sort_by_key(|(_, workflow)| std::cmp::Reverse(workflow.created));
     found.truncate(RECENT);

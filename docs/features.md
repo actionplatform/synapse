@@ -36,6 +36,7 @@ Release 0.12.0 adds these, so a server or a client of an earlier release does no
 | Retries and quarantine | A wait that doubles between attempts, and a quarantine for tasks that keep failing |
 | Result validation | Two or three nodes compare the output files, with reputation and spot checks. [Validating results](scheduling-and-reliability.md#validating-results) |
 | Cancel | `synapse cancel` stops a workflow or a job. [CLI](cli-reference.md) |
+| Containers only | A machine can refuse the commands that name no container image, from release 0.16.0. [CLI](cli-reference.md#synapse-agent) |
 | Drain, resume and revoke | Stop new work for a node, or shut it out |
 | Live logs | Output of shell and Docker tasks while they run |
 | Job history | Jobs, tasks and logs in pages, with filters. [API](protocol-api.md#job-history) |
@@ -47,6 +48,7 @@ Release 0.12.0 adds these, so a server or a client of an earlier release does no
 | Isolated clusters | One server holds many clusters, each with its own owner and tokens |
 | Accounts | Email and password, sessions of 7 days, password recovery by email or on the server. [Security](security.md) |
 | Application sessions | An application gets a session of its own, without the password or the token of the owner. In the server after release 0.11.1. [API](protocol-api.md#post-v1sessionsshare) |
+| Keys of applications | A program gets a key with limits of time, CPU, memory and use, and a history of its own, from release 0.16.0. [API](protocol-api.md#applications) |
 | Durable state | SQLite by default, PostgreSQL when the server has a database. [Where the state is kept](deployment.md#where-the-state-is-kept) |
 | Limits | Requests, upload size, storage, nodes, jobs and tasks. [Limits](deployment.md#limits) |
 | Container image | `ghcr.io/synapseclouddev/synapse` for `linux/amd64` |

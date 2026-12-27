@@ -72,6 +72,17 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS losses INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS tasks_job ON tasks (cluster_id, job_id);
 
+CREATE TABLE IF NOT EXISTS applications (
+    cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    digest TEXT NOT NULL UNIQUE,
+    rules TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    day BIGINT NOT NULL,
+    spent_ms BIGINT NOT NULL,
+    PRIMARY KEY (cluster_id, name)
+);
+
 CREATE TABLE IF NOT EXISTS workflows (
     cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
     id TEXT NOT NULL,

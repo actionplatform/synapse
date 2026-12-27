@@ -352,6 +352,7 @@ impl Session {
             concurrency: None,
             memory_mb: None,
             wasm_only: false,
+            containers_only: false,
             labels: vec!["desktop".into()],
             taints: Vec::new(),
             key_file: Some(self.key_file()),

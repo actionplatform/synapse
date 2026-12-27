@@ -12,12 +12,13 @@ use super::{failed, Failure};
 use crate::journal::Change;
 
 /// Each one takes the file from the version of its index to the next.
-const MIGRATIONS: [&str; 5] = [
+const MIGRATIONS: [&str; 6] = [
     include_str!("sqlite.sql"),
     include_str!("sqlite-2.sql"),
     include_str!("sqlite-3.sql"),
     include_str!("sqlite-4.sql"),
     include_str!("sqlite-5.sql"),
+    include_str!("sqlite-6.sql"),
 ];
 const PATIENCE: Duration = Duration::from_secs(5);
 const SETTINGS: &str = "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; \

@@ -320,6 +320,7 @@ impl Workflow {
             .map(|shard| {
                 let mut task = task(stage, &job(id, &stage.name));
 
+                task.application = self.spec.application.clone();
                 task.env = variables.clone();
                 task.env.insert("SYNAPSE_SHARD".into(), shard.to_string());
                 task.env.insert("SYNAPSE_SHARDS".into(), stage.shards.to_string());
@@ -369,6 +370,7 @@ impl Workflow {
             finished_ms: self.progress.finished_ms,
             stages: self.spec.stages.len(),
             settled: self.progress.stages.values().filter(|stage| stage.state.settled()).count(),
+            application: self.spec.application.clone(),
         }
     }
 
@@ -380,6 +382,7 @@ impl Workflow {
             finished_ms: self.progress.finished_ms,
             now: millis(SystemTime::now()),
             stages: self.spec.stages.iter().map(|stage| self.stage_info(id, stage, jobs)).collect(),
+            application: self.spec.application.clone(),
         }
     }
 
@@ -458,6 +461,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         cache: stage.cache.clone(),
         request_key: None,
         requires: stage.requires.clone(),
+        application: None,
     }
 }
 

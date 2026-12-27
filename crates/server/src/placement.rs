@@ -44,6 +44,7 @@ impl Load {
 #[derive(Clone, Copy, PartialEq)]
 enum Refusal<'a> {
     Shell,
+    Outside,
     Feature,
     Label(&'a str),
     Tool(&'a str),
@@ -55,6 +56,7 @@ impl fmt::Display for Refusal<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Shell => write!(f, "support for shell commands"),
+            Self::Outside => write!(f, "a command in a container: name an image"),
             Self::Feature => write!(f, "a newer agent, because this one cannot pass files to a command"),
             Self::Label(label) => write!(f, "the label {label}"),
             Self::Tool(tool) => write!(f, "the tool {tool}"),
@@ -68,6 +70,7 @@ impl Refusal<'_> {
     fn reason(self) -> String {
         match self {
             Self::Shell => "shell commands are refused".into(),
+            Self::Outside => "commands outside a container are refused: name an image".into(),
             Self::Feature => "the agent is too old to pass files to a command: update it".into(),
             Self::Label(label) => format!("the label {label} is missing"),
             Self::Tool(tool) => format!("the tool {tool} is missing"),
@@ -165,6 +168,8 @@ impl Agent {
 
     fn refusals<'a>(&'a self, spec: &'a NewTask) -> impl Iterator<Item = Refusal<'a>> {
         let shell = (spec.command.is_some() && !self.request.shell).then_some(Refusal::Shell);
+        let outside =
+            (self.request.containers_only && spec.command.is_some() && spec.image.is_none()).then_some(Refusal::Outside);
         let known = |feature: &&str| self.request.features.iter().any(|known| known == feature);
         let feature = (!spec.features().iter().all(known)).then_some(Refusal::Feature);
         let labels = spec.runs_on.iter().filter(|label| !self.has(label));
@@ -175,6 +180,7 @@ impl Agent {
 
         shell
             .into_iter()
+            .chain(outside)
             .chain(feature)
             .chain(labels.map(|label| Refusal::Label(label)))
             .chain(tools.map(|tool| Refusal::Tool(tool)))

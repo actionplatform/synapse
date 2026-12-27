@@ -33,7 +33,11 @@ impl Store {
             return Ok(None);
         };
 
-        let Some((task_id, task)) = cluster.tasks.iter().find(|(_, task)| task.spec.request_key.as_deref() == Some(key)) else {
+        let Some((task_id, task)) = cluster
+            .tasks
+            .iter()
+            .find(|(_, task)| task.spec.request_key.as_deref() == Some(key) && task.spec.application == spec.application)
+        else {
             return Ok(None);
         };
 
@@ -46,7 +50,9 @@ impl Store {
             return Ok(None);
         };
 
-        let kept = cluster.workflows.iter().find(|(_, workflow)| workflow.spec.request_key.as_deref() == Some(key));
+        let kept = cluster.workflows.iter().find(|(_, workflow)| {
+            workflow.spec.request_key.as_deref() == Some(key) && workflow.spec.application == spec.application
+        });
 
         let Some((name, workflow)) = kept else {
             return Ok(None);

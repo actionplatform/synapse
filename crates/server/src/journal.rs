@@ -35,6 +35,19 @@ pub enum Change {
     ForgetSessions {
         before: u64,
     },
+    Application {
+        cluster: String,
+        name: String,
+        digest: String,
+        rules: String,
+        created: SystemTime,
+        day: u64,
+        spent_ms: u64,
+    },
+    DropApplication {
+        cluster: String,
+        name: String,
+    },
     NewWorkflow {
         cluster: String,
         id: String,

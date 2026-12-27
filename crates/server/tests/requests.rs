@@ -57,6 +57,7 @@ fn a_repeated_workflow_is_the_same_one() {
             ..NewStage::default()
         }],
         request_key: Some("key".into()),
+        application: None,
     };
 
     let first = owner.create_workflow(&workflow("true")).unwrap();

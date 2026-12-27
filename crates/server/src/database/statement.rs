@@ -59,6 +59,32 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
         Change::ForgetSessions { before } => {
             vec![statement!("DELETE FROM sessions WHERE expires_at <= $1", at(*before))]
         }
+        Change::Application {
+            cluster,
+            name,
+            digest,
+            rules,
+            created,
+            day,
+            spent_ms,
+        } => vec![
+            ensure_cluster(cluster),
+            statement!(
+                "INSERT INTO applications (cluster_id, name, digest, rules, created_at, day, spent_ms) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (cluster_id, name) DO UPDATE \
+                 SET rules = excluded.rules, day = excluded.day, spent_ms = excluded.spent_ms",
+                cluster,
+                name,
+                digest,
+                rules,
+                *created,
+                *day,
+                *spent_ms,
+            ),
+        ],
+        Change::DropApplication { cluster, name } => {
+            vec![statement!("DELETE FROM applications WHERE cluster_id = $1 AND name = $2", cluster, name)]
+        }
         Change::NewWorkflow {
             cluster,
             id,

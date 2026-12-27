@@ -6,6 +6,7 @@ use axum::body::Bytes;
 use synapse_protocol::{Assignment, NewTask, LEASE_SECS};
 use tokio::sync::Notify;
 
+use super::application::Application;
 use super::task::{Status, Task};
 use super::trust::{Trust, QUORUM};
 use super::ITEM_BYTES;
@@ -40,6 +41,7 @@ pub struct Cluster {
     pub readers: Arc<Readers>,
     pub jobs: Jobs,
     pub workflows: HashMap<String, Workflow>,
+    pub(super) applications: BTreeMap<String, Application>,
 }
 
 impl Cluster {
@@ -60,6 +62,12 @@ impl Cluster {
         let before = task.counted.replace(bucket);
 
         self.jobs.moved(&task.spec.job_id, before, bucket, task.started.map(millis), millis(task.changed));
+
+        let spent = std::mem::take(&mut task.spent_ms);
+
+        if let Some(application) = task.spec.application.clone().filter(|_| spent > 0) {
+            self.charge(&application, spent);
+        }
     }
 
     /// Call after every change of the state of a task: it keeps the totals of its job.
@@ -223,8 +231,12 @@ impl Cluster {
 
         let name = agent.request.name.clone();
 
+        let held = self.held();
+        let waits = |spec: &NewTask| spec.application.as_ref().is_some_and(|name| held.contains_key(name));
+
         let (id, task) = self.tasks.iter_mut().find(|(_, task)| {
             task.claimable()
+                && !waits(&task.spec)
                 && !task.voted(&agent.key)
                 && agent.accepts(&task.spec)
                 && agent.powered(&task.spec)
@@ -247,6 +259,11 @@ impl Cluster {
 
         let id = *id;
         let spec = task.spec.clone();
+        let limited = spec.application.as_ref().and_then(|name| self.applications.get(name));
+        let max_cpu_millis = limited.and_then(|application| application.rules.max_cpu_millis).map(|most| match spec.cpu_millis {
+            0 => most,
+            reserved => reserved.min(most),
+        });
 
         self.record_task(id);
 
@@ -265,6 +282,7 @@ impl Cluster {
             artifacts: spec.artifacts,
             patch: spec.patch,
             cache: spec.cache,
+            max_cpu_millis,
         })
     }
 
@@ -314,6 +332,10 @@ impl Cluster {
     }
 
     pub(super) fn empty(&self) -> bool {
-        self.tasks.is_empty() && self.agents.is_empty() && self.modules.is_empty() && self.workflows.is_empty()
+        self.tasks.is_empty()
+            && self.agents.is_empty()
+            && self.modules.is_empty()
+            && self.workflows.is_empty()
+            && self.applications.is_empty()
     }
 }

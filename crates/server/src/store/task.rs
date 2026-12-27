@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use synapse_protocol::{NewTask, TaskEvent};
 
+use super::application::cost;
 use super::{idle, ITEM_BYTES};
 use crate::history::{self, millis};
 use crate::live::LiveLog;
@@ -106,6 +107,9 @@ pub struct Task {
     pub(super) started: Option<SystemTime>,
     pub(super) counted: Option<usize>,
     pub(super) events: Vec<TaskEvent>,
+    leased: Option<Instant>,
+    /// CPU time of the attempts that ended and were not charged yet.
+    pub(super) spent_ms: u64,
 }
 
 impl Task {
@@ -131,6 +135,8 @@ impl Task {
             started: None,
             counted: None,
             events: Vec::new(),
+            leased: None,
+            spent_ms: 0,
         }
     }
 
@@ -166,7 +172,14 @@ impl Task {
         matches!(self.status, Status::Failed)
     }
 
+    /// CPU time of the attempt in progress.
+    pub(super) fn spending_ms(&self) -> u64 {
+        self.leased.map_or(0, |since| cost(since, self.spec.cpu_millis))
+    }
+
     pub fn set(&mut self, status: Status) {
+        self.spent_ms += self.spending_ms();
+        self.leased = matches!(status, Status::Leased { .. }).then(Instant::now);
         self.status = status;
         self.changed = SystemTime::now();
 

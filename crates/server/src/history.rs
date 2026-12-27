@@ -28,16 +28,19 @@ pub struct JobStat {
     pub updated: u64,
     pub counts: [usize; 5],
     pub tasks: BTreeSet<u64>,
+    /// The application that sent it, or nothing when the owner did.
+    pub application: Option<String>,
 }
 
 impl JobStat {
-    fn new(created: u64) -> Self {
+    fn new(created: u64, application: Option<&str>) -> Self {
         Self {
             created,
             started: None,
             updated: created,
             counts: [0; 5],
             tasks: BTreeSet::new(),
+            application: application.map(str::to_string),
         }
     }
 
@@ -79,6 +82,7 @@ impl JobStat {
             created_ms: self.created,
             started_ms: self.started,
             finished_ms: self.finished(),
+            application: self.application.clone(),
         }
     }
 }
@@ -103,11 +107,16 @@ impl Jobs {
         self.stats.get(job)
     }
 
-    pub fn add(&mut self, job: &str, task: u64, created: u64) {
+    /// The jobs that an application sent.
+    pub fn of<'a>(&'a self, application: &'a str) -> impl Iterator<Item = &'a str> {
+        self.stats.iter().filter(move |(_, stat)| stat.application.as_deref() == Some(application)).map(|(id, _)| id.as_str())
+    }
+
+    pub fn add(&mut self, job: &str, task: u64, created: u64, application: Option<&str>) {
         let stat = self.stats.entry(job.to_string()).or_insert_with(|| {
             self.order.insert((created, job.to_string()));
 
-            JobStat::new(created)
+            JobStat::new(created, application)
         });
 
         stat.tasks.insert(task);
@@ -155,8 +164,10 @@ impl Jobs {
             let status = query.status.as_deref().unwrap_or_default();
             let workflow = query.workflow.as_deref().unwrap_or_default();
             let node = query.node.as_deref().unwrap_or_default();
+            let application = query.application.as_deref().unwrap_or_default();
 
             (status.is_empty() || stat.status() == status)
+                && (application.is_empty() || stat.application.as_deref() == Some(application))
                 && (search.is_empty() || id.to_lowercase().contains(&search))
                 && (workflow.is_empty() || id == workflow || id.strip_prefix(workflow).is_some_and(|rest| rest.starts_with('-')))
                 && query.min_ms.is_none_or(|min| stat.duration(now).is_some_and(|duration| duration >= min))
@@ -229,6 +240,7 @@ pub struct JobQuery {
     pub search: Option<String>,
     pub workflow: Option<String>,
     pub node: Option<String>,
+    pub application: Option<String>,
     pub from: Option<u64>,
     pub to: Option<u64>,
     pub min_ms: Option<u64>,
@@ -248,6 +260,8 @@ pub struct JobSummary {
     pub created_ms: u64,
     pub started_ms: Option<u64>,
     pub finished_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub application: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -393,7 +407,7 @@ mod tests {
         for number in 0..count {
             let id = format!("job-{number:07}");
 
-            jobs.add(&id, number, 1000 + number / 3);
+            jobs.add(&id, number, 1000 + number / 3, None);
             jobs.moved(&id, None, if number % 10 == 0 { FAILED } else { DONE }, Some(1000), 2000);
         }
 
@@ -449,7 +463,7 @@ mod tests {
 
         let since = format!("{}:{}", first.items[0].created_ms, first.items[0].id);
 
-        jobs.add("wf-1-build", 200, 5000);
+        jobs.add("wf-1-build", 200, 5000, None);
         jobs.moved("wf-1-build", None, RUNNING, Some(5000), 5000);
 
         let failed = page(

@@ -1,6 +1,7 @@
 mod common;
 
 use common::{admin, database, joined, machine, reason, sized, status, Server};
+use synapse_protocol::application::NewApplication;
 use synapse_protocol::tools::{InstallReport, InstallState, Tool};
 use synapse_protocol::{Client, NewTask, NodeInfo, Usage};
 use synapse_server::Limits;
@@ -67,8 +68,18 @@ fn an_installation_is_ordered_reported_and_kept() {
 
     assert_eq!(node(&owner).installable.iter().filter(|name| *name == "go").count(), 1);
     assert_eq!(status(worker.install(&key, "go")), 403);
+
+    let application = NewApplication {
+        name: "ci".into(),
+        rules: Default::default(),
+    };
+    let key_of_application = owner.create_application(&application).unwrap().key;
+    let application = Client::new(&server.base, &key_of_application).unwrap();
+
+    assert_eq!(status(application.install(&key, "go")), 403);
     assert_eq!(status(owner.install(&key, "rm -rf")), 422);
     owner.install(&key, "go").unwrap();
+    assert!(node(&application).installs.is_empty());
     assert_eq!(status(owner.install(&key, "git")), 409);
 
     let order = worker.report_usage(&id, &Usage::default()).unwrap().install.unwrap();

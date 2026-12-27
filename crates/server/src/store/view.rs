@@ -69,7 +69,14 @@ impl Cluster {
             task: info,
             events: task.events.clone(),
             nodes: self.lacking(task),
+            held: self.reason_held(task),
         })
+    }
+
+    fn reason_held(&self, task: &Task) -> Option<String> {
+        let name = task.spec.application.as_ref().filter(|_| matches!(task.status, Status::Pending))?;
+
+        self.held().remove(name)
     }
 
     fn lacking(&self, task: &Task) -> Vec<NodeLacks> {

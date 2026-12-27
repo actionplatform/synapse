@@ -16,7 +16,7 @@ use tokio::time::Instant;
 use crate::auth::{Owner, Registry};
 use crate::journal::{Change, Message};
 use crate::placement::Rules;
-use crate::store::{SavedTask, Store};
+use crate::store::{Application, SavedTask, Store};
 use postgres::Postgres;
 use sqlite::Sqlite;
 use value::Row;
@@ -51,7 +51,7 @@ pub enum Failure {
 
 type Restore = fn(&dyn Row, &Registry, &mut Store) -> Result<(), String>;
 
-const READS: [(&str, Restore); 9] = [
+const READS: [(&str, Restore); 10] = [
     ("SELECT cluster_id, key, revoked, seen_at, drained, limits, installs FROM nodes", |row, registry, _| {
         let limits: Option<String> = row.read("limits")?;
         let installs: Option<String> = row.read("installs")?;
@@ -88,6 +88,22 @@ const READS: [(&str, Restore); 9] = [
     }),
     ("SELECT cluster_id, id, expires_at FROM sessions", |row, registry, _| {
         registry.restore_session(row.read("cluster_id")?, row.read("id")?, seconds(row.read("expires_at")?));
+
+        Ok(())
+    }),
+    ("SELECT cluster_id, name, digest, rules, created_at, day, spent_ms FROM applications", |row, _, store| {
+        let cluster: String = row.read("cluster_id")?;
+        let rules: String = row.read("rules")?;
+
+        let application = Application {
+            digest: row.read("digest")?,
+            rules: serde_json::from_str(&rules).map_err(|error| format!("the rules of an application: {error}"))?,
+            created: row.read("created_at")?,
+            day: row.read("day")?,
+            spent_ms: row.read("spent_ms")?,
+        };
+
+        store.restore_application(&cluster, row.read("name")?, application);
 
         Ok(())
     }),

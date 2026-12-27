@@ -1,4 +1,5 @@
 mod account;
+mod key;
 mod workflow;
 
 use std::collections::{BTreeMap, HashMap};
@@ -236,6 +237,10 @@ enum Command {
         #[arg(long)]
         memory_mb: Option<u64>,
 
+        /// Refuse the commands that name no container image
+        #[arg(long, env = "SYNAPSE_CONTAINERS_ONLY")]
+        containers_only: bool,
+
         #[arg(long = "allow-shell", hide = true)]
         _allow_shell: bool,
 
@@ -293,6 +298,10 @@ enum Command {
         #[arg(long, value_parser = SHELLS)]
         shell: Option<String>,
 
+        /// Container image to run the command in. The node needs Docker
+        #[arg(long)]
+        image: Option<String>,
+
         /// Attempts after a failed one, or after one lost with its node
         #[arg(long, value_parser = retries())]
         retries: Option<u32>,
@@ -349,6 +358,9 @@ enum Command {
 
         key: String,
     },
+    /// Manage the keys that let applications use the cluster within limits
+    #[command(subcommand)]
+    Key(key::Key),
     /// Show the events of the tasks of a job and why the pending ones wait
     Describe {
         #[command(flatten)]
@@ -480,6 +492,7 @@ fn main() -> Result<()> {
             name,
             concurrency,
             memory_mb,
+            containers_only,
             _allow_shell: _,
             labels,
             taints,
@@ -493,6 +506,7 @@ fn main() -> Result<()> {
             concurrency,
             memory_mb,
             wasm_only: false,
+            containers_only,
             labels,
             taints,
             key_file,
@@ -505,6 +519,7 @@ fn main() -> Result<()> {
 
             Ok(())
         }
+        Command::Key(key) => key::run(key),
         Command::Describe { connection, job_id } => describe(&connection, &job_id),
         Command::Drain { connection, key } => {
             Client::new(&connection.server, &connection.token)?.drain(&key)?;
@@ -558,6 +573,7 @@ fn main() -> Result<()> {
             connection,
             timeout_secs,
             shell,
+            image,
             retries,
             cpu,
             memory_mb,
@@ -580,6 +596,7 @@ fn main() -> Result<()> {
                     tolerates,
                     requires,
                     shell,
+                    image,
                     retries,
                     cpu_millis: cpu,
                     limits: LimitsSpec {
