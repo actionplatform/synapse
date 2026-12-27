@@ -24,6 +24,8 @@ pub struct Script<'a> {
     pub line: &'a str,
     pub image: Option<&'a str>,
     pub shell: Option<&'a str>,
+    /// Takes the place of `sh`: a program and its first arguments.
+    pub posix: &'a [String],
     pub env: &'a BTreeMap<String, String>,
     pub container: String,
     pub memory_mb: u64,
@@ -160,7 +162,15 @@ fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result
 
 fn shell(script: &Script) -> Result<Command> {
     let mut command = match script.shell {
-        None | Some("sh") => posix(script.line)?,
+        None | Some("sh") => match script.posix {
+            [program, first @ ..] => {
+                let mut command = Command::new(program);
+                command.args(first).arg("-c").arg(script.line);
+
+                command
+            }
+            [] => posix(script.line)?,
+        },
         Some("cmd") => cmd(script.line)?,
         Some(other) => bail!("unknown shell {other:?}"),
     };
@@ -386,6 +396,7 @@ mod tests {
             line,
             image: None,
             shell,
+            posix: &[],
             env: &env,
             container: String::new(),
             memory_mb: 0,
@@ -505,6 +516,7 @@ mod tests {
             line: "sleep 60",
             image: None,
             shell: None,
+            posix: &[],
             env: &variables,
             container: String::new(),
             memory_mb: 0,
@@ -541,6 +553,7 @@ mod tests {
             line: "(sh -c 'sleep 3; echo late > late' &); sleep 60",
             image: None,
             shell: None,
+            posix: &[],
             env: &variables,
             container: String::new(),
             memory_mb: 0,
@@ -583,6 +596,7 @@ mod tests {
             line: "true",
             image: Some("alpine"),
             shell: None,
+            posix: &[],
             env: &variables,
             container: "name".into(),
             memory_mb: 0,
@@ -611,6 +625,7 @@ mod tests {
             line: "true",
             image: None,
             shell: Some("fish"),
+            posix: &[],
             env: &env,
             container: String::new(),
             memory_mb: 0,
@@ -643,6 +658,7 @@ mod tests {
                 line: "i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done",
                 image: None,
                 shell: Some("sh"),
+                posix: &[],
                 env: &env,
                 container: String::new(),
                 memory_mb: 0,
@@ -671,5 +687,33 @@ mod tests {
     #[test]
     fn refuses_the_windows_interpreter_elsewhere() {
         assert!(cmd("dir").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_given_shell_takes_the_place_of_sh_whatever_the_path_of_the_task() {
+        let dir = work("given");
+        let log = dir.with_extension("log");
+        let env = BTreeMap::from([("PATH".to_string(), "/nowhere".to_string())]);
+        let posix = ["/bin/echo".to_string(), "given".to_string()];
+        let script = Script {
+            line: "exit 3",
+            image: None,
+            shell: None,
+            posix: &posix,
+            env: &env,
+            container: String::new(),
+            memory_mb: 0,
+            cache: None,
+            max_cpu_millis: None,
+        };
+
+        let outcome = run(&script, &dir, &log, Duration::from_secs(60), &AtomicBool::new(false), &Signal::default()).unwrap();
+        let text = fs::read_to_string(&log).unwrap();
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_file(&log);
+
+        assert_eq!((outcome.as_str(), text.trim()), ("Completed", "given -c exit 3"));
     }
 }
