@@ -91,6 +91,7 @@ synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --
 | `--device` | identifier of the machine | Name of this device. Agents with the same one are one node, and the last to join stays |
 | `--label` | none | Extra label for `runs-on`, repeatable |
 | `--taint` | none | Refuse the jobs that do not [tolerate](workflows.md#nodes-that-refuse-jobs) this name, repeatable. `on-battery` counts only while the machine is not plugged in |
+| `--containers-only` | off | Refuse the commands that name no container image. Also `SYNAPSE_CONTAINERS_ONLY=true` |
 | `--concurrency` | CPU count | Number of tasks to run in parallel |
 | `--memory-mb` | total memory | Memory offered to tasks. The limits of the tasks running at once never add up to more |
 
@@ -120,6 +121,7 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 |---|---|---|
 | `--timeout-secs` | `3600` | The process tree is killed after this time |
 | `--shell` | `sh` | `cmd` sends the command to the command interpreter of a Windows agent |
+| `--image` | none | Container image to run the command in, on a machine with Docker |
 | `--retries` | `0` | Attempts after a failed one. At most 10 |
 | `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2` |
 | `--memory-mb` | `0` | Memory to reserve |
@@ -162,6 +164,28 @@ Refuses a node from now on. Its agent stops, and its tasks go to other nodes. `<
 ```bash
 synapse revoke --token "$ADMIN" 3f9a1c2b
 ```
+
+## `synapse key`
+
+Manages the [keys of applications](protocol-api.md#applications): programs that use the cluster within limits, without the token of the owner. From release 0.15.0.
+
+```bash
+synapse key create --token "$ADMIN" --max-secs 1800 --max-cpu 4 --daily-cpu-secs 36000 ci
+synapse key list --token "$ADMIN"
+synapse key limit --token "$ADMIN" --max-secs 3600 ci
+synapse key revoke --token "$ADMIN" ci
+```
+
+`create` prints the key once. The program uses it as `SYNAPSE_TOKEN`. `limit` replaces every limit, so a limit left out ends. `revoke` also stops the open work of the application.
+
+| Option | Description |
+|---|---|
+| `--max-secs` | Longest time limit of a task |
+| `--max-cpu` | Most CPUs of a task, such as `0.5` or `2` |
+| `--max-memory-mb` | Most memory of a task |
+| `--max-tasks` | Tasks running at the same time |
+| `--daily-cpu-secs` | CPU time of all its tasks in one day, which starts at midnight UTC |
+| `--outside-containers` | Let it run commands without a container |
 
 ## `synapse describe <job id>`
 

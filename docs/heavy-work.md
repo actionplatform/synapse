@@ -2,7 +2,7 @@
 
 How a program that works on a project, such as an [MCP](https://github.com/synapseclouddev/synapse-mcp) client or a script, sends heavy commands to the cluster and gets the results back.
 
-Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects) and phase 2 in [Sending a request again](protocol-api.md#sending-a-request-again) and the [log of a task](protocol-api.md#get-v1historyjobtasksidlog). The other phases are **planned**. Each section names its issue. The page of a feature replaces its section when the feature is released.
+Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects), phase 2 in [Sending a request again](protocol-api.md#sending-a-request-again) and the [log of a task](protocol-api.md#get-v1historyjobtasksidlog), phase 3 in [Workflows](workflows.md#cache) and phase 4 in [Applications](protocol-api.md#applications). Phase 5 is **planned**. Each section names its issue.
 
 ## Rules of the design
 
@@ -70,7 +70,7 @@ Splitting tests and merging their reports belongs to the client, because it depe
 | Application keys with limits | [#187](https://github.com/synapseclouddev/synapse/issues/187) |
 | History of each application | [#188](https://github.com/synapseclouddev/synapse/issues/188) |
 
-The owner gives each application its own key. The server checks the limits when the work is sent and again when a node takes it. Outside a container a command has all the rights of the user of the machine, so a key needs an explicit permission for that.
+The owner gives each application its own key. The server checks the limits when the work is sent and again when a node takes it. Outside a container a command has all the rights of the user of the machine, so a key needs an explicit permission for that. The owner of a machine can refuse such commands too, whoever sends them.
 
 ## Phase 5: gRPC
 

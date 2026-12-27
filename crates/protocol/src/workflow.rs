@@ -93,6 +93,9 @@ pub struct NewWorkflow {
     /// Names the request, so that sending it again does not run it twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_key: Option<String>,
+    /// The application that sent the workflow. The server fills it in, whatever the client says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -141,6 +144,9 @@ pub struct WorkflowSummary {
     pub finished_ms: Option<u64>,
     pub stages: usize,
     pub settled: usize,
+    /// The application that sent it, or nothing when the owner did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -151,4 +157,7 @@ pub struct WorkflowInfo {
     pub finished_ms: Option<u64>,
     pub now: u64,
     pub stages: Vec<StageInfo>,
+    /// The application that sent it, or nothing when the owner did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application: Option<String>,
 }

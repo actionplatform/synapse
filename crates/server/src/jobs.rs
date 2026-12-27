@@ -9,7 +9,7 @@ use crate::auth::Caller;
 use crate::history::{self, JobDetail, JobPage, JobQuery, TaskPage, TaskQuery};
 use crate::journal::Change;
 use crate::limits::Denied;
-use crate::store::Cluster;
+use crate::store::{Cluster, Task};
 use crate::{App, NO_TASK};
 
 const RECENT_JOBS: usize = 10;
@@ -59,7 +59,10 @@ pub async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) 
 
     let mut ids: Vec<&str> = Vec::new();
 
-    for task in cluster.tasks.values().rev() {
+    let sender = caller.application.as_deref();
+    let shown = |task: &&Task| sender.is_none() || task.spec.application.as_deref() == sender;
+
+    for task in cluster.tasks.values().rev().filter(shown) {
         let id = task.spec.job_id.as_str();
 
         if !ids.contains(&id) {
@@ -77,8 +80,10 @@ pub async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) 
 pub async fn history_jobs(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
-    Query(query): Query<JobQuery>,
+    Query(mut query): Query<JobQuery>,
 ) -> Json<JobPage> {
+    query.application = caller.application.or(query.application);
+
     let store = app.lock();
 
     Json(match store.get(&caller.cluster) {

@@ -18,11 +18,12 @@ const MAX_LABELS: usize = 100;
 
 pub async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<ClusterInfo> {
     let store = app.lock();
-    let (nodes, bytes) = store.get(&caller.cluster).map_or((0, 0), |cluster| (cluster.agents.len(), cluster.bytes));
+    let kept = store.get(&caller.cluster);
+    let (nodes, bytes) = kept.map_or((0, 0), |cluster| (cluster.agents.len(), cluster.bytes));
 
     Json(ClusterInfo {
         id: caller.cluster.chars().take(12).collect(),
-        email: app.registry.owner(&caller.cluster).map(|owner| owner.email),
+        email: app.registry.owner(&caller.cluster).filter(|_| caller.application.is_none()).map(|owner| owner.email),
         join_token: caller.join_token,
         nodes,
         max_nodes: app.limits.cluster_nodes,
@@ -30,6 +31,7 @@ pub async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller
         max_storage_bytes: app.limits.cluster_bytes,
         max_upload_bytes: app.limits.upload_bytes,
         retention_secs: app.limits.retention.as_secs(),
+        application: caller.application.and_then(|name| kept?.describe_application(&name)),
     })
 }
 
@@ -118,6 +120,7 @@ pub async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>)
                 labels: agent.request.labels.clone(),
                 taints: agent.request.taints.clone(),
                 on_battery: agent.request.on_battery,
+                containers_only: agent.request.containers_only,
                 drained: agent.rules.drained,
                 limits: agent.rules.limits.clone(),
                 reputation: cluster.reputation(&agent.key),

@@ -1,3 +1,4 @@
+mod application;
 mod cleanup;
 mod cluster;
 mod files;
@@ -25,6 +26,7 @@ use crate::usage::Meter;
 use cluster::Module;
 use task::spec_size;
 
+pub use application::Application;
 pub use cluster::Cluster;
 pub use restore::SavedTask;
 pub use task::{file_size, Status, Task};
@@ -248,7 +250,7 @@ impl Store {
 
         let task_id = cluster.next_task;
 
-        cluster.jobs.add(&task.spec.job_id, task_id, millis(task.changed));
+        cluster.jobs.add(&task.spec.job_id, task_id, millis(task.changed), task.spec.application.as_deref());
         cluster.tasks.insert(task_id, task);
         cluster.count(task_id);
 

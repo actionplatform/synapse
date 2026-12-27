@@ -28,6 +28,7 @@ impl Machine {
             concurrency: Some(2),
             memory_mb: Some(512),
             wasm_only: false,
+            containers_only: false,
             labels: Vec::new(),
             taints: Vec::new(),
             key_file: Some(dir.join("node.key")),

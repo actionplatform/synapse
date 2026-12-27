@@ -18,7 +18,9 @@ Every `/v1` endpoint belongs to one cluster, found from the credentials of the r
 Authorization: Bearer syn_admin_<64 hex characters>
 ```
 
-Any random token of 32 to 256 visible ASCII characters works, except one that starts with `syn_join_`. The cluster of a token exists after [`POST /v1/cluster`](#post-v1cluster). Before that its requests, and those of its agents, get `401`.
+An application sends its own [key](#applications), `syn_key_` and 64 hex characters, in the same header.
+
+Any random token of 32 to 256 visible ASCII characters works as an admin token, except one that starts with `syn_join_` or `syn_key_`. The cluster of a token exists after [`POST /v1/cluster`](#post-v1cluster). Before that its requests, and those of its agents, get `401`.
 
 **Agents** sign each request with their Ed25519 key:
 
@@ -114,7 +116,7 @@ Describes the caller's cluster. The interface uses it to show the join token.
 }
 ```
 
-`email` is `null` for a cluster without an owner.
+`email` is `null` for a cluster without an owner. With the key of an [application](#applications), `application` has its limits and its use of today, and `join_token` is empty.
 
 ## Sessions and passwords
 
@@ -245,7 +247,7 @@ Lists registered agents.
 
 `state` is one of `online`, `busy`, `paused`, `unknown`, `lost`. See [Scheduling and reliability](scheduling-and-reliability.md#node-states).
 
-`drained` is true for a node that takes no new task.
+`drained` is true for a node that takes no new task. `containers_only` is true for one that refuses the commands without an `image`.
 
 ### `POST /v1/nodes/{key}/drain` and `POST /v1/nodes/{key}/resume`
 
@@ -385,11 +387,12 @@ Returns one task to the cluster admin, in the [format of a job](#get-v1jobsid) p
 ```json
 {
   "events": [{ "at_ms": 1790000000000, "kind": "started", "node": "laptop", "detail": null }],
-  "nodes": [{ "node": "laptop", "lacks": ["the label gpu"] }]
+  "nodes": [{ "node": "laptop", "lacks": ["the label gpu"] }],
+  "held": null
 }
 ```
 
-`kind` is `queued`, `started`, `failed`, `lost`, `released`, `cancelled` or `finished`. The server keeps the last 32 events of a task. `nodes` is filled only while the task is `pending`; an empty `lacks` means the node can take it.
+`kind` is `queued`, `started`, `failed`, `lost`, `released`, `cancelled` or `finished`. The server keeps the last 32 events of a task. `nodes` is filled only while the task is `pending`; an empty `lacks` means the node can take it. `held` says why a `pending` task of an [application](#applications) waits for its limits, whatever the nodes have.
 
 ### `GET /v1/tasks/next?agent_id={id}&wait={seconds}`
 
@@ -554,6 +557,7 @@ One page of jobs, newest first. All parameters are optional.
 | `search` | Part of the job id. |
 | `workflow` | A job id, or the part before its last `-`. |
 | `node` | Name of a node that ran a task of the job. |
+| `application` | Name of the [application](#applications) that sent the job. An application always gets its own jobs. |
 | `from`, `to` | Creation period. |
 | `min_ms`, `max_ms` | Duration. |
 | `since` | `created_ms:id` of a job. `newer` counts the jobs created after it, up to 1000. |
@@ -571,7 +575,7 @@ One page of jobs, newest first. All parameters are optional.
 }
 ```
 
-`total` counts every job the server holds for the cluster. Finished jobs leave after the retention period.
+`application` is in the jobs that an application sent. `total` counts every job the server holds for the cluster. Finished jobs leave after the retention period.
 
 ### `GET /v1/history/{job}`
 
@@ -594,6 +598,65 @@ The last lines of a log. `bytes` sets the size, up to 128 KiB (default 32 KiB). 
 `errors=true` returns only the lines that look like errors, with the lines around them, and the last lines of the log. `[...]` marks what was left out. `bytes` limits it. The first errors win when not all of them fit.
 
 To follow a running task, send the `end` of the last answer as `after` and a `wait` in seconds, up to 25. The server holds the request while the log still ends at `after`, and answers as soon as there is new output, the task stops running or the wait is over. The answer has the same format, with the last lines. It comes at once without these parameters, for a task that is not running, and when 64 requests of the cluster already wait. A server before 0.12.0 ignores both parameters, so a reader that got nothing new at once must pause before it asks again.
+
+## Applications
+
+The owner gives a program, such as a build server or an assistant, a key of its own. The key sends work within the limits of the owner and reads only that work. From release 0.15.0.
+
+| Request | With the key of an application |
+|---|---|
+| `POST /v1/tasks`, `POST /v1/workflows`, `PUT /v1/modules`, `PUT /v1/files`, `POST /v1/files/missing`, `PUT /v1/projects` | Yes, within its limits |
+| `GET /v1/jobs`, `GET /v1/history`, `GET /v1/workflows` | Only its own work |
+| Requests about one task, job or workflow, `cancel` included | Its own. `404` for the others |
+| `GET /v1/nodes`, `GET /v1/cluster` | Yes, without the email and the join token |
+| Everything else | `403` |
+
+The id of a job of an application takes letters, digits, `-`, `_` and `.`, and does not start with `wf-`. An application cannot add a task to the job of someone else, and neither can the owner to the job of an application: both get `409`. The [cache](workflows.md#cache) of an application is apart from the caches of the owner and of other applications.
+
+### `POST /v1/applications`
+
+```json
+{
+  "name": "ci",
+  "rules": { "max_secs": 1800, "max_cpu_millis": 4000, "max_memory_mb": 8192, "max_tasks": 8, "daily_cpu_secs": 36000, "outside_containers": false }
+}
+```
+
+Every rule is optional. A rule left out sets no limit, and commands run only in a container unless `outside_containers` is `true`.
+
+| Rule | Limits | Above it |
+|---|---|---|
+| `max_secs` | `timeout_secs` of a task | `422` |
+| `max_cpu_millis` | `cpu_millis` of a task, which gets this value when it asks for none. The agent also slows the command down to it | `422` |
+| `max_memory_mb` | `memory_mb` of a task, which gets this value when it asks for none | `422` |
+| `max_tasks` | Tasks running at the same time | The others wait |
+| `daily_cpu_secs` | CPU time of a day, which starts at midnight UTC | `429` for new work. What is queued waits for the next day |
+| `outside_containers` | Commands without an `image` | `403` |
+
+The CPU time of an attempt is its duration times the CPUs it reserved, and at least one CPU. Running tasks count, and are not stopped when the day runs out. An agent of an earlier version reserves the CPUs and does not slow the command down.
+
+The answer has the key. The server keeps only its digest, so the key is never shown again:
+
+```json
+{
+  "key": "syn_key_...",
+  "application": { "name": "ci", "rules": { "max_secs": 1800 }, "created_ms": 1798252103000, "running": 0, "cpu_secs_today": 0 }
+}
+```
+
+A name has up to 40 letters, digits, `-` and `_`. A cluster holds 100 applications. Only the owner manages them, with the admin token or a session, and not with a [shared session](#post-v1sessionsshare).
+
+### `GET /v1/applications`
+
+Lists the applications in the format above, without their keys.
+
+### `POST /v1/applications/{name}/rules`
+
+Replaces every rule. Body: the `rules` above.
+
+### `POST /v1/applications/{name}/revoke`
+
+Ends the key and cancels the open jobs and workflows of the application. The history keeps its name.
 
 ## Service
 

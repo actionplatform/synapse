@@ -44,7 +44,7 @@ pub async fn create_task(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> axum::response::Result<Json<NewTaskResponse>> {
-    let spec: NewTask = serde_json::from_slice(&body).map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "not a valid task"))?;
+    let mut spec: NewTask = serde_json::from_slice(&body).map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "not a valid task"))?;
 
     if spec.job_id.is_empty() || spec.job_id.len() > MAX_NAME || spec.job_id.contains('\0') {
         return Err((StatusCode::BAD_REQUEST, "bad job id").into());
@@ -54,7 +54,12 @@ pub async fn create_task(
         return Err((StatusCode::BAD_REQUEST, "bad input name").into());
     }
 
-    let (task_id, repeated) = app.lock().create_task(&caller.cluster, spec, body.len() as u64)?;
+    let (task_id, repeated) = {
+        let mut store = app.lock();
+
+        store.sign_task(&caller.cluster, caller.application.as_deref(), &mut spec)?;
+        store.create_task(&caller.cluster, spec, body.len() as u64)?
+    };
 
     app.journal.saved().await?;
 
