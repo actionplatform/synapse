@@ -14,7 +14,7 @@
 │   ├── protocol/           API types and blocking HTTP client
 │   ├── server/             Queue, leases, API and browser worker (axum)
 │   ├── agent/              Long-poll worker
-│   ├── translate/          GitHub Actions and Jenkins translators
+│   ├── translate/          Synapse, GitHub Actions and Jenkins files
 │   └── bench/              Local benchmark harness (`synapse-bench`)
 ├── sdk/
 │   └── python/             Python SDK
@@ -28,7 +28,7 @@
 
 The web dashboard and the website are in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), the MCP server in [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp) and the mobile apps in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). The Android app uses `synapse-agent` from a release tag of this repository, so a change to `Config` or `Control` reaches it when its tag is raised.
 
-`crates/translate` is a Rust version of the GitHub Actions and Jenkins translators. Only its tests use it; the translation that runs is in the dashboard.
+`crates/translate` reads the workflow format of Synapse, GitHub Actions workflows and Jenkinsfiles and gives the stages to send. The server uses it for `POST /v1/workflows/translate`, which the dashboard, the desktop app and the MCP server call, and the CLI uses it directly.
 
 ## Releases
 
@@ -45,6 +45,9 @@ flowchart TD
     agent --> link
     link --> protocol
     server --> protocol
+    server --> translate[synapse-translate]
+    cli --> translate
+    translate --> protocol
     agent --> protocol
     agent --> runtime[synapse-runtime]
     bench[synapse-bench] --> runtime
@@ -56,6 +59,7 @@ flowchart TD
 | `synapse-protocol` | `reqwest` (blocking, with rustls), `serde` |
 | `synapse-link` | `tonic`, `prost`. `protox` reads the `.proto` file, so no `protoc` is needed |
 | `synapse-server` | `axum`, `tokio`, `sha2` |
+| `synapse-translate` | `saphyr-parser`, `reqwest` |
 | `synapse-agent` | `sysinfo`, `reqwest` through protocol |
 | `synapse-cli` | `clap`, `image` (for `gen-images`) |
 

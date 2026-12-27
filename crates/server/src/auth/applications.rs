@@ -16,7 +16,7 @@ pub(super) fn check(cluster: Option<&Cluster>, name: &str, parts: &Parts) -> Res
 
     match (&parts.method, path.as_slice()) {
         (&Method::GET, ["v1", "cluster" | "nodes" | "jobs" | "history" | "workflows"])
-        | (&Method::POST, ["v1", "tasks" | "workflows"] | ["v1", "files", "missing"])
+        | (&Method::POST, ["v1", "tasks" | "workflows"] | ["v1", "files", "missing"] | ["v1", "workflows", "translate"])
         | (&Method::PUT, ["v1", "modules" | "files" | "projects"]) => Ok(()),
         (&Method::GET, ["v1", "tasks", id] | ["v1", "tasks", id, "inputs" | "outputs", _] | ["v1", "tasks", id, "log"])
         | (&Method::PUT, ["v1", "tasks", id, "inputs", _])

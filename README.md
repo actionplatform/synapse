@@ -98,7 +98,7 @@ Each release publishes an image for `linux/amd64`:
 ```bash
 docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse \
-  ghcr.io/synapseclouddev/synapse:0.11.1
+  ghcr.io/synapseclouddev/synapse:0.18.0
 ```
 
 Use the same version for the server and the agents. The container keeps jobs and results in memory. To keep them across restarts, [choose a file or PostgreSQL](docs/deployment.md#where-the-state-is-kept).
@@ -161,7 +161,7 @@ jobs:
 synapse workflow ci.yml
 ```
 
-Jobs with `image` run in Docker, on agents that have it. Use `runs-on: windows`, `macos`, `linux` or a label of your own to choose the machine. See [Workflows](docs/workflows.md).
+`synapse workflow` also reads GitHub Actions workflows and declarative Jenkinsfiles. Jobs with `image` run in Docker, on agents that have it. Use `runs-on: windows`, `macos`, `linux` or a label of your own to choose the machine. See [Workflows](docs/workflows.md).
 
 ### Send work from Python
 
@@ -252,7 +252,7 @@ Read the full [security model and known gaps](docs/security.md).
 
 - The container keeps its state in memory by default, so a restart loses the queue and the results. [Both can be kept](docs/deployment.md#where-the-state-is-kept).
 - The server is storage for work in progress, not an archive: finished jobs are deleted after 24 hours by default, and files are limited to 64 MB each. [Both can be changed](docs/deployment.md#limits).
-- Files do not pass between workflow jobs, and failed shell or Docker jobs are retried only when they ask for it.
+- Files pass between workflow jobs only with [`artifacts` and `files-from`](docs/workflows.md#files-between-jobs), and failed shell or Docker jobs are retried only when they ask for it.
 - There is no cron scheduling.
 - Agents do not install themselves as system services.
 - The speed-up across several physical machines has not been measured yet, so there are no benchmark numbers here.

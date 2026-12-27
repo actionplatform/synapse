@@ -4,6 +4,7 @@ pub mod identity;
 mod node_limits;
 pub mod project;
 pub mod tools;
+pub mod translation;
 pub mod workflow;
 
 use std::thread;
@@ -20,6 +21,7 @@ use identity::Identity;
 pub use node_limits::{Hours, NodeLimits};
 use project::{Digests, Missing, Project, ProjectResponse};
 use tools::{InstallOrder, InstallReport, NewInstall, Tool};
+use translation::{NewTranslation, TranslationInfo};
 use workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
 /// The version of what agents and server say to each other. Raise it with every incompatible change.
@@ -922,6 +924,11 @@ impl Client {
 
     pub fn create_workflow(&self, workflow: &NewWorkflow) -> Result<NewWorkflowResponse> {
         Ok(self.send(self.http.post(self.url("/v1/workflows")).json(workflow))?.json()?)
+    }
+
+    /// Reads a pipeline file on the server. Nothing runs.
+    pub fn translate_workflow(&self, translation: &NewTranslation) -> Result<TranslationInfo> {
+        Ok(self.send(self.http.post(self.url("/v1/workflows/translate")).json(translation))?.json()?)
     }
 
     pub fn workflows(&self) -> Result<Vec<WorkflowSummary>> {

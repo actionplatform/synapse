@@ -29,7 +29,7 @@ synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 
 [The server runs the workflow](#the-server-runs-the-workflow): you can stop the command, and it goes on.
 
-The **Workflows** page of the dashboard also runs [GitHub Actions workflows and Jenkinsfiles](#github-actions-and-jenkins).
+`synapse workflow` and the **Workflows** page of the dashboard also run [GitHub Actions workflows and Jenkinsfiles](#github-actions-and-jenkins).
 
 ## Fields
 
@@ -252,7 +252,7 @@ To take a machine away for a while, [drain it](cli-reference.md#synapse-drain-ke
 
 ## GitHub Actions and Jenkins
 
-The **Workflows** page of the dashboard reads a GitHub Actions workflow or a declarative Jenkinsfile and runs it on your nodes. Paste it or press **Open file**: the page recognizes the format. `synapse workflow` in the CLI reads only the format above.
+The **Workflows** page of the dashboard reads a GitHub Actions workflow or a declarative Jenkinsfile and runs it on your nodes. Paste it or press **Open file**: the page recognizes the format. `synapse workflow` in the CLI [reads the same files](#from-the-command-line). The server translates for the page, and the command translates on your machine.
 
 The page is the editor and, under it, the graph of the jobs: one node for each job, with a line from each job it needs. Jobs of a matrix show their values. While a run goes on, the nodes show its state. Click a node to see its command and its log. **Recent runs** at the top opens an earlier one.
 
@@ -269,6 +269,14 @@ A line under the editor, such as `2 things work differently`, opens what changes
 When something is left out or downloaded, **Run workflow** stays off until you agree.
 
 The server runs the translated jobs, so you can close the page.
+
+### From the command line
+
+```bash
+synapse workflow --repository owner/name --ref main --input version=1.2 --accept .github/workflows/ci.yml
+```
+
+The command prints what is left out, what works differently and what is downloaded. When something is left out or downloaded, it stops unless you pass `--accept`. `--repository` and `--ref` are the field beside **Run workflow**, and `--input` sets an input of `workflow_dispatch` or a parameter of Jenkins.
 
 ### What a node needs
 

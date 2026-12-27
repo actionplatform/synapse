@@ -147,11 +147,15 @@ The command runs through `sh -c` on every system, in a temporary directory that 
 
 ## `synapse workflow <file>`
 
-Sends the jobs of a YAML file to the server, which runs them on your agents, and follows them until the last one ends. See [Workflows](workflows.md).
+Sends the jobs of a file to the server, which runs them on your agents, and follows them until the last one ends. The file is a [Synapse workflow](workflows.md), a GitHub Actions workflow or a [declarative Jenkinsfile](workflows.md#github-actions-and-jenkins).
 
 | Option | Description |
 |---|---|
 | `--detach` | Print the id of the workflow and return |
+| `--repository` | Repository of a GitHub Actions workflow or a Jenkinsfile, `owner/name` or a Git URL |
+| `--ref` | Branch, tag or commit of the repository. Default: its main branch |
+| `--input` | Input or parameter of the pipeline, as `NAME=VALUE`, repeatable |
+| `--accept` | Run it without what is left out and with the code of other people it downloads |
 
 ## `synapse workflows [id]`
 

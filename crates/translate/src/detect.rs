@@ -1,4 +1,4 @@
-use serde::Serialize;
+pub use synapse_protocol::translation::Format;
 
 use crate::json::{Json, Object};
 use crate::yaml;
@@ -23,14 +23,6 @@ const GITHUB_STEP: [&str; 8] = ["uses", "with", "env", "if", "id", "name", "work
 
 const GITHUB_JOB: [&str; 11] =
     ["uses", "strategy", "container", "services", "env", "if", "outputs", "permissions", "defaults", "timeout-minutes", "name"];
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Format {
-    Synapse,
-    Github,
-    Jenkins,
-}
 
 pub fn detect(text: &str) -> Format {
     let code = BLOCK_COMMENT.replace_all(text, "");
