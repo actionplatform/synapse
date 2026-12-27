@@ -168,6 +168,9 @@ pub struct NewTask {
     /// Returns the changes the command made to the project.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub patch: bool,
+    /// Names a folder of the machine that stays between tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<String>,
     /// Names the request, so that sending it again does not run it twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_key: Option<String>,
@@ -211,6 +214,9 @@ pub struct Assignment {
     /// Returns the changes the command made to the project.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub patch: bool,
+    /// Names a folder of the machine that stays between tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<String>,
 }
 
 /// One run of a task by one agent.

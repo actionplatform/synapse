@@ -10,6 +10,7 @@ use super::{idle, FORGET_AGENT, FORGET_PAUSED};
 use crate::journal::Change;
 use crate::limits::Limits;
 use crate::placement::{Agent, Load};
+use crate::workflow::{job, State};
 
 const MAX_REPLACED: usize = 1000;
 
@@ -95,7 +96,20 @@ impl Cluster {
         old.iter().filter_map(|id| self.part(id, "the node joined again", delay)).collect()
     }
 
+    /// The jobs whose files a stage that has not started will read.
+    fn awaited_jobs(&self) -> HashSet<String> {
+        self.workflows
+            .iter()
+            .flat_map(|(id, workflow)| {
+                let waiting = workflow.spec.stages.iter().filter(|stage| workflow.state(&stage.name) == State::Waiting);
+
+                waiting.flat_map(|stage| &stage.files_from).map(|need| job(id, need))
+            })
+            .collect()
+    }
+
     pub(super) fn drop_finished_job(&mut self, age: Duration) -> bool {
+        let awaited = self.awaited_jobs();
         let mut jobs: HashMap<&str, (bool, SystemTime)> = HashMap::new();
 
         for task in self.tasks.values() {
@@ -107,7 +121,7 @@ impl Cluster {
 
         let oldest = jobs
             .into_iter()
-            .filter(|(_, (finished, changed))| *finished && idle(*changed) >= age)
+            .filter(|(job, (finished, changed))| *finished && idle(*changed) >= age && !awaited.contains(*job))
             .min_by_key(|(_, (_, changed))| *changed)
             .map(|(job_id, _)| job_id.to_string());
 

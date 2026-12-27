@@ -58,9 +58,9 @@ The request key is part of the specification of the task, so it lives exactly as
 | Dependency cache of a machine | [#184](https://github.com/synapseclouddev/synapse/issues/184) |
 | Files between stages | [#185](https://github.com/synapseclouddev/synapse/issues/185) |
 
-Splitting tests and merging their reports belongs to the client, because it depends on the test tool. The server only sees a job with several tasks.
+The [cache](workflows.md#cache) is one folder for each cluster and name on one machine. Two tasks may use it at once, as two terminals on one computer share the cache of a package manager.
 
-A cache is one folder for each cluster and name on one machine. Two tasks may use it at once, as two terminals on one computer share the cache of a package manager.
+Splitting tests and merging their reports belongs to the client, because it depends on the test tool. The server only sees a job with several tasks.
 
 ## Phase 4: who may do what
 

@@ -16,6 +16,7 @@ similar = "3"
 sysinfo = { version = "0.37", default-features = false, features = ["disk", "system"] }
 synapse-protocol = { path = "../protocol" }
 synapse-runtime = { path = "../runtime" }
+walkdir = "2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

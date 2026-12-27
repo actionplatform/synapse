@@ -4282,6 +4282,7 @@ dependencies = [
  "synapse-protocol",
  "synapse-runtime",
  "sysinfo",
+ "walkdir",
  "windows-sys 0.61.2",
 ]
 

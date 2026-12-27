@@ -220,13 +220,17 @@ impl Task {
         self.set(Status::Failed);
     }
 
-    /// Keeps an output. Its digest is needed only when the task is validated.
+    /// Keeps an output. Its digest is kept when something will compare or pass on the file.
     pub fn keep(&mut self, name: String, bytes: Bytes, digest: Option<String>) {
         if let Some(digest) = digest {
             self.digests.insert(name.clone(), digest);
         }
 
         self.outputs.insert(name, bytes);
+    }
+
+    pub(super) fn digest_of(&self, name: &str) -> Option<&String> {
+        self.digests.get(name)
     }
 
     pub(super) fn digest(&self) -> String {

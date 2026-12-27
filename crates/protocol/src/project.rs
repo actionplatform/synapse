@@ -8,6 +8,9 @@ use crate::NewTask;
 
 /// What an agent must have to receive a project folder and to send files back.
 pub const FILES_FEATURE: &str = "files";
+/// What an agent must have to keep a cache between tasks.
+pub const CACHE_FEATURE: &str = "cache";
+const MAX_CACHE_NAME: usize = 64;
 pub const MAX_PROJECT_FILES: usize = 10_000;
 pub const MAX_PATH: usize = 255;
 pub const MAX_PATTERNS: usize = 64;
@@ -56,6 +59,14 @@ fn digest(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Whether the text names a cache. It becomes the name of a folder on every system.
+pub fn valid_cache(name: &str) -> bool {
+    name.len() <= MAX_CACHE_NAME
+        && name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && name.ends_with(|c: char| c.is_ascii_alphanumeric())
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+}
+
 impl Project {
     pub fn check(&self) -> Result<()> {
         ensure!(!self.files.is_empty(), "the project has no files");
@@ -88,7 +99,7 @@ impl NewTask {
     pub fn features(&self) -> Vec<&'static str> {
         let files = self.project.is_some() || !self.artifacts.is_empty() || self.patch;
 
-        files.then_some(FILES_FEATURE).into_iter().collect()
+        files.then_some(FILES_FEATURE).into_iter().chain(self.cache.as_ref().map(|_| CACHE_FEATURE)).collect()
     }
 
     pub fn check_files(&self) -> Result<()> {
@@ -96,9 +107,16 @@ impl NewTask {
             return Ok(());
         }
 
-        ensure!(self.command.is_some(), "only a command takes a project, artifacts or a patch");
+        ensure!(self.command.is_some(), "only a command takes a project, artifacts, a patch or a cache");
         ensure!(!self.patch || self.project.is_some(), "a patch needs a project");
         ensure!(self.artifacts.len() <= MAX_PATTERNS, "a task can have at most {MAX_PATTERNS} patterns of artifacts");
+
+        if let Some(name) = &self.cache {
+            ensure!(
+                valid_cache(name),
+                "bad cache name {name:?}: use letters, digits, '-', '_' and '.', at most {MAX_CACHE_NAME}"
+            );
+        }
 
         for pattern in &self.artifacts {
             ensure!(safe_path(pattern), "bad pattern {pattern:?}: use a path inside the folder, with /");
@@ -214,5 +232,32 @@ mod tests {
         }
 
         assert!(NewTask::default().features().is_empty());
+    }
+
+    #[test]
+    fn a_cache_has_the_name_of_a_folder() {
+        for name in ["cargo", "cargo-1.90", "Web_2"] {
+            assert!(valid_cache(name), "{name}");
+        }
+
+        for name in ["", ".", "..", ".git", "a/b", "a\\b", "a b", "c:", "end.", &"x".repeat(65)] {
+            assert!(!valid_cache(name), "{name}");
+        }
+
+        let task = NewTask {
+            command: Some("true".into()),
+            cache: Some("cargo".into()),
+            ..NewTask::default()
+        };
+
+        assert!(task.check_files().is_ok());
+        assert_eq!(task.features(), [CACHE_FEATURE]);
+
+        let module = NewTask {
+            command: None,
+            ..task
+        };
+
+        assert!(module.check_files().is_err());
     }
 }

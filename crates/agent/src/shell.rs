@@ -14,6 +14,8 @@ use synapse_runtime::{Signal, MAX_HOLD};
 use crate::throttle::{self, Container};
 
 pub const LOG_NAME: &str = "output.log";
+/// Where a container finds the cache of its task.
+pub const CACHE_DIR: &str = "/cache";
 const STOPPED: &str = "Stopped";
 /// Docker reads no line of an environment file longer than 64 KiB.
 const MAX_LINE: usize = 32 << 10;
@@ -25,6 +27,8 @@ pub struct Script<'a> {
     pub env: &'a BTreeMap<String, String>,
     pub container: String,
     pub memory_mb: u64,
+    /// A folder of the machine that the container sees at `CACHE_DIR`.
+    pub cache: Option<&'a Path>,
 }
 
 /// Runs until the script ends, the time is over, the agent stops or `lost` is set, because the server took the task
@@ -127,6 +131,10 @@ fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result
         .env_remove("SYNAPSE_TOKEN")
         .args(["run", "--rm", "--name", &script.container, "-w", "/work", "-v"])
         .arg(format!("{}:/work", dir.display()));
+
+    if let Some(cache) = script.cache {
+        command.arg("-v").arg(format!("{}:{CACHE_DIR}", cache.display()));
+    }
 
     if script.memory_mb > 0 {
         command.arg("--memory").arg(format!("{}m", script.memory_mb));
@@ -378,6 +386,7 @@ mod tests {
             env: &env,
             container: String::new(),
             memory_mb: 0,
+            cache: None,
         };
 
         let timeout = Duration::from_secs(timeout_secs);
@@ -495,6 +504,7 @@ mod tests {
             env: &variables,
             container: String::new(),
             memory_mb: 0,
+            cache: None,
         };
 
         let outcome = thread::scope(|scope| {
@@ -529,6 +539,7 @@ mod tests {
             env: &variables,
             container: String::new(),
             memory_mb: 0,
+            cache: None,
         };
         let execute = || run(&script, &dir, &log, Duration::from_secs(60), &lost, &signal).unwrap();
 
@@ -569,6 +580,7 @@ mod tests {
             env: &variables,
             container: "name".into(),
             memory_mb: 0,
+            cache: None,
         };
         let command = docker(&script, "alpine", &dir, Some(1500)).unwrap();
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy()).collect();
@@ -595,6 +607,7 @@ mod tests {
             env: &env,
             container: String::new(),
             memory_mb: 0,
+            cache: None,
         };
 
         assert!(shell(&script).is_err());

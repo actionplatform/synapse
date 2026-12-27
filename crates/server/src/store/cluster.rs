@@ -264,6 +264,7 @@ impl Cluster {
             project: spec.project,
             artifacts: spec.artifacts,
             patch: spec.patch,
+            cache: spec.cache,
         })
     }
 
