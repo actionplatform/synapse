@@ -107,7 +107,10 @@ fn labels(config: &Config) -> Vec<String> {
 }
 
 fn has_docker() -> bool {
-    Command::new("docker")
+    let mut command = Command::new("docker");
+    shell::hide(&mut command);
+
+    command
         .arg("version")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
