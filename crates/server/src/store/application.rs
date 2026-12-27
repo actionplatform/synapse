@@ -261,7 +261,7 @@ impl Store {
     pub fn create_application(&mut self, id: &str, name: &str, digest: String, rules: Rules) -> Result<ApplicationInfo, Denied> {
         let cluster = self.open(id);
 
-        if cluster.applications.contains_key(name) {
+        if cluster.applications.keys().any(|known| known.eq_ignore_ascii_case(name)) {
             return Err(TAKEN);
         }
 

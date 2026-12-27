@@ -348,6 +348,7 @@ fn names_and_limits_are_checked() {
     other.create_application(&named("ci")).unwrap();
 
     assert_eq!(status(owner.create_application(&named("ci"))), 409);
+    assert_eq!(status(owner.create_application(&named("CI"))), 409);
     assert_eq!(status(owner.create_application(&named("a b"))), 400);
     assert_eq!(status(owner.set_rules("ci", &zero)), 422);
     assert_eq!(status(owner.set_rules("nobody", &Rules::default())), 404);
