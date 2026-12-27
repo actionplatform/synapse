@@ -160,7 +160,25 @@ enum Command {
         #[command(flatten)]
         connection: Connection,
 
+        /// Print the id of the workflow and return, without waiting for it
+        #[arg(long)]
+        detach: bool,
+
         file: PathBuf,
+    },
+    /// List the recent workflows, or the stages of one
+    Workflows {
+        #[command(flatten)]
+        connection: Connection,
+
+        id: Option<String>,
+    },
+    /// Stop a workflow and its running jobs
+    Cancel {
+        #[command(flatten)]
+        connection: Connection,
+
+        id: String,
     },
     Run {
         #[command(flatten)]
@@ -315,8 +333,23 @@ fn main() -> Result<()> {
             println!("released task {task_id}");
             Ok(())
         }
-        Command::Workflow { connection, file } => {
-            workflow::run(&Client::new(&connection.server, &connection.token)?, &file)
+        Command::Workflow {
+            connection,
+            detach,
+            file,
+        } => workflow::run(&Client::new(&connection.server, &connection.token)?, &file, detach),
+        Command::Workflows { connection, id } => {
+            let client = Client::new(&connection.server, &connection.token)?;
+
+            match id {
+                Some(id) => workflow::show(&client, &id),
+                None => workflow::list(&client),
+            }
+        }
+        Command::Cancel { connection, id } => {
+            Client::new(&connection.server, &connection.token)?.cancel_workflow(&id)?;
+            println!("cancelled {id}");
+            Ok(())
         }
         Command::Run {
             connection,
