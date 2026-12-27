@@ -147,7 +147,9 @@ async fn leave(State(app): State<App>) -> Response {
 }
 
 async fn config(State(app): State<App>) -> Response {
-    Json(json!({ "server": lock(&app.session).address() })).into_response()
+    let servers = lock(&app.session).addresses();
+
+    Json(json!({ "server": servers.first(), "servers": servers })).into_response()
 }
 
 async fn forward(State(app): State<App>, request: Request) -> Response {

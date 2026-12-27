@@ -1,4 +1,4 @@
-use std::net::{Ipv4Addr, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -10,6 +10,7 @@ use synapse_agent::{Config, Control};
 use synapse_protocol::cluster;
 use tokio::sync::oneshot;
 
+use crate::network;
 use crate::settings::{Agent, Mode, Server, Settings};
 
 type Failure = Arc<Mutex<String>>;
@@ -47,7 +48,7 @@ pub struct AgentState {
 #[derive(Serialize)]
 pub struct State {
     mode: Option<Mode>,
-    address: String,
+    addresses: Vec<String>,
     shared: bool,
     token: Option<String>,
     error: String,
@@ -56,16 +57,6 @@ pub struct State {
 
 fn set(failure: &Failure, message: String) {
     *failure.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = message;
-}
-
-fn lan_address() -> Option<Ipv4Addr> {
-    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
-    socket.connect("192.0.2.1:9").ok()?;
-
-    match socket.local_addr().ok()?.ip() {
-        std::net::IpAddr::V4(address) if !address.is_unspecified() => Some(address),
-        _ => None,
-    }
 }
 
 fn server_address(text: &str) -> Result<String> {
@@ -245,13 +236,17 @@ impl Session {
         }
     }
 
-    /// The address other machines use to join.
-    pub fn address(&self) -> String {
-        let shared = self.settings.server.as_ref().is_some_and(|server| server.shared);
-
-        match (&self.active, lan_address()) {
-            (Active::Server(server), Some(address)) if shared => format!("http://{address}:{}", server.port),
-            _ => self.upstream().unwrap_or_default(),
+    /// The addresses other machines use to join.
+    pub fn addresses(&self) -> Vec<String> {
+        match &self.active {
+            Active::Server(server) if self.settings.server.as_ref().is_some_and(|server| server.shared) => {
+                network::lan_addresses(&network::interfaces())
+                    .into_iter()
+                    .map(|address| format!("http://{address}:{}", server.port))
+                    .collect()
+            }
+            Active::Agent(_) => self.upstream().into_iter().collect(),
+            _ => Vec::new(),
         }
     }
 
@@ -283,7 +278,7 @@ impl Session {
 
         State {
             mode,
-            address: self.address(),
+            addresses: self.addresses(),
             shared: mode == Some(Mode::Server) && self.settings.server.as_ref().is_some_and(|server| server.shared),
             token,
             error: self

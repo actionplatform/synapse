@@ -2,7 +2,7 @@ export const DESKTOP = process.env.NEXT_PUBLIC_DESKTOP === "1";
 
 export interface Machine {
   mode: "server" | "agent" | null;
-  address: string;
+  addresses: string[];
   shared: boolean;
   token: string | null;
   error: string;

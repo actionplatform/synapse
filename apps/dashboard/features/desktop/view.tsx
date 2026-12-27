@@ -24,7 +24,7 @@ function connection({ mode, error, agent }: Machine) {
 
 export function MachineView() {
   const { machine, leave } = useMachine();
-  const { agent, address, mode, shared, token } = machine;
+  const { agent, addresses, mode, shared, token } = machine;
   const { good, label } = connection(machine);
 
   return (
@@ -46,7 +46,13 @@ export function MachineView() {
             <span className="min-w-0 break-words">{label}</span>
           </p>
 
-          <Snippet label="Server address" text={address} />
+          {addresses.map((address) => (
+            <Snippet key={address} label="Server address" text={address} />
+          ))}
+
+          {mode === "server" && shared && addresses.length === 0 && (
+            <p className="text-sm text-secondary">No local network address found. Connect this machine to a network to let others join.</p>
+          )}
 
           {agent && (
             <dl className="grid grid-cols-3 gap-4 text-sm">

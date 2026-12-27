@@ -13,7 +13,7 @@ The app remembers the choice and starts it again when it opens. **Disconnect** i
 
 The app creates the admin token of the cluster and keeps it, so the same cluster comes back after a disconnection. **This machine** copies it for the command line.
 
-Only this machine reaches the server unless you select **Let other machines on this network join**. The connection is not encrypted, so use it on a network you trust. **Nodes > Add a machine** shows the command for the other machines.
+Only this machine reaches the server unless you select **Let other machines on this network join**. The connection is not encrypted, so use it on a network you trust. **Nodes > Add a machine** shows the command for the other machines. **This machine** shows the address of each local network this machine is on. VPN and virtual interfaces are not listed.
 
 The state is in memory: closing the app loses the jobs and their results. The nodes that joined are remembered.
 

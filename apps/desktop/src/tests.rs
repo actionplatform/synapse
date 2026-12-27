@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use synapse_protocol::cluster;
 
 use crate::gateway::{Asset, Gateway, KEY_HEADER};
+use crate::network::{lan_addresses, Interface};
 use crate::session::Session;
 
 const KEY: &str = "window-key";
@@ -99,6 +100,7 @@ async fn runs_a_server_and_brings_it_back() {
     let token = state["token"].as_str().unwrap().to_string();
 
     assert_eq!((status, &state["mode"]), (StatusCode::OK, &json!("server")));
+    assert_eq!(state["addresses"], json!([]));
     assert_eq!(desk.nodes(&token).await.json::<Value>().await.unwrap(), json!([]));
     assert_eq!(desk.nodes("weak").await.status(), StatusCode::UNAUTHORIZED);
 
@@ -138,13 +140,14 @@ async fn joins_a_cluster_with_either_token() {
     let host = open(&host_dir).await;
     let (_, hosted) = host.control(Method::POST, "server", json!({ "shared": false })).await;
     let admin = hosted["token"].as_str().unwrap().to_string();
+    let upstream = host.session.lock().unwrap().upstream().unwrap();
     let desk = open(&dir).await;
 
     for (token, screens) in [
         (cluster::join_token(&admin), Value::Null),
         (admin.clone(), json!(admin)),
     ] {
-        let body = json!({ "address": hosted["address"], "token": token });
+        let body = json!({ "address": upstream, "token": token });
         let (status, state) = desk.control(Method::POST, "join", body).await;
 
         assert_eq!((status, &state["token"]), (StatusCode::OK, &screens));
@@ -225,6 +228,34 @@ async fn refuses_strangers_and_bad_input() {
             .status(),
         StatusCode::NOT_FOUND
     );
+}
+
+#[test]
+fn offers_only_the_lan_addresses() {
+    let interface = |name: &str, address: [u8; 4], up: bool, point_to_point: bool| Interface {
+        name: name.into(),
+        address: address.into(),
+        up,
+        point_to_point,
+    };
+    let interfaces = [
+        interface("utun4", [10, 5, 0, 2], true, true),
+        interface("NordLynx", [10, 5, 0, 3], true, false),
+        interface("lo0", [127, 0, 0, 1], true, false),
+        interface("docker0", [172, 17, 0, 1], true, false),
+        interface("vEthernet (WSL)", [172, 20, 0, 1], true, false),
+        interface("en5", [192, 168, 3, 3], false, false),
+        interface("en7", [169, 254, 1, 1], true, false),
+        interface("en8", [8, 8, 8, 8], true, false),
+        interface("Ethernet", [10, 0, 0, 7], true, false),
+        interface("en0", [192, 168, 1, 5], true, false),
+    ];
+
+    assert_eq!(
+        lan_addresses(&interfaces),
+        [[192, 168, 1, 5], [10, 0, 0, 7]].map(std::net::Ipv4Addr::from)
+    );
+    assert!(lan_addresses(&interfaces[..8]).is_empty());
 }
 
 #[cfg(unix)]
