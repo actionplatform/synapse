@@ -20,12 +20,27 @@ use session::Session;
 
 const WINDOW: &str = "main";
 const SERVER_PORT: u16 = 7878;
+const PREVIOUS_IDENTIFIER: &str = "io.actionplatform.synapse";
 const TOOL_DIRS: [&str; 2] = ["/usr/local/bin", "/opt/homebrew/bin"];
 
 type Shared = Arc<Mutex<Session>>;
 
+/// Takes over the folder of the previous identifier, and stays in it when it cannot be moved.
+fn data_dir(current: PathBuf) -> PathBuf {
+    let previous = current.with_file_name(PREVIOUS_IDENTIFIER);
+
+    if current.exists() || !previous.is_dir() {
+        return current;
+    }
+
+    match std::fs::rename(&previous, &current) {
+        Ok(()) => current,
+        Err(_) => previous,
+    }
+}
+
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
-    let session: Shared = Arc::new(Mutex::new(Session::open(app.path().app_data_dir()?, SERVER_PORT)));
+    let session: Shared = Arc::new(Mutex::new(Session::open(data_dir(app.path().app_data_dir()?), SERVER_PORT)));
     app.manage(session.clone());
 
     let key = create_nonce();

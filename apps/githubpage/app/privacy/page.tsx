@@ -19,8 +19,8 @@ export default function Privacy() {
 
       <h2 id="scope">What this covers</h2>
       <ul>
-        <li>The public server at <code>synapse-server.actionplatform.io</code>.</li>
-        <li>The web app at <code>synapse.actionplatform.io</code>.</li>
+        <li>The public server at <code>server.synapsecloud.dev</code>.</li>
+        <li>The web app at <code>app.synapsecloud.dev</code>.</li>
         <li>This website.</li>
       </ul>
       <p>

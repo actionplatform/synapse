@@ -33,7 +33,7 @@ Page custom ConfigPage ConfigLeave
 !insertmacro MUI_LANGUAGE "PortugueseBR"
 
 Function .onInit
-  StrCpy $Server "https://synapse-server.actionplatform.io"
+  StrCpy $Server "https://server.synapsecloud.dev"
   ReadEnvStr $NodeName COMPUTERNAME
   StrCpy $StartupState ${BST_UNCHECKED}
 FunctionEnd
