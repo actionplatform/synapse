@@ -226,7 +226,7 @@ impl Agent {
 
         while !self.control.signal.stopped() {
             let request = RegisterRequest {
-                on_battery: battery::on_battery(),
+                on_battery: self.control.on_battery(),
                 ..self.request.clone()
             };
 

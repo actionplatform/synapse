@@ -53,10 +53,8 @@ impl Meter {
 }
 
 fn bounded(usage: Usage) -> Usage {
-    let cpu_percent = if usage.cpu_percent.is_finite() { usage.cpu_percent.clamp(0.0, 100.0) } else { 0.0 };
-
     Usage {
-        cpu_percent,
+        cpu_percent: usage.cpu_percent.filter(|percent| percent.is_finite()).map(|percent| percent.clamp(0.0, 100.0)),
         memory_used_mb: usage.memory_used_mb.min(usage.memory_total_mb),
         disk_free_mb: usage.disk_free_mb.zip(usage.disk_total_mb).map(|(free, total)| free.min(total)),
         ..usage
@@ -95,7 +93,7 @@ mod tests {
 
     fn usage(cpu_percent: f32) -> Usage {
         Usage {
-            cpu_percent,
+            cpu_percent: Some(cpu_percent),
             memory_used_mb: 10,
             memory_total_mb: 20,
             ..Usage::default()
@@ -113,9 +111,9 @@ mod tests {
 
         let (last, history) = meter.read(now);
 
-        assert_eq!(last.unwrap().cpu_percent, (HISTORY + 4) as f32);
+        assert_eq!(last.unwrap().cpu_percent, Some((HISTORY + 4) as f32));
         assert_eq!(history.len(), HISTORY);
-        assert_eq!(history[0].cpu_percent, 5.0);
+        assert_eq!(history[0].cpu_percent, Some(5.0));
     }
 
     #[test]
@@ -136,7 +134,7 @@ mod tests {
     #[test]
     fn impossible_values_are_bounded() {
         let bad = Usage {
-            cpu_percent: f32::NAN,
+            cpu_percent: Some(f32::NAN),
             memory_used_mb: 30,
             memory_total_mb: 20,
             disk_free_mb: Some(9),
@@ -146,8 +144,9 @@ mod tests {
         };
         let kept = bounded(bad);
 
-        assert_eq!(kept.cpu_percent, 0.0);
+        assert_eq!(kept.cpu_percent, None);
         assert_eq!(kept.memory_used_mb, 20);
         assert_eq!(kept.disk_free_mb, None);
+        assert_eq!(bounded(usage(250.0)).cpu_percent, Some(100.0));
     }
 }

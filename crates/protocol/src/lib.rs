@@ -228,7 +228,9 @@ pub struct NodeInfo {
 /// What a node measures on its machine.
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct Usage {
-    pub cpu_percent: f32,
+    /// Absent when the machine cannot tell, as on Android.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f32>,
     pub memory_used_mb: u64,
     pub memory_total_mb: u64,
     #[serde(default)]
@@ -245,7 +247,8 @@ pub struct Usage {
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct Sample {
-    pub cpu_percent: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f32>,
     pub memory_used_mb: u64,
 }
 

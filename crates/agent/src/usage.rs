@@ -5,9 +5,11 @@ use std::time::Duration;
 use synapse_protocol::{Rejected, Usage, USAGE_SECS};
 use sysinfo::{Disks, System};
 
-use crate::{battery, Agent};
+use crate::Agent;
 
 const UNSUPPORTED_PAUSE: Duration = Duration::from_secs(60);
+/// A phone reports less often, to save its battery.
+const PAUSE: Duration = Duration::from_secs(if cfg!(target_os = "android") { USAGE_SECS * 3 } else { USAGE_SECS });
 
 fn megabytes(bytes: u64) -> u64 {
     bytes / (1024 * 1024)
@@ -22,10 +24,16 @@ fn disk(disks: &Disks, path: &Path) -> Option<(u64, u64)> {
         .map(|disk| (disk.available_space(), disk.total_space()))
 }
 
+/// Whether the system shows its processor time to the agent. Android hides it from apps.
+fn shows_cpu() -> bool {
+    !cfg!(target_os = "android") || std::fs::read_to_string("/proc/stat").is_ok_and(|stat| stat.starts_with("cpu "))
+}
+
 struct Sampler {
     system: System,
     disks: Disks,
     slots: usize,
+    shows_cpu: bool,
 }
 
 impl Sampler {
@@ -37,10 +45,11 @@ impl Sampler {
             system,
             disks: Disks::new_with_refreshed_list(),
             slots,
+            shows_cpu: shows_cpu(),
         }
     }
 
-    fn sample(&mut self, work_dir: &Path) -> Usage {
+    fn sample(&mut self, work_dir: &Path, on_battery: Option<bool>) -> Usage {
         self.system.refresh_cpu_usage();
         self.system.refresh_memory();
         self.disks.refresh(true);
@@ -48,30 +57,30 @@ impl Sampler {
         let disk = disk(&self.disks, work_dir);
 
         Usage {
-            cpu_percent: self.system.global_cpu_usage(),
+            cpu_percent: self.shows_cpu.then(|| self.system.global_cpu_usage()),
             memory_used_mb: megabytes(self.system.used_memory()),
             memory_total_mb: megabytes(self.system.total_memory()),
             disk_free_mb: disk.map(|(free, _)| megabytes(free)),
             disk_total_mb: disk.map(|(_, total)| megabytes(total)),
             slots: self.slots,
-            on_battery: battery::on_battery(),
+            on_battery,
         }
     }
 }
 
 impl Agent {
     pub(crate) fn report_usage(&self, slots: usize) {
-        if cfg!(target_os = "android") {
-            return;
-        }
-
         let mut sampler = Sampler::new(slots);
-        let mut pause = Duration::from_secs(USAGE_SECS);
+        let mut pause = PAUSE;
 
         while !self.control.signal.stopped() {
             thread::sleep(pause);
 
-            let usage = sampler.sample(&self.work_dir);
+            if cfg!(target_os = "android") && self.control.signal.paused() {
+                continue;
+            }
+
+            let usage = sampler.sample(&self.work_dir, self.control.on_battery());
             let sent = self.client.report_usage(&self.agent_id(), &usage);
 
             let unsupported = sent.is_err_and(|error| {
@@ -80,7 +89,7 @@ impl Agent {
                 error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 405))
             });
 
-            pause = if unsupported { UNSUPPORTED_PAUSE } else { Duration::from_secs(USAGE_SECS) };
+            pause = if unsupported { UNSUPPORTED_PAUSE } else { PAUSE };
         }
     }
 }
@@ -95,12 +104,13 @@ mod tests {
 
         thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
 
-        let usage = sampler.sample(&std::env::temp_dir());
+        let usage = sampler.sample(&std::env::temp_dir(), Some(true));
 
-        assert!((0.0..=100.0).contains(&usage.cpu_percent));
+        assert!((0.0..=100.0).contains(&usage.cpu_percent.unwrap()));
         assert!(usage.memory_total_mb > 0);
         assert!(usage.memory_used_mb <= usage.memory_total_mb);
         assert!(usage.disk_free_mb <= usage.disk_total_mb);
         assert_eq!(usage.slots, 3);
+        assert_eq!(usage.on_battery, Some(true));
     }
 }

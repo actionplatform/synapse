@@ -201,9 +201,13 @@ impl Agent {
         };
 
         let free_mb = usage.memory_total_mb.saturating_sub(usage.memory_used_mb);
-        let idle = self.cpu_millis() as f64 * f64::from(100.0 - usage.cpu_percent) / 100.0;
+        let has_cpu = usage.cpu_percent.is_none_or(|percent| {
+            let idle = self.cpu_millis() as f64 * f64::from(100.0 - percent) / 100.0;
 
-        spec.limits.memory_mb <= free_mb && spec.cpu_millis as f64 <= idle
+            spec.cpu_millis as f64 <= idle
+        });
+
+        spec.limits.memory_mb <= free_mb && has_cpu
     }
 
     fn slots(&self) -> usize {
