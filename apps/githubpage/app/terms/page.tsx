@@ -28,13 +28,13 @@ export default function Terms() {
         your responsibility.
       </p>
 
-      <h2 id="tokens">Your cluster and tokens</h2>
+      <h2 id="tokens">Your cluster, account and tokens</h2>
       <ul>
-        <li>The admin token is the key to your cluster. Whoever holds it can run any command on every machine of the cluster, outside any sandbox, with the permissions of the agent&apos;s user.</li>
+        <li>The admin token and the owner&apos;s email and password are the keys to your cluster. Whoever has either can run any command, outside any sandbox and with the permissions of the agent&apos;s user, on every machine connected with the command line agent or the desktop app. Browsers and Android phones run only sandboxed WebAssembly.</li>
         <li>The join token adds machines to your cluster.</li>
-        <li>Keep both secret. A lost admin token cannot be recovered. A revoked machine that still has the join token can join again.</li>
-        <li>You are responsible for which machines join, who holds your tokens and everything sent through your cluster.</li>
-        <li>Give a true email address that you control for your account, and keep your password secret. You are responsible for what is done with your account.</li>
+        <li>Keep both tokens secret. A lost admin token cannot be recovered. A revoked machine that still has the join token can join again.</li>
+        <li>You are responsible for which machines join, who holds your tokens or password and everything sent through your cluster.</li>
+        <li>Give a true email address that you control for your account, and keep your password secret. Whoever can read that mailbox can reset the password. You are responsible for what is done with your account.</li>
       </ul>
 
       <h2 id="use">Acceptable use</h2>

@@ -41,21 +41,28 @@ export default function Privacy() {
           <tbody>
             <tr>
               <td>Account email</td>
-              <td>Given by the cluster owner and unique on the server. Used to identify the cluster owner, to sign in and to send password recovery links.</td>
+              <td>Given by the cluster owner, unique on the server and not verified. Used to identify the cluster owner, to sign in and to send password recovery links.</td>
             </tr>
             <tr>
               <td>Account password</td>
               <td>Stored only as a salted hash. The password itself is not kept.</td>
             </tr>
             <tr>
-              <td>Cluster identifier</td>
-              <td>A hash derived from your tokens. The server does not store admin or join tokens, although it receives them in requests.</td>
+              <td>Sessions and recovery links</td>
+              <td>A hash of the token of each open session and of each password recovery link, with the time it expires.</td>
+            </tr>
+            <tr>
+              <td>Cluster identifier and tokens</td>
+              <td>
+                An identifier derived from your tokens. The join token of a cluster that has an owner is stored as it is, because the owner sees it after signing in. The admin
+                token is received in requests and is not stored.
+              </td>
             </tr>
             <tr>
               <td>Machine details</td>
               <td>
                 Node name (the computer&apos;s host name or the phone model, unless you choose another), operating system, processor architecture, number of CPUs, memory,
-                labels, taints, whether shell commands are accepted and whether the machine runs on battery.
+                labels, taints, whether shell commands are accepted, whether the machine runs on battery and whether it is paused.
               </td>
             </tr>
             <tr>
@@ -77,7 +84,7 @@ export default function Privacy() {
             <tr>
               <td>IP address</td>
               <td>
-                Used to limit requests and abuse. The web app passes your address on to the server. The Synapse software keeps it in memory only, for up to about a day, and
+                Used to limit requests, attempts to sign in, password recoveries, new clusters and other abuse. The web app passes your address on to the server. The Synapse software keeps it in memory only, for up to about a day, and
                 does not write it to its database. The network and hosting equipment in front of the server may keep its own technical records.
               </td>
             </tr>
@@ -86,7 +93,7 @@ export default function Privacy() {
       </div>
       <p>
         Commands, variables, files and logs may contain personal data or secrets, depending on what you put in them. Do not send sensitive personal data or secrets to the
-        public server. The operator of a server can read what it holds, and modules, inputs and results are not encrypted by Synapse while stored.
+        public server. The operator of a server can read what it holds, and commands, variables, modules, inputs, results and join tokens are not encrypted by Synapse while stored.
       </p>
 
       <h2 id="purposes">Why it is used and on what legal basis</h2>
@@ -101,27 +108,32 @@ export default function Privacy() {
       <h2 id="browser">Cookies and browser storage</h2>
       <p>The website and the web app set no cookies and use no analytics or advertising trackers. They use your browser&apos;s storage, which stays on your device:</p>
       <ul>
-        <li><strong>Web app:</strong> your admin token, the state of the side menu, the workflow text you are editing, its repository and reference and the last run you opened.</li>
+        <li><strong>Web app:</strong> the token of your session, or your admin token when you sign in with it, the state of the side menu, the workflow text you are editing, its repository and reference and the last run you opened.</li>
         <li><strong>Browser node page of a server (<code>/join</code>):</strong> the node key and your settings, and the join token until the browser session ends.</li>
         <li><strong>Website:</strong> a copy of the latest release information, to show the downloads.</li>
       </ul>
-      <p>Clear the site data in your browser to remove all of it. If you lose the admin token, it cannot be recovered.</p>
+      <p>Clear the site data in your browser to remove all of it. Signing out of the web app removes its token. If you lose the admin token, it cannot be recovered.</p>
 
       <h2 id="devices">What the apps keep on your machines</h2>
       <p>
-        The agent keeps its private node key in a file and deletes the working folder of each task after it ends. The desktop app keeps its mode, server address and token in
-        a settings file. The Android app keeps the server address, join token, node name and your rules in its private storage, excluded from backups. This data stays on the
+        The agent keeps its private node key in a file and deletes the working folder of each task after it ends. The desktop app keeps its mode, server address, the owner&apos;s
+        email, tokens and open session in a settings file, never the password, and the state of a server it runs in a database file. The Android app keeps the server address, join token, node name and your rules in its private storage, excluded from backups. This data stays on the
         device.
       </p>
 
       <h2 id="retention">How long it is kept</h2>
       <ul>
         <li>Finished jobs, with their commands, files and logs, and finished workflows: 24 hours. A full cluster may delete its oldest finished jobs after 10 minutes.</li>
-        <li>Unused modules and tasks that no machine took: 24 hours.</li>
-        <li>Machine details and usage: in memory only, removed about 10 minutes after the machine goes silent and has no running task.</li>
-        <li>Node keys: at least 30 days after the machine was last seen, then removed when another machine next joins, or earlier when the empty cluster is removed.</li>
+        <li>Unused modules: 24 hours. A task that no machine took ends as failed after 24 hours, and is then kept like any finished job.</li>
+        <li>Machine details and usage: in memory only, removed about 10 minutes after the machine goes silent and has no running task, or about an hour if it was paused.</li>
+        <li>Node keys: at least 30 days after the machine was last seen, then removed when another machine next joins a cluster of the server.</li>
         <li>Request counters by IP address: in memory, up to about a day.</li>
-        <li>Account email and password hash: while the account exists, or until you ask for its removal.</li>
+        <li>Attempts to sign in or recover a password, by email and by IP address: in memory, about 15 minutes.</li>
+        <li>
+          Sessions: until you sign out or the password changes, and for 7 days at most. The record of an expired session is removed when someone next signs in to the server.
+        </li>
+        <li>Password recovery links: in memory. Each works once and for 30 minutes.</li>
+        <li>Account email, password hash, cluster identifier and join token: until you ask for their removal.</li>
       </ul>
       <p>
         These are the software&apos;s default limits. The server is not an archive: keep your own copy of anything you need. A server restart may discard data earlier.
