@@ -9,11 +9,11 @@ val release = Regex("""(?m)^version = "((\d+)\.(\d+)\.(\d+)[^"]*)"""")
 val keystore = providers.environmentVariable("ANDROID_KEYSTORE")
 
 android {
-    namespace = "io.actionplatform.synapse"
+    namespace = "dev.synapsecloud.synapse"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.actionplatform.synapse"
+        applicationId = "dev.synapsecloud.synapse"
         minSdk = 26
         targetSdk = 35
         versionName = release[1]

@@ -14,7 +14,7 @@ export default function Terms() {
   return (
     <LegalPage title="Terms of Use">
       <p>
-        These terms apply to the public server at <code>synapse-server.actionplatform.io</code>, the web app at <code>synapse.actionplatform.io</code> and this website, run
+        These terms apply to the public server at <code>server.synapsecloud.dev</code>, the web app at <code>app.synapsecloud.dev</code> and this website, run
         by the maintainers of Synapse. By using them you accept these terms. If you do not accept them, do not use the services.
       </p>
 
