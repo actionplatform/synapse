@@ -31,5 +31,17 @@
   {"name": "serde", "dashboard": "pipelines/serde-rs/serde/.github/workflows/ci.yml", "repository": "serde-rs/serde", "stub": true},
   {"name": "ripgrep", "dashboard": "pipelines/BurntSushi/ripgrep/.github/workflows/ci.yml", "repository": "BurntSushi/ripgrep", "stub": true},
   {"name": "requests", "dashboard": "pipelines/psf/requests/.github/workflows/run-tests.yml", "repository": "psf/requests", "stub": true},
-  {"name": "cobra", "dashboard": "pipelines/spf13/cobra/.github/workflows/test.yml", "repository": "spf13/cobra", "stub": true}
+  {"name": "cobra", "dashboard": "pipelines/spf13/cobra/.github/workflows/test.yml", "repository": "spf13/cobra", "stub": true},
+  {"name": "jenkins-sections", "format": "jenkins", "workflow": "sections.jenkinsfile", "repository": "acme/app", "ref": "refs/heads/main", "inputs": {"TARGET": "test", "DRY": "true"}},
+  {"name": "jenkins-sections-bare", "format": "jenkins", "workflow": "sections.jenkinsfile"},
+  {"name": "jenkins-steps", "format": "jenkins", "workflow": "steps.jenkinsfile", "repository": " https://git.example.com/acme/app/ ", "ref": "v1"},
+  {"name": "jenkins-spread", "format": "jenkins", "workflow": "spread.jenkinsfile", "repository": "acme/app", "ref": "feature/x"},
+  {"name": "jenkins-crlf", "format": "jenkins", "workflow": "crlf.jenkinsfile"},
+  {"name": "camel", "format": "jenkins", "dashboard": "pipelines/apache/camel/Jenkinsfile", "repository": "apache/camel"},
+  {"name": "maven", "format": "jenkins", "dashboard": "pipelines/apache/maven/Jenkinsfile", "repository": "apache/maven"},
+  {"name": "zookeeper", "format": "jenkins", "dashboard": "pipelines/apache/zookeeper/Jenkinsfile", "repository": "apache/zookeeper"},
+  {"name": "zookeeper-precommit", "format": "jenkins", "dashboard": "pipelines/apache/zookeeper/Jenkinsfile-PreCommit", "repository": "apache/zookeeper"},
+  {"name": "simple-java", "format": "jenkins", "dashboard": "pipelines/jenkins-docs/simple-java-maven-app/jenkins/Jenkinsfile", "repository": "jenkins-docs/simple-java-maven-app"},
+  {"name": "simple-node", "format": "jenkins", "dashboard": "pipelines/jenkins-docs/simple-node-js-react-npm-app/jenkins/Jenkinsfile", "repository": "jenkins-docs/simple-node-js-react-npm-app"},
+  {"name": "simple-python", "format": "jenkins", "dashboard": "pipelines/jenkins-docs/simple-python-pyinstaller-app/jenkins/Jenkinsfile", "repository": ""}
 ]

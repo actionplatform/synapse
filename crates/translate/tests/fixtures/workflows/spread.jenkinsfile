@@ -1,0 +1,46 @@
+pipeline {
+  agent none
+  environment { ALL = 'x' }
+  stages {
+    stage('Nowhere') { steps { echo 'none' } }
+    stage('Build') { agent { docker { image 'maven:3'; args '-v x'; label 'big && docker' } } steps { sh 'mvn' } }
+    stage('Tests') {
+      when { environment name: 'CHANGE', value: 'yes' }
+      parallel {
+        stage('Linux') { agent { label 'linux' } steps { sh 'make' } post { always { echo 'l' } } }
+        stage('Windows') { agent { node { label 'Windows'; customWorkspace 'x' } } steps { bat 'make' } }
+        stage('Choice') { agent { label 'a || b' } steps { sh 'x' } }
+        stage('File') { agent { dockerfile true } steps { sh 'x' } }
+        stage('Nested') {
+          agent { docker 'node:22' }
+          stages {
+            stage('N1') { steps { sh 'n1' } }
+            stage('N2') { agent any steps { sh 'n2' } }
+            stage('N3') { when { expression { env.GO == 'yes' } } steps { sh 'n3' } }
+            stage('N4') { steps { junit 'x' } }
+          }
+          post { success { echo 'nested' } }
+        }
+      }
+      post { failure { echo 'tests failed' } aborted { echo 'x' } }
+    }
+    stage('Matrix') {
+      matrix {
+        agent { label "${PLATFORM}-node" }
+        axes {
+          axis { name 'PLATFORM'; values 'linux', 'mac', 'windows' }
+          axis { name 'JDK'; values 17, 21 }
+        }
+        when { anyOf { expression { JDK == '21' }; environment name: 'PLATFORM', value: 'linux' } }
+        excludes { exclude { axis { name 'PLATFORM'; notValues 'linux', 'mac' } } }
+        stages { stage('Check') { steps { sh "check ${PLATFORM} ${JDK}" } } stage('More') { steps { echo 'm' } } }
+        post { always { echo "cell $JDK" } }
+      }
+    }
+    stage('Off') { when { branch 'other' } stages { stage('Off A') { agent any steps { echo 'a' } } } }
+    stage('Empty') { agent any }
+    stage('Deploy') { agent { label 'windows' } steps { sh './deploy' } }
+    stage('Later') { agent { label '' } steps { sh 'later' } }
+  }
+  post { always { echo 'all' } unsuccessful { sh 'sad' } cleanup { cleanWs() } }
+}

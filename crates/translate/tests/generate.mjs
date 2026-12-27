@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 import { evaluate, Lookup, template, unwrap } from "@/features/workflows/translate/expression";
-import { translate } from "@/features/workflows/translate/index";
+import { detect, translate } from "@/features/workflows/translate/index";
 import { matrices } from "@/features/workflows/translate/matrix";
 import { Dynamic, quote, Unsupported, variable, words } from "@/features/workflows/translate/shell";
 
@@ -37,12 +37,20 @@ function compact(command) {
   return { command: command.slice(end + 1), functions: functions.join(" "), sha256: createHash("sha256").update(command).digest("hex") };
 }
 
+const ordered = ({ stages, notes, parameters, sources, checkout }) => ({
+  stages: stages.map(([name, stage]) => [name, { ...stage, ...compact(stage.command) }]),
+  notes,
+  parameters: parameters.map(({ name, description, type, options, value, required }) => ({ name, description, type, options, value, required })),
+  sources,
+  checkout,
+});
+
 for (const item of JSON.parse(load(own, "cases.json"))) {
   const text = item.dashboard ? load(dashboard, item.dashboard) : load(own, `workflows/${item.workflow}`);
   const options = { repository: item.repository ?? "", ref: item.ref ?? "", inputs: item.inputs ?? {}, read: reader(item) };
-  const { plan, problem } = await translate(text, "github", options);
+  const { plan, problem } = await translate(text, item.format ?? "github", options);
 
-  save(item.name, { plan: { ...plan, stages: plan.stages.map(([name, stage]) => [name, { ...stage, ...compact(stage.command) }]) }, problem });
+  save(item.name, { plan: ordered(plan), problem });
 }
 
 const helpers = JSON.parse(load(own, "helpers.json"));
@@ -67,3 +75,20 @@ save("helpers", {
   matrices: helpers.matrices.map((value) => [JSON.stringify(value), attempt(() => matrices(value))]),
   yaml: helpers.yaml.map((text) => [text, attempt(() => parse(text), false)]),
 });
+
+save("formats", JSON.parse(load(own, "formats.json")).map((text) => [text, detect(text)]));
+
+const snippets = [];
+
+for (const text of JSON.parse(load(own, "snippets.json"))) {
+  const source = text.startsWith("pipeline") ? text : `pipeline {\n  agent any\n  stages {\n    stage('A') {\n      ${text}\n    }\n  }\n}\n`;
+  const { plan, problem } = await translate(source, "jenkins", { repository: "", ref: "refs/heads/release/1.2", inputs: { GIVEN: "from input" }, read: async () => null });
+
+  const stages = plan.stages.map(([name, { command, needs, runsOn, image, timeoutSecs, when }]) => {
+    return { name, needs, runsOn, image, timeoutSecs, when, command: command.slice(command.indexOf("export WORKSPACE=")) };
+  });
+
+  snippets.push([text, { stages, notes: plan.notes.map(({ level, message }) => `${level}: ${message}`), checkout: plan.checkout, problem }]);
+}
+
+save("snippets", snippets);

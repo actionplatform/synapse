@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use sha2::{Digest, Sha256};
 use support::{field, items, json, load, own};
 use synapse_translate::json::{Json, Object};
-use synapse_translate::{translate_github, Options};
+use synapse_translate::{translate_github, translate_jenkins, Options};
 
 const STUB: &str = "name: stub\nruns:\n  using: node24\n  main: dist/index.js\n";
 
@@ -113,7 +113,12 @@ fn matches_the_reference_translator() {
             read: &|repository, _, path| read(case, repository, path),
         };
 
-        let actual = rendered(&translate_github(&load(source), &options));
+        let translate = match text(case, "format").as_deref() {
+            Some("jenkins") => translate_jenkins,
+            _ => translate_github,
+        };
+
+        let actual = rendered(&translate(&load(source), &options));
 
         if let Some(difference) = difference(&load(own(&format!("expected/{name}.json"))), &actual) {
             failures.push(format!("{name}, {difference}"));
