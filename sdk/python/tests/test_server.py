@@ -174,7 +174,7 @@ class ServerTest(unittest.TestCase):
         first = future.task_id
 
         self.assertIsNotNone(future.exception(timeout=60))
-        self.assertNotEqual(future.task_id, first)
+        self.assertEqual(future.task_id, first)
 
     def test_refuses_at_once_what_no_node_serves(self):
         with self.assertRaises(Unschedulable):
@@ -238,9 +238,9 @@ class ServerTest(unittest.TestCase):
 
         self.assertEqual(future.result(timeout=60).outcome, "Completed")
 
-    def test_retries_the_task_of_a_dead_node(self):
+    def test_the_task_of_a_dead_node_runs_on_another_one(self):
         doomed = self.agent("doomed")
-        future = self.cluster.run("sleep 5", runs_on="doomed", retries=1)
+        future = self.cluster.run("sleep 5", runs_on="doomed")
         first = future.task_id
 
         until(lambda: future.status() == "running")
@@ -250,7 +250,7 @@ class ServerTest(unittest.TestCase):
         self.agent("doomed")
 
         self.assertEqual(future.result(timeout=90).outcome, "Completed")
-        self.assertNotEqual(future.task_id, first)
+        self.assertEqual(future.task_id, first)
 
     @unittest.skipUnless(RESIZE, "set SYNAPSE_TEST_RESIZE to the image-resize module")
     def test_downloads_the_outputs_of_a_module(self):
