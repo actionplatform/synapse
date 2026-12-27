@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
+use synapse_protocol::{cpu_millis, Client, JobInfo, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
 use synapse_server::{Limits, Storage, MIB};
 
 const LOCAL_SERVER: &str = "http://127.0.0.1:7878";
@@ -663,6 +663,15 @@ fn is_hidden(path: &Path) -> bool {
         .is_some_and(|name| name.to_string_lossy().starts_with('.'))
 }
 
+/// Whether every task of a job ended. It fails when the server no longer holds the tasks that were sent.
+fn settled(job: &JobInfo, sent: usize) -> Result<bool> {
+    if job.total != sent {
+        bail!("the server holds {} of the {sent} tasks of {}", job.total, job.job_id);
+    }
+
+    Ok(job.done + job.failed == sent)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     let client = Client::new(&connection.server, &connection.token)?;
@@ -699,7 +708,7 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     let info = loop {
         let info = client.job(&job_id)?;
 
-        if info.done + info.failed == info.total {
+        if settled(&info, 1)? {
             break info;
         }
 
@@ -753,6 +762,7 @@ fn submit(
 
     fs::create_dir_all(out)?;
 
+    let sent = files.len().div_ceil(batch);
     let started = Instant::now();
     let sha = client.put_module(fs::read(module)?)?.sha;
     let job_id = format!(
@@ -798,7 +808,7 @@ fn submit(
     println!(
         "submitted {} files as {} tasks of up to {} ({job_id}, module {})",
         files.len(),
-        files.len().div_ceil(batch),
+        sent,
         batch,
         &sha[..12]
     );
@@ -813,7 +823,7 @@ fn submit(
 
         std::io::stdout().flush()?;
 
-        if info.done + info.failed == info.total {
+        if settled(&info, sent)? {
             println!();
             break info;
         }
@@ -899,6 +909,27 @@ mod tests {
         assert_eq!(choose("", "memory"), Storage::Memory);
         assert_eq!(choose("postgres://db", "memory"), Storage::Postgres("postgres://db".into()));
         assert!(storage(None, None, None).is_err());
+    }
+
+    fn job(total: usize, done: usize, failed: usize) -> JobInfo {
+        JobInfo {
+            job_id: "job".into(),
+            total,
+            staging: 0,
+            pending: 0,
+            running: total - done - failed,
+            done,
+            failed,
+            tasks: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_job_the_server_lost_is_not_a_success() {
+        assert!(settled(&job(0, 0, 0), 3).is_err());
+        assert!(settled(&job(2, 2, 0), 3).is_err());
+        assert!(!settled(&job(3, 2, 0), 3).unwrap());
+        assert!(settled(&job(3, 2, 1), 3).unwrap());
     }
 
     #[test]
