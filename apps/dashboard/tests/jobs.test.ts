@@ -35,6 +35,14 @@ test("rejects steps that are not a list", () => {
   }
 });
 
+test("rejects a step that is not a command", () => {
+  assert.throws(() => parseWorkflow(stage(`${steps}      - echo\n`)), /invalid step/);
+});
+
+test("rejects an image that is not a name", () => {
+  assert.throws(() => parseWorkflow(stage(`    image: 3.12\n${steps}`)), /invalid image/);
+});
+
 test("sends one task per batch of inputs", async (context) => {
   const sent: { method: string; path: string; body: unknown }[] = [];
 

@@ -189,7 +189,11 @@ function stepsOf(value: unknown, name: string): Record<string, unknown>[] {
     throw new Error(`Stage "${name}" has invalid steps, use a list.`);
   }
 
-  return value.map(record);
+  if (!value.every(isRecord)) {
+    throw new Error(`Stage "${name}" has an invalid step, use "- run: command".`);
+  }
+
+  return value;
 }
 
 const JOB_KEYS = ["steps", "needs", "runs-on", "avoid", "tolerates", "image", "shell", "memory", "cpu", "shards", "timeout-secs", "retries"];
@@ -260,6 +264,10 @@ export function parseWorkflow(text: string) {
       throw new Error(`Stage "${name}" has an invalid timeout-secs, use a number of seconds.`);
     }
 
+    if (job.image !== undefined && job.image !== null && typeof job.image !== "string") {
+      throw new Error(`Stage "${name}" has an invalid image, use its name between quotes.`);
+    }
+
     stages.set(name, {
       command,
       needs,
@@ -267,7 +275,7 @@ export function parseWorkflow(text: string) {
       runsOn: many(job["runs-on"]),
       avoid: many(job.avoid),
       tolerates: many(job.tolerates),
-      image: typeof job.image === "string" ? job.image : "",
+      image: job.image ?? "",
       shell: job.shell,
       memoryMb: megabytes(job.memory),
       timeoutSecs,
