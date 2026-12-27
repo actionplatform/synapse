@@ -1,0 +1,203 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "Provision-alt-arch-nodes",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME=''\nexport GIT_BRANCH=''\nexport GIT_URL='https://github.com/apache/camel.git'\nexport GIT_COMMIT=''\nexport VIRTUAL_THREAD='false'\nexport PLATFORM_FILTER='all'\nexport JDK_FILTER='all'\nexport MAVEN_SKIP_RC='true'\nexport DEVELOCITY_ACCESS_KEY=''\nif sy_ok && true; then\nsy_begin 'Stage Provision alt-arch nodes'\nexport STAGE_NAME='Provision alt-arch nodes'\nif sy_ok; then\nsy_enter\nsy_skip 'build: not supported' ''\nsy_leave '' 1\nfi\nelse\nsy_skip 'Stage Provision alt-arch nodes' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Provision alt-arch nodes",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend",
+          "sha256": "0b52919bc864323294e3f41d27fa990dec29b4449b8976da0b572c1b74283b2b"
+        }
+      ],
+      [
+        "BuildAndTest-jdk_21_latest-ppc64le",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME=''\nexport GIT_BRANCH=''\nexport GIT_URL='https://github.com/apache/camel.git'\nexport GIT_COMMIT=''\nexport VIRTUAL_THREAD='false'\nexport PLATFORM_FILTER='all'\nexport JDK_FILTER='all'\nexport MAVEN_SKIP_RC='true'\nexport DEVELOCITY_ACCESS_KEY=''\nif sy_ok && true; then\nsy_begin 'Stage BuildAndTest (jdk_21_latest, ppc64le)'\nexport STAGE_NAME='BuildAndTest (jdk_21_latest, ppc64le)'\nif sy_ok && true; then\nsy_begin 'Stage Clean workspace'\nexport STAGE_NAME='Clean workspace'\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'if [ -d /home/jenkins/.m2/repository/org/apache/camel ]; then rm -rf /home/jenkins/.m2/repository/org/apache/camel; fi' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='ppc64le'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_ok && printf '%s\\n' 'Using shallow clone for ppc64le-jdk_21_latest'\nsy_skip 'checkout: not supported' ''\nelse\nsy_skip 'Stage Clean workspace' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Build and test'\nexport STAGE_NAME='Build and test'\nsy_ok && printf '%s\\n' 'Do Build and test for ppc64le-jdk_21_latest'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'java -version' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='ppc64le'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' './mvnw -T1C -B -e -fae -V -Dnoassembly -Dsurefire.rerunFailingTestsCount=2 -Dfailsafe.rerunFailingTestsCount=1 '\"$(if [ -n \"${MAVEN_TEST_PARAMS-}\" ]; then printf %s \"${MAVEN_TEST_PARAMS-}\"; else printf %s '-Dci.env.name=apache.org'; fi)\"' -Djdk.xml.xpathExprGrpLimit=100 -Djdk.xml.xpathExprOpLimit=2000 -Dkafka.instance.type=local-strimzi-container -Darchetype.test.skip -Dmaven.test.failure.ignore=true -Dcheckstyle.skip=true install -pl '\\''!docs'\\''' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='ppc64le'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_ok && printf '%s\\n' 'Code quality review disabled for ppc64le with JDK jdk_21_latest'\nif true; then\nsy_enter\nsy_skip 'junit: not supported' ''\nsy_skip 'junit: not supported' ''\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Build and test' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Static code analysis'\nexport STAGE_NAME='Static code analysis'\nsy_ok && printf '%s\\n' 'Do Static code analysis for ppc64le-jdk_21_latest'\nsy_ok && printf '%s\\n' 'Code quality review DISABLED for ppc64le with jdk_21_latest'\nelse\nsy_skip 'Stage Static code analysis' ''\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'Sending report CI email for developers'\nsy_skip 'emailext: not supported' ''\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage BuildAndTest (jdk_21_latest, ppc64le)' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Provision-alt-arch-nodes"
+          ],
+          "runsOn": [
+            "ppc64le"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "BuildAndTest (jdk_21_latest, ppc64le)",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend",
+          "sha256": "84558532b8b2c38184f8048cb57c90fa81bc46f479e1ca3bfd9565b14b5c3206"
+        }
+      ],
+      [
+        "BuildAndTest-jdk_21_latest-s390x",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME=''\nexport GIT_BRANCH=''\nexport GIT_URL='https://github.com/apache/camel.git'\nexport GIT_COMMIT=''\nexport VIRTUAL_THREAD='false'\nexport PLATFORM_FILTER='all'\nexport JDK_FILTER='all'\nexport MAVEN_SKIP_RC='true'\nexport DEVELOCITY_ACCESS_KEY=''\nif sy_ok && true; then\nsy_begin 'Stage BuildAndTest (jdk_21_latest, s390x)'\nexport STAGE_NAME='BuildAndTest (jdk_21_latest, s390x)'\nif sy_ok && true; then\nsy_begin 'Stage Clean workspace'\nexport STAGE_NAME='Clean workspace'\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'if [ -d /home/jenkins/.m2/repository/org/apache/camel ]; then rm -rf /home/jenkins/.m2/repository/org/apache/camel; fi' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='s390x'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_ok && printf '%s\\n' 'Using shallow clone for s390x-jdk_21_latest'\nsy_skip 'checkout: not supported' ''\nelse\nsy_skip 'Stage Clean workspace' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Build and test'\nexport STAGE_NAME='Build and test'\nsy_ok && printf '%s\\n' 'Do Build and test for s390x-jdk_21_latest'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'java -version' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='s390x'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' './mvnw -T1C -B -e -fae -V -Dnoassembly -Dsurefire.rerunFailingTestsCount=2 -Dfailsafe.rerunFailingTestsCount=1 '\"$(if [ -n \"${MAVEN_TEST_PARAMS-}\" ]; then printf %s \"${MAVEN_TEST_PARAMS-}\"; else printf %s '-Dci.env.name=apache.org'; fi)\"' -Djdk.xml.xpathExprGrpLimit=100 -Djdk.xml.xpathExprOpLimit=2000 -Dkafka.instance.type=local-strimzi-container -Darchetype.test.skip -Dmaven.test.failure.ignore=true -Dcheckstyle.skip=true install -pl '\\''!docs'\\''' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='s390x'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_ok && printf '%s\\n' 'Code quality review disabled for s390x with JDK jdk_21_latest'\nif true; then\nsy_enter\nsy_skip 'junit: not supported' ''\nsy_skip 'junit: not supported' ''\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Build and test' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Static code analysis'\nexport STAGE_NAME='Static code analysis'\nsy_ok && printf '%s\\n' 'Do Static code analysis for s390x-jdk_21_latest'\nsy_ok && printf '%s\\n' 'Code quality review DISABLED for s390x with jdk_21_latest'\nelse\nsy_skip 'Stage Static code analysis' ''\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'Sending report CI email for developers'\nsy_skip 'emailext: not supported' ''\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage BuildAndTest (jdk_21_latest, s390x)' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Provision-alt-arch-nodes"
+          ],
+          "runsOn": [
+            "s390x"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "BuildAndTest (jdk_21_latest, s390x)",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend",
+          "sha256": "3c83bb74e2de722c1825dd6861bb27ae3d26017551294c1ce7552162ab873760"
+        }
+      ],
+      [
+        "BuildAndTest-jdk_21_latest-ubuntu-avx",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME=''\nexport GIT_BRANCH=''\nexport GIT_URL='https://github.com/apache/camel.git'\nexport GIT_COMMIT=''\nexport VIRTUAL_THREAD='false'\nexport PLATFORM_FILTER='all'\nexport JDK_FILTER='all'\nexport MAVEN_SKIP_RC='true'\nexport DEVELOCITY_ACCESS_KEY=''\nif sy_ok && true; then\nsy_begin 'Stage BuildAndTest (jdk_21_latest, ubuntu-avx)'\nexport STAGE_NAME='BuildAndTest (jdk_21_latest, ubuntu-avx)'\nif sy_ok && true; then\nsy_begin 'Stage Clean workspace'\nexport STAGE_NAME='Clean workspace'\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'if [ -d /home/jenkins/.m2/repository/org/apache/camel ]; then rm -rf /home/jenkins/.m2/repository/org/apache/camel; fi' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='ubuntu-avx'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_ok && printf '%s\\n' 'Using full clone for ubuntu-avx-jdk_21_latest (required for code coverage and Sonar)'\nif sy_ok; then\nsy_rc=0\nsy_checkout 'https://github.com/apache/camel.git' '' \"$WORKSPACE\" 0 true 1 || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Clean workspace' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Build and test'\nexport STAGE_NAME='Build and test'\nsy_ok && printf '%s\\n' 'Do Build and test for ubuntu-avx-jdk_21_latest'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'java -version' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='ubuntu-avx'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' './mvnw -T1C -B -e -fae -V -Dnoassembly -Dsurefire.rerunFailingTestsCount=2 -Dfailsafe.rerunFailingTestsCount=1 '\"$(if [ -n \"${MAVEN_TEST_PARAMS-}\" ]; then printf %s \"${MAVEN_TEST_PARAMS-}\"; else printf %s '-Dci.env.name=apache.org'; fi)\"' -Darchetype.test.skip -Dmaven.test.failure.ignore=true -Dcheckstyle.skip=true install -Dcamel.threads.virtual.enabled=false -Pcoverage' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_21_latest'\nexport PLATFORM='ubuntu-avx'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif true; then\nsy_enter\nsy_skip 'junit: not supported' ''\nsy_skip 'junit: not supported' ''\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Build and test' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Static code analysis'\nexport STAGE_NAME='Static code analysis'\nsy_ok && printf '%s\\n' 'Do Static code analysis for ubuntu-avx-jdk_21_latest'\nsy_skip 'withCredentials: not supported' ''\nelse\nsy_skip 'Stage Static code analysis' ''\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'Sending report CI email for developers'\nsy_skip 'emailext: not supported' ''\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage BuildAndTest (jdk_21_latest, ubuntu-avx)' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Provision-alt-arch-nodes"
+          ],
+          "runsOn": [
+            "ubuntu-avx"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "BuildAndTest (jdk_21_latest, ubuntu-avx)",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "ed0918996eb8ca04cb617effd46861e17b9286a289ecedd974fd4e9cf7b56b83"
+        }
+      ],
+      [
+        "BuildAndTest-jdk_25_latest-ubuntu-avx",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME=''\nexport GIT_BRANCH=''\nexport GIT_URL='https://github.com/apache/camel.git'\nexport GIT_COMMIT=''\nexport VIRTUAL_THREAD='false'\nexport PLATFORM_FILTER='all'\nexport JDK_FILTER='all'\nexport MAVEN_SKIP_RC='true'\nexport DEVELOCITY_ACCESS_KEY=''\nif sy_ok && true; then\nsy_begin 'Stage BuildAndTest (jdk_25_latest, ubuntu-avx)'\nexport STAGE_NAME='BuildAndTest (jdk_25_latest, ubuntu-avx)'\nif sy_ok && true; then\nsy_begin 'Stage Clean workspace'\nexport STAGE_NAME='Clean workspace'\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'if [ -d /home/jenkins/.m2/repository/org/apache/camel ]; then rm -rf /home/jenkins/.m2/repository/org/apache/camel; fi' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_25_latest'\nexport PLATFORM='ubuntu-avx'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_ok && printf '%s\\n' 'Using shallow clone for ubuntu-avx-jdk_25_latest'\nsy_skip 'checkout: not supported' ''\nelse\nsy_skip 'Stage Clean workspace' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Build and test'\nexport STAGE_NAME='Build and test'\nsy_ok && printf '%s\\n' 'Do Build and test for ubuntu-avx-jdk_25_latest'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'java -version' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_25_latest'\nexport PLATFORM='ubuntu-avx'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' './mvnw -T1C -B -e -fae -V -Dnoassembly -Dsurefire.rerunFailingTestsCount=2 -Dfailsafe.rerunFailingTestsCount=1 '\"$(if [ -n \"${MAVEN_TEST_PARAMS-}\" ]; then printf %s \"${MAVEN_TEST_PARAMS-}\"; else printf %s '-Dci.env.name=apache.org'; fi)\"' -Darchetype.test.skip -Dmaven.test.failure.ignore=true -Dcheckstyle.skip=true install' > \"$RUNNER_TEMP/step.sh\"\n(\nexport JDK_NAME='jdk_25_latest'\nexport PLATFORM='ubuntu-avx'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif true; then\nsy_enter\nsy_skip 'junit: not supported' ''\nsy_skip 'junit: not supported' ''\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Build and test' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Static code analysis'\nexport STAGE_NAME='Static code analysis'\nsy_ok && printf '%s\\n' 'Do Static code analysis for ubuntu-avx-jdk_25_latest'\nsy_ok && printf '%s\\n' 'Code quality review DISABLED for ubuntu-avx with jdk_25_latest'\nelse\nsy_skip 'Stage Static code analysis' ''\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'Sending report CI email for developers'\nsy_skip 'emailext: not supported' ''\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage BuildAndTest (jdk_25_latest, ubuntu-avx)' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Provision-alt-arch-nodes"
+          ],
+          "runsOn": [
+            "ubuntu-avx"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "BuildAndTest (jdk_25_latest, ubuntu-avx)",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend",
+          "sha256": "7be625560fc06b690294be6dd5237e780a31a3d72d3c6c0b993a749b204e4840"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "gap",
+        "message": "The pipeline, variable \"DEVELOCITY_ACCESS_KEY\": credentials() has no value: Synapse keeps no credentials"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Provision alt-arch nodes\", line 88: the step \"build\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Clean workspace\", line 162: only \"checkout scm\" is supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Build and test\", \"always\", line 198: the step \"junit\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Build and test\", \"always\", line 199: the step \"junit\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"BuildAndTest\", \"always\", line 227: the step \"emailext\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Static code analysis\", line 210: the step \"withCredentials\" is not supported"
+      },
+      {
+        "level": "change",
+        "message": "The option \"buildDiscarder\" has no effect"
+      },
+      {
+        "level": "change",
+        "message": "The option \"disableConcurrentBuilds\" has no effect"
+      },
+      {
+        "level": "change",
+        "message": "The option \"throttleJobProperty\" has no effect"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Provision alt-arch nodes\": its options have no effect"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"BuildAndTest\": the node must have jdk installed, \"tools\" installs nothing"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"BuildAndTest\": its options have no effect"
+      },
+      {
+        "level": "change",
+        "message": "The step \"timeout\" has no effect, its content runs"
+      }
+    ],
+    "parameters": [
+      {
+        "name": "VIRTUAL_THREAD",
+        "description": "Perform the build using virtual threads",
+        "type": "boolean",
+        "options": [],
+        "value": "false",
+        "required": false
+      },
+      {
+        "name": "PLATFORM_FILTER",
+        "description": "Run on specific platform",
+        "type": "choice",
+        "options": [
+          "all",
+          "ppc64le",
+          "s390x",
+          "ubuntu-avx"
+        ],
+        "value": "all",
+        "required": false
+      },
+      {
+        "name": "JDK_FILTER",
+        "description": "Run on specific jdk",
+        "type": "choice",
+        "options": [
+          "all",
+          "jdk_21_latest",
+          "jdk_25_latest"
+        ],
+        "value": "all",
+        "required": false
+      }
+    ],
+    "sources": [],
+    "checkout": true
+  },
+  "problem": null
+}

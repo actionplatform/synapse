@@ -1,0 +1,20 @@
+on:
+  workflow_call:
+    inputs:
+      level: {type: string, default: low}
+      fast: {type: boolean}
+      target: {type: string}
+    outputs:
+      Result: {value: "${{ jobs.one.outputs.value }}-${{ jobs.two.result }}"}
+env: {SHARED: "${{ inputs.level }}"}
+jobs:
+  one:
+    runs-on: ubuntu-latest
+    outputs: {value: "${{ steps.s.outputs.v }}"}
+    steps: [{id: s, run: "echo v=${{ inputs.target }} >> $GITHUB_OUTPUT"}]
+  two:
+    needs: one
+    if: always() && !inputs.fast
+    strategy: {matrix: {n: [1, 2]}}
+    runs-on: ubuntu-latest
+    steps: [{run: "echo ${{ matrix.n }} ${{ needs.one.outputs.value }}"}]

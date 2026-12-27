@@ -1,0 +1,40 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "main",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'repository'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='CI'\nexport GITHUB_JOB='main'\nexport GITHUB_REPOSITORY='owner/repository'\nexport GITHUB_REPOSITORY_OWNER='owner'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"repository\",\"full_name\":\"owner/repository\",\"owner\":{\"login\":\"owner\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/owner/repository.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin './.github/actions/greet'\nsy_enter\nexport GITHUB_ACTION_PATH=\"$GITHUB_WORKSPACE\"/'.github/actions/greet'\nif sy_ok; then\nsy_begin 'sh \"$GITHUB_ACTION_PATH/greet.sh\" \"${{ inputs.name }}\" \"${{ inputs.place }}\"'\nsy_rc=0\nprintf '%s\\n' 'sh \"$GITHUB_ACTION_PATH/greet.sh\" \"Ada\" \"the composite action\"' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'sh \"$GITHUB_ACTION_PATH/greet.sh\" \"${{ inputs.name }}\" \"${{ inputs.place }}\"' ''\nfi\nif sy_ok; then\nsy_begin 'echo \"text=$(echo '\\''hello ${{ inputs.name }}'\\'' | tr '\\''[:lower:]'\\'' '\\''[:upper:]'\\'')\" >> \"$GITHUB_OUTPUT\"'\nsy_rc=0\nprintf '%s\\n' 'echo \"text=$(echo '\\''hello Ada'\\'' | tr '\\''[:lower:]'\\'' '\\''[:upper:]'\\'')\" >> \"$GITHUB_OUTPUT\"' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" 'greet.make' 0\nelse\nsy_skip 'echo \"text=$(echo '\\''hello ${{ inputs.name }}'\\'' | tr '\\''[:lower:]'\\'' '\\''[:upper:]'\\'')\" >> \"$GITHUB_OUTPUT\"' 'greet.make'\nfi\nsy_skip 'echo never' ''\nsy_leave 'greet' 0\nelse\nsy_skip './.github/actions/greet' 'greet'\nfi\nif sy_ok; then\nsy_begin 'echo \"greeting is ${{ steps.greet.outputs.greeting }}\"'\nsy_rc=0\nprintf '%s\\n' 'echo \"greeting is '\"$(sy_get 'greet.make' 'text')\"'\"' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo \"greeting is ${{ steps.greet.outputs.greeting }}\"' ''\nfi\nif sy_ok; then\nsy_begin 'echo \"branch $(git branch --show-current), commit ${{ github.sha }}\"'\nsy_rc=0\nprintf '%s\\n' 'echo \"branch $(git branch --show-current), commit '\"${GITHUB_SHA-}\"'\"' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo \"branch $(git branch --show-current), commit ${{ github.sha }}\"' ''\nfi\nif sy_ok; then\nsy_begin './.github/actions/answer'\nsy_rc=0\n{ : && sy_runtime 20; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$GITHUB_WORKSPACE\"/'.github/actions/answer'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$GITHUB_WORKSPACE\"/'.github/actions/answer'/'main.js' 'INPUT_MESSAGE=''hi' 'INPUT_LOUD=''true' 'INPUT_DASHED-NAME=''1'\n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" 'answer' 0\nelse\nsy_skip './.github/actions/answer' 'answer'\nfi\nif sy_ok; then\nsy_begin 'echo \"answer ${{ steps.answer.outputs.value }} exported ${{ env.EXPORTED }}\"'\nsy_rc=0\nprintf '%s\\n' 'echo \"answer '\"$(sy_get 'answer' 'value')\"' exported '\"${EXPORTED-}\"'\"' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo \"answer ${{ steps.answer.outputs.value }} exported ${{ env.EXPORTED }}\"' ''\nfi\nif [ -d \"$sy_root/p/1\" ] && true; then\nsy_begin 'Post ./.github/actions/answer'\n(\nexport GITHUB_ACTION_PATH=\"$GITHUB_WORKSPACE\"/'.github/actions/answer'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$GITHUB_WORKSPACE\"/'.github/actions/answer'/'post.js' 'INPUT_MESSAGE=''hi' 'INPUT_LOUD=''true' 'INPUT_DASHED-NAME=''1'\n)\nsy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "main",
+          "summary": "6 steps",
+          "groups": [
+            "MAIN"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_get sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "acfd7cf12cc852c9356718a1c76e009f57c61134df0405562d0840e702edd525"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "change",
+        "message": "\"ubuntu-latest\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      }
+    ],
+    "parameters": [],
+    "sources": [
+      "Node.js 20, from nodejs.org"
+    ],
+    "checkout": true
+  },
+  "problem": null
+}

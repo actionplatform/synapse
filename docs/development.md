@@ -8,14 +8,13 @@
 ├── apps/
 │   ├── android/            Android app (Kotlin, Gradle)
 │   ├── cli/                The `synapse` binary
-│   ├── dashboard/          Web interface (Next.js)
-│   ├── desktop/            Desktop app (Tauri, separate workspace)
-│   └── githubpage/         Documentation site
+│   └── desktop/            Desktop app (Tauri, separate workspace)
 ├── crates/
 │   ├── runtime/            Wasmtime sandbox with limits
 │   ├── protocol/           API types and blocking HTTP client
 │   ├── server/             Queue, leases, API and browser worker (axum)
 │   ├── agent/              Long-poll worker
+│   ├── translate/          GitHub Actions and Jenkins translators
 │   ├── android/            The agent as a native library for the app
 │   └── bench/              Local benchmark harness (`synapse-bench`)
 ├── examples/
@@ -23,6 +22,8 @@
 ├── docs/                   This documentation
 └── README.md
 ```
+
+The web dashboard and the website are in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud).
 
 ### Crates and dependencies
 

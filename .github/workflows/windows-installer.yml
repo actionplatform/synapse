@@ -1,13 +1,10 @@
 name: Windows installer
 
 on:
-  pull_request:
-    branches: [master]
-    paths: [packaging/windows/**, .github/workflows/windows-installer.yml]
   workflow_call:
     inputs:
       version:
-        description: Release tag, vX.Y.Z; empty builds the current ref
+        description: Release tag, client/vX.Y.Z; empty builds the current ref
         required: false
         type: string
 
@@ -25,6 +22,15 @@ jobs:
         with:
           ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
           persist-credentials: false
+
+      - name: Client version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          TAG: ${{ inputs.version }}
+        run: |
+          sed -i.bak "s|^version = \".*\"|version = \"${TAG#client/v}\"|" Cargo.toml
+          cargo update --workspace
 
       - name: Tools
         run: |

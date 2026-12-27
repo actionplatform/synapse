@@ -1,0 +1,3 @@
+on: push
+jobs:
+  a: {if: false, steps: [{run: x}]}

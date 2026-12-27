@@ -7,6 +7,7 @@ const JOIN_TOKEN = /^syn_join_[0-9a-f]{64}$/;
 const BUSY_RETRIES = 5;
 const REQUEST_MS = 60_000;
 const TRANSFER_MS = 900_000;
+const MAX_BACKOFF_MS = 15_000;
 
 const encoder = new TextEncoder();
 const { bytesToHex, hexToBytes } = ed25519.etc;
@@ -129,6 +130,24 @@ export class Client {
     }
   }
 
+  async persist(call, signal) {
+    for (let delay = 1000; ; delay = Math.min(delay * 2, MAX_BACKOFF_MS)) {
+      try {
+        return await call();
+      } catch (error) {
+        if (error instanceof Rejected || !signal || signal.aborted) {
+          throw error;
+        }
+
+        await wait(delay, signal);
+
+        if (signal.aborted) {
+          throw error;
+        }
+      }
+    }
+  }
+
   json(value) {
     return encoder.encode(JSON.stringify(value));
   }
@@ -156,11 +175,11 @@ export class Client {
     return (await this.send("GET", path, undefined, { timeout: TRANSFER_MS })).bytes;
   }
 
-  async output(taskId, agentId, attemptId, name, bytes) {
+  async output(taskId, agentId, attemptId, name, bytes, signal) {
     const path = `/v1/tasks/${taskId}/outputs/${encodeURIComponent(name)}`;
     const query = `agent_id=${encodeURIComponent(agentId)}&attempt_id=${attemptId}`;
 
-    await this.send("PUT", `${path}?${query}`, bytes, { timeout: TRANSFER_MS });
+    await this.persist(() => this.send("PUT", `${path}?${query}`, bytes, { timeout: TRANSFER_MS }), signal);
   }
 
   async heartbeat(taskId, agentId, attemptId) {
@@ -169,7 +188,9 @@ export class Client {
     await this.send("POST", `/v1/tasks/${taskId}/heartbeat?${query}`);
   }
 
-  async complete(taskId, completion) {
-    await this.send("POST", `/v1/tasks/${taskId}/complete`, this.json(completion));
+  async complete(taskId, completion, signal) {
+    const body = this.json(completion);
+
+    await this.persist(() => this.send("POST", `/v1/tasks/${taskId}/complete`, body), signal);
   }
 }

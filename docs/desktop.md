@@ -9,6 +9,19 @@ An app for macOS, Linux and Windows that shows the web dashboard and does one of
 
 The app remembers the choice and starts it again when it opens. **Disconnect** in the menu, or the button on **This machine**, stops it and shows the first screen. Closing the window also stops the server or the agent.
 
+## Install
+
+The [releases](https://github.com/synapseclouddev/synapse/releases) that have the app carry these files:
+
+| System | File |
+|---|---|
+| Linux, x86_64 | `Synapse-Desktop-linux-x86_64.deb` or `Synapse-Desktop-linux-x86_64.AppImage` |
+| Windows, x86_64 | `Synapse-Desktop-windows-x86_64-setup.exe` |
+
+They are not signed, so Windows shows a warning when you open them.
+
+New releases have no files for macOS for now. Build the app there from a clone, as in [Building](#building).
+
 ## Run a server
 
 The first start asks for the email and the password of the owner, who can then sign in from other machines. The app also creates the admin token of the cluster and keeps it, so this machine asks for no password and the same cluster comes back after a disconnection. **This machine** copies it for the command line.
@@ -38,9 +51,11 @@ Docker tasks need Docker to be running when the app joins, and the machine then 
 
 | System | Folder |
 |---|---|
-| macOS | `~/Library/Application Support/io.actionplatform.synapse` |
-| Linux | `~/.local/share/io.actionplatform.synapse` |
-| Windows | `%APPDATA%\io.actionplatform.synapse` |
+| macOS | `~/Library/Application Support/dev.synapsecloud.synapse` |
+| Linux | `~/.local/share/dev.synapsecloud.synapse` |
+| Windows | `%APPDATA%\dev.synapsecloud.synapse` |
+
+An installation that used `io.actionplatform.synapse` has its folder renamed on the first start, so the cluster and the settings stay.
 
 `settings.json` has the mode, the address, the email of the owner, the tokens and the open session, never the password, `node.key` is the private key of the node, and `synapse.db` is the state of the local server: node keys, jobs, commands, inputs and results. On macOS and Linux only your user can read these files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token.
 
@@ -56,10 +71,16 @@ The window loads the dashboard from a server inside the app that listens on a ra
 
 It needs Rust, Node.js 22 and the [system libraries of Tauri](https://tauri.app/start/prerequisites/).
 
+The window shows the dashboard of [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), at the commit in `apps/desktop/dashboard.ref`. Clone it into `synapse-cloud`, at the root of this repository:
+
 ```sh
-cd apps/dashboard && npm ci && npm run build:desktop
-cd ../desktop && cargo test
+git clone https://github.com/synapseclouddev/synapse-cloud
+git -C synapse-cloud checkout "$(cat apps/desktop/dashboard.ref)"
+(cd synapse-cloud/apps/dashboard && npm ci && npm run build:desktop)
+
+cd apps/desktop
+cargo test
 npm ci && npm run build
 ```
 
-The installers are in `apps/desktop/target/release/bundle`. The **Desktop** workflow builds them for the three systems and keeps them as artifacts. They are not signed, so macOS and Windows show a warning when you open them.
+The installers are in `apps/desktop/target/release/bundle`. The **Desktop** workflow builds them for Linux and Windows. On a pull request it keeps them as artifacts of the run. Dispatched with a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.

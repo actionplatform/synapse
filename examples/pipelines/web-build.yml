@@ -4,9 +4,9 @@ jobs:
     memory: 2g
     timeout-secs: 900
     steps:
-      - run: git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
-      - run: cd src/apps/githubpage
+      - run: git clone --quiet --depth 1 https://github.com/synapseclouddev/synapse-cloud.git src
+      - run: cd src/apps/dashboard
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: test -f out/index.html
-      - run: du -sh out
+      - run: test -d .next
+      - run: du -sh .next

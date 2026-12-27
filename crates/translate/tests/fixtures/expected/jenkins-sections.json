@@ -1,0 +1,184 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "Build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='main'\nexport GIT_BRANCH='main'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport TARGET='test'\nexport LEVEL='low'\nexport DRY='true'\nexport WET='false'\nexport TAG='v1'\nexport NOTES=''\nexport SECRET='x'\nexport NAME='app'\nexport FULL='app-test-1.2'\nexport BROKEN=''\nexport AFTER='[] '\"$(printf '\\303\\251')\"\nexport RUN=\"${BUILD_NUMBER-}\"'/'\"${HOME-}\"\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'refs/heads/main' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Build'\nexport STAGE_NAME='Build'\nsy_ok && printf '%s\\n' 'building app:1.2 42 app-test-1.2! '\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'sudo apt-get install -y make && docker build .' > \"$RUNNER_TEMP/step.sh\"\n(\nexport LOCAL='app-test-1.2!'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'always'\nsy_leave '' 0\nfi\nif sy_ok; then\nsy_enter\nsy_ok && printf '%s\\n' 'success'\nsy_leave '' 0\nfi\nif ! sy_ok; then\nsy_enter\nsy_ok && printf '%s\\n' 'failure'\nsy_leave '' 0\nfi\nif ! sy_ok; then\nsy_enter\nsy_ok && printf '%s\\n' 'unsuccessful'\nsy_leave '' 0\nfi\nif true; then\nsy_enter\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Build' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Branch'\nexport STAGE_NAME='Branch'\nsy_ok && printf '%s\\n' 'main'\nelse\nsy_skip 'Stage Branch' ''\nfi\nif sy_ok && { { [ \"${CHANGE_ID-}\" = '' ] || true; }; }; then\nsy_begin 'Stage Conditions'\nexport STAGE_NAME='Conditions'\nsy_ok && printf '%s\\n' 'conditions'\nelse\nsy_skip 'Stage Conditions' ''\nfi\nsy_skip 'Stage Skipped' ''\nsy_skip 'Unknown condition: not supported' ''\nsy_skip 'Input: not supported' ''\nif sy_ok && true; then\nsy_begin 'Stage Together'\nexport STAGE_NAME='Together'\n(\nsy_fork 1\nif sy_ok && true; then\nsy_begin 'Stage One'\nexport STAGE_NAME='One'\nsy_ok && printf '%s\\n' 'one'\nelse\nsy_skip 'Stage One' ''\nfi\nexit \"$sy_code\"\n) > \"$sy_root/f/log1\" 2>&1 &\nsy_p1=$!\n(\nsy_fork 2\nsy_skip 'Two: not supported' ''\nexit \"$sy_code\"\n) > \"$sy_root/f/log2\" 2>&1 &\nsy_p2=$!\n(\nsy_fork 3\nif sy_ok && true; then\nsy_begin 'Stage Three'\nexport STAGE_NAME='Three'\nif sy_ok && true; then\nsy_begin 'Stage Three A'\nexport STAGE_NAME='Three A'\nsy_ok && printf '%s\\n' 'three'\nelse\nsy_skip 'Stage Three A' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Three B'\nexport STAGE_NAME='Three B'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'false' > \"$RUNNER_TEMP/step.sh\"\n(\nexport INNER='three'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif ! sy_ok; then\nsy_enter\nsy_ok && printf '%s\\n' 'b'\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Three B' ''\nfi\nelse\nsy_skip 'Stage Three' ''\nfi\nexit \"$sy_code\"\n) > \"$sy_root/f/log3\" 2>&1 &\nsy_p3=$!\nsy_rc=0; wait \"$sy_p1\" || sy_rc=$?; cat \"$sy_root/f/log1\"; sy_end \"$sy_rc\" '' 0\nsy_rc=0; wait \"$sy_p2\" || sy_rc=$?; cat \"$sy_root/f/log2\"; sy_end \"$sy_rc\" '' 0\nsy_rc=0; wait \"$sy_p3\" || sy_rc=$?; cat \"$sy_root/f/log3\"; sy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Stage Together' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Cells'\nexport STAGE_NAME='Cells'\n(\nsy_fork 4\nif sy_ok && true; then\nsy_begin 'Stage Cells (linux, pg)'\nexport STAGE_NAME='Cells (linux, pg)'\nif sy_ok && true; then\nsy_begin 'Stage Cell'\nexport STAGE_NAME='Cell'\nsy_ok && printf '%s\\n' 'linux-pg'\nelse\nsy_skip 'Stage Cell' ''\nfi\nelse\nsy_skip 'Stage Cells (linux, pg)' ''\nfi\nexit \"$sy_code\"\n) > \"$sy_root/f/log4\" 2>&1 &\nsy_p4=$!\n(\nsy_fork 5\nif sy_ok && true; then\nsy_begin 'Stage Cells (linux, my)'\nexport STAGE_NAME='Cells (linux, my)'\nif sy_ok && true; then\nsy_begin 'Stage Cell'\nexport STAGE_NAME='Cell'\nsy_ok && printf '%s\\n' 'linux-my'\nelse\nsy_skip 'Stage Cell' ''\nfi\nelse\nsy_skip 'Stage Cells (linux, my)' ''\nfi\nexit \"$sy_code\"\n) > \"$sy_root/f/log5\" 2>&1 &\nsy_p5=$!\n(\nsy_fork 6\nif sy_ok && true; then\nsy_begin 'Stage Cells (mac, pg)'\nexport STAGE_NAME='Cells (mac, pg)'\nif sy_ok && true; then\nsy_begin 'Stage Cell'\nexport STAGE_NAME='Cell'\nsy_ok && printf '%s\\n' 'mac-pg'\nelse\nsy_skip 'Stage Cell' ''\nfi\nelse\nsy_skip 'Stage Cells (mac, pg)' ''\nfi\nexit \"$sy_code\"\n) > \"$sy_root/f/log6\" 2>&1 &\nsy_p6=$!\nsy_rc=0; wait \"$sy_p4\" || sy_rc=$?; cat \"$sy_root/f/log4\"; sy_end \"$sy_rc\" '' 0\nsy_rc=0; wait \"$sy_p5\" || sy_rc=$?; cat \"$sy_root/f/log5\"; sy_end \"$sy_rc\" '' 0\nsy_rc=0; wait \"$sy_p6\" || sy_rc=$?; cat \"$sy_root/f/log6\"; sy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Stage Cells' ''\nfi\nif true; then\nsy_enter\nsy_skip 'echo: not supported' ''\nsy_ok && printf '%s\\n' 'done'\nsy_leave '' 0\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "linux",
+            "fast",
+            "docker"
+          ],
+          "image": "",
+          "timeoutSecs": 90,
+          "when": "success",
+          "label": "Build",
+          "summary": "6 stages",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout sy_fork",
+          "sha256": "77ab903975ea4f4bbc34c5d5a0d2f13e6a232600b6eda60df7c553816837a0c1"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "gap",
+        "message": "Line 8: code before pipeline { } is scripted, which is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Line 101: code after pipeline { } is scripted, which is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "The parameter \"SECRET\": the type \"password\" is not supported, its value is empty"
+      },
+      {
+        "level": "gap",
+        "message": "The pipeline, variable \"BROKEN\": credentials() has no value: Synapse keeps no credentials"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Unknown condition\": the condition \"changeset\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Input\": it waits for the answer of a person, which is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Two\": it waits for the answer of a person, which is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "The pipeline, \"always\", line 98: \"result\" is scripted code, which is not supported"
+      },
+      {
+        "level": "change",
+        "message": "The option \"buildDiscarder\" has no effect"
+      },
+      {
+        "level": "change",
+        "message": "\"triggers\" has no effect: the pipeline runs when you press the button"
+      },
+      {
+        "level": "change",
+        "message": "Shared libraries are not loaded"
+      },
+      {
+        "level": "change",
+        "message": "The pipeline: the node must have maven, jdk installed, \"tools\" installs nothing"
+      },
+      {
+        "level": "change",
+        "message": "The pipeline: the label \"!slow\" has no effect, any node is accepted"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Build\": the node must have nodejs installed, \"tools\" installs nothing"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Build\": its options have no effect"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Build\": the \"changed\" steps never run, Synapse has no such state"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Together\": its parallel stages share one directory, so they run together on one node. Give each one its own agent to spread them"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Cells\": its parallel stages share one directory, so they run together on one node. Give each one its own agent to spread them"
+      },
+      {
+        "level": "change",
+        "message": "The pipeline: the \"regression\" steps never run, Synapse has no such state"
+      },
+      {
+        "level": "change",
+        "message": "Job \"Build\" runs only on Linux nodes: it uses sudo or a package manager of Linux"
+      }
+    ],
+    "parameters": [
+      {
+        "name": "TARGET",
+        "description": "Where",
+        "type": "choice",
+        "options": [
+          "prod",
+          "test"
+        ],
+        "value": "prod",
+        "required": false
+      },
+      {
+        "name": "LEVEL",
+        "description": "",
+        "type": "choice",
+        "options": [
+          "low",
+          "high"
+        ],
+        "value": "low",
+        "required": false
+      },
+      {
+        "name": "DRY",
+        "description": "Only 1.2",
+        "type": "boolean",
+        "options": [],
+        "value": "false",
+        "required": false
+      },
+      {
+        "name": "WET",
+        "description": "",
+        "type": "boolean",
+        "options": [],
+        "value": "false",
+        "required": false
+      },
+      {
+        "name": "TAG",
+        "description": "",
+        "type": "string",
+        "options": [],
+        "value": "v1",
+        "required": false
+      },
+      {
+        "name": "NOTES",
+        "description": "",
+        "type": "string",
+        "options": [],
+        "value": "",
+        "required": false
+      },
+      {
+        "name": "SECRET",
+        "description": "",
+        "type": "string",
+        "options": [],
+        "value": "x",
+        "required": false
+      },
+      {
+        "name": "not-a-name",
+        "description": "",
+        "type": "string",
+        "options": [],
+        "value": "y",
+        "required": false
+      }
+    ],
+    "sources": [],
+    "checkout": true
+  },
+  "problem": null
+}

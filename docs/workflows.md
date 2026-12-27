@@ -2,7 +2,7 @@
 
 A workflow is a YAML file with jobs that run shell commands on your agents. Jobs without a dependency between them run at the same time, on whichever agent is free.
 
-Start from the [pipeline examples](https://github.com/actionplatform/synapse/tree/master/examples/pipelines): sharded tests, matrices, web and Docker builds, GitHub Actions and Jenkins.
+Start from the [pipeline examples](https://github.com/synapseclouddev/synapse/tree/master/examples/pipelines): sharded tests, matrices, web and Docker builds, GitHub Actions and Jenkins.
 
 Every `synapse agent` runs commands, without a sandbox. Read [Security](security.md) first.
 

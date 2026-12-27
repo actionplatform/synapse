@@ -33,9 +33,67 @@ Page custom ConfigPage ConfigLeave
 !insertmacro MUI_LANGUAGE "PortugueseBR"
 
 Function .onInit
-  StrCpy $Server "https://synapse-server.actionplatform.io"
+  StrCpy $Server "https://server.synapsecloud.dev"
   ReadEnvStr $NodeName COMPUTERNAME
   StrCpy $StartupState ${BST_UNCHECKED}
+FunctionEnd
+
+Function RejectUnsafe
+  Exch $R0
+  Push $R1
+  Push $R2
+  Push $R3
+
+  StrLen $R1 $R0
+
+  ${For} $R2 0 $R1
+    StrCpy $R3 $R0 1 $R2
+
+    ${If} $R3 == '"'
+    ${OrIf} $R3 == "%"
+    ${OrIf} $R3 == "&"
+      MessageBox MB_ICONEXCLAMATION "Servidor, token e nome não podem ter aspas, % ou &." /SD IDOK
+      Abort
+    ${EndIf}
+  ${Next}
+
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+FunctionEnd
+
+Function RequireJoinToken
+  StrLen $R0 $Token
+  StrCpy $R1 $Token 9
+
+  ${If} $R0 != 73
+  ${OrIfNot} $R1 S== "syn_join_"
+    Goto invalid
+  ${EndIf}
+
+  ${For} $R1 9 72
+    StrCpy $R2 $Token 1 $R1
+    StrCpy $R3 0
+
+    ${For} $R4 0 15
+      StrCpy $R5 "0123456789abcdef" 1 $R4
+
+      ${If} $R2 S== $R5
+        StrCpy $R3 1
+      ${EndIf}
+    ${Next}
+
+    ${If} $R3 == 0
+      Goto invalid
+    ${EndIf}
+  ${Next}
+
+  Return
+
+  invalid:
+  MessageBox MB_ICONEXCLAMATION "O join token começa com syn_join_ seguido de 64 caracteres hexadecimais." /SD IDOK
+  Abort
 FunctionEnd
 
 Function ConfigPage
@@ -81,6 +139,14 @@ Function ConfigLeave
     MessageBox MB_ICONEXCLAMATION "Preencha servidor, token e nome."
     Abort
   ${EndIf}
+
+  Push $Server
+  Call RejectUnsafe
+  Push $Token
+  Call RejectUnsafe
+  Push $NodeName
+  Call RejectUnsafe
+  Call RequireJoinToken
 FunctionEnd
 
 Section

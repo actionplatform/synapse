@@ -1,0 +1,447 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "Nowhere",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nif sy_ok && true; then\nsy_begin 'Stage Nowhere'\nexport STAGE_NAME='Nowhere'\nsy_ok && printf '%s\\n' 'none'\nelse\nsy_skip 'Stage Nowhere' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Nowhere",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip",
+          "sha256": "734d9b5d96f086adc2db93a8aa4ed8b842d4876cbc378c705a11179795b01f59"
+        }
+      ],
+      [
+        "Build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=1\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Build'\nexport STAGE_NAME='Build'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'mvn' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Build' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Nowhere"
+          ],
+          "runsOn": [
+            "big",
+            "docker"
+          ],
+          "image": "maven:3",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Build",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "a5d66e236c02910a7ced242f16324fc4a4fe78ebf4e8781a86b294672a26b4d9"
+        }
+      ],
+      [
+        "Linux",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\n{ { [ \"${CHANGE-}\" = 'yes' ]; }; } || { echo 'The condition of the stage is false'; exit 0; }\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Linux'\nexport STAGE_NAME='Linux'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'make' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'l'\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Linux' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Build"
+          ],
+          "runsOn": [
+            "linux"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Linux",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "387df638c3c8de5bf1b158c6efec887df496c2ea9570573561431c044d7c48aa"
+        }
+      ],
+      [
+        "Windows",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\n{ { [ \"${CHANGE-}\" = 'yes' ]; }; } || { echo 'The condition of the stage is false'; exit 0; }\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Windows'\nexport STAGE_NAME='Windows'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'make' > \"$RUNNER_TEMP/step\"\n(\ncd \"$WORKSPACE\" && sy_cmd \"$RUNNER_TEMP/step\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Windows' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Build"
+          ],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Windows",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_cmd sy_need sy_git sy_clone sy_checkout",
+          "sha256": "0270d543afd21c5d8450feb47f0a6274edb1d60e8cd674702257cf99b1a37faf"
+        }
+      ],
+      [
+        "N1",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=1\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\n{ { [ \"${CHANGE-}\" = 'yes' ]; }; } || { echo 'The condition of the stage is false'; exit 0; }\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage N1'\nexport STAGE_NAME='N1'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'n1' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage N1' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Build"
+          ],
+          "runsOn": [],
+          "image": "node:22",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "N1",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "df354cfe96c45cf62fbaab670d366634c150dfdc9064a9f398707bd7f10f9bf1"
+        }
+      ],
+      [
+        "N2",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\n{ { [ \"${CHANGE-}\" = 'yes' ]; }; } || { echo 'The condition of the stage is false'; exit 0; }\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage N2'\nexport STAGE_NAME='N2'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'n2' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage N2' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "N1"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "N2",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "80a98425087d0e9c62b3a72d06d7fa7fb3da51ffd261b4437f7564f2d25d06e8"
+        }
+      ],
+      [
+        "N3",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=1\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\n{ { [ \"${CHANGE-}\" = 'yes' ]; }; } || { echo 'The condition of the stage is false'; exit 0; }\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && { [ \"${GO-}\" = 'yes' ]; }; then\nsy_begin 'Stage N3'\nexport STAGE_NAME='N3'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'n3' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage N3' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage N4'\nexport STAGE_NAME='N4'\nsy_skip 'junit: not supported' ''\nelse\nsy_skip 'Stage N4' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "N2"
+          ],
+          "runsOn": [],
+          "image": "node:22",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "N3",
+          "summary": "2 stages",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "ae06c746aa930efb50b963daeb7fdb32d271e71b44022f4b0d770659eba2f8df"
+        }
+      ],
+      [
+        "Nested-success",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=1\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nsy_ok && printf '%s\\n' 'nested'\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "N3"
+          ],
+          "runsOn": [],
+          "image": "node:22",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Nested success",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_need sy_git sy_clone sy_checkout",
+          "sha256": "83035e7fcff081863de3adc5788ff4a152cde921216238f831eddfdd444cdbe4"
+        }
+      ],
+      [
+        "Tests-failure",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_ok && printf '%s\\n' 'tests failed'\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Linux",
+            "Windows",
+            "Build",
+            "Build",
+            "N3"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "failure",
+          "label": "Tests failure",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files",
+          "sha256": "e6d54c5b2df4337af743fe9842b65307a4dd7c31ab3bab5545646ac798c60c00"
+        }
+      ],
+      [
+        "Matrix-linux-17",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Matrix (linux, 17)'\nexport STAGE_NAME='Matrix (linux, 17)'\nif sy_ok && true; then\nsy_begin 'Stage Check'\nexport STAGE_NAME='Check'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'check linux 17' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PLATFORM='linux'\nexport JDK='17'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Check' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage More'\nexport STAGE_NAME='More'\nsy_ok && printf '%s\\n' 'm'\nelse\nsy_skip 'Stage More' ''\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'cell 17'\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Matrix (linux, 17)' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Linux",
+            "Windows",
+            "Build",
+            "Build",
+            "N3"
+          ],
+          "runsOn": [
+            "linux-node"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Matrix (linux, 17)",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "9b082c074340fecc43601a5962e1c20753b798566b70afb527dca9861ed9cfd8"
+        }
+      ],
+      [
+        "Matrix-linux-21",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Matrix (linux, 21)'\nexport STAGE_NAME='Matrix (linux, 21)'\nif sy_ok && true; then\nsy_begin 'Stage Check'\nexport STAGE_NAME='Check'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'check linux 21' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PLATFORM='linux'\nexport JDK='21'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Check' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage More'\nexport STAGE_NAME='More'\nsy_ok && printf '%s\\n' 'm'\nelse\nsy_skip 'Stage More' ''\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'cell 21'\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Matrix (linux, 21)' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Linux",
+            "Windows",
+            "Build",
+            "Build",
+            "N3"
+          ],
+          "runsOn": [
+            "linux-node"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Matrix (linux, 21)",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "75f7ebb812b9bb6672b770d420db824cd2575d9b62ccab256bb02af7882a2369"
+        }
+      ],
+      [
+        "Matrix-mac-17",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nsy_skip 'Stage Matrix (mac, 17)' ''\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Linux",
+            "Windows",
+            "Build",
+            "Build",
+            "N3"
+          ],
+          "runsOn": [
+            "mac-node"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Matrix (mac, 17)",
+          "summary": "1 stage",
+          "functions": "sy_begin sy_files sy_mark sy_skip sy_need sy_git sy_clone sy_checkout",
+          "sha256": "998bd5fb8d0b3759ee825c074d889b9cf477c30c557ef35f2357c689759ef898"
+        }
+      ],
+      [
+        "Matrix-mac-21",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Matrix (mac, 21)'\nexport STAGE_NAME='Matrix (mac, 21)'\nif sy_ok && true; then\nsy_begin 'Stage Check'\nexport STAGE_NAME='Check'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'check mac 21' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PLATFORM='mac'\nexport JDK='21'\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Check' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage More'\nexport STAGE_NAME='More'\nsy_ok && printf '%s\\n' 'm'\nelse\nsy_skip 'Stage More' ''\nfi\nif true; then\nsy_enter\nsy_ok && printf '%s\\n' 'cell 21'\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Matrix (mac, 21)' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Linux",
+            "Windows",
+            "Build",
+            "Build",
+            "N3"
+          ],
+          "runsOn": [
+            "mac-node"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Matrix (mac, 21)",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "255571da89f6f631d96a15fb773fe8696d9e49fbe1ba8ca1cdc5c371b599000c"
+        }
+      ],
+      [
+        "Deploy",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/acme/app.git' 'feature/x' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Deploy'\nexport STAGE_NAME='Deploy'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' './deploy' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Deploy' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Matrix-linux-17",
+            "Matrix-linux-21",
+            "Matrix-mac-17",
+            "Matrix-mac-21"
+          ],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Deploy",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "cc3942eb76f3f6ab551f2fffe9d90d4f882e305d630d7decdcd5e3eee3acea4b"
+        }
+      ],
+      [
+        "Later",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nif sy_ok && true; then\nsy_begin 'Stage Later'\nexport STAGE_NAME='Later'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'later' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Later' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Deploy"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Later",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend",
+          "sha256": "2f723cee2e8c46eca2a365e203706d6f2006fead68d2969d560f9a4c759d1b72"
+        }
+      ],
+      [
+        "Pipeline-always",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nsy_ok && printf '%s\\n' 'all'\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Later"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "always",
+          "label": "Pipeline always",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files",
+          "sha256": "fddf2e81151b80abfc8f45a22cf1c7756f885135ae46f6ecd1d8b009443fa350"
+        }
+      ],
+      [
+        "Pipeline-unsuccessful",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'sad' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Later"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "failure",
+          "label": "Pipeline unsuccessful",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend",
+          "sha256": "cca73e2443ba79eb1920c919aab6637c06b4284711f219c80d9bb0eca7431ec7"
+        }
+      ],
+      [
+        "Pipeline-cleanup",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='feature/x'\nexport GIT_BRANCH='feature/x'\nexport GIT_URL='https://github.com/acme/app.git'\nexport GIT_COMMIT=''\nexport ALL='x'\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "Later"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "always",
+          "label": "Pipeline cleanup",
+          "summary": "1 stage",
+          "functions": "sy_begin sy_files",
+          "sha256": "8e92a4225f9619160a68c12120e6d0b18c476c766362fd676fcca6b604549518"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "gap",
+        "message": "Stage \"Choice\": the label \"a || b\" is a choice, Synapse needs one label"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"File\": the agent \"dockerfile\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"N4\", line 20: the step \"junit\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Empty\": it has no steps"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Build\": \"args\" of the Docker agent has no effect"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"N3\" starts in a new directory: files of the stages before are not there"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Nested\": the \"success\" steps run in a new directory, files of the stages are not there"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Tests\": the \"aborted\" steps never run, Synapse has no such state"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Tests\": the \"failure\" steps run in a new directory, files of the stages are not there"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Later\" starts in a new directory: files of the stages before are not there"
+      },
+      {
+        "level": "change",
+        "message": "The pipeline: the \"always\" steps run in a new directory, files of the stages are not there"
+      },
+      {
+        "level": "change",
+        "message": "The pipeline: the \"unsuccessful\" steps run in a new directory, files of the stages are not there"
+      },
+      {
+        "level": "change",
+        "message": "The pipeline: the \"cleanup\" steps run in a new directory, files of the stages are not there"
+      }
+    ],
+    "parameters": [],
+    "sources": [
+      "the container image maven:3",
+      "the container image node:22"
+    ],
+    "checkout": true
+  },
+  "problem": null
+}

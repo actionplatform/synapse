@@ -3,5 +3,5 @@ jobs:
     runs-on: docker
     timeout-secs: 1800
     steps:
-      - run: docker build --tag synapse:pipeline https://github.com/actionplatform/synapse.git#master
+      - run: docker build --tag synapse:pipeline https://github.com/synapseclouddev/synapse.git#master
       - run: docker run --rm synapse:pipeline --version

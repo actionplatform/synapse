@@ -33,7 +33,7 @@ use sha2::{Digest, Sha256};
 use synapse_protocol::identity::{now, safe_name};
 use synapse_protocol::{
     ClusterInfo, Completion, JobInfo, ModuleResponse, NewTask, NewTaskResponse, NodeInfo, RegisterRequest,
-    RegisterResponse, TaskDetail, TaskInfo, LEASE_SECS,
+    RegisterResponse, TaskDetail, TaskInfo, incompatible, LEASE_SECS,
 };
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -305,6 +305,10 @@ async fn register(
     Extension(caller): Extension<Caller>,
     Json(request): Json<RegisterRequest>,
 ) -> Result<Json<RegisterResponse>, Denied> {
+    if let Some(reason) = incompatible(request.protocol) {
+        return Err((StatusCode::UPGRADE_REQUIRED, reason));
+    }
+
     let texts = [&request.name, &request.os, &request.arch];
 
     let names = request.labels.iter().chain(&request.taints);

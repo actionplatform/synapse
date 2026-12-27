@@ -1,0 +1,36 @@
+{
+  "contexts": {
+    "github": {"ref": "refs/heads/main", "event": {"labels": [{"name": "bug"}, {"name": "help"}, {"other": null}]}},
+    "matrix": {"os": "windows-latest", "version": 3.1, "nested": {"tag": "a"}, "Upper": "É", "list": [1, "two", null, [3]]},
+    "env": {"EMPTY": "", "NAME": "synapse"}
+  },
+  "expressions": [
+    "github.ref == 'REFS/heads/main'", "startsWith(matrix.os, 'windows') && 'yes' || 'no'", "matrix.missing || 'ubuntu-latest'",
+    "!contains(github.event.labels.*.name, 'bug')", "join(github.event.labels.*.name, ' ')", "github.event.labels.*.missing[0] == ''",
+    "format('{0}-{1} {{}}', env.NAME, matrix.version)", "fromJSON('[1, 2]')[1] >= 2", "join(fromJSON('[\"a\", \"b\"]'), '+')",
+    "matrix['nested'].tag != 'it''s'", "(env.EMPTY == '' && 1 < 2) || false", "env.EMPTY == null", "'10' == 10", "unknown.value", "1 +", "",
+    "matrix.nested == matrix.nested", "matrix.nested == fromJSON('{}')", "matrix.list", "matrix.list.*", "matrix.*", "github.event.*.*.name", "github.event.labels[1].name",
+    "matrix.list[-1]", "matrix.list[0.5]", "matrix.list['1']", "matrix.list[true]", "matrix.upper == 'é'", "toJSON(matrix)", "toJSON(run.x)", "toJSON('a\"\\')", "tojson(fromjson('{\"2\":1,\"b\":{},\"1\":[],\"a\":[[],1e30,1.5e-9,0.000001]}'))",
+    "0x1F", "-0x1F", "1.50", "-3", "1e3", "1e21", "123456789012345678901", "1e400", "fromJSON('{')", "fromJSON('01')", "fromJSON(' true ')", "fromJSON('1e2')", "fromJSON(run.x)",
+    "contains('Hello', 'ELL')", "contains('undefined')", "contains()", "contains(matrix.list, 2)", "contains(matrix.list, '1')", "endsWith('abc', 'BC')", "startsWith(1.5, 1)", "contains(matrix.nested, 'obj')",
+    "contains(run.x, 'a')", "contains('a', run.x)", "contains(matrix.list, run.x)", "contains(matrix.nested, run.x)", "startsWith(fromJSON('[]'), run.x)",
+    "join(matrix.list)", "join('x', ',')", "join()", "format()", "format('{0} {1} {00} {5}', run.x, 'it''s')", "format('{{0}}')", "format(run.x)", "hashFiles('**/x', 'a/**/b', '')", "hashFiles()", "nope(1)", "nope(",
+    "run.x", "run.x && 'a'", "run.x || 'a'", "'a' && run.x", "'' && run.x", "'a' || run.x", "run.x && run.y", "run.x == 'a'", "'a' != run.x", "run.x == null", "run.x == 1", "run.x < 'a'", "run.x == run.y", "!run.x", "!(run.x == 'a')", "!!run.x", "(run.x == 'a' && 'b') || 'c'", "run.x.y", "matrix[run.x]", "run", "run.*", "run == 1", "run && 1", "1 && run",
+    "true", "FALSE", "Null", "null == false", "null < 1", "'a' < 'B'", "'b' >= 'B'", "'x' < 1", "true > false", "true == 1", "'' == 0", "' 12 ' == 12", "'0x10' == 16", "'Infinity' > 1", "matrix.list == 'Array'", "matrix.list > 0",
+    "a b", "a.'b'", "a.", "a[", "a[1", "(1", "1)", "#", "matrix.os #", "&&", "1 == 2 == false", "1 < 2 < 3", "true && false || true", "matrix . os", "matrix.os.x.y", "'é ✅'", "\u00a0 1 \ufeff", "matrix.nested.TAG", "github.event.labels.*", "contains('a', 'a',)"
+  ],
+  "templates": [
+    "v${{ matrix.version }} ${{ '}}' }}", "plain", "", "${{ matrix.list }}", " ${{ matrix.list }}", "${{ run.x }}", "a${{ run.x }}b", "it's ${{ run.x }}é${{ run.y }}${{ '' }}", "${{ null }}", "${{ null }}x", "${{ }}", "${{ 'a", "${{ 'a' }} ${{", "${{ a }", "${{ matrix.os }}${{ matrix.version }}", "${{ '' }}${{ run.x }}", "$${{ 1 }}", "${{ run.x == 'a' }}!"
+  ],
+  "unwraps": ["${{ a }}", " ${{ a }} ", "a", "${{ a }} || ${{ b }}", "${{ '}}' }}", "${{}}", "x ${{ a }}"],
+  "quotes": ["", "a", "it's", "é", "aéb✅c", "'", "\n", "a\\b$c`d`", "\u007f\u0080"],
+  "words": ["a b", "", "--x \"a b\" 'c d'", "a\"b\\\"c\"d", "'it''s'", "a\\ b", "\"\"", "\"open", "x='y z' w", "\"a\\\\b\"", "a\u00a0b\ttab\nline"],
+  "matrices": [
+    {"fruit": ["apple", "pear"], "animal": ["cat", "dog"], "exclude": [{"fruit": "pear", "animal": "dog"}], "include": [{"color": "green"}, {"color": "pink", "animal": "cat"}, {"fruit": "banana"}]},
+    {"a": [1, "1", null, ""], "exclude": [{"a": "1"}]}, {"a": [{"x": 1, "y": 2}, {"x": 2}], "exclude": [{"a": {"x": 1}}, {}]}, {"a": [{"x": 1}], "include": [{"a": {"x": 1}, "2": true, "1": 0}]},
+    {"include": [{"a": 1}, {"a": 1}]}, {"include": []}, {}, [], "x", null, {"a": "b"}, {"a": []}, {"a": [], "include": [{"a": 1}]}, {"a": [1], "exclude": "x", "include": "y"}, {"a": [1], "exclude": [{"b": 1}]}, {"b": [1], "10": [2], "9": [3]}
+  ],
+  "yaml": [
+    "", "~", "a: 010", "a: 0b1", "a: 1_000", "a: .5", "a: 5.", "a: 1e3", "a: 12e03", "a: +.INF", "a: .NaN", "a: 0xfF", "a: 0o8", "a: Yes", "a: 'true'", "a: TRUE", "a: tRUE", "3.10: x", "null: x", "true: x", "2: b\n1: a\nx: c", "1: a\n'1': b", "a: 1\na: 2", "a: &x 1\nb: *x", "a: !foo 1", "a: !!int '3'", "a: !!float 3", "a: !!str 3", "- a\n-\n- - b", "{a, b: , c}", "[a, b: c]", "a: b: c", "a:\n- 1\n- 2", "a: |-\n  x\n\n\n  y\n", "a: >\n x\n\n y\n\n\n z\n", "a: \"x\\n\\x41\\u263a\\/\"", "\ufeffa: 1", "a: 1 # c", "a: x#y", "a: 'x\n\n  y'", "---\na: 1\n...\n", "%YAML 1.2\n---\na: 1", "a: 1\n---\nb: 2", "a:\n  b:\n    c: 1\n  d: 2", "a: !!int 3.5", "a: !!bool x", "a: !!null ''", "a: ! 3", "a: !!float 1e3", "a: 123456789012345678901234567890", "a: 1.7976931348623157e309", "a: -0", "a: \"\"", "\"a b\": 'c'", "a: *x", "a: @x", "a: [1, 2", "a:\n\t- 1", "a: 'open", "- a\nb: 1", "a: {<<: {b: 1}}"
+  ]
+}

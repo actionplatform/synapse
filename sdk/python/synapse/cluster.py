@@ -1,22 +1,36 @@
 import json
 import os
 import uuid
+from collections import OrderedDict
 from dataclasses import replace
-from urllib.parse import quote
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
-from .errors import ServerError, Unschedulable
+from .errors import Unschedulable
 from .futures import Future, Job
 from .spec import Spec, cores, labels, memory_mb, read_bytes, read_inputs, seconds
+from .tasks import Tasks
 from .transport import Transport
 
 DEFAULT_URL = "http://127.0.0.1:7878"
 JOIN_PREFIX = "syn_join_"
+REMEMBERED = 1024
+
+Source = Union[str, bytes, bytearray, "os.PathLike[str]"]
+Memory = Union[str, int, float]
+Labels = Union[str, Iterable[str]]
 
 
 class Cluster:
     """A Synapse cluster, reached with its admin token."""
 
-    def __init__(self, url=None, token=None, *, request_timeout=900, poll_interval=2.0):
+    def __init__(
+        self,
+        url: Optional[str] = None,
+        token: Optional[str] = None,
+        *,
+        request_timeout: float = 900,
+        poll_interval: float = 2.0,
+    ) -> None:
         url = url or os.environ.get("SYNAPSE_SERVER") or DEFAULT_URL
         token = token or os.environ.get("SYNAPSE_TOKEN")
 
@@ -27,35 +41,36 @@ class Cluster:
             raise ValueError("this is a join token: the SDK needs the admin token")
 
         self.poll_interval = poll_interval
-        self._transport = Transport(url, token, request_timeout)
+        self.tasks = Tasks(Transport(url, token, request_timeout))
+        self._transport = self.tasks.transport
         self._session = f"sdk-session-{uuid.uuid4().hex}"
-        self._sent = {}
+        self._sent: "OrderedDict[str, Future]" = OrderedDict()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Cluster(url={self._transport.url!r})"
 
-    def nodes(self):
+    def nodes(self) -> List[Dict[str, Any]]:
         return self._transport.json("GET", "/v1/nodes")
 
-    def info(self):
+    def info(self) -> Dict[str, Any]:
         return self._transport.json("GET", "/v1/cluster")
 
     def submit(
         self,
-        module,
-        inputs=None,
+        module: Source,
+        inputs: Any = None,
         *,
-        args=None,
-        cpu=1,
-        memory="512MB",
-        timeout=300,
-        runs_on=(),
-        retries=0,
-        retry_exceptions=False,
-        pure=True,
-        check=True,
-        validate=False,
-    ):
+        args: Optional[Sequence[Any]] = None,
+        cpu: float = 1,
+        memory: Memory = "512MB",
+        timeout: float = 300,
+        runs_on: Labels = (),
+        retries: int = 0,
+        retry_exceptions: bool = False,
+        pure: bool = True,
+        check: bool = True,
+        validate: bool = False,
+    ) -> Future:
         """Sends one WebAssembly task and returns its Future."""
         data, spec = self._module(module, args, cpu, memory, timeout, runs_on, validate)
         files = read_inputs(inputs)
@@ -69,20 +84,20 @@ class Cluster:
 
     def map(
         self,
-        module,
-        inputs,
+        module: Source,
+        inputs: Iterable[Any],
         *,
-        args=None,
-        cpu=1,
-        memory="512MB",
-        timeout=300,
-        runs_on=(),
-        retries=0,
-        retry_exceptions=False,
-        pure=True,
-        check=True,
-        validate=False,
-    ):
+        args: Optional[Sequence[Any]] = None,
+        cpu: float = 1,
+        memory: Memory = "512MB",
+        timeout: float = 300,
+        runs_on: Labels = (),
+        retries: int = 0,
+        retry_exceptions: bool = False,
+        pure: bool = True,
+        check: bool = True,
+        validate: bool = False,
+    ) -> Job:
         """Sends one WebAssembly task per element of `inputs` and returns a Job."""
         data, spec = self._module(module, args, cpu, memory, timeout, runs_on, validate)
         tasks = [read_inputs(item) for item in inputs]
@@ -97,19 +112,19 @@ class Cluster:
 
     def run(
         self,
-        command,
+        command: str,
         *,
-        image=None,
-        env=None,
-        cpu=1,
-        memory=None,
-        timeout=3600,
-        runs_on=(),
-        retries=0,
-        retry_exceptions=False,
-        pure=False,
-        check=True,
-    ):
+        image: Optional[str] = None,
+        env: Optional[Mapping[str, Any]] = None,
+        cpu: float = 1,
+        memory: Optional[Memory] = None,
+        timeout: float = 3600,
+        runs_on: Labels = (),
+        retries: int = 0,
+        retry_exceptions: bool = False,
+        pure: bool = False,
+        check: bool = True,
+    ) -> Future:
         """Sends one shell or Docker command to a node that runs commands."""
         spec = self._command(command, image, env, cpu, memory, timeout, runs_on)
 
@@ -122,19 +137,19 @@ class Cluster:
 
     def map_run(
         self,
-        command,
-        envs,
+        command: str,
+        envs: Iterable[Optional[Mapping[str, Any]]],
         *,
-        image=None,
-        cpu=1,
-        memory=None,
-        timeout=3600,
-        runs_on=(),
-        retries=0,
-        retry_exceptions=False,
-        pure=False,
-        check=True,
-    ):
+        image: Optional[str] = None,
+        cpu: float = 1,
+        memory: Optional[Memory] = None,
+        timeout: float = 3600,
+        runs_on: Labels = (),
+        retries: int = 0,
+        retry_exceptions: bool = False,
+        pure: bool = False,
+        check: bool = True,
+    ) -> Job:
         """Sends the command once per environment of `envs` and returns a Job."""
         specs = [
             replace(self._command(command, image, env, cpu, memory, timeout, runs_on), wait_for_node=not check)
@@ -148,7 +163,16 @@ class Cluster:
 
         return Job(self._send(spec, {}, retries, retry_exceptions, pure, batch) for spec in specs)
 
-    def _module(self, module, args, cpu, memory, timeout, runs_on, validate):
+    def _module(
+        self,
+        module: Source,
+        args: Optional[Sequence[Any]],
+        cpu: float,
+        memory: Memory,
+        timeout: float,
+        runs_on: Labels,
+        validate: bool,
+    ) -> Tuple[bytes, Spec]:
         data = read_bytes(module)
         name = "task" if isinstance(module, (bytes, bytearray)) else os.path.splitext(os.path.basename(module))[0]
         args = ("/in", "/out") if args is None else args
@@ -164,7 +188,16 @@ class Cluster:
 
         return data, spec
 
-    def _command(self, command, image, env, cpu, memory, timeout, runs_on):
+    def _command(
+        self,
+        command: str,
+        image: Optional[str],
+        env: Optional[Mapping[str, Any]],
+        cpu: float,
+        memory: Optional[Memory],
+        timeout: float,
+        runs_on: Labels,
+    ) -> Spec:
         if not command:
             raise ValueError("the command is empty")
 
@@ -178,7 +211,7 @@ class Cluster:
             runs_on=labels(runs_on, image),
         )
 
-    def _require(self, spec, files):
+    def _require(self, spec: Spec, files: Sequence[bytes]) -> None:
         spec.require_node(self.nodes())
 
         if not files:
@@ -189,63 +222,48 @@ class Cluster:
         if any(len(content) > limit for content in files):
             raise Unschedulable(f"a file is larger than the {limit} bytes the server accepts")
 
-    def _upload(self, data, spec):
+    def _upload(self, data: bytes, spec: Spec) -> Spec:
         response = self._transport.request("PUT", "/v1/modules", data, "application/octet-stream")
+
         return replace(spec, module_sha=json.loads(response)["sha"])
 
-    def _send(self, spec, files, retries, retry_exceptions, pure, batch=None):
+    def _send(
+        self,
+        spec: Spec,
+        files: Dict[str, bytes],
+        retries: int,
+        retry_exceptions: bool,
+        pure: bool,
+        batch: Optional[str] = None,
+    ) -> Future:
         if retries < 0:
             raise ValueError("retries cannot be negative")
 
         if not pure:
             job_id = batch or self._session
-            task_id = self._create(spec, files, job_id)
+            task_id = self.tasks.create(spec, files, job_id)
 
             return Future(self, spec, files, job_id, task_id, retries, retry_exceptions, None)
 
         key = spec.key(files)
         known = self._sent.get(key)
 
-        if known and known._error is None:
+        if known and not known.failed:
+            self._sent.move_to_end(key)
+
             return known
 
         job_id = batch or f"sdk-{key}"
-        task_id = None if batch else self._existing(job_id)
+        task_id = None if batch else self.tasks.existing(job_id)
 
         if task_id is None:
-            task_id = self._create(spec, files, job_id)
+            task_id = self.tasks.create(spec, files, job_id)
 
         future = Future(self, spec, files, job_id, task_id, retries, retry_exceptions, key)
         self._sent[key] = future
+        self._sent.move_to_end(key)
+
+        if len(self._sent) > REMEMBERED:
+            self._sent.popitem(last=False)
 
         return future
-
-    def _existing(self, job_id):
-        for task in self._job(job_id)["tasks"]:
-            if task["status"] in ("pending", "running", "done"):
-                return task["task_id"]
-
-        return None
-
-    def _create(self, spec, files, job_id):
-        try:
-            task = self._transport.json("POST", "/v1/tasks", spec.payload(job_id, files))
-
-        except ServerError as error:
-            if error.status == 422 and error.reason.startswith(("no node", "no two nodes")):
-                raise Unschedulable(error.reason) from None
-
-            raise
-
-        task_id = task["task_id"]
-
-        for name, content in files.items():
-            path = f"/v1/tasks/{task_id}/inputs/{quote(name, safe='')}"
-            self._transport.request("PUT", path, content, "application/octet-stream")
-
-        self._transport.request("POST", f"/v1/tasks/{task_id}/ready")
-
-        return task_id
-
-    def _job(self, job_id):
-        return self._transport.json("GET", f"/v1/jobs/{job_id}")

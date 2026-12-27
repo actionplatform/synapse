@@ -1,10 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Synapse",
-  "identifier": "io.actionplatform.synapse",
+  "identifier": "dev.synapsecloud.synapse",
   "build": {
-    "beforeBuildCommand": { "script": "npm run build:desktop", "cwd": "../dashboard" },
-    "frontendDist": "../dashboard/out"
+    "beforeBuildCommand": { "script": "npm run build:desktop", "cwd": "../../synapse-cloud/apps/dashboard" },
+    "frontendDist": "../../synapse-cloud/apps/dashboard/out"
   },
   "app": {
     "windows": [],

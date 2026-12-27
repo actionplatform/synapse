@@ -1,13 +1,10 @@
 name: Release downloads
 
 on:
-  pull_request:
-    branches: [master]
-    paths: [Cargo.toml, Cargo.lock, .github/workflows/release-downloads.yml, .github/workflows/windows-installer.yml, packaging/windows/busybox/**]
   workflow_dispatch:
     inputs:
       version:
-        description: Release version, X.Y.Z or vX.Y.Z
+        description: Client release version, X.Y.Z or client/vX.Y.Z
         required: true
         type: string
       registry:
@@ -29,15 +26,19 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
       - name: Tag
         id: tag
         if: github.event_name == 'workflow_dispatch'
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          tag="v${VERSION#v}"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/release-tag
+        with:
+          version: ${{ inputs.version }}
+          prefix: client/
 
   cli:
     needs: release
@@ -50,8 +51,6 @@ jobs:
         include:
           - { asset: linux-x86_64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { asset: linux-aarch64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
-          - { asset: macos-aarch64, runner: macos-26, target: aarch64-apple-darwin }
-          - { asset: macos-x86_64, runner: macos-15-intel, target: x86_64-apple-darwin }
           - { asset: windows-x86_64, runner: windows-2022, target: x86_64-pc-windows-msvc }
     defaults:
       run:
@@ -66,6 +65,15 @@ jobs:
         with:
           ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
           persist-credentials: false
+
+      - name: Client version
+        if: needs.release.outputs.tag != ''
+        shell: bash
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          sed -i.bak "s|^version = \".*\"|version = \"${TAG#client/v}\"|" Cargo.toml
+          cargo update --workspace
 
       - name: Build
         run: |
@@ -110,18 +118,22 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    concurrency:
+      group: release-assets-${{ needs.release.outputs.tag }}
+      cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
 
       - name: Attach to the release
-        working-directory: dist
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-        run: |
-          sha256sum -- * > ../SHA256SUMS
-          mv ../SHA256SUMS .
-          gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"
+        uses: ./.github/actions/release-attach
+        with:
+          tag: ${{ needs.release.outputs.tag }}
+          directory: dist

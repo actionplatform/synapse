@@ -29,7 +29,7 @@ The command prints the log of each job and exits with an error when a job fails.
 | [`sharded-tests.yml`](sharded-tests.yml) | Splits the Python SDK tests into three shards | Docker |
 | [`matrix-versions.yml`](matrix-versions.yml) | Runs the same tests on Python 3.9, 3.11 and 3.13 | Docker |
 | [`matrix-os.yml`](matrix-os.yml) | Runs Rust tests on Linux, macOS and Windows | Git and Rust on one agent of each system |
-| [`web-build.yml`](web-build.yml) | Builds the Next.js site in `apps/githubpage` | Docker, 2 GB free |
+| [`web-build.yml`](web-build.yml) | Builds the Next.js app of [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud) | Docker, 2 GB free |
 | [`docker-image.yml`](docker-image.yml) | Builds the Synapse image and runs it | Git and Docker |
 | [`build-test-package.yml`](build-test-package.yml) | Build, then two test shards, then a Python wheel | Docker |
 
@@ -51,14 +51,14 @@ Both use [`ci/commit.yml`](ci/commit.yml), a workflow that tests one commit. Wor
 To try it without a CI:
 
 ```bash
-sed -e "s|@REPOSITORY@|actionplatform/synapse|g" -e "s|@COMMIT@|$(git rev-parse origin/master)|g" \
+sed -e "s|@REPOSITORY@|synapseclouddev/synapse|g" -e "s|@COMMIT@|$(git rev-parse origin/master)|g" \
   examples/pipelines/ci/commit.yml > synapse-ci.yml
 synapse workflow synapse-ci.yml
 ```
 
 Setup:
 
-- The runner or Jenkins agent needs Docker and a network path to the Synapse server. It runs the CLI from `ghcr.io/actionplatform/synapse`.
+- The runner or Jenkins agent needs Docker and a network path to the Synapse server. It runs the CLI from `ghcr.io/synapseclouddev/synapse`.
 - A server on the same machine as the runner is not reachable as `127.0.0.1` from inside the container. Use the machine's network address.
 - GitHub Actions: set the variable `SYNAPSE_SERVER` and the secret `SYNAPSE_TOKEN`.
 - Jenkins: set `SYNAPSE_SERVER` as a global environment variable and add a secret text credential with the ID `synapse-admin-token`.

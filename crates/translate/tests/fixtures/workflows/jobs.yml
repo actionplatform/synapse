@@ -1,0 +1,56 @@
+on: {push: , workflow_call: {inputs: {a: {default: 1}}}}
+env: {TOP: "${{ github.workflow }}"}
+jobs:
+  z:
+    needs: [build, call, 7]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ needs.build.outputs.v }} ${{ needs.call.outputs.result }} ${{ needs.call.result }} ${{ needs.other.result }} ${{ needs.build.x }}
+  7:
+    runs-on: ubuntu-latest
+    steps: [{run: seven}]
+  build:
+    name: Build ${{ matrix.os }} ${{ matrix.v }}
+    strategy:
+      max-parallel: 2
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [1.0, "3.10", {a: 1, b: [2, null]}]
+        exclude: [{os: windows-latest, v: 1}]
+        include: [{os: ubuntu-latest, extra: true}, {os: macos-latest, v: 9}]
+    runs-on: ${{ matrix.os }}
+    outputs: {v: "${{ matrix.v }}"}
+    continue-on-error: ${{ matrix.extra || false }}
+    steps: [{run: "echo ${{ matrix.v.a }} ${{ toJSON(matrix) }} ${{ strategy.job-total }}"}, {run: "echo TASK", shell: "${{ matrix.v == 1 && 'bash' || 'sh' }}"}]
+  plain:
+    name: Fixed
+    strategy: {fail-fast: false, matrix: {n: "${{ fromJSON('[1,2]') }}"}}
+    runs-on: ubuntu-latest
+    steps: [{run: x}]
+  dynamic:
+    needs: build
+    strategy: {matrix: "${{ needs.build.outputs.v }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: x}]
+  wrong: {strategy: {matrix: {a: 1}}, runs-on: x, steps: [{run: x}]}
+  none: {strategy: {matrix: {a: []}}, runs-on: x, steps: [{run: x}]}
+  only: {strategy: {matrix: {include: [{a: 1}, {b: 2}, 3]}}, runs-on: "${{ matrix.a }}", steps: [{run: x}]}
+  call:
+    uses: ./.github/workflows/called.yml
+    needs: plain
+    with: {target: "${{ inputs.a }}", level: }
+    secrets: inherit
+  many:
+    strategy: {matrix: {fast: [true, false]}}
+    uses: ./.github/workflows/called.yml
+    with: {fast: "${{ matrix.fast }}"}
+  remote: {uses: acme/shared/.github/workflows/remote.yaml@main, if: failure(), needs: 7}
+  lost: {uses: acme/shared/.github/workflows/lost.yaml@main}
+  odd: {uses: acme/shared@main}
+  off: {uses: ./.github/workflows/called.yml, if: false}
+  waits: {uses: ./.github/workflows/called.yml, needs: 7, if: "needs['7'].outputs.x"}
+  failed: {needs: 7, if: failure(), runs-on: ubuntu-latest, steps: [{run: x}]}
+  tested: {needs: 7, if: "always() && needs['7'].result != 'x'", runs-on: ubuntu-latest, steps: [{run: x}]}
+  soft: {continue-on-error: "${{ github.sha }}", runs-on: ubuntu-latest, steps: [{run: x}]}
+  "with space/é": {runs-on: ubuntu-latest, steps: [{run: x}]}

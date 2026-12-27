@@ -21,6 +21,7 @@ use synapse_protocol::cluster;
 use synapse_protocol::identity::{safe_name, Identity};
 use synapse_protocol::{
     Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
+    PROTOCOL_VERSION,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
@@ -143,6 +144,7 @@ pub fn run(config: Config) -> Result<()> {
     system.refresh_memory();
 
     let request = RegisterRequest {
+        protocol: PROTOCOL_VERSION,
         name: config
             .name
             .clone()

@@ -1,0 +1,286 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "build-17-jdk",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up JDK 17'\nsy_rc=0\n{ sy_action 'actions/setup-java' 'd1374f8ac74474200d16ef8ecee22c7ae7a51880' 'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up JDK 17' ''\nfi\nif sy_ok; then\nsy_begin 'Build with Maven'\nsy_rc=0\nprintf '%s\\n' 'mvn verify javadoc:jar ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Build with Maven' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Build on JDK 17 (jdk)",
+          "summary": "3 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3b4effca3d9a30e0c20fca5df492b46910c9b833c07480d7752b3766a634e30b"
+        }
+      ],
+      [
+        "build-21-jdk",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up JDK 21'\nsy_rc=0\n{ sy_action 'actions/setup-java' 'd1374f8ac74474200d16ef8ecee22c7ae7a51880' 'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up JDK 21' ''\nfi\nif sy_ok; then\nsy_begin 'Build with Maven'\nsy_rc=0\nprintf '%s\\n' 'mvn verify javadoc:jar ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Build with Maven' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Build on JDK 21 (jdk)",
+          "summary": "3 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "6cdf8972d53d7f109c55b028debda31ca0b087938ba877b8fa7500f86901983a"
+        }
+      ],
+      [
+        "build-25-jdk",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up JDK 25'\nsy_rc=0\n{ sy_action 'actions/setup-java' 'd1374f8ac74474200d16ef8ecee22c7ae7a51880' 'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up JDK 25' ''\nfi\nif sy_ok; then\nsy_begin 'Build with Maven'\nsy_rc=0\nprintf '%s\\n' 'mvn verify javadoc:jar ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Build with Maven' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Build on JDK 25 (jdk)",
+          "summary": "3 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "a57c011c4328500022c7341a3f83dd4e5dd04cc19ccb43f5fd3e8e9615b4301c"
+        }
+      ],
+      [
+        "build-11-jdk--Denforcer-fail-false---projects-test-graal-nat",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up JDK 11'\nsy_rc=0\n{ sy_action 'actions/setup-java' 'd1374f8ac74474200d16ef8ecee22c7ae7a51880' 'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up JDK 11' ''\nfi\nif sy_ok; then\nsy_begin 'Build with Maven'\nsy_rc=0\nprintf '%s\\n' 'mvn verify javadoc:jar -Denforcer.fail=false --projects '\\''!test-graal-native-image,!proto'\\''' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Build with Maven' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Build on JDK 11 (jdk)",
+          "summary": "3 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "7702be48be7d2e96e67303006dc29e9544d5719ae3e68c2ab7eaee555c4b1577"
+        }
+      ],
+      [
+        "build-25-jdk-jmods",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up JDK 25'\nsy_rc=0\n{ sy_action 'actions/setup-java' 'd1374f8ac74474200d16ef8ecee22c7ae7a51880' 'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up JDK 25' ''\nfi\nif sy_ok; then\nsy_begin 'Build with Maven'\nsy_rc=0\nprintf '%s\\n' 'mvn verify javadoc:jar ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Build with Maven' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Build on JDK 25 (jdk+jmods)",
+          "summary": "3 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "a57c011c4328500022c7341a3f83dd4e5dd04cc19ccb43f5fd3e8e9615b4301c"
+        }
+      ],
+      [
+        "build-gson-subset",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='build-gson-subset'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up JDK'\nsy_rc=0\n{ sy_action 'actions/setup-java' 'd1374f8ac74474200d16ef8ecee22c7ae7a51880' 'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up JDK' ''\nfi\nif sy_ok; then\nsy_begin 'Build with Maven'\nsy_rc=0\nprintf '%s\\n' 'mvn clean test --projects gson --activate-profiles gson-subset' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Build with Maven' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Build Gson subset",
+          "summary": "3 steps",
+          "groups": [
+            "BUILD_GSON_SUBSET"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "88cdd018dbe628bfe6c7898275fdc847f003b3b243e9e0d625a0acad5fb370d5"
+        }
+      ],
+      [
+        "native-image-test-21",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='native-image-test'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up GraalVM'\nsy_rc=0\n{ sy_action 'graalvm/setup-graalvm' 'd6eca2595046623d69d636041513c80abf745406' 'graalvm-setup-graalvm-d6eca2595046623d69d636041513c80abf745406' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'graalvm-setup-graalvm-d6eca2595046623d69d636041513c80abf745406'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'graalvm-setup-graalvm-d6eca2595046623d69d636041513c80abf745406'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up GraalVM' ''\nfi\nif sy_ok; then\nsy_begin 'Build and run tests'\nsy_rc=0\nprintf '%s\\n' 'mvn test --activate-profiles native-image-test --projects test-graal-native-image --also-make ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Build and run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "GraalVM Native Image test (JDK 21)",
+          "summary": "3 steps",
+          "groups": [
+            "NATIVE_IMAGE_TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "d7fef24b2b8c95526bb5bde74415fd493301995dbe23761767dca237f92e30bb"
+        }
+      ],
+      [
+        "native-image-test-25",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='native-image-test'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up GraalVM'\nsy_rc=0\n{ sy_action 'graalvm/setup-graalvm' 'd6eca2595046623d69d636041513c80abf745406' 'graalvm-setup-graalvm-d6eca2595046623d69d636041513c80abf745406' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'graalvm-setup-graalvm-d6eca2595046623d69d636041513c80abf745406'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'graalvm-setup-graalvm-d6eca2595046623d69d636041513c80abf745406'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up GraalVM' ''\nfi\nif sy_ok; then\nsy_begin 'Build and run tests'\nsy_rc=0\nprintf '%s\\n' 'mvn test --activate-profiles native-image-test --projects test-graal-native-image --also-make ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Build and run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "GraalVM Native Image test (JDK 25)",
+          "summary": "3 steps",
+          "groups": [
+            "NATIVE_IMAGE_TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "d7fef24b2b8c95526bb5bde74415fd493301995dbe23761767dca237f92e30bb"
+        }
+      ],
+      [
+        "verify-reproducible-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gson'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Build'\nexport GITHUB_JOB='verify-reproducible-build'\nexport GITHUB_REPOSITORY='google/gson'\nexport GITHUB_REPOSITORY_OWNER='google'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gson\",\"full_name\":\"google/gson\",\"owner\":{\"login\":\"google\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport MAVEN_ARGS='--show-version --batch-mode --no-transfer-progress'\nsy_names='MAVEN_ARGS'\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/google/gson.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'Set up JDK'\nsy_rc=0\n{ sy_action 'actions/setup-java' 'd1374f8ac74474200d16ef8ecee22c7ae7a51880' 'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-java-d1374f8ac74474200d16ef8ecee22c7ae7a51880'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up JDK' ''\nfi\nif sy_ok; then\nsy_begin 'Verify no plugin issues'\nsy_rc=0\nprintf '%s\\n' 'mvn artifact:check-buildplan --projects '\\''!metrics,!test-graal-native-image,!test-jpms,!test-shrinker'\\''' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Verify no plugin issues' ''\nfi\nif sy_ok; then\nsy_begin 'Verify reproducible build'\nsy_rc=0\nprintf '%s\\n' 'mvn clean install -Dmaven.test.skip --projects '\\''!metrics,!test-graal-native-image,!test-jpms,!test-shrinker'\\''\nmvn clean verify artifact:compare -Dmaven.test.skip --projects '\\''!metrics,!test-graal-native-image,!test-jpms,!test-shrinker'\\''\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Verify reproducible build' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Verify reproducible build",
+          "summary": "4 steps",
+          "groups": [
+            "VERIFY_REPRODUCIBLE_BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "2a0c65f4d916272e4958a0a50cfa8c7d0ddb512d78c7480496200d78c4f378b4"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "change",
+        "message": "\"permissions\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "When one job of a matrix fails, the others keep running"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu-latest\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      },
+      {
+        "level": "change",
+        "message": "Job \"build\", step \"Set up JDK ${{ matrix.java }}\": the action has no input \"distribution\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"build\", step \"Set up JDK ${{ matrix.java }}\": the action has no input \"java-version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"build\", step \"Set up JDK ${{ matrix.java }}\": the action has no input \"java-package\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"build\", step \"Set up JDK ${{ matrix.java }}\": the action has no input \"cache\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"build-gson-subset\", step \"Set up JDK\": the action has no input \"distribution\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"build-gson-subset\", step \"Set up JDK\": the action has no input \"java-version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"build-gson-subset\", step \"Set up JDK\": the action has no input \"cache\""
+      },
+      {
+        "level": "change",
+        "message": "\"secrets.GITHUB_TOKEN\" is empty: Synapse keeps no secrets"
+      },
+      {
+        "level": "change",
+        "message": "Job \"native-image-test\", step \"Set up GraalVM\": the action has no input \"java-version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"native-image-test\", step \"Set up GraalVM\": the action has no input \"distribution\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"native-image-test\", step \"Set up GraalVM\": the action has no input \"github-token\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"native-image-test\", step \"Set up GraalVM\": the action has no input \"cache\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"verify-reproducible-build\", step \"Set up JDK\": the action has no input \"distribution\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"verify-reproducible-build\", step \"Set up JDK\": the action has no input \"java-version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"verify-reproducible-build\", step \"Set up JDK\": the action has no input \"cache\""
+      }
+    ],
+    "parameters": [],
+    "sources": [
+      "Node.js 24, from nodejs.org",
+      "actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880",
+      "graalvm/setup-graalvm@d6eca2595046623d69d636041513c80abf745406"
+    ],
+    "checkout": true
+  },
+  "problem": null
+}

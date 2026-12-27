@@ -49,10 +49,10 @@ Find the server's address with `ipconfig` (Windows), `ifconfig` or `ip addr` (ma
 
 ## Hosted server
 
-A public server runs at `https://synapse-server.actionplatform.io`:
+A public server runs at `https://server.synapsecloud.dev`:
 
 ```bash
-synapse agent --server https://synapse-server.actionplatform.io --token "$JOIN" --name laptop
+synapse agent --server https://server.synapsecloud.dev --token "$JOIN" --name laptop
 ```
 
 - Use the `https://` address. Plain HTTP is redirected, and the redirect drops the token.
@@ -85,11 +85,11 @@ Passing the token on the command line exposes it in the process list. Prefer the
 
 ## Running the server in a container
 
-Every release publishes `ghcr.io/actionplatform/synapse:<version>` for `linux/amd64`. The container listens on port `7878` and needs no configuration:
+Every release publishes `ghcr.io/synapseclouddev/synapse:<version>` for `linux/amd64`. The container listens on port `7878` and needs no configuration:
 
 ```bash
 docker run -d -p 7878:7878 \
-  -v synapse-nodes:/home/synapse/.synapse ghcr.io/actionplatform/synapse:<version>
+  -v synapse-nodes:/home/synapse/.synapse ghcr.io/synapseclouddev/synapse:<version>
 ```
 
 The image sets `SYNAPSE_STATE=memory`, so jobs and results are lost on a restart. The volume keeps the clusters, their owners and the node keys. Without it, every new container starts with no clusters: create yours again with `synapse token --email EMAIL --token ADMIN_TOKEN`, and the agents come back on their own, revoked ones too. To keep everything in the volume, add `-e SYNAPSE_STATE=/home/synapse/.synapse/synapse.db`. With PostgreSQL the volume is not needed.
@@ -118,7 +118,7 @@ Use PostgreSQL when the server has no disk of its own, or when you already opera
 ```bash
 docker run -d -p 7878:7878 \
   -e DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DATABASE \
-  ghcr.io/actionplatform/synapse:<version>
+  ghcr.io/synapseclouddev/synapse:<version>
 ```
 
 - The server creates its tables on startup. Use a database of its own: table names such as `jobs` and `nodes` are generic.
@@ -177,7 +177,7 @@ An upload must arrive at 32 KiB per second or more, after the first 30 seconds. 
 
 Limits per address need the address of the client. The server takes it from the connection or, when the connection comes from a private address, from the last entry of `X-Forwarded-For`, which the proxy writes. A client with a private address has no such limits.
 
-People behind the [web interface](https://github.com/actionplatform/synapse/tree/master/apps/dashboard) reach the server from one address. The interface sends the address of each visitor in `x-synapse-visitor`, and the server believes it only when the request comes from a private address or from one in `--dashboard-addresses`. Set that option when the interface runs outside the private network of the server, and keep the interface behind a proxy: without one a visitor can name any address. On a private network any machine can send this header.
+People behind the [web interface](https://github.com/synapseclouddev/synapse-cloud/tree/main/apps/dashboard) reach the server from one address. The interface sends the address of each visitor in `x-synapse-visitor`, and the server believes it only when the request comes from a private address or from one in `--dashboard-addresses`. Set that option when the interface runs outside the private network of the server, and keep the interface behind a proxy: without one a visitor can name any address. On a private network any machine can send this header.
 
 A request over the limit gets `503`, which agents, the CLI and the Python SDK try again. The full minute can be used at once and comes back little by little. Nodes already in the cluster can go on for as much again after the other requests are refused, so that an admin who goes over the limit does not cost them their tasks. An agent waits for work with one request every 25 seconds per task slot, and sends a heartbeat every 10 seconds per running task.
 
@@ -222,7 +222,7 @@ The tasks (`.wasm` files) need no rebuilding. They run unchanged on every platfo
 An agent up to 0.5.0 runs commands with `cmd`; the POSIX shell came with 0.5.1. Agents do not update themselves. To move one to a newer version:
 
 1. Close the Synapse Agent window. Windows does not replace a program that is running.
-2. Run the new [installer](https://github.com/actionplatform/synapse/releases/latest/download/Synapse-Setup.exe) over the old one. Enter the join token again. The agent then runs shell commands, even if the old installation did not allow them.
+2. Run the new [installer](https://github.com/synapseclouddev/synapse/releases) over the old one. Enter the join token again. The agent then runs shell commands, even if the old installation did not allow them.
 3. Start the agent. The node keeps its key and its name in the cluster.
 
 From the Windows archive instead, replace `synapse.exe` and keep `busybox.exe` in the same directory. When you build Synapse yourself, copy `packaging/windows/busybox/busybox.exe` beside `synapse.exe`.

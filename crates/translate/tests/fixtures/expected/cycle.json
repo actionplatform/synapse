@@ -1,0 +1,12 @@
+{
+  "plan": {
+    "stages": [],
+    "notes": [],
+    "parameters": [],
+    "sources": [],
+    "checkout": false
+  },
+  "problem": {
+    "message": "the workflow has a dependency cycle"
+  }
+}

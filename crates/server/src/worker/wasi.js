@@ -263,8 +263,23 @@ export class Wasi {
   }
 
   fd_close(fd) {
-    this.descriptor(fd);
+    const { node } = this.descriptor(fd);
+
     this.descriptors.delete(fd);
+    this.reclaim(node);
+  }
+
+  unlink(node) {
+    if (node instanceof File) {
+      node.unlinked = true;
+      this.reclaim(node);
+    }
+  }
+
+  reclaim(node) {
+    if (node instanceof File && node.unlinked && ![...this.descriptors.values()].some((open) => open.node === node)) {
+      node.release();
+    }
   }
 
   fd_sync(fd) {
@@ -440,9 +455,15 @@ export class Wasi {
   fd_renumber(from, to) {
     const descriptor = this.descriptor(from);
 
-    this.descriptor(to);
+    const replaced = this.descriptor(to).node;
+
     this.descriptors.set(to, descriptor);
-    this.descriptors.delete(from);
+
+    if (from !== to) {
+      this.descriptors.delete(from);
+    }
+
+    this.reclaim(replaced);
   }
 
   fd_readdir(fd, buffer, length, cookie, result) {
@@ -505,6 +526,7 @@ export class Wasi {
     if (!node) {
       this.quota.take(1024);
       node = new File(this.quota);
+      node.overhead = 1024;
       found.parent.entries.set(found.name, node);
     } else if (open & Open.TRUNCATE) {
       node.resize(0);
@@ -552,6 +574,7 @@ export class Wasi {
     }
 
     parent.entries.delete(name);
+    this.quota.give(1024);
   }
 
   path_unlink_file(fd, path, length) {
@@ -562,6 +585,7 @@ export class Wasi {
     }
 
     parent.entries.delete(name);
+    this.unlink(node);
   }
 
   path_rename(fd, path, length, newFd, newPath, newLength) {
@@ -582,6 +606,7 @@ export class Wasi {
 
     from.parent.entries.delete(from.name);
     to.parent.entries.set(to.name, from.node);
+    this.unlink(to.node);
   }
 
   contains(directory, target) {
