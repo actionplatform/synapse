@@ -43,6 +43,18 @@ export interface Task {
   log?: boolean;
 }
 
+export interface TaskEvent {
+  at_ms: number;
+  kind: "queued" | "started" | "failed" | "lost" | "released" | "cancelled" | "finished";
+  node: string | null;
+  detail: string | null;
+}
+
+export interface TaskDetail extends Task {
+  events: TaskEvent[];
+  nodes: { node: string; lacks: string[] }[];
+}
+
 export interface Job {
   job_id: string;
   total: number;

@@ -31,7 +31,7 @@ use sha2::{Digest, Sha256};
 use synapse_protocol::identity::{now, safe_name};
 use synapse_protocol::{
     ClusterInfo, Completion, JobInfo, ModuleResponse, NewTask, NewTaskResponse, NodeInfo, RegisterRequest,
-    RegisterResponse, TaskInfo, LEASE_SECS,
+    RegisterResponse, TaskDetail, TaskInfo, LEASE_SECS,
 };
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -185,6 +185,7 @@ pub async fn serve_until(
         .route("/v1/modules/{sha}", get(get_module))
         .route("/v1/tasks", post(create_task))
         .route("/v1/tasks/next", get(next_task))
+        .route("/v1/tasks/{id}", get(task_detail))
         .route("/v1/tasks/{id}/inputs/{name}", put(put_input).get(get_input))
         .route("/v1/tasks/{id}/ready", post(ready))
         .route("/v1/tasks/{id}/release", post(release))
@@ -454,6 +455,7 @@ async fn ready(
             return Err((StatusCode::UNPROCESSABLE_ENTITY, "an input is missing"));
         }
 
+        task.log("queued", None);
         task.set(Status::Pending);
         cluster.record_task(id);
         cluster.notify.notify_waiters();
@@ -629,6 +631,18 @@ async fn put_output(
     Ok(StatusCode::OK)
 }
 
+async fn task_detail(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<u64>,
+) -> Result<Json<TaskDetail>, Denied> {
+    app.lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.task_detail(id))
+        .map(Json)
+        .ok_or(NO_TASK)
+}
+
 async fn get_output(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
@@ -741,6 +755,7 @@ async fn complete(
         if completion.completed {
             cluster.accept(id, &caller.key.unwrap_or_default());
         } else {
+            task.log("failed", Some(&text(&completion.outcome)));
             task.fail(app.limits.retry_delay);
         }
 

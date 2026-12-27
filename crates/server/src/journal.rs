@@ -60,6 +60,7 @@ pub enum Change {
         status: &'static str,
         max_attempts: u32,
         changed: SystemTime,
+        events: String,
     },
     Task {
         cluster: String,
@@ -75,6 +76,7 @@ pub enum Change {
         outcome: Option<String>,
         changed: SystemTime,
         started: Option<SystemTime>,
+        events: String,
     },
     File {
         cluster: String,
@@ -113,7 +115,7 @@ impl Change {
 }
 
 pub enum Message {
-    Change(Change),
+    Change(Box<Change>),
     Flush(oneshot::Sender<bool>),
 }
 
@@ -130,7 +132,7 @@ impl Journal {
 
     pub fn record(&self, change: impl FnOnce() -> Change) {
         if let Some(send) = &self.0 {
-            let _ = send.send(Message::Change(change()));
+            let _ = send.send(Message::Change(Box::new(change())));
         }
     }
 

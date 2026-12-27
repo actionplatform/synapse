@@ -6,6 +6,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { api, type Task } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+import { TaskHistory } from "./history";
 import { useTaskLog } from "./use-task-log";
 
 interface Props {
@@ -79,6 +80,7 @@ export function TaskLog({ job, task, expanded, onExpand, className }: Props) {
       </header>
 
       {task.outcome && task.status !== "done" && <p className="border-b border-border px-4 py-2 text-[13px] text-status-bad">{task.outcome}</p>}
+      <TaskHistory task={task} />
       {(failure || error) && <p className="border-b border-border px-4 py-2 text-[13px] text-status-bad">{failure || error}</p>}
 
       <pre ref={box} onScroll={track} className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-5 whitespace-pre text-secondary">

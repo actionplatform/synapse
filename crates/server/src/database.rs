@@ -141,7 +141,7 @@ impl Database {
             .client
             .query(
                 "SELECT cluster_id, id, spec::text, status, attempts, node, elapsed_ms, outcome, changed_at, \
-                 max_attempts, retry_at, quarantined, votes, started_at FROM tasks",
+                 max_attempts, retry_at, quarantined, votes, started_at, events FROM tasks",
                 &[],
             )
             .await?;
@@ -163,6 +163,7 @@ impl Database {
                     quarantined: row.get(11),
                     votes: row.get(12),
                     started: row.get(13),
+                    events: row.get(14),
                 },
             );
         }
@@ -209,7 +210,7 @@ impl Database {
 
             for message in messages.drain(..) {
                 match message {
-                    Message::Change(change) => changes.push(change),
+                    Message::Change(change) => changes.push(*change),
                     Message::Flush(done) => waiting.push(done),
                 }
             }
@@ -399,6 +400,7 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             status,
             max_attempts,
             changed,
+            events,
         } => {
             transaction
                 .execute(
@@ -417,9 +419,9 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
 
             transaction
                 .execute(
-                    "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at, max_attempts) \
-                     VALUES ($1, $2, $3, $4::text::json, $7, $5, $6) ON CONFLICT DO NOTHING",
-                    &[cluster, &number(*id), job, spec, changed, &(*max_attempts as i32), status],
+                    "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at, max_attempts, events) \
+                     VALUES ($1, $2, $3, $4::text::json, $7, $5, $6, $8) ON CONFLICT DO NOTHING",
+                    &[cluster, &number(*id), job, spec, changed, &(*max_attempts as i32), status, events],
                 )
                 .await?;
         }
@@ -437,13 +439,14 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             outcome,
             changed,
             started,
+            events,
         } => {
             let id = number(*id);
 
             transaction
                 .execute(
                     "UPDATE tasks SET status = $3, attempts = $4, node = $5, elapsed_ms = $6, outcome = $7, changed_at = $8, \
-                     max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13 \
+                     max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13, events = $14 \
                      WHERE cluster_id = $1 AND id = $2",
                     &[
                         cluster,
@@ -459,6 +462,7 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
                         quarantined,
                         votes,
                         started,
+                        events,
                     ],
                 )
                 .await?;

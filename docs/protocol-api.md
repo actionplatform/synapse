@@ -207,6 +207,19 @@ Queues a [quarantined](scheduling-and-reliability.md#quarantine) task again, wit
 | `409` | The task is not in quarantine |
 | `404` | Unknown task |
 
+### `GET /v1/tasks/{id}`
+
+Returns one task to the cluster admin, in the [format of a job](#get-v1jobsid) plus `events` and `nodes`. Returns `404` for an unknown task.
+
+```json
+{
+  "events": [{ "at_ms": 1790000000000, "kind": "started", "node": "laptop", "detail": null }],
+  "nodes": [{ "node": "laptop", "lacks": ["the label gpu"] }]
+}
+```
+
+`kind` is `queued`, `started`, `failed`, `lost`, `released`, `cancelled` or `finished`. The server keeps the last 32 events of a task. `nodes` is filled only while the task is `pending`; an empty `lacks` means the node can take it.
+
 ### `GET /v1/tasks/next?agent_id={id}&wait={seconds}`
 
 Long-poll used by agents to claim work.

@@ -113,6 +113,14 @@ Refuses a node from now on. `<key>` is the start of the value in the `KEY` colum
 synapse revoke --token "$ADMIN" 3f9a1c2b
 ```
 
+## `synapse describe <job id>`
+
+Shows the last events of each task of a job: queued, started on a node, failed, lost with its node, released, cancelled and finished. For a pending task it also says what each node lacks to run it.
+
+```bash
+synapse describe --token "$ADMIN" run-1790000000000
+```
+
 ## `synapse release <task id>`
 
 Queues a [quarantined](scheduling-and-reliability.md#quarantine) task again, with a new set of attempts. `synapse submit` prints the ids of the quarantined tasks of its job.

@@ -236,6 +236,13 @@ enum Command {
 
         key: String,
     },
+    /// Show the events of the tasks of a job and why the pending ones wait
+    Describe {
+        #[command(flatten)]
+        connection: Connection,
+
+        job_id: String,
+    },
     /// Queue a quarantined task again
     Release {
         #[command(flatten)]
@@ -364,6 +371,7 @@ fn main() -> Result<()> {
             println!("revoked {key}");
             Ok(())
         }
+        Command::Describe { connection, job_id } => describe(&connection, &job_id),
         Command::Release { connection, task_id } => {
             Client::new(&connection.server, &connection.token)?.release(task_id)?;
             println!("released task {task_id}");
@@ -481,6 +489,51 @@ fn nodes(connection: &Connection) -> Result<()> {
             node.completed,
             wrong
         );
+    }
+
+    Ok(())
+}
+
+fn describe(connection: &Connection, job_id: &str) -> Result<()> {
+    let client = Client::new(&connection.server, &connection.token)?;
+    let job = client.job(job_id)?;
+
+    if job.tasks.is_empty() {
+        bail!("no such job");
+    }
+
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
+
+    for task in job.tasks {
+        let detail = client.task(task.task_id)?;
+
+        println!("task {} {}, attempts {}", task.task_id, detail.task.status, detail.task.attempts);
+
+        for event in detail.events {
+            println!(
+                "  {:>6}s ago  {:<10} {:<18} {}",
+                now.saturating_sub(event.at_ms) / 1000,
+                event.kind,
+                event.node.as_deref().unwrap_or("-"),
+                event.detail.as_deref().unwrap_or_default()
+            );
+        }
+
+        if let Some(secs) = detail.task.retry_in_secs {
+            println!("  next attempt in {secs}s");
+        }
+
+        if detail.task.status == "pending" && detail.nodes.is_empty() {
+            println!("  no node has joined the cluster");
+        }
+
+        for node in detail.nodes {
+            if node.lacks.is_empty() {
+                println!("  {}: can run it", node.node);
+            } else {
+                println!("  {} lacks {}", node.node, node.lacks.join("; "));
+            }
+        }
     }
 
     Ok(())
