@@ -9,20 +9,21 @@ use super::trust::QUORUM;
 use super::{idle, FORGET_AGENT, FORGET_PAUSED};
 use crate::journal::Change;
 use crate::limits::Limits;
-use crate::placement::Load;
+use crate::placement::{Agent, Load};
+
+const MAX_REPLACED: usize = 1000;
 
 impl Cluster {
     /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and gives the tasks it holds to other nodes.
     pub fn expel(&mut self, key: &str, delay: Duration) {
         let gone: Vec<String> = self.agents.iter().filter(|(_, agent)| agent.key == key).map(|(id, _)| id.clone()).collect();
 
+        self.take_back(&gone, "node revoked", delay);
+
         let mut changed = Vec::new();
 
         for (id, task) in &mut self.tasks {
-            if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
-                task.lose("node revoked", delay);
-                changed.push(*id);
-            } else if !task.finished() && task.voted(key) {
+            if !task.finished() && task.voted(key) {
                 task.votes.retain(|vote| vote.node != key);
                 changed.push(*id);
             }
@@ -44,6 +45,54 @@ impl Cluster {
 
         self.recount();
         self.notify.notify_waiters();
+    }
+
+    /// Queues again the tasks that these agents run.
+    fn take_back(&mut self, agents: &[String], reason: &str, delay: Duration) {
+        let mut changed = Vec::new();
+
+        for (id, task) in &mut self.tasks {
+            if matches!(&task.status, Status::Leased { agent, .. } if agents.contains(agent)) {
+                task.lose(reason, delay);
+                changed.push(*id);
+            }
+        }
+
+        for id in changed {
+            self.record_task(id);
+        }
+    }
+
+    /// Takes an agent out of the cluster.
+    pub fn part(&mut self, agent_id: &str, reason: &str, delay: Duration) -> Option<Agent> {
+        self.take_back(&[agent_id.to_string()], reason, delay);
+
+        let agent = self.agents.remove(agent_id);
+
+        self.recount();
+        self.notify.notify_waiters();
+
+        agent
+    }
+
+    /// Takes out the agents that the same key or the same device left behind. They stop when they ask for a task.
+    pub(super) fn replace(&mut self, key: &str, device: Option<&str>, delay: Duration) -> Vec<Agent> {
+        let old: Vec<String> = self
+            .agents
+            .iter()
+            .filter(|(_, agent)| agent.key == key || (device.is_some() && agent.request.device.as_deref() == device))
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        for id in &old {
+            if self.replaced.len() >= MAX_REPLACED {
+                self.replaced.pop_front();
+            }
+
+            self.replaced.push_back(id.clone());
+        }
+
+        old.iter().filter_map(|id| self.part(id, "the node joined again", delay)).collect()
     }
 
     pub(super) fn drop_finished_job(&mut self, age: Duration) -> bool {

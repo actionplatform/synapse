@@ -78,7 +78,7 @@ A command without `retries` that fails is not repeated and does not go to quaran
 
 ### Lost nodes
 
-A task whose node crashed, went silent or was revoked goes back to the queue for another node, with or without `retries`. So does a task that was running when the server restarted. The interrupted attempt does not use one of the attempts of the task, and a workflow stage goes on until its tasks end.
+A task whose node crashed, went silent, left, joined again or was revoked goes back to the queue for another node, with or without `retries`. So does a task that was running when the server restarted. The interrupted attempt does not use one of the attempts of the task, and a workflow stage goes on until its tasks end.
 
 **A command may therefore run again after its node was lost**, even without `retries`. The first run may have done part of its work, and for a short time both may be running. Write commands that can be repeated, such as a deploy that checks what is already there.
 

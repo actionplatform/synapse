@@ -68,7 +68,7 @@ export class Agent {
           continue;
         }
 
-        if (error instanceof Rejected && (error.status === 401 || error.status === 426)) {
+        if (error instanceof Rejected && [401, 409, 426].includes(error.status)) {
           this.stopped = true;
           this.onEvent({ type: "refused", error });
 
@@ -116,6 +116,11 @@ export class Agent {
 
     for (const task of this.running.values()) {
       task.cancel.abort();
+    }
+
+    if (this.agentId !== null) {
+      this.client.leave(this.agentId).catch(() => {});
+      this.agentId = null;
     }
   }
 

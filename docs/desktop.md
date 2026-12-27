@@ -57,7 +57,7 @@ Docker tasks need Docker to be running when the app joins, and the machine then 
 
 An installation that used `io.actionplatform.synapse` has its folder renamed on the first start, so the cluster and the settings stay.
 
-`settings.json` has the mode, the address, the email of the owner, the tokens and the open session, never the password, `node.key` is the private key of the node, and `synapse.db` is the state of the local server: node keys, jobs, commands, inputs and results. On macOS and Linux only your user can read these files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token.
+`settings.json` has the mode, the address, the email of the owner, the tokens and the open session, never the password, `node.key` is the private key of the node, and `synapse.db` is the state of the local server: node keys, jobs, commands, inputs and results. On macOS and Linux only your user can read these files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token and takes the machine out of the list of nodes. The machine keeps its place when it joins again.
 
 This `synapse.db` is not the one of `synapse server` on the command line, which is `~/.synapse/synapse.db`.
 

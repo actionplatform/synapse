@@ -15,6 +15,8 @@ INFRASTRUCTURE = (
     "lease expired",
     "the server restarted",
     "node revoked",
+    "the node left",
+    "the node joined again",
     "prepare failed",
     "upload failed",
 )

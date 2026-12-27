@@ -85,7 +85,7 @@ export class Client {
     return headers;
   }
 
-  async attempt(method, path, body, { signal, timeout = REQUEST_MS, joining = false }) {
+  async attempt(method, path, body, { signal, timeout = REQUEST_MS, joining = false, keepalive = false }) {
     const url = new URL(path, this.base);
     const abort = new AbortController();
     const cancel = () => abort.abort();
@@ -104,6 +104,7 @@ export class Client {
         body: method === "GET" ? undefined : body,
         signal: abort.signal,
         cache: "no-store",
+        keepalive,
         credentials: "omit",
       });
 
@@ -156,6 +157,10 @@ export class Client {
     const { bytes } = await this.send("POST", "/v1/agents/register", this.json(request), { joining: true, signal });
 
     return JSON.parse(new TextDecoder().decode(bytes)).agent_id;
+  }
+
+  async leave(agentId) {
+    await this.send("POST", `/v1/agents/leave?agent_id=${encodeURIComponent(agentId)}`, undefined, { keepalive: true });
   }
 
   async next(agentId, seconds, signal) {

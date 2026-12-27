@@ -1,5 +1,6 @@
 mod battery;
 mod control;
+mod device;
 mod files;
 mod follow;
 mod heartbeat;
@@ -18,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
 use synapse_protocol::cluster;
-use synapse_protocol::identity::{safe_name, Identity};
+use synapse_protocol::identity::{self, safe_name, Identity};
 use synapse_protocol::{
     Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS, PROTOCOL_VERSION,
 };
@@ -31,6 +32,7 @@ use modules::Modules;
 pub use control::{Control, Status};
 
 const RESEND_PAUSE: Duration = Duration::from_secs(3);
+const LOOK: Duration = Duration::from_millis(100);
 
 pub struct Config {
     pub server: String,
@@ -146,6 +148,7 @@ pub fn run(config: Config) -> Result<()> {
         labels: labels(&config),
         taints: config.taints.clone(),
         on_battery: None,
+        device: config.control.device().or_else(device::machine).map(|machine| identity::device(&cluster::id(&token), &machine)),
     };
 
     let parent = config.work_dir.clone().unwrap_or_else(std::env::temp_dir);
@@ -176,6 +179,9 @@ pub fn run(config: Config) -> Result<()> {
 
     agent.register();
 
+    let leaver = agent.clone();
+    let leaving = thread::spawn(move || leaver.leave_at_the_end());
+
     let slots = slots(config.concurrency);
     let reporter = agent.clone();
 
@@ -196,10 +202,15 @@ pub fn run(config: Config) -> Result<()> {
         let _ = worker.join();
     }
 
+    let _ = leaving.join();
     let _ = fs::remove_dir_all(&agent.work_dir);
 
     if agent.control.status().revoked {
         bail!("{}. To join as a new node, delete {}", control::REVOKED, key_file.display());
+    }
+
+    if agent.control.status().replaced {
+        bail!(agent.control.status().message);
     }
 
     Ok(())
@@ -228,6 +239,7 @@ impl Agent {
 
                     *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
 
+                    self.control.set_present(true);
                     self.control.update(|status| {
                         status.joined = true;
                         status.message = String::new();
@@ -243,6 +255,22 @@ impl Agent {
                 }
             }
         }
+    }
+
+    /// Tells the server that the node leaves, so its tasks do not wait for the lease to expire.
+    fn leave_at_the_end(&self) {
+        while !self.control.signal.stopped() {
+            thread::sleep(LOOK);
+        }
+
+        let agent_id = self.agent_id();
+
+        if !agent_id.is_empty() && self.control.status().joined {
+            let _ = self.client.leave(&agent_id);
+            self.control.update(|status| status.joined = false);
+        }
+
+        self.control.set_present(false);
     }
 
     fn registration(&self) -> u64 {
@@ -392,6 +420,12 @@ impl Agent {
         let mut outcome = result.unwrap_or_else(|error| format!("could not start: {error:#}"));
         let mut completed = outcome == "Completed";
 
+        if !completed && self.control.signal.stopped() {
+            println!("task {task_id}: given back, because the agent stopped");
+
+            return Ok(false);
+        }
+
         if log.is_file() {
             let attempt = attempt(assignment, &agent_id);
             let uploaded = fs::read(&log)
@@ -469,6 +503,12 @@ impl Agent {
 
         if lost.load(Ordering::Relaxed) || self.control.status().revoked {
             println!("task {task_id}: the server took it back after {elapsed_ms} ms");
+
+            return Ok(false);
+        }
+
+        if !completed && self.control.signal.stopped() {
+            println!("task {task_id}: given back, because the agent stopped");
 
             return Ok(false);
         }

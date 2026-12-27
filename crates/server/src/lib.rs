@@ -30,6 +30,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use synapse_protocol::identity::now;
+use synapse_protocol::NODE_REPLACED;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
@@ -49,6 +50,7 @@ pub use mail::{Mail, Smtp};
 const MAX_NAME: usize = 255;
 
 const NO_AGENT: Denied = (StatusCode::NOT_FOUND, "no such agent");
+const REPLACED: Denied = (StatusCode::CONFLICT, NODE_REPLACED);
 const NO_TASK: Denied = (StatusCode::NOT_FOUND, "no such task");
 const NOT_LEASED: Denied = (StatusCode::CONFLICT, "the task is not leased to this agent");
 const NOT_YOURS: Denied = (StatusCode::FORBIDDEN, "this agent id belongs to another node");

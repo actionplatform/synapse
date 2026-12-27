@@ -23,6 +23,7 @@ pub const POLL_SECS: u64 = 25;
 pub const USAGE_SECS: u64 = 5;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
 pub const NODE_REVOKED: &str = "this node was revoked";
+pub const NODE_REPLACED: &str = "this device joined the cluster again, and this agent was replaced";
 /// Shells a command may ask for. Without one the agent uses `sh`.
 pub const SHELLS: [&str; 2] = ["sh", "cmd"];
 /// The most retries a task may ask for.
@@ -90,6 +91,9 @@ pub struct RegisterRequest {
     pub taints: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_battery: Option<bool>,
+    /// The machine, as `identity::device` hides it. One device is one node, whatever its key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -362,11 +366,18 @@ impl std::fmt::Display for Rejected {
 
 impl std::error::Error for Rejected {}
 
+fn answered(error: &anyhow::Error, status: StatusCode, reason: &str) -> bool {
+    error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status == status && rejected.reason == reason)
+}
+
 /// Whether the server answered that the key of this node was revoked.
 pub fn revoked(error: &anyhow::Error) -> bool {
-    error
-        .downcast_ref::<Rejected>()
-        .is_some_and(|rejected| rejected.status == StatusCode::UNAUTHORIZED && rejected.reason == NODE_REVOKED)
+    answered(error, StatusCode::UNAUTHORIZED, NODE_REVOKED)
+}
+
+/// Whether the server answered that another agent of this device took the place of this one.
+pub fn replaced(error: &anyhow::Error) -> bool {
+    answered(error, StatusCode::CONFLICT, NODE_REPLACED)
 }
 
 fn accepted(response: Response) -> Result<Response> {
@@ -637,6 +648,15 @@ impl Client {
         let url = self.url(&format!("/v1/agents/usage?agent_id={agent_id}"));
 
         self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(REPORT_SECS)))?;
+
+        Ok(())
+    }
+
+    /// Takes the node out of the cluster. Its tasks go to other nodes.
+    pub fn leave(&self, agent_id: &str) -> Result<()> {
+        let url = self.url(&format!("/v1/agents/leave?agent_id={agent_id}"));
+
+        self.send(self.http.post(url).timeout(Duration::from_secs(REPORT_SECS)))?;
 
         Ok(())
     }

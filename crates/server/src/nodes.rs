@@ -4,6 +4,7 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
+use synapse_protocol::identity::valid_device;
 use synapse_protocol::{incompatible, ClusterInfo, NodeInfo, RegisterRequest, RegisterResponse, LEASE_SECS};
 
 use crate::auth::Caller;
@@ -35,7 +36,7 @@ pub async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller
 pub async fn register(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
-    Json(request): Json<RegisterRequest>,
+    Json(mut request): Json<RegisterRequest>,
 ) -> Result<Json<RegisterResponse>, Denied> {
     if let Some(reason) = incompatible(request.protocol) {
         return Err((StatusCode::UPGRADE_REQUIRED, reason));
@@ -50,13 +51,20 @@ pub async fn register(
     }
 
     let key = caller.key.unwrap_or_default();
+    let trusted = !caller.join_token.is_empty();
 
-    let agent_id = {
+    request.device = request.device.filter(|device| trusted && valid_device(device));
+
+    let (agent_id, drained) = {
         let mut store = app.lock();
         let drained = app.registry.drained(&caller.cluster, &key);
 
         store.register(&caller.cluster, &key, request, drained)?
     };
+
+    if drained && !app.registry.drained(&caller.cluster, &key) {
+        app.registry.drain(&caller.cluster, &key, true).await?;
+    }
 
     app.journal.saved().await?;
 
@@ -173,6 +181,33 @@ async fn set_drained(
 }
 
 #[derive(Deserialize)]
+pub struct LeaveQuery {
+    agent_id: String,
+}
+
+pub async fn leave(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<LeaveQuery>,
+) -> Result<StatusCode, Denied> {
+    {
+        let mut store = app.lock();
+        let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
+
+        if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
+            return Err(cluster.missing(&query.agent_id));
+        }
+
+        cluster.part(&query.agent_id, "the node left", app.limits.retry_delay);
+        store.advance(&caller.cluster);
+    }
+
+    app.journal.saved().await?;
+
+    Ok(StatusCode::OK)
+}
+
+#[derive(Deserialize)]
 pub struct PauseQuery {
     agent_id: String,
     paused: bool,
@@ -185,11 +220,13 @@ pub async fn pause(
 ) -> Result<StatusCode, Denied> {
     let mut store = app.lock();
 
-    let agent = store
-        .get_mut(&caller.cluster)
-        .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id))
-        .and_then(|cluster| cluster.agents.get_mut(&query.agent_id))
-        .ok_or(NO_AGENT)?;
+    let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
+
+    if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
+        return Err(cluster.missing(&query.agent_id));
+    }
+
+    let agent = cluster.agents.get_mut(&query.agent_id).ok_or(NO_AGENT)?;
 
     agent.paused = query.paused;
 

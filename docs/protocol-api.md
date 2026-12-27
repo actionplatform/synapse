@@ -62,7 +62,7 @@ Errors carry a short plain-text reason.
 | `401` | Bad token, a token without a cluster, an ended session, a wrong email or password, bad or repeated signature, an agent that is too old, or a node that is not admitted. The text `this node was revoked` marks a revoked node, whose agent stops |
 | `403` | The route is for the other kind of caller |
 | `404` | Not found in this cluster |
-| `409` | The email or the cluster already has an owner, or the state of the task does not allow it |
+| `409` | The email or the cluster already has an owner, the state of the task does not allow it, or the agent was replaced |
 | `413` | The request body is larger than allowed |
 | `429` | Limit of nodes, jobs, tasks, new clusters or attempts to sign in reached |
 | `500` | The change could not be saved in the database |
@@ -151,9 +151,24 @@ Registers an agent and returns its id.
 { "protocol": 1, "name": "laptop", "os": "windows", "arch": "x86_64", "cpus": 8, "memory_mb": 8192 }
 ```
 
-`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`. `protocol` is the [version](#versions) of the agent.
+`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`, `device`. `protocol` is the [version](#versions) of the agent.
+
+One device is one node. A registration takes the place of the agent that has the same key or, when the request carries the join token, the same `device`. The completed count and the drained state stay, and the tasks of the old agent go back to the queue. The old agent gets `409` with `this device joined the cluster again, and this agent was replaced` when it asks for a task, and stops.
+
+`device` is the SHA-256, in lowercase hex, of three lines without a newline at the end: `synapse device v1`, the cluster id and an identifier of the machine that stays the same after a new installation. The server does not show it, and another value is ignored.
 
 Response: `{ "agent_id": "a-2" }`, or `426` when the version of the agent is not accepted.
+
+### `POST /v1/agents/leave?agent_id={id}`
+
+Takes the agent out of the cluster. Its tasks go back to the queue. The key stays admitted.
+
+| Status | Meaning |
+|---|---|
+| `200` | The agent is gone |
+| `404` | Unknown agent id |
+
+A server of an earlier version answers `403`, and the node leaves the list by itself.
 
 ### `POST /v1/agents/usage?agent_id={id}`
 

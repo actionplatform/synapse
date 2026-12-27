@@ -78,7 +78,11 @@ It used all its attempts or lost 3 nodes. Read its outcome in `GET /v1/jobs/{id}
 
 ## `no two nodes of this cluster can run this task`
 
-`--validate` needs two agents with different keys, and enough memory and the right labels on both. Two agents that share `--key-file` count as one node.
+`--validate` needs two agents with different keys, and enough memory and the right labels on both. Agents of the same machine are one node: see below.
+
+## `another agent of this device joined the cluster`
+
+One device is one node, so the last agent to join takes the place of the one before, which stops. This happens with the desktop app and `synapse agent` on the same machine, and with virtual machines copied with the same machine id. Give copied machines a new machine id, or start each agent with its own `--device` name and `--key-file`. An agent in a container has no machine id and counts by its key.
 
 ## A validated task goes to quarantine
 
