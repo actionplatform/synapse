@@ -11,8 +11,8 @@ use super::value::{micros, Row, Value};
 use super::{failed, Failure};
 use crate::journal::Change;
 
-const SCHEMA: &str = include_str!("sqlite.sql");
-const VERSION: i64 = 1;
+/// Each one takes the file from the version of its index to the next.
+const MIGRATIONS: [&str; 2] = [include_str!("sqlite.sql"), include_str!("sqlite-2.sql")];
 const PATIENCE: Duration = Duration::from_secs(5);
 const SETTINGS: &str = "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; \
                         PRAGMA foreign_keys = ON; BEGIN IMMEDIATE; COMMIT;";
@@ -129,20 +129,22 @@ impl Sqlite {
 }
 
 fn prepare(connection: &mut Connection) -> Result<(), String> {
-    let version: i64 = connection
+    let version: isize = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|error| error.to_string())?;
 
-    match version {
-        0 => {
-            let created = connection.transaction().and_then(|transaction| {
-                transaction.execute_batch(SCHEMA)?;
-                transaction.commit()
-            });
+    let missing = usize::try_from(version)
+        .ok()
+        .and_then(|version| MIGRATIONS.get(version..))
+        .ok_or("it was written by a newer version")?;
 
-            created.map_err(|error| error.to_string())
+    let migrated = connection.transaction().and_then(|transaction| {
+        for migration in missing {
+            transaction.execute_batch(migration)?;
         }
-        VERSION => Ok(()),
-        _ => Err("it was written by a newer version".into()),
-    }
+
+        transaction.commit()
+    });
+
+    migrated.map_err(|error| error.to_string())
 }

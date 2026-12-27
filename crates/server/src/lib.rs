@@ -1,3 +1,4 @@
+mod account;
 mod address;
 mod auth;
 mod controller;
@@ -6,6 +7,7 @@ mod history;
 mod journal;
 mod limits;
 mod live;
+mod mail;
 mod nonces;
 mod placement;
 mod rate;
@@ -36,6 +38,7 @@ use synapse_protocol::{
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
+use account::Accounts;
 use auth::{Caller, Registry};
 use database::Database;
 use history::{ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
@@ -47,6 +50,7 @@ use store::{file_size, Status, Store, LOG_NAME};
 
 pub use database::Storage;
 pub use limits::{Limits, MIB};
+pub use mail::{Mail, Smtp};
 
 const ONLINE_SECS: u64 = 15;
 const GONE_SECS: u64 = 30;
@@ -67,6 +71,7 @@ struct Shared {
     uploads: Uploads,
     rates: Rates,
     nonces: Nonces,
+    accounts: Accounts,
     hosts: Vec<String>,
     store: Mutex<Store>,
 }
@@ -84,9 +89,20 @@ pub struct Options {
     /// The file of node keys when the state is in memory. A new SQLite file starts with its keys.
     pub registry: Option<PathBuf>,
     pub storage: Storage,
+    /// The id of a cluster that existed before the owners, accepted even when the state does not know it.
+    pub cluster: Option<String>,
     /// The names agents reach the server by. Empty to trust the name in each request.
     pub hosts: Vec<String>,
     pub limits: Limits,
+    /// How the owners receive the link that sets a new password.
+    pub mail: Option<Mail>,
+    /// The folder for the key that lets `synapse reset-password` run on this machine.
+    pub local_keys: Option<PathBuf>,
+}
+
+/// The file with the key of the server on this port.
+pub fn local_key_file(folder: &std::path::Path, port: u16) -> PathBuf {
+    folder.join(format!("server-{port}.key"))
 }
 
 pub async fn serve(bind: &str, options: Options) -> std::io::Result<()> {
@@ -150,11 +166,18 @@ pub async fn serve_until(
         }
     };
 
+    if let Some(cluster) = &options.cluster {
+        registry.keep(cluster)?;
+    }
+
     match &options.storage {
         Storage::Memory => println!("state is kept in memory"),
         Storage::Sqlite(path) => println!("state is kept in {}", path.display()),
         Storage::Postgres(_) => println!("state is kept in PostgreSQL"),
     }
+
+    let port = listener.local_addr()?.port();
+    let local_key = options.local_keys.and_then(|folder| account::write_local_key(&local_key_file(&folder, port)));
 
     let shared: App = Arc::new(Shared {
         registry,
@@ -162,6 +185,7 @@ pub async fn serve_until(
         uploads: Uploads::default(),
         rates: Rates::new(&options.limits),
         nonces: Nonces::default(),
+        accounts: Accounts::new(options.mail, local_key),
         hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
         store: Mutex::new(store),
         limits: options.limits,
@@ -181,12 +205,22 @@ pub async fn serve_until(
             tokio::time::sleep(Duration::from_secs(1)).await;
             reaper.lock().reap();
             reaper.rates.forget_full();
+            reaper.accounts.forget_old();
             reaper.nonces.forget_expired(now());
         }
     });
 
+    let open = Router::new()
+        .route("/v1/sessions", post(account::sign_in))
+        .route("/v1/password/forgot", post(account::forgot))
+        .route("/v1/password/reset", post(account::reset))
+        .route("/v1/password/local", post(account::reset_here))
+        .layer(middleware::from_fn_with_state(shared.clone(), auth::open));
+
     let app = Router::new()
-        .route("/v1/cluster", get(cluster))
+        .route("/v1/cluster", post(account::create).get(cluster))
+        .route("/v1/sessions/end", post(account::sign_out))
+        .route("/v1/password", post(account::change))
         .route("/v1/agents/register", post(register))
         .route("/v1/agents/usage", post(usage::report))
         .route("/v1/nodes", get(nodes))
@@ -217,6 +251,7 @@ pub async fn serve_until(
         .route("/v1/history/{job}/tasks/{task}/log", get(history_log))
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
+        .merge(open)
         .route("/", get(service))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))
@@ -245,6 +280,7 @@ async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -
 
     Json(ClusterInfo {
         id: caller.cluster.chars().take(12).collect(),
+        email: app.registry.owner(&caller.cluster).map(|owner| owner.email),
         join_token: caller.join_token,
         nodes,
         max_nodes: app.limits.cluster_nodes,

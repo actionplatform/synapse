@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{admin, agent, enroll, finish, node, spec, start, status, submit};
+use common::{admin, agent, credentials, enroll, finish, node, spec, start, status, submit};
 use reqwest::blocking::Client as Http;
 use synapse_protocol::{cluster, identity, Client, NewTask, RegisterRequest};
 use synapse_server::Limits;
@@ -173,6 +173,12 @@ fn a_join_token_does_not_administer() {
     assert_eq!(status(worker.create_task(&spec("job", ""))), 403);
     assert_eq!(status(worker.revoke("a")), 403);
     assert_eq!(status(worker.cluster()), 403);
+    assert_eq!(status(worker.drain("a")), 403);
+    assert_eq!(status(worker.create_cluster(&credentials("join@example.com"))), 403);
+    assert_eq!(status(bearer.create_cluster(&credentials("join@example.com"))), 401);
+    assert_eq!(status(bearer.cluster()), 401);
+    assert_eq!(status(bearer.create_task(&spec("job", ""))), 401);
+    assert_eq!(status(bearer.workflows()), 401);
 
     worker.next(&id).unwrap().unwrap();
     worker.put_output(task, "out.txt", b"x".to_vec()).unwrap();

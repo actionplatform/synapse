@@ -1389,13 +1389,7 @@ impl Store {
 
         self.advance_all();
 
-        self.clusters.retain(|id, cluster| {
-            if cluster.empty() {
-                self.journal.record(|| Change::DropCluster { cluster: id.clone() });
-            }
-
-            !cluster.empty()
-        });
+        self.clusters.retain(|_, cluster| !cluster.empty());
     }
 }
 

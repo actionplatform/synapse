@@ -11,7 +11,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::block_in_place;
 use tokio::time::Instant;
 
-use crate::auth::Registry;
+use crate::auth::{Owner, Registry};
 use crate::journal::{Change, Message};
 use crate::store::{SavedTask, Store};
 use postgres::Postgres;
@@ -48,7 +48,7 @@ pub enum Failure {
 
 type Restore = fn(&dyn Row, &Registry, &mut Store);
 
-const READS: [(&str, Restore); 8] = [
+const READS: [(&str, Restore); 9] = [
     ("SELECT cluster_id, key, revoked, seen_at, drained FROM nodes", |row, registry, _| {
         let seen = value::micros(row.get(3).time()) / 1_000_000;
 
@@ -60,8 +60,22 @@ const READS: [(&str, Restore); 8] = [
             seen as u64,
         );
     }),
-    ("SELECT id, next_task FROM clusters", |row, _, store| {
+    ("SELECT id, next_task, email, password, join_token FROM clusters", |row, registry, store| {
+        let text = |index| row.get(index).present().map(Value::text);
+
+        let owner = text(2).zip(text(3)).zip(text(4)).map(|((email, password), join_token)| Owner {
+            email,
+            password,
+            join_token,
+        });
+
+        registry.restore_cluster(row.get(0).text(), owner);
         store.restore_cluster(&row.get(0).text(), row.get(1).number());
+    }),
+    ("SELECT cluster_id, id, expires_at FROM sessions", |row, registry, _| {
+        let expires = value::micros(row.get(2).time()) / 1_000_000;
+
+        registry.restore_session(row.get(0).text(), row.get(1).text(), expires as u64);
     }),
     ("SELECT cluster_id, sha, data, used_at FROM modules", |row, _, store| {
         store.restore_module(&row.get(0).text(), row.get(1).text(), row.get(2).bytes(), row.get(3).time());

@@ -19,3 +19,4 @@ synapse-agent = { path = "../../crates/agent" }
 synapse-protocol = { path = "../../crates/protocol" }
 synapse-server = { path = "../../crates/server" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+rpassword = "7"

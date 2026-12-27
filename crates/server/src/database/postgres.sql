@@ -9,6 +9,18 @@ CREATE TABLE IF NOT EXISTS clusters (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS password TEXT;
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS join_token TEXT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS clusters_email ON clusters (email);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS nodes (
     cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
     key TEXT NOT NULL,

@@ -1,3 +1,4 @@
+mod account;
 mod workflow;
 
 use std::collections::BTreeMap;
@@ -11,8 +12,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cluster, cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
+use synapse_protocol::{cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
 use synapse_server::{Limits, Storage, MIB};
+
+const LOCAL_SERVER: &str = "http://127.0.0.1:7878";
 
 #[derive(Parser)]
 #[command(name = "synapse", version, about = "Synapse distributed processing")]
@@ -23,7 +26,7 @@ struct Cli {
 
 #[derive(Args, Clone)]
 struct Connection {
-    #[arg(long, env = "SYNAPSE_SERVER", default_value = "http://127.0.0.1:7878")]
+    #[arg(long, env = "SYNAPSE_SERVER", default_value = LOCAL_SERVER)]
     server: String,
 
     #[arg(long, env = "SYNAPSE_TOKEN")]
@@ -134,12 +137,48 @@ enum Command {
         #[command(flatten)]
         limits: ServerLimits,
     },
-    /// Create the admin token of a new cluster
-    Token,
+    /// Create a cluster on a server and show its tokens. It asks for a password, or reads SYNAPSE_PASSWORD
+    Token {
+        #[arg(long, env = "SYNAPSE_SERVER", default_value = LOCAL_SERVER)]
+        server: String,
+
+        /// Email of the owner. A server accepts each email once
+        #[arg(long)]
+        email: String,
+
+        /// Admin token to keep, to give an owner to a cluster that has none
+        #[arg(long)]
+        token: Option<String>,
+    },
+    /// Sign in as the owner and print a session, which works as SYNAPSE_TOKEN for 7 days
+    Login {
+        #[arg(long, env = "SYNAPSE_SERVER", default_value = LOCAL_SERVER)]
+        server: String,
+
+        #[arg(long)]
+        email: String,
+    },
+    /// End the session in --token
+    Logout {
+        #[command(flatten)]
+        connection: Connection,
+    },
+    /// Set the password of an owner. Run it on the machine of the server, as the same user
+    ResetPassword {
+        #[arg(long)]
+        email: String,
+
+        #[arg(long, default_value = LOCAL_SERVER)]
+        server: String,
+
+        /// Key that the server wrote when it started. The default is in ~/.synapse
+        #[arg(long)]
+        key_file: Option<PathBuf>,
+    },
     /// Show the token that agents use to join a cluster
     JoinToken {
-        #[arg(long, env = "SYNAPSE_TOKEN")]
-        token: String,
+        #[command(flatten)]
+        connection: Connection,
     },
     Agent {
         #[command(flatten)]
@@ -351,7 +390,8 @@ fn main() -> Result<()> {
         } => {
             let home = std::env::home_dir().map(|home| home.join(".synapse"));
             let storage = storage(database_url, state, home.as_deref())?;
-            let registry = nodes_file.or_else(|| home.map(|home| home.join("nodes.json")));
+            let registry = nodes_file.or_else(|| home.as_ref().map(|home| home.join("nodes.json")));
+            let mail = account::mail(|name| std::env::var(name).ok())?;
             let runtime = tokio::runtime::Runtime::new()?;
             runtime.block_on(synapse_server::serve(
                 &bind,
@@ -360,26 +400,26 @@ fn main() -> Result<()> {
                     storage,
                     hosts: hosts.into_iter().filter(|host| !host.is_empty()).collect(),
                     limits: limits.into(),
+                    mail,
+                    local_keys: home,
+                    cluster: None,
                 },
             ))?;
             Ok(())
         }
-        Command::Token => {
-            let token = cluster::create_token();
-
-            println!("admin token  {token}");
-            println!("join token   {}", cluster::join_token(&token));
-            eprintln!("\nSave the admin token now: it is the only key to this cluster and cannot be recovered.");
+        Command::Token { server, email, token } => account::create(&server, email, token),
+        Command::Login { server, email } => account::sign_in(&server, email),
+        Command::Logout { connection } => {
+            Client::new(&connection.server, &connection.token)?.sign_out()?;
+            println!("signed out");
             Ok(())
         }
-        Command::JoinToken { token } => {
-            if !cluster::valid_admin(&token) {
-                bail!("not an admin token: create one with `synapse token`");
-            }
-
-            println!("{}", cluster::join_token(&token));
-            Ok(())
-        }
+        Command::ResetPassword {
+            email,
+            server,
+            key_file,
+        } => account::reset(&server, email, key_file),
+        Command::JoinToken { connection } => account::join_token(&connection.server, &connection.token),
         Command::Agent {
             connection,
             name,
