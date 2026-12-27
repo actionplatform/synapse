@@ -118,6 +118,7 @@ jobs:
         run: printf '{"version":"%s"}\n' "${VERSION:-$(cat ../../LAST_VERSION)}" > version.conf.json
 
       - run: npm run build -- --bundles ${{ matrix.bundles }} --config version.conf.json -- --locked
+        shell: bash
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
