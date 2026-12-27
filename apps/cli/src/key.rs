@@ -27,9 +27,9 @@ pub struct Limits {
     #[arg(long)]
     daily_cpu_secs: Option<u64>,
 
-    /// Let it run commands outside a container, with the access of the user who runs the agent
+    /// Run its commands only in a container, and refuse those that name no image
     #[arg(long)]
-    outside_containers: bool,
+    containers_only: bool,
 }
 
 impl From<Limits> for Rules {
@@ -40,7 +40,7 @@ impl From<Limits> for Rules {
             max_memory_mb: limits.max_memory_mb,
             max_tasks: limits.max_tasks,
             daily_cpu_secs: limits.daily_cpu_secs,
-            outside_containers: limits.outside_containers,
+            containers_only: limits.containers_only,
         }
     }
 }
@@ -93,7 +93,7 @@ fn list(client: &Client) -> Result<()> {
 
     for application in client.applications()? {
         let rules = application.rules;
-        let place = if rules.outside_containers { "anywhere" } else { "in containers" };
+        let place = if rules.containers_only { "in containers" } else { "anywhere" };
 
         println!(
             "{:<24} {:>5} {:>9} {:>8} {:>6} {:>8} {:>6} {:>9}  {place}",

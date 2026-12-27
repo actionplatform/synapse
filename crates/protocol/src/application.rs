@@ -22,9 +22,9 @@ pub struct Rules {
     /// Seconds of one CPU that its tasks may use in a day, which starts at midnight UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daily_cpu_secs: Option<u64>,
-    /// Lets commands run outside a container, with the rights of the user of the machine.
+    /// Refuses the commands that name no container image.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub outside_containers: bool,
+    pub containers_only: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

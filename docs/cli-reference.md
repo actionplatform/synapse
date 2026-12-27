@@ -185,7 +185,7 @@ synapse key revoke --token "$ADMIN" ci
 | `--max-memory-mb` | Most memory of a task |
 | `--max-tasks` | Tasks running at the same time |
 | `--daily-cpu-secs` | CPU time of all its tasks in one day, which starts at midnight UTC |
-| `--outside-containers` | Let it run commands without a container |
+| `--containers-only` | Refuse its commands that name no container image |
 
 ## `synapse describe <job id>`
 

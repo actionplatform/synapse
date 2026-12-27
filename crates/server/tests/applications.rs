@@ -10,13 +10,6 @@ use synapse_protocol::workflow::{NewStage, NewWorkflow};
 use synapse_protocol::{Client, NewTask, RegisterRequest};
 use synapse_server::Limits;
 
-fn free() -> Rules {
-    Rules {
-        outside_containers: true,
-        ..Rules::default()
-    }
-}
-
 fn application(owner: &Client, base: &str, name: &str, rules: Rules) -> Client {
     let created = owner
         .create_application(&NewApplication {
@@ -53,8 +46,8 @@ fn an_application_reads_only_its_own_work() {
     let base = start(Limits::default());
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
-    let ci = application(&owner, &base, "ci", free());
-    let bot = application(&owner, &base, "bot", free());
+    let ci = application(&owner, &base, "ci", Rules::default());
+    let bot = application(&owner, &base, "bot", Rules::default());
 
     let (private, _) = submit(&owner, "private", b"secret");
     let task = queue(&ci, "mine");
@@ -90,12 +83,15 @@ fn an_application_does_not_administer_the_cluster() {
     let base = start(Limits::default());
     let owner = admin(&base);
     let (worker, _) = agent(&base, &owner);
-    let ci = application(&owner, &base, "ci", free());
+    let ci = application(&owner, &base, "ci", Rules::default());
     let node = owner.nodes().unwrap()[0].key.clone();
     let cluster = ci.cluster().unwrap();
 
     assert_eq!((cluster.join_token.as_str(), cluster.email), ("", None));
-    assert_eq!(cluster.application.map(|application| (application.name, application.rules)), Some(("ci".into(), free())));
+    assert_eq!(
+        cluster.application.map(|application| (application.name, application.rules)),
+        Some(("ci".into(), Rules::default()))
+    );
     assert!(owner.cluster().unwrap().application.is_none());
     assert_eq!(ci.nodes().unwrap().len(), 1);
     assert_eq!(status(ci.revoke(&node)), 403);
@@ -112,8 +108,8 @@ fn a_revoked_key_ends_with_its_work() {
     let base = start(Limits::default());
     let owner = admin(&base);
     let (worker, id) = agent(&base, &owner);
-    let ci = application(&owner, &base, "ci", free());
-    let other = application(&owner, &base, "other", free());
+    let ci = application(&owner, &base, "ci", Rules::default());
+    let other = application(&owner, &base, "other", Rules::default());
 
     queue(&ci, "mine");
     queue(&other, "theirs");
@@ -137,10 +133,20 @@ fn a_revoked_key_ends_with_its_work() {
 }
 
 #[test]
-fn a_command_of_an_application_needs_a_container() {
+fn an_application_runs_only_containers_when_the_owner_says_so() {
     let base = start(Limits::default());
     let owner = admin(&base);
     let ci = application(&owner, &base, "ci", Rules::default());
+
+    ci.create_task(&shell("plain", "true")).unwrap();
+    ci.create_workflow(&stage("true", None)).unwrap();
+
+    let contained = Rules {
+        containers_only: true,
+        ..Rules::default()
+    };
+
+    owner.set_rules("ci", &contained).unwrap();
 
     let inside = NewTask {
         image: Some("alpine:3".into()),
@@ -156,7 +162,7 @@ fn a_command_of_an_application_needs_a_container() {
     ci.create_task(&inside).unwrap();
     ci.create_workflow(&stage("true", Some("alpine:3"))).unwrap();
 
-    owner.set_rules("ci", &free()).unwrap();
+    owner.set_rules("ci", &Rules::default()).unwrap();
     ci.create_task(&shell("outside", "true")).unwrap();
 }
 
@@ -169,7 +175,7 @@ fn a_task_asks_for_no_more_than_the_rules_give() {
         max_secs: Some(120),
         max_cpu_millis: Some(500),
         max_memory_mb: Some(64),
-        ..free()
+        ..Rules::default()
     };
 
     let ci = application(&owner, &base, "ci", rules);
@@ -204,13 +210,13 @@ fn a_task_asks_for_no_more_than_the_rules_give() {
 fn a_new_cpu_limit_reaches_the_queued_tasks() {
     let base = start(Limits::default());
     let owner = admin(&base);
-    let ci = application(&owner, &base, "ci", free());
+    let ci = application(&owner, &base, "ci", Rules::default());
 
     send(&ci, &shell("job", "true"));
 
     let limited = Rules {
         max_cpu_millis: Some(500),
-        ..free()
+        ..Rules::default()
     };
 
     owner.set_rules("ci", &limited).unwrap();
@@ -236,7 +242,7 @@ fn an_application_at_its_limit_leaves_the_node_to_others() {
 
     let rules = Rules {
         max_tasks: Some(1),
-        ..free()
+        ..Rules::default()
     };
 
     let ci = application(&owner, &base, "ci", rules);
@@ -270,7 +276,7 @@ fn the_cpu_time_of_a_day_runs_out_and_outlives_a_restart() {
 
     let rules = Rules {
         daily_cpu_secs: Some(1),
-        ..free()
+        ..Rules::default()
     };
 
     let ci = application(&owner, &server.base, "ci", rules);
@@ -300,7 +306,7 @@ fn the_cpu_time_of_a_day_runs_out_and_outlives_a_restart() {
     assert_eq!(status(ci.create_task(&sized(&ci, "third", 1))), 429);
     assert_eq!(ci.job("first").unwrap().done, 1);
 
-    owner.set_rules("ci", &free()).unwrap();
+    owner.set_rules("ci", &Rules::default()).unwrap();
     ci.create_task(&sized(&ci, "third", 1)).unwrap();
     owner.revoke_application("ci").unwrap();
     server.stop();
@@ -310,7 +316,7 @@ fn the_cpu_time_of_a_day_runs_out_and_outlives_a_restart() {
 fn a_request_key_belongs_to_who_sent_it() {
     let base = start(Limits::default());
     let owner = admin(&base);
-    let ci = application(&owner, &base, "ci", free());
+    let ci = application(&owner, &base, "ci", Rules::default());
 
     let keyed = |job: &str| NewTask {
         request_key: Some("key".into()),
@@ -351,7 +357,7 @@ fn names_and_limits_are_checked() {
 fn a_command_runs_with_the_key_and_a_private_cache() {
     let base = start(Limits::default());
     let owner = admin(&base);
-    let ci = application(&owner, &base, "ci", free());
+    let ci = application(&owner, &base, "ci", Rules::default());
     let _machine = Machine::start(&base, &owner);
 
     let cached = |job: &str, line: &str| NewTask {

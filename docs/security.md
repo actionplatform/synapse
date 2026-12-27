@@ -75,11 +75,11 @@ Signatures do not encrypt. Over plain HTTP the tokens can be read on the network
 
 ## Keys of applications
 
-Give a program the [key of an application](protocol-api.md#applications) instead of the admin token. The key sends work within the limits that you choose, reads only that work, and cannot manage nodes, accounts or keys. Without `--outside-containers` its commands run only in a container.
+Give a program the [key of an application](protocol-api.md#applications) instead of the admin token. The key sends work within the limits that you choose, reads only that work, and cannot manage nodes, accounts or keys. With `--containers-only` its commands run only in a container.
 
 - The project of a task is mounted in the container, and the cache of the application too. The container has the network of the machine.
 - A container keeps a careless command away from your files. It is not a wall against a hostile image on a machine that matters.
-- A key with `--outside-containers` can do on each machine what the user of the agent can do, which includes reading the files of the agent.
+- A key without `--containers-only` can do on each machine what the user of the agent can do, which includes reading the files of the agent. `synapse agent --containers-only` refuses such commands on one machine, whoever sends them.
 - `synapse key revoke` ends the key at once and stops its open work.
 
 ## Dashboard and MCP server

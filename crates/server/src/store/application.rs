@@ -82,7 +82,7 @@ impl Application {
             (StatusCode::UNPROCESSABLE_ENTITY, format!("the application {name} may use {what} {most}"))
         };
 
-        if asked.outside && !self.rules.outside_containers {
+        if asked.outside && self.rules.containers_only {
             let reason = format!("the application {name} runs commands only in a container: name an image");
 
             return Err((StatusCode::FORBIDDEN, reason));

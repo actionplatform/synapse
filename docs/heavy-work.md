@@ -70,7 +70,7 @@ Splitting tests and merging their reports belongs to the client, because it depe
 | Application keys with limits | [#187](https://github.com/synapseclouddev/synapse/issues/187) |
 | History of each application | [#188](https://github.com/synapseclouddev/synapse/issues/188) |
 
-The owner gives each application its own key. The server checks the limits when the work is sent and again when a node takes it. Outside a container a command has all the rights of the user of the machine, so a key needs an explicit permission for that. The owner of a machine can refuse such commands too, whoever sends them.
+The owner gives each application its own key. The server checks the limits when the work is sent and again when a node takes it. Outside a container a command has all the rights of the user of the machine, so the owner can limit a key to containers, and the owner of a machine can refuse such commands, whoever sends them. Both are off by default.
 
 ## Phase 5: gRPC
 

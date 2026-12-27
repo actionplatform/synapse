@@ -628,11 +628,11 @@ The id of a job of an application takes letters, digits, `-`, `_` and `.`, and d
 ```json
 {
   "name": "ci",
-  "rules": { "max_secs": 1800, "max_cpu_millis": 4000, "max_memory_mb": 8192, "max_tasks": 8, "daily_cpu_secs": 36000, "outside_containers": false }
+  "rules": { "max_secs": 1800, "max_cpu_millis": 4000, "max_memory_mb": 8192, "max_tasks": 8, "daily_cpu_secs": 36000, "containers_only": true }
 }
 ```
 
-Every rule is optional. A rule left out sets no limit, and commands run only in a container unless `outside_containers` is `true`.
+Every rule is optional. A rule left out sets no limit. Commands run with or without a container unless `containers_only` is `true`.
 
 | Rule | Limits | Above it |
 |---|---|---|
@@ -641,7 +641,7 @@ Every rule is optional. A rule left out sets no limit, and commands run only in 
 | `max_memory_mb` | `memory_mb` of a task, which gets this value when it asks for none | `422` |
 | `max_tasks` | Tasks running at the same time | The others wait |
 | `daily_cpu_secs` | CPU time of a day, which starts at midnight UTC | `429` for new work. What is queued waits for the next day |
-| `outside_containers` | Commands without an `image` | `403` |
+| `containers_only` | Commands without an `image`, when it is `true` | `403` |
 
 The CPU time of an attempt is its duration times the CPUs it reserved, and at least one CPU. Running tasks count, and are not stopped when the day runs out. An agent of an earlier version reserves the CPUs and does not slow the command down.
 
