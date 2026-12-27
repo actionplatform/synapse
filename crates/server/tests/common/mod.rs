@@ -15,7 +15,7 @@ static FILES: AtomicUsize = AtomicUsize::new(0);
 static KEYS: AtomicUsize = AtomicUsize::new(0);
 
 pub fn email() -> String {
-    format!("owner-{}@example.com", &identity::create_nonce())
+    format!("owner-{}@example.com", identity::create_nonce())
 }
 
 pub const PASSWORD: &str = "correct horse battery";

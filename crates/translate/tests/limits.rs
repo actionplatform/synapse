@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use synapse_translate::{translate_github, translate_jenkins, Options, Translation};
+use synapse_translate::{translate_github, translate_jenkins, Options, Read, Translation};
 
 const FILES: [&str; 8] =
     ["a0/action.yml", "a1/action.yml", "a2/action.yml", "a3/action.yml", "a4/action.yml", "a5/action.yml", "a6/action.yml", "a7/action.yml"];
 
-fn options<'a>(read: &'a dyn Fn(&str, &str, &str) -> Result<Option<String>, String>) -> Options<'a> {
+fn options(read: Read<'_>) -> Options<'_> {
     Options { repository: "acme/app".into(), reference: "main".into(), inputs: HashMap::new(), read }
 }
 

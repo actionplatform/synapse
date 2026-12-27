@@ -17,9 +17,11 @@ use crate::unsupported::Result;
 pub use evaluate::evaluate;
 pub use template::{template, unwrap};
 
+type Find = dyn Fn(&str) -> Result<Item>;
+
 #[derive(Clone)]
 pub struct Lookup {
-    read: Rc<dyn Fn(&str) -> Result<Item>>,
+    read: Rc<Find>,
     work: usize,
 }
 

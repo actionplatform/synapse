@@ -91,8 +91,8 @@ impl<'a> Reader<'a> {
             self.position += letter.len_utf8();
         } else if rest.starts_with("//") || (rest.starts_with("#!") && self.position == 0) {
             self.position += rest.find('\n').unwrap_or(rest.len());
-        } else if rest.starts_with("/*") {
-            let Some(end) = rest[2..].find("*/") else {
+        } else if let Some(comment) = rest.strip_prefix("/*") {
+            let Some(end) = comment.find("*/") else {
                 return Err(Failure::at("a comment is not closed", self.line));
             };
 

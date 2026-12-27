@@ -104,7 +104,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 
 ## Conventions
 
-- Rust edition 2021. Format with `cargo fmt`.
+- Rust edition 2021. A pull request must pass `cargo fmt --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings`.
 - Code should be readable without comments. Put reasons and history in commit messages and pull requests instead.
 - Separate logical blocks inside a function with blank lines: before and after `if`, `for`, `while`, `match`, and before a final `return` in a body of three or more statements.
 - Keep shared types in `synapse-protocol`. The server and the clients must agree on them.
