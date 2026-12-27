@@ -14,7 +14,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 | 5 | Queue, lease, retries, deduplication | Done, with a [wait between attempts](scheduling-and-reliability.md#wait-between-attempts), a grace window for silent nodes and [quarantine](scheduling-and-reliability.md#quarantine) |
 | 6 | Input and output storage | Done, in SQLite, PostgreSQL or memory |
 | 7 | CLI for submitting tasks | Done |
-| 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Done in the [SDK](python-sdk.md). CPU limits and server-side keys pending |
+| 8 | Python SDK with futures, enforced resources, deterministic keys, fail-on-submit | Done in the [SDK](python-sdk.md). CPU limits of the SDK pending; the server takes a [request key](protocol-api.md#sending-a-request-again) that the SDK does not use yet |
 | 9 | Optional result validation: 2 of 3 replication, adaptive reputation, spot checks | Done, per task with [`--validate`](scheduling-and-reliability.md#validating-results) |
 | 10 | Device revocation and threat model for third-party nodes | Revocation and isolated clusters done. Threat model pending |
 | 11 | Dashboard | Separate app in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud); the server is an API only |
@@ -23,27 +23,26 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 
 Since the spike, the project also has [workflows](workflows.md) run by the server, a [desktop app](desktop.md), accounts with email and password, limits for shared servers and an [MCP server](https://github.com/synapseclouddev/synapse-mcp).
 
-## In progress
+## Done since release 0.13.0
 
-Open pull requests. None of this can be used yet.
-
-| Work | Where |
-|---|---|
-| Sign in to a hosted MCP server from the dashboard | [synapse-cloud#29](https://github.com/synapseclouddev/synapse-cloud/pull/29) |
-| Download of the Android app from its own repository on the website | [synapse-cloud#20](https://github.com/synapseclouddev/synapse-cloud/pull/20) |
-| Release 0.3.0 of the MCP server | [synapse-mcp#8](https://github.com/synapseclouddev/synapse-mcp/pull/8) |
-| Android screen in three tabs | [synapse-mobile#7](https://github.com/synapseclouddev/synapse-mobile/pull/7) |
-| A Python pipeline in Debian on Android, as a test | [synapse-mobile#4](https://github.com/synapseclouddev/synapse-mobile/pull/4) |
+| Work | Release | Issues |
+|---|---|---|
+| Project folders in, generated files and patches out | 0.13.0 | [#179](https://github.com/synapseclouddev/synapse/issues/179), [#180](https://github.com/synapseclouddev/synapse/issues/180) |
+| Android app in its own repository | 0.13.0 | [#171](https://github.com/synapseclouddev/synapse/issues/171) |
+| Request keys, log reads by position or errors, dependency cache, files between stages | 0.14.0 | [#182](https://github.com/synapseclouddev/synapse/issues/182) to [#185](https://github.com/synapseclouddev/synapse/issues/185) |
+| Limits of the processors, memory and hours of a node | 0.14.0 | [#174](https://github.com/synapseclouddev/synapse/issues/174) |
+| Docker followed without a restart, and installed or started from the desktop app | 0.15.0 | [#206](https://github.com/synapseclouddev/synapse/issues/206) |
+| Container-only machines, application keys with limits, history of each application | 0.16.0 | [#186](https://github.com/synapseclouddev/synapse/issues/186) to [#188](https://github.com/synapseclouddev/synapse/issues/188) |
+| gRPC between agent and server | 0.17.0 | [#189](https://github.com/synapseclouddev/synapse/issues/189) |
+| Tools of each machine, routing by them and remote installation | 0.17.0 | [#214](https://github.com/synapseclouddev/synapse/issues/214) |
 
 ## Planned
 
 | Work | Issues |
 |---|---|
-| Project folders in, generated files and patches out | [#179](https://github.com/synapseclouddev/synapse/issues/179), [#180](https://github.com/synapseclouddev/synapse/issues/180) |
-| Repeated submits, partial log reads, dependency cache, files between stages | [#182](https://github.com/synapseclouddev/synapse/issues/182) to [#185](https://github.com/synapseclouddev/synapse/issues/185) |
-| Container-only machines, application keys with limits, record of what each application ran | [#186](https://github.com/synapseclouddev/synapse/issues/186) to [#188](https://github.com/synapseclouddev/synapse/issues/188) |
-| gRPC | [#189](https://github.com/synapseclouddev/synapse/issues/189) |
-| Reorganisation: translators out of the dashboard, business rules in a core, folders by role, Android app out of this repository | [#145](https://github.com/synapseclouddev/synapse/issues/145), [#146](https://github.com/synapseclouddev/synapse/issues/146), [#142](https://github.com/synapseclouddev/synapse/issues/142), [#171](https://github.com/synapseclouddev/synapse/issues/171) |
+| Translators out of the dashboard. A Rust version exists in `crates/translate` and is not used yet | [#145](https://github.com/synapseclouddev/synapse/issues/145) |
+| Business rules in a core, organised by feature | [#146](https://github.com/synapseclouddev/synapse/issues/146) |
+| Folders grouped into server, client and shared | [#142](https://github.com/synapseclouddev/synapse/issues/142) |
 | iOS app | [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile) |
 
 ## Next up
@@ -63,7 +62,7 @@ The total time for a job across two or more nodes, including transferring inputs
 
 - **`Runtime` trait** with backends: Wasmtime (default), Wasmi (devices without JIT) and a native executor (for libraries that cannot compile to WebAssembly, restricted to trusted nodes).
 - **Heartbeat TTL that scales** with cluster size, with jitter, to avoid synchronized heartbeat bursts from thousands of devices.
-- **Idempotency keys:** deterministic task keys (hash of module, input and resources) to deduplicate identical submissions.
+- **Deterministic keys in every client:** a hash of module, input and resources as the request key, so that identical submissions run once.
 
 ## Agent modalities
 

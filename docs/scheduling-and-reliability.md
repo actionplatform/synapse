@@ -18,7 +18,8 @@ Tasks are claimed in creation order (lowest task id first), skipping those the n
 
 A node gets a task only when all of these hold:
 
-- The node runs commands, if the task is a command. Browser and Android nodes do not.
+- The node runs commands, if the task is a command. Browser nodes do not, and Android nodes do only with their companion app. A node started with `--containers-only` takes only commands with an `image`.
+- The node has every [tool](workflows.md#tools) in `requires`, and every feature the task needs, such as `files` for a [project](protocol-api.md#files-and-projects) or `cache`.
 - The node is not [drained](cli-reference.md#synapse-drain-key), and its [limits](#limits-of-a-node) leave room for the task.
 - The node has every label in `runs_on` and none in `avoid`. `node:<name>` is a label of the node with that name.
 - The task tolerates every [taint](workflows.md#nodes-that-refuse-jobs) of the node. The taint `on-battery`, and `avoid: on-battery`, count only while the machine is on its battery.

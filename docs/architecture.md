@@ -160,20 +160,20 @@ Shared request and response types plus a blocking HTTP client used by the agent 
 
 ### CLI (`apps/cli`)
 
-The `synapse` binary: `server`, `token`, `login`, `logout`, `reset-password`, `join-token`, `agent`, `nodes`, `describe`, `run`, `workflow`, `workflows`, `cancel`, `drain`, `resume`, `revoke`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
+The `synapse` binary: `server`, `token`, `login`, `logout`, `reset-password`, `join-token`, `agent`, `nodes`, `describe`, `run`, `workflow`, `workflows`, `cancel`, `drain`, `resume`, `revoke`, `install`, `key`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
 
 ## Clients outside this repository
 
 | Client | How it connects |
 |---|---|
 | Dashboard | Signs the owner in and shows nodes, jobs and workflows, runs a command and a workflow, and manages the nodes. It translates GitHub Actions workflows and Jenkinsfiles in the browser and sends the result to the [workflow API](protocol-api.md#workflows) |
-| MCP server | Offers tools to run commands, WebAssembly tasks and workflows, read results and manage nodes. It runs on the machine of the user and calls the same HTTP API, with the admin token or a session. A hosted address for it is not live yet |
+| MCP server | Offers tools to run commands, WebAssembly tasks and workflows, read results and manage nodes. It runs on the machine of the user, or is used at `https://mcp.synapsecloud.dev/mcp` for the hosted service, and calls the same HTTP API, with a session or a key of an application |
 
 ## Design principles
 
 1. **Agents initiate every connection.** Nothing connects inward to a device, so NAT and home routers need no configuration.
 2. **Pull, not push.** An agent asks for work when it has capacity. Fast machines naturally take more. The server offers only tasks that fit the node.
-3. **The runtime enforces limits.** A task cannot exceed its memory, CPU budget or time, regardless of what the module does.
+3. **The runtime enforces limits.** A WebAssembly task cannot exceed its memory, CPU budget or time, regardless of what the module does. Shell commands have a time limit and no sandbox.
 4. **Tasks are idempotent units.** The server may run a task more than once, and only the result of the current attempt counts.
 5. **One artifact everywhere.** A WebAssembly module runs unchanged on every OS and CPU the agent supports, and in a browser.
 
@@ -187,7 +187,8 @@ stateDiagram-v2
     Leased --> Done: complete (success)
     Leased --> Pending: result to be confirmed by another node (validated tasks)
     Leased --> Pending: lost node, or failed attempt with attempts left, after a wait
-    Leased --> Failed: failed attempt on the last one, or too many lost nodes
+    Leased --> Failed: failed attempt on the last one, too many lost nodes, or cancelled
+    Pending --> Failed: cancelled
     Failed --> Pending: POST /release
     Done --> [*]
     Failed --> [*]
@@ -195,6 +196,6 @@ stateDiagram-v2
 
 ## Scope and limits
 
-- Each task runs on one machine, on one core, and must fit in that machine's memory.
+- Each task runs on one machine and must fit in that machine's memory. A WebAssembly task uses one core.
 - Tasks are independent. There is no shared state or messaging between tasks.
 - The server is a single process. High availability is not provided.

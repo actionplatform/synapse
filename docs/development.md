@@ -16,8 +16,12 @@
 │   ├── agent/              Long-poll worker
 │   ├── translate/          GitHub Actions and Jenkins translators
 │   └── bench/              Local benchmark harness (`synapse-bench`)
+├── sdk/
+│   └── python/             Python SDK
 ├── examples/
-│   └── image-resize/       WebAssembly task (separate workspace)
+│   ├── image-resize/       WebAssembly task (separate workspace)
+│   └── pipelines/          Example pipelines
+├── packaging/              Windows installer
 ├── docs/                   This documentation
 └── README.md
 ```

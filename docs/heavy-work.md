@@ -2,7 +2,7 @@
 
 How a program that works on a project, such as an [MCP](https://github.com/synapseclouddev/synapse-mcp) client or a script, sends heavy commands to the cluster and gets the results back.
 
-Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects), phase 2 in [Sending a request again](protocol-api.md#sending-a-request-again) and the [log of a task](protocol-api.md#get-v1historyjobtasksidlog), phase 3 in [Workflows](workflows.md#cache), phase 4 in [Applications](protocol-api.md#applications) and phase 5 in [gRPC](protocol-api.md#grpc). Each section names its issue.
+All five phases are released, in releases 0.13.0 to 0.17.0. Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects), phase 2 in [Sending a request again](protocol-api.md#sending-a-request-again) and the [log of a task](protocol-api.md#get-v1historyjobtasksidlog), phase 3 in [Workflows](workflows.md#cache), phase 4 in [Applications](protocol-api.md#applications) and phase 5 in [gRPC](protocol-api.md#grpc). Each section names its issue.
 
 ## Rules of the design
 

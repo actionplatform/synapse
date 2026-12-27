@@ -172,7 +172,7 @@ Registers an agent and returns its id.
 { "protocol": 1, "name": "laptop", "os": "windows", "arch": "x86_64", "cpus": 8, "memory_mb": 8192 }
 ```
 
-`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`, `device`, `features`, `tools` (the programs found on the machine, as `{ "name": "go", "version": "1.24.2" }`) and `remote_install` (the machine accepts [installations](#post-v1nodeskeyinstall)). `protocol` is the [version](#versions) of the agent. The only feature is `files`: the agent can give a command a [project](#files-and-projects) and return its files. A task that needs a feature waits for a node that has it.
+`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`, `device`, `features`, `tools` (the programs found on the machine, as `{ "name": "go", "version": "1.24.2" }`) and `remote_install` (the machine accepts [installations](#post-v1nodeskeyinstall)). `protocol` is the [version](#versions) of the agent. The features are `files`, to give a command a [project](#files-and-projects) and return its files, and `cache`, to keep a [folder](workflows.md#cache) between tasks. `containers_only` is `true` for an agent that refuses commands without an `image`. A task that needs a feature waits for a node that has it.
 
 One device is one node. A registration takes the place of the agent that has the same key or, when the request carries the join token, the same `device`. The completed count, the drained state and the [limits](#put-v1nodeskeylimits) stay, and the tasks of the old agent go back to the queue. The old agent gets `409` with `this device joined the cluster again, and this agent was replaced` when it asks for a task, and stops.
 
@@ -272,6 +272,10 @@ Lists registered agents.
 ### `POST /v1/nodes/{key}/drain` and `POST /v1/nodes/{key}/resume`
 
 `drain` stops new tasks for the node whose key starts with `{key}`. The tasks it is running go on. `resume` undoes it. Both answer `200`, or `404` when no single node has this key.
+
+### `POST /v1/nodes/{key}/revoke`
+
+Refuses the node whose key starts with `{key}` from now on. Its tasks go back to the queue. Answers `200`, or `404` when no single node has this key.
 
 ### `PUT /v1/nodes/{key}/limits`
 
@@ -388,6 +392,7 @@ Optional fields:
 | `cpu_millis` | `0` | Thousandths of a CPU [reserved](scheduling-and-reliability.md#placement) on the node |
 | `avoid` | `[]` | Labels the node must not have |
 | `tolerates` | `[]` | Taints of a node that do not matter to the task |
+| `requires` | `[]` | [Tools](workflows.md#tools) the node must have |
 | `request_key` | none | Name of the request, up to 255 bytes, so that [sending it again](#sending-a-request-again) does not run it twice |
 | `project` | none | Digest of the [project](#files-and-projects) the command starts in |
 | `artifacts` | `[]` | Patterns of the files the command returns as outputs, such as `dist/**/*.whl`, at most 64. Only for commands |
@@ -556,7 +561,7 @@ Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment
 | `when` | `success` | Runs when all its needs succeeded (`success`), when one failed (`failure`) or in both cases (`always`). `never` skips it |
 | `optional` | `false` | A failure counts as a success for the workflow and for later stages |
 | `shards` | `1` | Tasks of the stage. Each gets `SYNAPSE_SHARD` and `SYNAPSE_SHARDS` |
-| `runs_on`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries`, `project`, `artifacts`, `patch`, `cache` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
+| `runs_on`, `requires`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries`, `project`, `artifacts`, `patch`, `cache` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
 | `files_from` | `[]` | Stages among `needs` whose `artifacts` and patch the command finds in `needs/<stage>/<shard>/`, the first shard being 1. See [files between jobs](workflows.md#files-between-jobs) |
 | `memory_mb`, `cpu_millis`, `timeout_secs` | `0`, `0`, `3600` | Resources and time limit of each task |
 | `label`, `summary` | none | Text for people in place of the name and the command |
@@ -728,7 +733,7 @@ Ends the key and cancels the open jobs and workflows of the application. The his
 Names the service and its version. No authentication. Use it as a health check.
 
 ```json
-{ "service": "synapse-server", "version": "0.11.1" }
+{ "service": "synapse-server", "version": "0.17.1" }
 ```
 
 ## Example with curl
