@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.7.0 — 2026-12-27
+
+### Breaking Changes
+- **agent:** cover the cluster and the server in the signature of requests (#78) (#89)
+
+### Features
+- **dashboard:** run workflows without keeping the page open (#94) (#102)
+- run workflows in the server, from the CLI (#94) (#101)
+
+### Bug Fixes
+- **runtime:** end a sleeping task at its time limit (#76) (#100)
+
 ## v0.6.0 — 2026-12-27
 
 ### Features
