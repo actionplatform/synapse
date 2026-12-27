@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.12.0 — 2026-12-27
+
+### Features
+- **server:** answer a log request as soon as there is new output (#164) (#190)
+
+### Bug Fixes
+- **agent:** report the memory, disk and battery of a phone (#175) (#191)
+- keep one node for each device (#172) (#177)
+- move the tasks of a lost or revoked node and stop a revoked machine (#170) (#176)
+
+### Refactoring
+- **server:** split the large modules and read database columns by name (#166) (#169)
+
+### CI
+- check formatting and lints on pull requests (#165) (#168)
+
 ## v0.11.1 — 2026-12-27
 
 ### Features
