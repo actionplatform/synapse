@@ -57,6 +57,8 @@ pub enum Change {
         key: String,
         revoked: bool,
         drained: bool,
+        /// JSON, or nothing for a node without limits.
+        limits: Option<String>,
         seen: u64,
     },
     ForgetNodes {

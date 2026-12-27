@@ -172,11 +172,11 @@ Registers an agent and returns its id.
 
 `memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`, `device`, `features`. `protocol` is the [version](#versions) of the agent. The only feature is `files`: the agent can give a command a [project](#files-and-projects) and return its files. A task that needs a feature waits for a node that has it.
 
-One device is one node. A registration takes the place of the agent that has the same key or, when the request carries the join token, the same `device`. The completed count and the drained state stay, and the tasks of the old agent go back to the queue. The old agent gets `409` with `this device joined the cluster again, and this agent was replaced` when it asks for a task, and stops.
+One device is one node. A registration takes the place of the agent that has the same key or, when the request carries the join token, the same `device`. The completed count, the drained state and the [limits](#put-v1nodeskeylimits) stay, and the tasks of the old agent go back to the queue. The old agent gets `409` with `this device joined the cluster again, and this agent was replaced` when it asks for a task, and stops.
 
 `device` is the SHA-256, in lowercase hex, of three lines without a newline at the end: `synapse device v1`, the cluster id and an identifier of the machine that stays the same after a new installation. The server does not show it, and another value is ignored.
 
-Response: `{ "agent_id": "a-2" }`, or `426` when the version of the agent is not accepted.
+Response: `{ "agent_id": "a-2" }`, with the `limits` of a node that has any, or `426` when the version of the agent is not accepted.
 
 ### `POST /v1/agents/leave?agent_id={id}`
 
@@ -203,6 +203,8 @@ Reports the current use of the machine of an agent. The server keeps the last 60
 ```
 
 `cpu_percent`, `disk_free_mb`, `disk_total_mb` and `on_battery` are optional: a node leaves out what its system does not show. Android hides the processor use from apps, so a phone sends no `cpu_percent`. It reports every 15 seconds, and not while it is paused. For the choice of a node, unknown processor use counts as free.
+
+Response: `{}`, or `{ "limits": { ... } }` for a node with [limits](#put-v1nodeskeylimits). A running agent learns a change here.
 
 | Status | Meaning |
 |---|---|
@@ -248,6 +250,28 @@ Lists registered agents.
 ### `POST /v1/nodes/{key}/drain` and `POST /v1/nodes/{key}/resume`
 
 `drain` stops new tasks for the node whose key starts with `{key}`. The tasks it is running go on. `resume` undoes it. Both answer `200`, or `404` when no single node has this key.
+
+### `PUT /v1/nodes/{key}/limits`
+
+Replaces the [limits](scheduling-and-reliability.md#limits-of-a-node) of the node whose key starts with `{key}`. A field left out has no limit, so `{}` removes them all.
+
+```json
+{
+  "cpu_millis": 2000,
+  "memory_mb": 4096,
+  "hours": { "from": 1320, "to": 360 }
+}
+```
+
+`cpu_millis` counts thousandths of a core, at least 100. `memory_mb` is at least 16. `hours` counts minutes since midnight UTC and may cross midnight.
+
+| Status | Meaning |
+|---|---|
+| `200` | Saved |
+| `400` | A value is out of range |
+| `404` | No single node has this key |
+
+`GET /v1/nodes` shows the same object as `limits`, empty for a node without limits. A server of an earlier version leaves the field out.
 
 ## Modules
 
@@ -324,6 +348,7 @@ Optional fields:
 | `project` | none | Digest of the [project](#files-and-projects) the command starts in |
 | `artifacts` | `[]` | Patterns of the files the command returns as outputs, such as `dist/**/*.whl`, at most 64. Only for commands |
 | `patch` | `false` | Returns the changes the command made to its project as the output `changes.patch` |
+| `cache` | none | Name of a [folder of the machine](workflows.md#cache) that stays between tasks: up to 64 letters, digits, `-`, `_` and `.`. Only for commands |
 
 `*` in a pattern does not cross a `/`, and `**` does. A pattern also finds files that Git ignores, and never a link. The names of these outputs contain `/`. In a URL, write it as `%2F`.
 
@@ -486,7 +511,8 @@ Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment
 | `when` | `success` | Runs when all its needs succeeded (`success`), when one failed (`failure`) or in both cases (`always`). `never` skips it |
 | `optional` | `false` | A failure counts as a success for the workflow and for later stages |
 | `shards` | `1` | Tasks of the stage. Each gets `SYNAPSE_SHARD` and `SYNAPSE_SHARDS` |
-| `runs_on`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries`, `project`, `artifacts`, `patch` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
+| `runs_on`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries`, `project`, `artifacts`, `patch`, `cache` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
+| `files_from` | `[]` | Stages among `needs` whose `artifacts` and patch the command finds in `needs/<stage>/<shard>/`, the first shard being 1. See [files between jobs](workflows.md#files-between-jobs) |
 | `memory_mb`, `cpu_millis`, `timeout_secs` | `0`, `0`, `3600` | Resources and time limit of each task |
 | `label`, `summary` | none | Text for people in place of the name and the command |
 | `groups`, `reports` | `[]`, `false` | Pass results and small outputs of a stage to later ones, in environment variables |

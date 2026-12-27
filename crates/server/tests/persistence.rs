@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use common::{
     admin, agent, credentials, database, enroll, finish, machine, node, query, spec, sqlite, status, submit, Server, PASSWORD,
 };
-use synapse_protocol::{cluster, Client, NewTask};
+use synapse_protocol::{cluster, Client, Hours, NewTask, NodeLimits};
 use synapse_server::{Limits, Options, Storage};
 
 fn at(base: &str, client: &Client) -> Client {
@@ -155,6 +155,17 @@ fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
 
     one.revoke(&identity.public_key()).unwrap();
     two.drain(&identity.public_key()).unwrap();
+
+    let limits = NodeLimits {
+        cpu_millis: Some(1500),
+        memory_mb: Some(512),
+        hours: Some(Hours {
+            from: 1320,
+            to: 360,
+        }),
+    };
+
+    two.limit(&identity.public_key(), &limits).unwrap();
     server.stop();
 
     let server = start(&database);
@@ -178,6 +189,7 @@ fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
     assert_eq!(status(at(&server.base, &worker).register(&request)), 401);
     assert_eq!(status(at(&server.base, &elsewhere).register(&request)), 200);
     assert!(two.nodes().unwrap()[0].drained);
+    assert_eq!(two.nodes().unwrap()[0].limits, limits);
     server.stop();
 }
 

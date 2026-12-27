@@ -43,17 +43,17 @@ async fn a_drained_node_stays_drained_across_restarts() {
     let registry = Registry::load(Some(path.clone())).unwrap();
 
     registry.admit("one", "abc", true, None).await.unwrap();
-    registry.drain("one", "ab", true).await.unwrap();
+    registry.rule("one", "ab", |rules| rules.drained = true).await.unwrap();
 
     let registry = Registry::load(Some(path.clone())).unwrap();
 
-    assert!(registry.drained("one", "abc"));
+    assert!(registry.rules("one", "abc").drained);
     assert!(registry.admit("one", "abc", false, None).await.is_ok());
 
-    registry.drain("one", "ab", false).await.unwrap();
+    registry.rule("one", "ab", |rules| rules.drained = false).await.unwrap();
 
-    assert!(!registry.drained("one", "abc"));
-    assert!(registry.drain("two", "ab", true).await.is_err());
+    assert!(!registry.rules("one", "abc").drained);
+    assert!(registry.rule("two", "ab", |rules| rules.drained = true).await.is_err());
 
     fs::remove_file(path).unwrap();
 }

@@ -4275,12 +4275,14 @@ dependencies = [
  "globset",
  "hex",
  "ignore",
+ "libc",
  "serde_json",
  "sha2 0.10.9",
  "similar",
  "synapse-protocol",
  "synapse-runtime",
  "sysinfo",
+ "walkdir",
  "windows-sys 0.61.2",
 ]
 

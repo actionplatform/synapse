@@ -1,5 +1,6 @@
 pub mod cluster;
 pub mod identity;
+mod node_limits;
 pub mod project;
 pub mod workflow;
 
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use identity::Identity;
+pub use node_limits::{Hours, NodeLimits};
 use project::{Digests, Missing, Project, ProjectResponse};
 use workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
@@ -104,6 +106,15 @@ pub struct RegisterRequest {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RegisterResponse {
     pub agent_id: String,
+    #[serde(default, skip_serializing_if = "NodeLimits::is_empty")]
+    pub limits: NodeLimits,
+}
+
+/// Answers a report of usage, so a change of the limits reaches a running agent.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct UsageResponse {
+    #[serde(default, skip_serializing_if = "NodeLimits::is_empty")]
+    pub limits: NodeLimits,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
@@ -157,6 +168,9 @@ pub struct NewTask {
     /// Returns the changes the command made to the project.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub patch: bool,
+    /// Names a folder of the machine that stays between tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<String>,
     /// Names the request, so that sending it again does not run it twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_key: Option<String>,
@@ -200,6 +214,9 @@ pub struct Assignment {
     /// Returns the changes the command made to the project.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub patch: bool,
+    /// Names a folder of the machine that stays between tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<String>,
 }
 
 /// One run of a task by one agent.
@@ -242,6 +259,9 @@ pub struct NodeInfo {
     /// Takes no new task until it is resumed.
     #[serde(default)]
     pub drained: bool,
+    /// Absent from a server of an earlier version.
+    #[serde(default)]
+    pub limits: NodeLimits,
     #[serde(default)]
     pub key: String,
     #[serde(default)]
@@ -518,6 +538,13 @@ impl Client {
         Ok(())
     }
 
+    /// Replaces all the limits of a node.
+    pub fn limit(&self, key: &str, limits: &NodeLimits) -> Result<()> {
+        self.send(self.http.put(self.address(&["nodes", key, "limits"])?).json(limits))?;
+
+        Ok(())
+    }
+
     pub fn revoke(&self, key: &str) -> Result<()> {
         self.send(self.http.post(self.address(&["nodes", key, "revoke"])?))?;
 
@@ -715,12 +742,13 @@ impl Client {
         Ok(())
     }
 
-    pub fn report_usage(&self, agent_id: &str, usage: &Usage) -> Result<()> {
+    /// Answers the limits of the node. A server of an earlier version answers none.
+    pub fn report_usage(&self, agent_id: &str, usage: &Usage) -> Result<NodeLimits> {
         let url = self.url(&format!("/v1/agents/usage?agent_id={agent_id}"));
+        let response = self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(REPORT_SECS)))?;
+        let answer: UsageResponse = response.json().unwrap_or_default();
 
-        self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(REPORT_SECS)))?;
-
-        Ok(())
+        Ok(answer.limits)
     }
 
     /// Takes the node out of the cluster. Its tasks go to other nodes.

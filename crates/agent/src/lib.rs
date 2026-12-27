@@ -1,5 +1,6 @@
 mod artifacts;
 mod battery;
+mod cache;
 mod control;
 mod device;
 mod files;
@@ -9,6 +10,7 @@ mod modules;
 mod pause;
 mod project;
 mod shell;
+mod throttle;
 mod usage;
 
 use std::fs;
@@ -22,13 +24,14 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, bail, Result};
 use synapse_protocol::cluster;
 use synapse_protocol::identity::{self, safe_name, Identity};
-use synapse_protocol::project::{Project, FILES_FEATURE, PATCH_NAME};
+use synapse_protocol::project::{Project, CACHE_FEATURE, FILES_FEATURE, PATCH_NAME};
 use synapse_protocol::{
     Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS, PROTOCOL_VERSION,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
 
+use cache::Caches;
 use heartbeat::Heartbeat;
 use modules::Modules;
 use project::Projects;
@@ -60,6 +63,7 @@ struct Agent {
     runtime: Runtime,
     modules: Modules<Module>,
     projects: Projects,
+    caches: Caches,
     work_dir: PathBuf,
     control: Arc<Control>,
 }
@@ -153,7 +157,7 @@ pub fn run(config: Config) -> Result<()> {
         labels: labels(&config),
         taints: config.taints.clone(),
         on_battery: None,
-        features: vec![FILES_FEATURE.into()],
+        features: vec![FILES_FEATURE.into(), CACHE_FEATURE.into()],
         device: config.control.device().or_else(device::machine).map(|machine| identity::device(&cluster::id(&token), &machine)),
     };
 
@@ -169,6 +173,7 @@ pub fn run(config: Config) -> Result<()> {
         }
     };
     let identity = Identity::load_or_create(&key_file)?;
+    let cache_dir = std::path::absolute(&key_file)?.with_file_name("cache").join(cluster::id(&token));
 
     println!("node key {}", &identity.public_key()[..12]);
 
@@ -180,6 +185,7 @@ pub fn run(config: Config) -> Result<()> {
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
         modules: Modules::default(),
         projects: Projects::new(work_dir.join("files")),
+        caches: Caches::new(cache_dir),
         work_dir,
         control: config.control.clone(),
     });
@@ -246,6 +252,7 @@ impl Agent {
 
                     *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
 
+                    self.control.set_limits(response.limits);
                     self.control.set_present(true);
                     self.control.update(|status| {
                         status.joined = true;
@@ -384,11 +391,21 @@ impl Agent {
 
         let started = Instant::now();
         let timeout = Duration::from_secs(assignment.limits.timeout_secs);
+        let container = assignment.image.is_some();
+        let cache = assignment.cache.as_deref().map(|name| self.caches.open(name, container)).transpose();
+        let open = cache.as_ref().ok().and_then(Option::as_ref);
+        let mut variables = assignment.env.clone();
+
+        if let Some(cache) = open {
+            cache.fill(&mut variables);
+        }
+
         let script = shell::Script {
             line,
             image: assignment.image.as_deref(),
             shell: assignment.shell.as_deref(),
-            env: &assignment.env,
+            env: &variables,
+            cache: open.map(cache::Cache::dir),
             memory_mb: assignment.limits.memory_mb,
             container: format!("synapse-{}-{}-{}", std::process::id(), task_id, assignment.attempt_id),
         };
@@ -407,7 +424,8 @@ impl Agent {
         );
 
         let running = self.control.command();
-        let project = fs::create_dir_all(&work).map_err(Into::into).and_then(|()| match &assignment.project {
+        let ready = cache.as_ref().map_err(|error| anyhow!("{error:#}")).and_then(|_| Ok(fs::create_dir_all(&work)?));
+        let project = ready.and_then(|()| match &assignment.project {
             Some(sha) => self.projects.prepare(&self.client, sha, &work, &lost).map(Some),
             None => Ok(None),
         });
@@ -458,6 +476,7 @@ impl Agent {
         }
 
         drop(beat);
+        drop(cache);
 
         println!("task {task_id}: {outcome} in {elapsed_ms} ms");
 

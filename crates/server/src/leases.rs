@@ -151,10 +151,13 @@ pub async fn put_output(
 
     let key = caller.key.unwrap_or_default();
 
-    let validated =
-        app.lock().get(&caller.cluster).and_then(|cluster| cluster.tasks.get(&id)).is_some_and(|task| task.spec.validate);
+    let wanted = app
+        .lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.tasks.get(&id))
+        .is_some_and(|task| task.spec.validate || (task.spec.command.is_some() && name != LOG_NAME));
 
-    let digest = if validated { Some(digest(&body).await?) } else { None };
+    let digest = if wanted { Some(digest(&body).await?) } else { None };
 
     {
         let mut store = app.lock();
