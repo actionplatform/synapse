@@ -45,7 +45,7 @@ fn only_the_lease_holder_writes_and_only_the_cluster_reads() {
     assert_eq!(status(worker.append_log(task, &id, attempt + 1, 12, b"x".to_vec())), 409);
     assert_eq!(status(worker.get_log(task)), 403);
 
-    worker.put_output(task, "output.log", b"the whole output".to_vec()).unwrap();
+    worker.put_output(task, None, "output.log", b"the whole output".to_vec()).unwrap();
     finish(&worker, &id, &assignment).unwrap();
 
     assert_eq!(owner.get_log(task).unwrap(), b"the whole output");

@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -19,6 +20,10 @@ fn run(name: &str, timeout: Duration, signal: Arc<Signal>) -> Outcome {
 }
 
 fn execute(wasm: &[u8], name: &str, timeout: Duration, signal: Arc<Signal>) -> Outcome {
+    supervise(wasm, name, timeout, signal, Arc::default())
+}
+
+fn supervise(wasm: &[u8], name: &str, timeout: Duration, signal: Arc<Signal>, lost: Arc<AtomicBool>) -> Outcome {
     let dir = std::env::temp_dir().join(format!("synapse-control-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
 
@@ -34,6 +39,7 @@ fn execute(wasm: &[u8], name: &str, timeout: Duration, signal: Arc<Signal>) -> O
             ..Limits::default()
         },
         signal,
+        lost,
     };
 
     let report = runtime.run(&module, &spec).unwrap();
@@ -93,6 +99,23 @@ fn a_running_task_stops_when_the_agent_does() {
 
     assert_eq!(run("stop", Duration::from_secs(60), signal), Outcome::Stopped);
     stopping.join().unwrap();
+}
+
+#[test]
+fn a_task_the_server_took_back_ends() {
+    let lost = Arc::new(AtomicBool::new(false));
+
+    let losing = thread::spawn({
+        let lost = lost.clone();
+
+        move || {
+            thread::sleep(Duration::from_millis(300));
+            lost.store(true, Ordering::Relaxed);
+        }
+    });
+
+    assert_eq!(supervise(ENDLESS, "lost", Duration::from_secs(60), Arc::default(), lost), Outcome::Cancelled);
+    losing.join().unwrap();
 }
 
 #[test]

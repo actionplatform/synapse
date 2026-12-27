@@ -1,6 +1,11 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use synapse_runtime::Signal;
+
+const STEP: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Default)]
 pub struct Status {
@@ -16,6 +21,16 @@ pub struct Status {
 pub struct Control {
     pub(crate) signal: Arc<Signal>,
     status: Mutex<Status>,
+    commands: AtomicUsize,
+}
+
+/// Counts a command until it and its processes ended.
+pub(crate) struct Command<'a>(&'a AtomicUsize);
+
+impl Drop for Command<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl Control {
@@ -23,13 +38,37 @@ impl Control {
         self.status.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// While paused, the agent takes no task. A running one waits, and is given up after a minute.
+    /// While paused, the agent takes no task. A running module waits and a running command goes on. Both are given up
+    /// after a minute.
     pub fn set_paused(&self, paused: bool) {
         self.signal.set_paused(paused);
     }
 
     pub fn stop(&self) {
         self.signal.stop();
+    }
+
+    /// Stops and waits, for no longer than `limit`, until no command is running. Answers whether all of them ended.
+    pub fn stop_commands(&self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+
+        self.stop();
+
+        while self.commands.load(Ordering::SeqCst) > 0 {
+            if Instant::now() >= deadline {
+                return false;
+            }
+
+            thread::sleep(STEP);
+        }
+
+        true
+    }
+
+    pub(crate) fn command(&self) -> Command<'_> {
+        self.commands.fetch_add(1, Ordering::SeqCst);
+
+        Command(&self.commands)
     }
 
     pub fn status(&self) -> Status {

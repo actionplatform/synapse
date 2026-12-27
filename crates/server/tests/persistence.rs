@@ -36,7 +36,7 @@ fn results_and_queued_work_survive_a_crash() {
 
     let (finished, _) = submit(&owner, "finished", b"one");
     let assignment = worker.next(&id).unwrap().unwrap();
-    worker.put_output(finished, "out.txt", b"result".to_vec()).unwrap();
+    worker.put_output(finished, None, "out.txt", b"result".to_vec()).unwrap();
     finish(&worker, &id, &assignment).unwrap();
 
     let (queued, sha) = submit(&owner, "queued", b"two");
@@ -93,7 +93,7 @@ fn running_tasks_go_back_to_the_queue_after_a_restart() {
         assert_eq!((assignment.task_id, assignment.attempt_id), (task, attempt));
         assert_eq!(worker.get_input(task, "in.txt").unwrap(), b"payload");
 
-        worker.put_output(task, "partial.txt", b"half".to_vec()).unwrap();
+        worker.put_output(task, None, "partial.txt", b"half".to_vec()).unwrap();
         server.stop();
         server = start(&database);
 

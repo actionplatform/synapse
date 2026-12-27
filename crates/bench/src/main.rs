@@ -26,6 +26,7 @@ fn main() -> ExitCode {
             eprintln!(
                 "usage: synapse-bench <run|limits> <task.wasm> [--native PATH] [--images N] [--batch N] [--width PX] [--workers 1,2,4]"
             );
+
             return ExitCode::from(2);
         }
     };
@@ -163,6 +164,7 @@ fn spec(input: &Path, output: &Path, width: u32, limits: Limits) -> TaskSpec {
         output_dir: output.to_path_buf(),
         limits,
         signal: Default::default(),
+        lost: Default::default(),
     }
 }
 

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Result};
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
-use reqwest::StatusCode;
+use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -31,7 +31,8 @@ pub const ON_BATTERY: &str = "on-battery";
 pub const NODE_PREFIX: &str = "node:";
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
-const LOG_SECS: u64 = 10;
+/// The time of a small report, which must end well before the lease does.
+const REPORT_SECS: u64 = 10;
 const CONNECT_SECS: u64 = 10;
 /// A connection that stays silent this long is dead, such as after the machine changed networks.
 #[cfg(any(target_os = "android", target_os = "linux"))]
@@ -143,6 +144,13 @@ pub struct Assignment {
     pub shell: Option<String>,
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
+}
+
+/// One run of a task by one agent.
+#[derive(Debug, Clone)]
+pub struct Attempt {
+    pub agent_id: String,
+    pub id: u64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -426,19 +434,20 @@ impl Client {
     }
 
     pub fn drain(&self, key: &str) -> Result<()> {
-        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/drain"))))?;
+        self.send(self.http.post(self.address(&["nodes", key, "drain"])?))?;
 
         Ok(())
     }
 
     pub fn resume(&self, key: &str) -> Result<()> {
-        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/resume"))))?;
+        self.send(self.http.post(self.address(&["nodes", key, "resume"])?))?;
 
         Ok(())
     }
 
     pub fn revoke(&self, key: &str) -> Result<()> {
-        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/revoke"))))?;
+        self.send(self.http.post(self.address(&["nodes", key, "revoke"])?))?;
+
         Ok(())
     }
 
@@ -452,6 +461,23 @@ impl Client {
 
     fn url(&self, path: &str) -> String {
         format!("{}{}", self.base, path)
+    }
+
+    /// The address of a path whose parts may hold any character.
+    fn address(&self, parts: &[&str]) -> Result<Url> {
+        let mut url = Url::parse(&self.base)?;
+
+        url.path_segments_mut()
+            .map_err(|()| anyhow!("{} is not the address of a server", self.base))?
+            .pop_if_empty()
+            .push("v1")
+            .extend(parts);
+
+        Ok(url)
+    }
+
+    fn file(&self, task_id: u64, direction: &str, name: &str) -> Result<Url> {
+        self.address(&["tasks", &task_id.to_string(), direction, name])
     }
 
     fn transfer(&self, request: RequestBuilder) -> Result<Response> {
@@ -546,11 +572,8 @@ impl Client {
     }
 
     pub fn put_input(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {
-        self.transfer(
-            self.http
-                .put(self.url(&format!("/v1/tasks/{task_id}/inputs/{name}")))
-                .body(bytes),
-        )?;
+        self.transfer(self.http.put(self.file(task_id, "inputs", name)?).body(bytes))?;
+
         Ok(())
     }
 
@@ -577,25 +600,23 @@ impl Client {
 
     pub fn get_input(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
         Ok(self
-            .transfer(
-                self.http
-                    .get(self.url(&format!("/v1/tasks/{task_id}/inputs/{name}"))),
-            )?
+            .transfer(self.http.get(self.file(task_id, "inputs", name)?))?
             .bytes()?
             .to_vec())
     }
 
     pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64) -> Result<()> {
-        self.send(self.http.post(self.url(&format!(
-            "/v1/tasks/{task_id}/heartbeat?agent_id={agent_id}&attempt_id={attempt_id}"
-        ))))?;
+        let url = self.url(&format!("/v1/tasks/{task_id}/heartbeat?agent_id={agent_id}&attempt_id={attempt_id}"));
+
+        self.send(self.http.post(url).timeout(Duration::from_secs(REPORT_SECS)))?;
+
         Ok(())
     }
 
     pub fn report_usage(&self, agent_id: &str, usage: &Usage) -> Result<()> {
         let url = self.url(&format!("/v1/agents/usage?agent_id={agent_id}"));
 
-        self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(LOG_SECS)))?;
+        self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(REPORT_SECS)))?;
 
         Ok(())
     }
@@ -604,7 +625,7 @@ impl Client {
     pub fn report_pause(&self, agent_id: &str, paused: bool) -> Result<()> {
         let url = self.url(&format!("/v1/agents/pause?agent_id={agent_id}&paused={paused}"));
 
-        self.send(self.http.post(url).timeout(Duration::from_secs(LOG_SECS)))?;
+        self.send(self.http.post(url).timeout(Duration::from_secs(REPORT_SECS)))?;
 
         Ok(())
     }
@@ -614,7 +635,7 @@ impl Client {
             "/v1/tasks/{task_id}/log?agent_id={agent_id}&attempt_id={attempt_id}&offset={offset}"
         ));
 
-        self.send(self.http.post(url).body(bytes).timeout(Duration::from_secs(LOG_SECS)))?;
+        self.send(self.http.post(url).body(bytes).timeout(Duration::from_secs(REPORT_SECS)))?;
 
         Ok(())
     }
@@ -626,12 +647,18 @@ impl Client {
             .to_vec())
     }
 
-    pub fn put_output(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {
-        self.transfer(
-            self.http
-                .put(self.url(&format!("/v1/tasks/{task_id}/outputs/{name}")))
-                .body(bytes),
-        )?;
+    /// With an attempt, the server refuses the output once the task went on to another one.
+    pub fn put_output(&self, task_id: u64, attempt: Option<&Attempt>, name: &str, bytes: Vec<u8>) -> Result<()> {
+        let mut url = self.file(task_id, "outputs", name)?;
+
+        if let Some(attempt) = attempt {
+            url.query_pairs_mut()
+                .append_pair("agent_id", &attempt.agent_id)
+                .append_pair("attempt_id", &attempt.id.to_string());
+        }
+
+        self.transfer(self.http.put(url).body(bytes))?;
+
         Ok(())
     }
 
@@ -646,10 +673,7 @@ impl Client {
 
     pub fn get_output(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
         Ok(self
-            .transfer(
-                self.http
-                    .get(self.url(&format!("/v1/tasks/{task_id}/outputs/{name}"))),
-            )?
+            .transfer(self.http.get(self.file(task_id, "outputs", name)?))?
             .bytes()?
             .to_vec())
     }
@@ -666,12 +690,13 @@ impl Client {
 
     pub fn workflow(&self, id: &str) -> Result<WorkflowInfo> {
         Ok(self
-            .send(self.http.get(self.url(&format!("/v1/workflows/{id}"))))?
+            .send(self.http.get(self.address(&["workflows", id])?))?
             .json()?)
     }
 
     pub fn cancel_workflow(&self, id: &str) -> Result<()> {
-        self.send(self.http.post(self.url(&format!("/v1/workflows/{id}/cancel"))))?;
+        self.send(self.http.post(self.address(&["workflows", id, "cancel"])?))?;
+
         Ok(())
     }
 
@@ -683,7 +708,21 @@ impl Client {
 
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {
         Ok(self
-            .send(self.http.get(self.url(&format!("/v1/jobs/{job_id}"))))?
+            .send(self.http.get(self.address(&["jobs", job_id])?))?
             .json()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_stays_one_part_of_the_address() {
+        let client = Client::new("https://host/synapse/", "").unwrap();
+        let path = |name: &str| client.file(7, "outputs", name).unwrap().to_string();
+
+        assert_eq!(path("re#port.txt"), "https://host/synapse/v1/tasks/7/outputs/re%23port.txt");
+        assert_eq!(path("a?b/c 100%"), "https://host/synapse/v1/tasks/7/outputs/a%3Fb%2Fc%20100%25");
     }
 }

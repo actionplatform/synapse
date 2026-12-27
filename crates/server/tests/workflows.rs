@@ -117,7 +117,7 @@ fn outputs_reach_the_next_stage() {
 
     let assignment = worker.next(&id).unwrap().unwrap();
 
-    worker.put_output(assignment.task_id, "output.log", b"::synapse-output::tag::djE=\n".to_vec()).unwrap();
+    worker.put_output(assignment.task_id, None, "output.log", b"::synapse-output::tag::djE=\n".to_vec()).unwrap();
     report(&worker, &id, &assignment, true).unwrap();
 
     assert_eq!(worker.next(&id).unwrap().unwrap().env["SYNAPSE_OUTPUT_build_tag"], "v1");

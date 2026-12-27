@@ -45,19 +45,20 @@ use history::{ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, Task
 use journal::Journal;
 use limits::{Denied, Uploads};
 use nonces::Nonces;
+use placement::ONLINE;
 use rate::Rates;
-use store::{file_size, Status, Store, FORGET_PAUSED, LOG_NAME};
+use store::{file_size, Status, Store, Task, FORGET_PAUSED, LOG_NAME};
 
 pub use database::Storage;
 pub use limits::{Limits, MIB};
 pub use mail::{Mail, Smtp};
 
-const ONLINE_SECS: u64 = 15;
 const GONE_SECS: u64 = 30;
 const RECENT_JOBS: usize = 10;
 const MAX_NAME: usize = 255;
 const MAX_OUTCOME: usize = 4096;
 const MAX_LABELS: usize = 100;
+const INLINE_DIGEST: usize = 64 << 10;
 
 const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
 const NO_AGENT: Denied = (StatusCode::NOT_FOUND, "no such agent");
@@ -168,7 +169,7 @@ pub async fn serve_until(
     };
 
     if let Some(cluster) = &options.cluster {
-        registry.keep(cluster)?;
+        registry.keep(cluster).await?;
     }
 
     match &options.storage {
@@ -199,15 +200,15 @@ pub async fn serve_until(
         }
     };
 
-    let reaper = shared.clone();
+    let cleaned = shared.clone();
 
-    tokio::spawn(async move {
+    let mut reaper = tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            reaper.lock().reap();
-            reaper.rates.forget_full();
-            reaper.accounts.forget_old();
-            reaper.nonces.forget_expired(now());
+            cleaned.lock().reap();
+            cleaned.rates.forget_full();
+            cleaned.accounts.forget_old();
+            cleaned.nonces.forget_expired(now());
         }
     });
 
@@ -257,17 +258,23 @@ pub async fn serve_until(
         .route("/", get(service))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))
+        .layer(middleware::from_fn(journal::track))
         .with_state(shared);
 
-    tokio::select! {
+    let ended = tokio::select! {
         served = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()) => served,
         written = writing => written,
+        reaped = &mut reaper => reaped.map_err(std::io::Error::other),
         Ok(()) = stop => {
             let _ = journal.saved().await;
 
             Ok(())
         }
-    }
+    };
+
+    reaper.abort();
+
+    ended
 }
 
 async fn service() -> Json<serde_json::Value> {
@@ -342,8 +349,8 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
             let (usage, history) = agent.meter.read(Instant::now());
             let state = match idle {
                 _ if agent.paused => "paused",
-                idle if idle <= ONLINE_SECS && running > 0 => "busy",
-                idle if idle <= ONLINE_SECS => "online",
+                idle if idle <= ONLINE.as_secs() && running > 0 => "busy",
+                idle if idle <= ONLINE.as_secs() => "online",
                 idle if idle <= LEASE_SECS + app.limits.grace.as_secs() => "unknown",
                 _ => "lost",
             };
@@ -382,7 +389,7 @@ async fn revoke(
     Extension(caller): Extension<Caller>,
     Path(prefix): Path<String>,
 ) -> Result<StatusCode, Denied> {
-    let key = app.registry.revoke(&caller.cluster, &prefix)?;
+    let key = app.registry.revoke(&caller.cluster, &prefix).await?;
 
     {
         let mut store = app.lock();
@@ -413,7 +420,7 @@ async fn set_drained(
     Path(prefix): Path<String>,
     drained: bool,
 ) -> Result<StatusCode, Denied> {
-    let key = app.registry.drain(&caller.cluster, &prefix, drained)?;
+    let key = app.registry.drain(&caller.cluster, &prefix, drained).await?;
 
     {
         let mut store = app.lock();
@@ -434,7 +441,7 @@ async fn put_module(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Result<Json<ModuleResponse>, Denied> {
-    let sha = hex::encode(Sha256::digest(&body));
+    let sha = digest(&body).await?;
 
     app.lock().put_module(&caller.cluster, &sha, body)?;
     app.journal.saved().await?;
@@ -474,6 +481,23 @@ async fn create_task(
     app.journal.saved().await?;
 
     Ok(Json(NewTaskResponse { task_id }))
+}
+
+/// Runs work whose time grows with a body. A large one goes away from the threads that serve requests.
+async fn digesting<T: Send + 'static>(body: &Bytes, work: impl FnOnce() -> T + Send + 'static) -> Result<T, Denied> {
+    if body.len() <= INLINE_DIGEST {
+        return Ok(work());
+    }
+
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "the upload could not be read"))
+}
+
+async fn digest(body: &Bytes) -> Result<String, Denied> {
+    let bytes = body.clone();
+
+    digesting(body, move || hex::encode(Sha256::digest(&bytes))).await
 }
 
 fn good_name(name: &str) -> bool {
@@ -717,10 +741,28 @@ async fn heartbeat(
     }
 }
 
+/// The attempt that sends an output. Older agents do not name it.
+#[derive(Deserialize)]
+struct OutputQuery {
+    agent_id: Option<String>,
+    attempt_id: Option<u64>,
+}
+
+impl OutputQuery {
+    fn holds(&self, task: &Task) -> bool {
+        let Status::Leased { agent, attempt, .. } = &task.status else {
+            return false;
+        };
+
+        self.agent_id.as_ref().is_none_or(|id| id == agent) && self.attempt_id.is_none_or(|id| id == *attempt)
+    }
+}
+
 async fn put_output(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
+    Query(query): Query<OutputQuery>,
     body: Bytes,
 ) -> Result<StatusCode, Denied> {
     if !good_name(&name) {
@@ -735,14 +777,14 @@ async fn put_output(
         .and_then(|cluster| cluster.tasks.get(&id))
         .is_some_and(|task| task.spec.validate);
 
-    let digest = validated.then(|| hex::encode(Sha256::digest(&body)));
+    let digest = if validated { Some(digest(&body).await?) } else { None };
 
     {
         let mut store = app.lock();
         let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
         let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
 
-        if !cluster.leased_to(task, &key) {
+        if !cluster.leased_to(task, &key) || !query.holds(task) {
             return Err(NOT_LEASED);
         }
 

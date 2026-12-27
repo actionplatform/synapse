@@ -3,6 +3,7 @@ mod sqlite;
 mod statement;
 mod value;
 
+use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -171,40 +172,51 @@ impl Database {
     /// Writes the changes in order until the journal closes. Returns the error when the database is gone for good.
     pub async fn write_all(mut self, mut inbox: UnboundedReceiver<Message>) -> io::Result<()> {
         let mut messages = Vec::new();
+        let mut refused: HashSet<u64> = HashSet::new();
 
         while inbox.recv_many(&mut messages, BATCH).await > 0 {
             let mut changes = Vec::new();
+            let mut origins = Vec::new();
             let mut waiting = Vec::new();
 
             for message in messages.drain(..) {
                 match message {
-                    Message::Change(change) => changes.push(*change),
-                    Message::Flush(done) => waiting.push(done),
+                    Message::Change(change, origin) => {
+                        changes.push(*change);
+                        origins.push(origin);
+                    }
+                    Message::Flush(done, origin) => waiting.push((done, origin)),
                 }
             }
 
-            let saved = self.save(&changes).await?;
+            for index in self.save(&changes).await? {
+                refused.extend(origins[index]);
+            }
 
-            for done in waiting {
-                let _ = done.send(saved);
+            for (done, origin) in waiting {
+                let failed = origin.is_some_and(|request| refused.remove(&request));
+                let _ = done.send(!failed);
             }
         }
 
         Ok(())
     }
 
-    async fn save(&mut self, changes: &[Change]) -> io::Result<bool> {
+    /// Returns the position of the changes that the database refused.
+    async fn save(&mut self, changes: &[Change]) -> io::Result<Vec<usize>> {
         if changes.is_empty() || self.save_together(changes).await? {
-            return Ok(true);
+            return Ok(Vec::new());
         }
 
-        let mut saved = true;
+        let mut refused = Vec::new();
 
-        for change in changes.chunks(1) {
-            saved &= self.save_together(change).await?;
+        for (index, change) in changes.chunks(1).enumerate() {
+            if !self.save_together(change).await? {
+                refused.push(index);
+            }
         }
 
-        Ok(saved)
+        Ok(refused)
     }
 
     async fn save_together(&mut self, changes: &[Change]) -> io::Result<bool> {
@@ -231,5 +243,55 @@ impl Database {
                 postgres.recover(deadline).await?;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::sync::{mpsc, oneshot};
+
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_refused_change_fails_only_its_own_request() {
+        let path = std::env::temp_dir().join(format!("synapse-refused-{}.db", std::process::id()));
+        let database = Database::Sqlite(Sqlite::open(&path).unwrap());
+        let (send, inbox) = mpsc::unbounded_channel();
+
+        let orphan = Change::Session {
+            cluster: "none".into(),
+            id: "session".into(),
+            expires: 1,
+        };
+        let cluster = Change::Cluster {
+            cluster: "one".into(),
+            email: None,
+            password: None,
+            join_token: None,
+        };
+
+        assert!(send.send(Message::Change(Box::new(orphan), Some(1))).is_ok());
+        assert!(send.send(Message::Change(Box::new(cluster), Some(2))).is_ok());
+
+        let answers = [Some(2), Some(1), None].map(|origin| {
+            let (done, wait) = oneshot::channel();
+
+            assert!(send.send(Message::Flush(done, origin)).is_ok());
+
+            wait
+        });
+
+        drop(send);
+        database.write_all(inbox).await.unwrap();
+
+        let mut saved = Vec::new();
+
+        for answer in answers {
+            saved.push(answer.await.unwrap());
+        }
+
+        assert_eq!(saved, [true, false, true]);
+
+        std::fs::remove_file(path).unwrap();
     }
 }

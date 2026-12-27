@@ -3,7 +3,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{admin, agent, database, enroll, finish, report, spec, start, status, submit, Server};
-use synapse_protocol::{Client, NewTask};
+use synapse_protocol::{Attempt, Client, NewTask};
 use synapse_server::Limits;
 
 fn limits(retry_delay: u64) -> Limits {
@@ -228,4 +228,26 @@ fn a_task_keeps_its_events_and_says_what_a_node_lacks() {
 
     assert_eq!(waiting.nodes[0].node, "node");
     assert!(waiting.nodes[0].lacks.contains(&"the label gpu".to_string()));
+}
+
+#[test]
+fn an_output_counts_only_for_its_own_attempt() {
+    let base = start(limits(0));
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+    let (task, _) = submit(&owner, "job", b"payload");
+    let attempt = |number| Attempt { agent_id: id.clone(), id: number };
+    let send = |attempt: Option<Attempt>| status(worker.put_output(task, attempt.as_ref(), "out.txt", b"x".to_vec()));
+
+    let first = worker.next(&id).unwrap().unwrap();
+
+    assert_eq!(send(Some(attempt(1))), 200);
+
+    report(&worker, &id, &first, false).unwrap();
+    worker.next(&id).unwrap().unwrap();
+
+    assert_eq!(send(Some(attempt(1))), 409);
+    assert_eq!(send(Some(Attempt { agent_id: "a-9".into(), id: 2 })), 409);
+    assert_eq!(send(Some(attempt(2))), 200);
+    assert_eq!(send(None), 200);
 }

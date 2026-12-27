@@ -1,7 +1,7 @@
 mod account;
 mod workflow;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Write;
 use std::net::IpAddr;
@@ -12,7 +12,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
+use synapse_protocol::identity::{create_nonce, safe_name};
+use synapse_protocol::{
+    cpu_millis, Client, JobInfo, LimitsSpec, NewTask, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
+};
 use synapse_server::{Limits, Storage, MIB};
 
 const LOCAL_SERVER: &str = "http://127.0.0.1:7878";
@@ -111,6 +114,41 @@ impl From<ServerLimits> for Limits {
             retry_delay: Duration::from_secs(limits.retry_delay_secs),
         }
     }
+}
+
+#[derive(Args)]
+struct SubmitArgs {
+    #[command(flatten)]
+    connection: Connection,
+
+    #[arg(long)]
+    module: PathBuf,
+
+    #[arg(long)]
+    input: PathBuf,
+
+    #[arg(long)]
+    out: PathBuf,
+
+    #[arg(long, default_value_t = 4)]
+    batch: usize,
+
+    #[arg(long, default_value = "image-resize /in /out 256")]
+    args: String,
+
+    #[arg(long, default_value_t = 512)]
+    memory_mb: u64,
+
+    /// Run each task on more nodes until two return the same result
+    #[arg(long)]
+    validate: bool,
+
+    /// Attempts of each task after the first one. The default is 2
+    #[arg(long, value_parser = retries())]
+    retries: Option<u32>,
+
+    #[arg(long, default_value_t = 300)]
+    timeout_secs: u64,
 }
 
 #[derive(Subcommand)]
@@ -320,39 +358,7 @@ enum Command {
         #[arg(long, default_value_t = 1200)]
         height: u32,
     },
-    Submit {
-        #[command(flatten)]
-        connection: Connection,
-
-        #[arg(long)]
-        module: PathBuf,
-
-        #[arg(long)]
-        input: PathBuf,
-
-        #[arg(long)]
-        out: PathBuf,
-
-        #[arg(long, default_value_t = 4)]
-        batch: usize,
-
-        #[arg(long, default_value = "image-resize /in /out 256")]
-        args: String,
-
-        #[arg(long, default_value_t = 512)]
-        memory_mb: u64,
-
-        /// Run each task on more nodes until two return the same result
-        #[arg(long)]
-        validate: bool,
-
-        /// Attempts of each task after the first one. The default is 2
-        #[arg(long, value_parser = retries())]
-        retries: Option<u32>,
-
-        #[arg(long, default_value_t = 300)]
-        timeout_secs: u64,
-    },
+    Submit(SubmitArgs),
 }
 
 fn retries() -> clap::builder::RangedI64ValueParser<u32> {
@@ -405,6 +411,7 @@ fn main() -> Result<()> {
                     cluster: None,
                 },
             ))?;
+
             Ok(())
         }
         Command::Token { server, email, token } => account::create(&server, email, token),
@@ -412,6 +419,7 @@ fn main() -> Result<()> {
         Command::Logout { connection } => {
             Client::new(&connection.server, &connection.token)?.sign_out()?;
             println!("signed out");
+
             Ok(())
         }
         Command::ResetPassword {
@@ -445,22 +453,26 @@ fn main() -> Result<()> {
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;
             println!("revoked {key}");
+
             Ok(())
         }
         Command::Describe { connection, job_id } => describe(&connection, &job_id),
         Command::Drain { connection, key } => {
             Client::new(&connection.server, &connection.token)?.drain(&key)?;
             println!("draining {key}: it finishes its tasks and takes no new one");
+
             Ok(())
         }
         Command::Resume { connection, key } => {
             Client::new(&connection.server, &connection.token)?.resume(&key)?;
             println!("resumed {key}");
+
             Ok(())
         }
         Command::Release { connection, task_id } => {
             Client::new(&connection.server, &connection.token)?.release(task_id)?;
             println!("released task {task_id}");
+
             Ok(())
         }
         Command::Workflow {
@@ -479,6 +491,7 @@ fn main() -> Result<()> {
         Command::Cancel { connection, id } => {
             Client::new(&connection.server, &connection.token)?.cancel_workflow(&id)?;
             println!("cancelled {id}");
+
             Ok(())
         }
         Command::Run {
@@ -523,29 +536,7 @@ fn main() -> Result<()> {
             width,
             height,
         } => gen_images(&out, count, width, height),
-        Command::Submit {
-            connection,
-            module,
-            input,
-            out,
-            batch,
-            args,
-            memory_mb,
-            validate,
-            retries,
-            timeout_secs,
-        } => submit(
-            &connection,
-            &module,
-            &input,
-            &out,
-            batch,
-            &args,
-            memory_mb,
-            validate,
-            retries,
-            timeout_secs,
-        ),
+        Command::Submit(options) => submit(&options),
     }
 }
 
@@ -663,7 +654,49 @@ fn is_hidden(path: &Path) -> bool {
         .is_some_and(|name| name.to_string_lossy().starts_with('.'))
 }
 
-#[allow(clippy::too_many_arguments)]
+/// A name that two jobs sent at the same moment do not share.
+fn job_name(kind: &str) -> Result<String> {
+    let time = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
+
+    Ok(format!("{kind}-{time}-{}", &create_nonce()[..8]))
+}
+
+/// Where each result of the finished tasks goes. A name that several tasks return goes to a folder per task.
+fn destinations<'a>(tasks: &'a [TaskInfo], out: &Path) -> Result<Vec<(u64, &'a str, PathBuf)>> {
+    let results = || {
+        tasks
+            .iter()
+            .filter(|task| task.status == "done")
+            .flat_map(|task| task.outputs.iter().map(|name| (task.task_id, name.as_str())))
+    };
+    let mut uses: HashMap<String, usize> = HashMap::new();
+
+    for (_, name) in results() {
+        if !safe_name(name) {
+            bail!("the server sent an unsafe file name {name:?}");
+        }
+
+        *uses.entry(name.to_lowercase()).or_default() += 1;
+    }
+
+    Ok(results()
+        .map(|(id, name)| {
+            let folder = if uses[&name.to_lowercase()] > 1 { out.join(format!("task-{id}")) } else { out.to_path_buf() };
+
+            (id, name, folder.join(name))
+        })
+        .collect())
+}
+
+/// Whether every task of a job ended. It fails when the server no longer holds the tasks that were sent.
+fn settled(job: &JobInfo, sent: usize) -> Result<bool> {
+    if job.total != sent {
+        bail!("the server holds {} of the {sent} tasks of {}", job.total, job.job_id);
+    }
+
+    Ok(job.done + job.failed == sent)
+}
+
 fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     let client = Client::new(&connection.server, &connection.token)?;
     let runs_on = &task.runs_on;
@@ -682,10 +715,7 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
         bail!("no online agent that runs commands has the labels {runs_on:?}");
     }
 
-    let job_id = format!(
-        "run-{}",
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis()
-    );
+    let job_id = job_name("run")?;
 
     let task = client.create_task(&NewTask {
         job_id: job_id.clone(),
@@ -699,7 +729,7 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     let info = loop {
         let info = client.job(&job_id)?;
 
-        if info.done + info.failed == info.total {
+        if settled(&info, 1)? {
             break info;
         }
 
@@ -722,18 +752,16 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     Ok(())
 }
 
-fn submit(
-    connection: &Connection,
-    module: &Path,
-    input: &Path,
-    out: &Path,
-    batch: usize,
-    args: &str,
-    memory_mb: u64,
-    validate: bool,
-    retries: Option<u32>,
-    timeout_secs: u64,
-) -> Result<()> {
+fn submit(options: &SubmitArgs) -> Result<()> {
+    let SubmitArgs {
+        connection,
+        input,
+        out,
+        batch,
+        ..
+    } = options;
+    let batch = *batch;
+
     if batch == 0 {
         bail!("--batch must be positive");
     }
@@ -753,14 +781,11 @@ fn submit(
 
     fs::create_dir_all(out)?;
 
+    let sent = files.len().div_ceil(batch);
     let started = Instant::now();
-    let sha = client.put_module(fs::read(module)?)?.sha;
-    let job_id = format!(
-        "job-{}",
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs()
-    );
-
-    let args: Vec<String> = args.split_whitespace().map(String::from).collect();
+    let sha = client.put_module(fs::read(&options.module)?)?.sha;
+    let job_id = job_name("job")?;
+    let args: Vec<String> = options.args.split_whitespace().map(String::from).collect();
 
     for chunk in files.chunks(batch) {
         let names: Vec<String> = chunk
@@ -778,12 +803,12 @@ fn submit(
             module_sha: sha.clone(),
             args: args.clone(),
             input_names: names.clone(),
-            validate,
-            retries,
+            validate: options.validate,
+            retries: options.retries,
             limits: LimitsSpec {
-                memory_mb,
+                memory_mb: options.memory_mb,
                 fuel: u64::MAX / 2,
-                timeout_secs,
+                timeout_secs: options.timeout_secs,
             },
             ..NewTask::default()
         })?;
@@ -798,7 +823,7 @@ fn submit(
     println!(
         "submitted {} files as {} tasks of up to {} ({job_id}, module {})",
         files.len(),
-        files.len().div_ceil(batch),
+        sent,
         batch,
         &sha[..12]
     );
@@ -813,7 +838,7 @@ fn submit(
 
         std::io::stdout().flush()?;
 
-        if info.done + info.failed == info.total {
+        if settled(&info, sent)? {
             println!();
             break info;
         }
@@ -822,7 +847,6 @@ fn submit(
     };
 
     let mut per_agent: BTreeMap<String, (usize, u64)> = BTreeMap::new();
-    let mut downloaded = 0;
 
     for task in &info.tasks {
         if task.status != "done" {
@@ -846,15 +870,16 @@ fn submit(
 
         entry.0 += 1;
         entry.1 += task.elapsed_ms.unwrap_or(0);
+    }
 
-        for name in &task.outputs {
-            if !synapse_protocol::identity::safe_name(name) {
-                bail!("the server sent an unsafe file name {name:?}");
-            }
+    let results = destinations(&info.tasks, out)?;
 
-            fs::write(out.join(name), client.get_output(task.task_id, name)?)?;
-            downloaded += 1;
+    for (id, name, path) in &results {
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
         }
+
+        fs::write(path, client.get_output(*id, name)?)?;
     }
 
     let wall = started.elapsed().as_secs_f64();
@@ -872,7 +897,7 @@ fn submit(
 
     println!(
         "\n{} files in {}, wall {:.2}s ({:.1} img/s)",
-        downloaded,
+        results.len(),
         out.display(),
         wall,
         files.len() as f64 / wall
@@ -899,6 +924,64 @@ mod tests {
         assert_eq!(choose("", "memory"), Storage::Memory);
         assert_eq!(choose("postgres://db", "memory"), Storage::Postgres("postgres://db".into()));
         assert!(storage(None, None, None).is_err());
+    }
+
+    fn job(total: usize, done: usize, failed: usize) -> JobInfo {
+        JobInfo {
+            job_id: "job".into(),
+            total,
+            staging: 0,
+            pending: 0,
+            running: total - done - failed,
+            done,
+            failed,
+            tasks: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_job_the_server_lost_is_not_a_success() {
+        assert!(settled(&job(0, 0, 0), 3).is_err());
+        assert!(settled(&job(2, 2, 0), 3).is_err());
+        assert!(!settled(&job(3, 2, 0), 3).unwrap());
+        assert!(settled(&job(3, 2, 1), 3).unwrap());
+    }
+
+    #[test]
+    fn results_with_the_same_name_do_not_replace_each_other() {
+        let task = |task_id, status: &str, outputs: &[&str]| TaskInfo {
+            task_id,
+            status: status.into(),
+            attempts: 1,
+            agent: None,
+            elapsed_ms: None,
+            outcome: None,
+            outputs: outputs.iter().map(|name| name.to_string()).collect(),
+            log: false,
+            quarantined: false,
+            retry_in_secs: None,
+            results: 0,
+            validated: false,
+        };
+        let out = Path::new("out");
+        let tasks = [
+            task(1, "done", &["report.txt", "a.png"]),
+            task(2, "done", &["Report.txt", "b.png"]),
+            task(3, "failed", &["a.png"]),
+        ];
+        let found = destinations(&tasks, out).unwrap();
+        let paths: Vec<&Path> = found.iter().map(|(_, _, path)| path.as_path()).collect();
+
+        assert_eq!(
+            paths,
+            [out.join("task-1/report.txt"), out.join("a.png"), out.join("task-2/Report.txt"), out.join("b.png")]
+        );
+        assert!(destinations(&[task(1, "done", &["../x"])], out).is_err());
+    }
+
+    #[test]
+    fn two_jobs_never_share_a_name() {
+        assert_ne!(job_name("job").unwrap(), job_name("job").unwrap());
     }
 
     #[test]

@@ -14,7 +14,7 @@ use wasmtime::{Config, Engine, Linker, Store, StoreLimits, StoreLimitsBuilder, T
 use wasmtime_wasi::p1::{self, WasiP1Ctx};
 use wasmtime_wasi::{FsPerms, I32Exit, WasiCtxBuilder};
 
-pub use signal::Signal;
+pub use signal::{Signal, MAX_HOLD};
 
 const EPOCH_TICK: Duration = Duration::from_millis(10);
 const CHECK_TICKS: u64 = 10;
@@ -44,6 +44,8 @@ pub struct TaskSpec {
     pub output_dir: PathBuf,
     pub limits: Limits,
     pub signal: Arc<Signal>,
+    /// Set when the result no longer matters, which ends the task.
+    pub lost: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +55,7 @@ pub enum Outcome {
     OutOfFuel,
     TimedOut,
     Stopped,
+    Cancelled,
     Trapped(String),
 }
 
@@ -160,6 +163,7 @@ impl Runtime {
             started,
             spec.limits.timeout,
             &spec.signal,
+            &spec.lost,
         ));
 
         let elapsed = started.elapsed();
@@ -194,6 +198,7 @@ async fn supervise<T>(
     started: Instant,
     mut limit: Duration,
     signal: &Signal,
+    lost: &AtomicBool,
 ) -> std::result::Result<T, Outcome> {
     let mut task = pin!(task);
 
@@ -202,6 +207,10 @@ async fn supervise<T>(
 
         if let Ok(output) = tokio::time::timeout(left.min(CHECK_INTERVAL), &mut task).await {
             return Ok(output);
+        }
+
+        if lost.load(Ordering::Relaxed) {
+            return Err(Outcome::Cancelled);
         }
 
         if started.elapsed() >= limit {

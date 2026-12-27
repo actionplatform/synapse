@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt;
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
@@ -44,6 +45,25 @@ impl Load {
     }
 }
 
+/// Why a node never runs a task.
+enum Refusal<'a> {
+    Shell,
+    Label(&'a str),
+    Avoided(&'a str),
+    Taint(&'a str),
+}
+
+impl fmt::Display for Refusal<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Shell => write!(f, "support for shell commands"),
+            Self::Label(label) => write!(f, "the label {label}"),
+            Self::Avoided(label) => write!(f, "a task that does not avoid {label}"),
+            Self::Taint(taint) => write!(f, "a task that tolerates {taint}"),
+        }
+    }
+}
+
 pub struct Agent {
     pub request: RegisterRequest,
     pub last_seen: Instant,
@@ -61,14 +81,22 @@ impl Agent {
         self.request.labels.iter().any(|known| known == label) || label.strip_prefix(NODE_PREFIX) == Some(&self.request.name)
     }
 
+    fn refusals<'a>(&'a self, spec: &'a NewTask) -> impl Iterator<Item = Refusal<'a>> {
+        let shell = (spec.command.is_some() && !self.request.shell).then_some(Refusal::Shell);
+        let labels = spec.runs_on.iter().filter(|label| !self.has(label));
+        let avoided = spec.avoid.iter().filter(|label| self.has(label));
+        let taints = self.request.taints.iter().filter(|taint| *taint != ON_BATTERY && !spec.tolerates.contains(taint));
+
+        shell
+            .into_iter()
+            .chain(labels.map(|label| Refusal::Label(label)))
+            .chain(avoided.map(|label| Refusal::Avoided(label)))
+            .chain(taints.map(|taint| Refusal::Taint(taint)))
+    }
+
     /// Whether the node may ever run the task, whatever its machine is doing now.
     pub fn accepts(&self, spec: &NewTask) -> bool {
-        let mut taints = self.request.taints.iter().filter(|taint| *taint != ON_BATTERY);
-
-        (self.request.shell || spec.command.is_none())
-            && spec.runs_on.iter().all(|label| self.has(label))
-            && !spec.avoid.iter().any(|label| self.has(label))
-            && taints.all(|taint| spec.tolerates.contains(taint))
+        self.refusals(spec).next().is_none()
     }
 
     /// Whether the task can start now on the power the machine has.
@@ -100,12 +128,10 @@ impl Agent {
             lacks.push("a resume: the node is drained".to_string());
         }
 
-        if spec.command.is_some() && !self.request.shell {
-            lacks.push("support for shell commands".to_string());
-        }
+        lacks.extend(self.refusals(spec).map(|refusal| refusal.to_string()));
 
-        for label in spec.runs_on.iter().filter(|label| !self.request.labels.contains(label)) {
-            lacks.push(format!("the label {label}"));
+        if !self.powered(spec) {
+            lacks.push("a power supply: the node runs on its battery".to_string());
         }
 
         if !self.has_memory(spec, load) {
@@ -167,4 +193,61 @@ pub fn yields(agents: &HashMap<String, Agent>, loads: &HashMap<String, Load>, id
 
         !agent.drained && agent.accepts(spec) && agent.powered(spec) && agent.holds(spec, load) && agent.has_slot(load) && agent.relaxed(spec)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent(request: RegisterRequest) -> Agent {
+        Agent {
+            request,
+            last_seen: Instant::now(),
+            completed: 0,
+            key: "key".into(),
+            meter: Meter::default(),
+            drained: false,
+            paused: false,
+        }
+    }
+
+    #[test]
+    fn a_node_lacks_nothing_only_when_it_takes_the_task() {
+        let texts = |list: &[&str]| -> Vec<String> { list.iter().map(|text| text.to_string()).collect() };
+        let node = agent(RegisterRequest {
+            name: "old".into(),
+            cpus: 1,
+            memory_mb: 1024,
+            labels: texts(&["linux"]),
+            taints: texts(&["gpu", ON_BATTERY]),
+            on_battery: Some(true),
+            ..RegisterRequest::default()
+        });
+        let fitting = NewTask {
+            runs_on: texts(&["linux", "node:old"]),
+            tolerates: texts(&["gpu", ON_BATTERY]),
+            ..NewTask::default()
+        };
+        let lacks = |spec: &NewTask| {
+            let lacks = node.lacks(spec, Load::default());
+
+            assert_eq!(lacks.is_empty(), node.accepts(spec) && node.powered(spec), "{lacks:?}");
+
+            lacks
+        };
+
+        assert!(lacks(&fitting).is_empty());
+
+        let command = NewTask { command: Some("true".into()), ..fitting.clone() };
+        let elsewhere = NewTask { runs_on: texts(&["node:new"]), ..fitting.clone() };
+        let avoiding = NewTask { avoid: texts(&["node:old"]), ..fitting.clone() };
+        let intolerant = NewTask { tolerates: texts(&[ON_BATTERY]), ..fitting.clone() };
+        let plugged = NewTask { avoid: texts(&[ON_BATTERY]), ..fitting };
+
+        assert_eq!(lacks(&command), ["support for shell commands"]);
+        assert_eq!(lacks(&elsewhere), ["the label node:new"]);
+        assert_eq!(lacks(&avoiding), ["a task that does not avoid node:old"]);
+        assert_eq!(lacks(&intolerant), ["a task that tolerates gpu"]);
+        assert_eq!(lacks(&plugged), ["a power supply: the node runs on its battery"]);
+    }
 }

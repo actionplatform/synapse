@@ -27,7 +27,7 @@ fn checked(owner: &Client, job: &str) -> u64 {
 fn run((client, id): &Node, output: &[u8]) -> u64 {
     let assignment = client.next(id).unwrap().unwrap();
 
-    client.put_output(assignment.task_id, "out.txt", output.to_vec()).unwrap();
+    client.put_output(assignment.task_id, None, "out.txt", output.to_vec()).unwrap();
     finish(client, id, &assignment).unwrap();
 
     assignment.task_id
@@ -111,8 +111,8 @@ fn a_different_file_name_is_a_different_result() {
 
     let assignment = two.0.next(&two.1).unwrap().unwrap();
 
-    two.0.put_output(task, "out.txt", b"good".to_vec()).unwrap();
-    two.0.put_output(task, "extra.txt", b"more".to_vec()).unwrap();
+    two.0.put_output(task, None, "out.txt", b"good".to_vec()).unwrap();
+    two.0.put_output(task, None, "extra.txt", b"more".to_vec()).unwrap();
     finish(&two.0, &two.1, &assignment).unwrap();
 
     assert_eq!(owner.job("job").unwrap().pending, 1);

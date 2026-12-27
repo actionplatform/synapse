@@ -51,7 +51,7 @@ fn a_cluster_runs_a_task_end_to_end() {
     assert_eq!(worker.get_input(task, "in.txt").unwrap(), b"payload");
 
     worker.heartbeat(task, &id, assignment.attempt_id).unwrap();
-    worker.put_output(task, "out.txt", b"result".to_vec()).unwrap();
+    worker.put_output(task, None, "out.txt", b"result".to_vec()).unwrap();
     finish(&worker, &id, &assignment).unwrap();
 
     let job = owner.job("job").unwrap();
@@ -71,7 +71,7 @@ fn an_admin_sees_nothing_of_another_cluster() {
     let (task, sha) = submit(&owner, "job", b"secret");
 
     let assignment = worker.next(&id).unwrap().unwrap();
-    worker.put_output(task, "out.txt", b"result".to_vec()).unwrap();
+    worker.put_output(task, None, "out.txt", b"result".to_vec()).unwrap();
 
     assert!(stranger.nodes().unwrap().is_empty());
     assert_eq!(stranger.job("job").unwrap().total, 0);
@@ -122,14 +122,14 @@ fn an_agent_cannot_reach_another_cluster() {
 
     assert_eq!(status(intruder.get_module(&sha)), 404);
     assert_eq!(status(intruder.get_input(task, "in.txt")), 404);
-    assert_eq!(status(intruder.put_output(task, "out.txt", b"x".to_vec())), 404);
+    assert_eq!(status(intruder.put_output(task, None, "out.txt", b"x".to_vec())), 404);
     assert_eq!(status(intruder.heartbeat(task, &intruder_id, 1)), 404);
     assert_eq!(status(finish(&intruder, &intruder_id, &assignment)), 404);
 
     let forged = Client::new(&base, worker.token()).unwrap().with_identity(intruder.identity().unwrap());
 
     assert_eq!(status(forged.get_input(task, "in.txt")), 401);
-    assert_eq!(status(forged.put_output(task, "out.txt", b"x".to_vec())), 401);
+    assert_eq!(status(forged.put_output(task, None, "out.txt", b"x".to_vec())), 401);
     assert_eq!(poll(&base, &forged, &id), 401);
 }
 
@@ -143,20 +143,20 @@ fn an_agent_only_touches_the_tasks_it_holds() {
 
     assert_eq!(status(worker.get_input(task, "in.txt")), 404);
     assert_eq!(status(worker.get_module(&sha)), 404);
-    assert_eq!(status(worker.put_output(task, "out.txt", b"x".to_vec())), 409);
+    assert_eq!(status(worker.put_output(task, None, "out.txt", b"x".to_vec())), 409);
 
     let assignment = worker.next(&id).unwrap().unwrap();
 
     assert_eq!(status(neighbour.get_input(task, "in.txt")), 404);
     assert_eq!(status(neighbour.get_module(&sha)), 404);
-    assert_eq!(status(neighbour.put_output(task, "out.txt", b"x".to_vec())), 409);
+    assert_eq!(status(neighbour.put_output(task, None, "out.txt", b"x".to_vec())), 409);
     assert_eq!(status(finish(&neighbour, &neighbour_id, &assignment)), 409);
     assert_eq!(status(finish(&neighbour, &id, &assignment)), 403);
     assert_eq!(poll(&base, &neighbour, &id), 404);
 
     finish(&worker, &id, &assignment).unwrap();
 
-    assert_eq!(status(worker.put_output(task, "late.txt", b"x".to_vec())), 409);
+    assert_eq!(status(worker.put_output(task, None, "late.txt", b"x".to_vec())), 409);
     assert_eq!(status(finish(&worker, &id, &assignment)), 409);
 }
 
@@ -181,10 +181,10 @@ fn a_join_token_does_not_administer() {
     assert_eq!(status(bearer.workflows()), 401);
 
     worker.next(&id).unwrap().unwrap();
-    worker.put_output(task, "out.txt", b"x".to_vec()).unwrap();
+    worker.put_output(task, None, "out.txt", b"x".to_vec()).unwrap();
 
     assert_eq!(status(worker.get_output(task, "out.txt")), 403);
-    assert_eq!(status(owner.put_output(task, "out.txt", b"x".to_vec())), 403);
+    assert_eq!(status(owner.put_output(task, None, "out.txt", b"x".to_vec())), 403);
 }
 
 #[test]
@@ -314,11 +314,53 @@ fn finished_jobs_expire() {
     let (task, _) = submit(&owner, "job", b"secret");
 
     let assignment = worker.next(&id).unwrap().unwrap();
-    worker.put_output(task, "out.txt", b"x".to_vec()).unwrap();
+    worker.put_output(task, None, "out.txt", b"x".to_vec()).unwrap();
     finish(&worker, &id, &assignment).unwrap();
 
     std::thread::sleep(Duration::from_secs(4));
 
     assert_eq!(owner.job("job").unwrap().total, 0);
     assert_eq!(owner.cluster().unwrap().storage_bytes, 0);
+}
+
+#[test]
+fn a_file_keeps_a_name_with_the_marks_of_an_address() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+    let names = ["re#port.txt", "re?port.txt", "100%.txt", "a%20b.txt", "a b+c.txt", "ação.txt"];
+    let sha = owner.put_module(b"module".to_vec()).unwrap().sha;
+
+    let task = owner
+        .create_task(&NewTask {
+            input_names: names.map(String::from).to_vec(),
+            ..spec("job #1?", &sha)
+        })
+        .unwrap()
+        .task_id;
+
+    for name in names {
+        owner.put_input(task, name, name.into()).unwrap();
+    }
+
+    owner.ready(task).unwrap();
+
+    let assignment = worker.next(&id).unwrap().unwrap();
+
+    for name in names {
+        assert_eq!(worker.get_input(task, name).unwrap(), name.as_bytes());
+
+        worker.put_output(task, None, name, name.into()).unwrap();
+    }
+
+    finish(&worker, &id, &assignment).unwrap();
+
+    let mut sent = names.to_vec();
+    sent.sort();
+
+    assert_eq!(owner.job("job #1?").unwrap().tasks[0].outputs, sent);
+
+    for name in names {
+        assert_eq!(owner.get_output(task, name).unwrap(), name.as_bytes());
+    }
 }

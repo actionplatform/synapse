@@ -1,7 +1,8 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-const MAX_HOLD: Duration = Duration::from_secs(60);
+/// How long a task outlives the start of a pause.
+pub const MAX_HOLD: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Default)]
 struct State {
