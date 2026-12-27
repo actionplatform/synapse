@@ -1,8 +1,12 @@
 import time
 from dataclasses import dataclass
-from urllib.parse import quote
+from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional
 
 from .errors import ResultTimeout, ServerError, TaskFailed, TaskLost
+from .spec import Spec
+
+if TYPE_CHECKING:
+    from .cluster import Cluster
 
 LOG_NAME = "output.log"
 FIRST_POLL = 0.05
@@ -22,44 +26,58 @@ class Result:
 
     task_id: int
     outcome: str
-    outputs: dict
+    outputs: Dict[str, bytes]
     agent: str
     elapsed_ms: int
     attempts: int
     validated: bool = False
 
     @property
-    def log(self):
+    def log(self) -> str:
         return self.outputs.get(LOG_NAME, b"").decode("utf-8", "replace")
 
 
 class Future:
     """A task that was sent. Its state is read from the server when asked."""
 
-    def __init__(self, cluster, spec, inputs, job_id, task_id, retries, retry_exceptions, key):
+    def __init__(
+        self,
+        cluster: "Cluster",
+        spec: Spec,
+        inputs: Optional[Dict[str, bytes]],
+        job_id: str,
+        task_id: int,
+        retries: int,
+        retry_exceptions: bool,
+        key: Optional[str],
+    ) -> None:
         self.job_id = job_id
         self.task_id = task_id
         self.key = key
-        self._cluster = cluster
+        self.cluster = cluster
         self._spec = spec
         self._inputs = inputs
         self._retries = retries
         self._retry_exceptions = retry_exceptions
         self._status = "pending"
-        self._result = None
-        self._error = None
+        self._result: Optional[Result] = None
+        self._error: Optional[TaskFailed] = None
 
-    def status(self):
+    @property
+    def failed(self) -> bool:
+        return self._error is not None
+
+    def status(self) -> str:
         refresh([self])
 
         return self._status
 
-    def done(self):
+    def done(self) -> bool:
         refresh([self])
 
-        return self._finished()
+        return self.finished()
 
-    def result(self, timeout=None):
+    def result(self, timeout: Optional[float] = None) -> Result:
         """Waits for the task and returns its Result, or raises TaskFailed."""
         error = self.exception(timeout)
 
@@ -68,16 +86,16 @@ class Future:
 
         return self._result
 
-    def exception(self, timeout=None):
+    def exception(self, timeout: Optional[float] = None) -> Optional[TaskFailed]:
         for _ in completed([self], timeout):
             pass
 
         return self._error
 
-    def _finished(self):
+    def finished(self) -> bool:
         return self._result is not None or self._error is not None
 
-    def _update(self, task):
+    def update(self, task: Optional[Dict[str, Any]]) -> None:
         if task is None:
             self._fail(TaskLost(self.task_id, "the server no longer has the task"), infrastructure=True)
 
@@ -92,7 +110,7 @@ class Future:
         else:
             self._status = task["status"]
 
-    def _succeed(self, task):
+    def _succeed(self, task: Dict[str, Any]) -> None:
         try:
             outputs = {name: self._download(name) for name in task["outputs"]}
 
@@ -116,9 +134,9 @@ class Future:
         )
         self._inputs = None
 
-    def _fail(self, error, infrastructure):
+    def _fail(self, error: TaskFailed, infrastructure: bool) -> None:
         if self._retries > 0 and (infrastructure or self._retry_exceptions):
-            self.task_id = self._cluster._create(self._spec, self._inputs, self.job_id)
+            self.task_id = self.cluster.tasks.create(self._spec, self._inputs, self.job_id)
             self._retries -= 1
             self._status = "pending"
 
@@ -128,12 +146,10 @@ class Future:
         self._error = error
         self._inputs = None
 
-    def _download(self, name):
-        path = f"/v1/tasks/{self.task_id}/outputs/{quote(name, safe='')}"
+    def _download(self, name: str) -> bytes:
+        return self.cluster.tasks.download(self.task_id, name)
 
-        return self._cluster._transport.request("GET", path)
-
-    def _log(self, task):
+    def _log(self, task: Dict[str, Any]) -> str:
         if LOG_NAME not in task["outputs"]:
             return ""
 
@@ -147,28 +163,28 @@ class Future:
 class Job:
     """The futures of one `map`, in the order of its inputs."""
 
-    def __init__(self, futures):
+    def __init__(self, futures: Iterable[Future]) -> None:
         self.futures = list(futures)
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.futures)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Future]:
         return iter(self.futures)
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> Future:
         return self.futures[index]
 
-    def done(self):
+    def done(self) -> bool:
         refresh(self.futures)
 
-        return all(future._finished() for future in self.futures)
+        return all(future.finished() for future in self.futures)
 
-    def as_completed(self, timeout=None):
+    def as_completed(self, timeout: Optional[float] = None) -> Iterator[Future]:
         """Yields each future as soon as its task ends."""
         return completed(self.futures, timeout)
 
-    def gather(self, timeout=None, return_exceptions=False):
+    def gather(self, timeout: Optional[float] = None, return_exceptions: bool = False) -> List[Any]:
         """Waits for every task and returns the results in the order of the inputs."""
         for future in completed(self.futures, timeout):
             if future._error and not return_exceptions:
@@ -177,21 +193,21 @@ class Job:
         return [future._error or future._result for future in self.futures]
 
 
-def refresh(futures):
-    waiting = {}
+def refresh(futures: Iterable[Future]) -> None:
+    waiting: Dict[Any, Dict[int, Future]] = {}
 
     for future in futures:
-        if not future._finished():
-            waiting.setdefault((future._cluster, future.job_id), {})[id(future)] = future
+        if not future.finished():
+            waiting.setdefault((future.cluster, future.job_id), {})[id(future)] = future
 
     for (cluster, job_id), group in waiting.items():
-        tasks = {task["task_id"]: task for task in cluster._job(job_id)["tasks"]}
+        tasks = {task["task_id"]: task for task in cluster.tasks.job(job_id)["tasks"]}
 
         for future in group.values():
-            future._update(tasks.get(future.task_id))
+            future.update(tasks.get(future.task_id))
 
 
-def completed(futures, timeout):
+def completed(futures: Iterable[Future], timeout: Optional[float]) -> Iterator[Future]:
     deadline = None if timeout is None else time.monotonic() + timeout
     waiting = list(futures)
     delay = FIRST_POLL
@@ -199,8 +215,8 @@ def completed(futures, timeout):
     while waiting:
         refresh(waiting)
 
-        ready = [future for future in waiting if future._finished()]
-        waiting = [future for future in waiting if not future._finished()]
+        ready = [future for future in waiting if future.finished()]
+        waiting = [future for future in waiting if not future.finished()]
 
         yield from ready
 
@@ -222,4 +238,4 @@ def completed(futures, timeout):
 
         time.sleep(pause)
 
-        delay = min(delay * 2, waiting[0]._cluster.poll_interval)
+        delay = min(delay * 2, waiting[0].cluster.poll_interval)
