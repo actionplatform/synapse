@@ -395,7 +395,11 @@ impl Agent {
             lost.clone(),
         );
 
-        let result = shell::run(&script, &work, &log, timeout, &lost);
+        let running = self.control.command();
+        let result = shell::run(&script, &work, &log, timeout, &lost, &self.control.signal);
+
+        drop(running);
+
         let elapsed_ms = started.elapsed().as_millis() as u64;
 
         ran.store(true, Ordering::Relaxed);

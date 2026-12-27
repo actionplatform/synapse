@@ -9,8 +9,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Result};
+use synapse_runtime::{Signal, MAX_HOLD};
 
 pub const LOG_NAME: &str = "output.log";
+const STOPPED: &str = "Stopped";
 
 pub struct Script<'a> {
     pub line: &'a str,
@@ -21,8 +23,20 @@ pub struct Script<'a> {
     pub memory_mb: u64,
 }
 
-/// Runs until the script ends, the time is over or `lost` is set, because the server took the task back.
-pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &AtomicBool) -> Result<String> {
+/// Runs until the script ends, the time is over, the agent stops or `lost` is set, because the server took the task
+/// back.
+pub fn run(
+    script: &Script,
+    dir: &Path,
+    log: &Path,
+    timeout: Duration,
+    lost: &AtomicBool,
+    signal: &Signal,
+) -> Result<String> {
+    if !signal.hold() {
+        return Ok(STOPPED.to_string());
+    }
+
     if let Some(image) = script.image.filter(|image| image.starts_with('-')) {
         bail!("{image:?} is not an image name");
     }
@@ -48,6 +62,7 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
     let mut child = command.spawn()?;
     let tree = Tree::of(&child);
     let started = Instant::now();
+    let mut paused = None;
 
     loop {
         if let Some(status) = child.try_wait()? {
@@ -60,9 +75,19 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
             return Ok(outcome);
         }
 
-        let lost = lost.load(Ordering::Relaxed);
+        paused = signal.paused().then(|| paused.unwrap_or_else(Instant::now));
 
-        if lost || started.elapsed() >= timeout {
+        let ended = if lost.load(Ordering::Relaxed) {
+            Some("Cancelled")
+        } else if signal.stopped() || paused.is_some_and(|since| since.elapsed() >= MAX_HOLD) {
+            Some(STOPPED)
+        } else if started.elapsed() >= timeout {
+            Some("TimedOut")
+        } else {
+            None
+        };
+
+        if let Some(outcome) = ended {
             tree.kill(&mut child);
 
             if script.image.is_some() {
@@ -76,7 +101,7 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
                     .status();
             }
 
-            return Ok(if lost { "Cancelled" } else { "TimedOut" }.to_string());
+            return Ok(outcome.to_string());
         }
 
         thread::sleep(Duration::from_millis(100));
@@ -294,7 +319,8 @@ mod tests {
             memory_mb: 0,
         };
 
-        let outcome = run(&script, &dir, &log, Duration::from_secs(timeout_secs), &AtomicBool::new(false)).unwrap();
+        let timeout = Duration::from_secs(timeout_secs);
+        let outcome = run(&script, &dir, &log, timeout, &AtomicBool::new(false), &Signal::default()).unwrap();
         let text = String::from_utf8_lossy(&std::fs::read(&log).unwrap()).replace("\r\n", "\n");
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -407,7 +433,7 @@ mod tests {
         };
 
         let outcome = thread::scope(|scope| {
-            let running = scope.spawn(|| run(&script, &dir, &log, Duration::from_secs(60), &lost).unwrap());
+            let running = scope.spawn(|| run(&script, &dir, &log, Duration::from_secs(60), &lost, &Signal::default()).unwrap());
 
             thread::sleep(Duration::from_millis(500));
             lost.store(true, Ordering::Relaxed);
@@ -420,6 +446,48 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(&log);
+    }
+
+    #[test]
+    fn a_stop_kills_the_whole_tree_and_starts_nothing_else() {
+        let dir = work("stop");
+        let log = dir.with_extension("log");
+        let marker = dir.join("late");
+        let variables = BTreeMap::new();
+        let signal = Signal::default();
+        let lost = AtomicBool::new(false);
+        let started = Instant::now();
+        let script = Script {
+            line: "(sh -c 'sleep 3; echo late > late' &); sleep 60",
+            image: None,
+            shell: None,
+            env: &variables,
+            container: String::new(),
+            memory_mb: 0,
+        };
+        let execute = || run(&script, &dir, &log, Duration::from_secs(60), &lost, &signal).unwrap();
+
+        thread::scope(|scope| {
+            let running = scope.spawn(execute);
+
+            thread::sleep(Duration::from_millis(500));
+            signal.stop();
+
+            assert_eq!(running.join().unwrap(), "Stopped");
+        });
+
+        assert!(started.elapsed() < Duration::from_secs(3));
+
+        std::fs::remove_file(&log).unwrap();
+
+        assert_eq!(execute(), "Stopped");
+        assert!(!log.exists());
+
+        thread::sleep(Duration::from_secs(4));
+
+        assert!(!marker.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

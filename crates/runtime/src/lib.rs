@@ -14,7 +14,7 @@ use wasmtime::{Config, Engine, Linker, Store, StoreLimits, StoreLimitsBuilder, T
 use wasmtime_wasi::p1::{self, WasiP1Ctx};
 use wasmtime_wasi::{FsPerms, I32Exit, WasiCtxBuilder};
 
-pub use signal::Signal;
+pub use signal::{Signal, MAX_HOLD};
 
 const EPOCH_TICK: Duration = Duration::from_millis(10);
 const CHECK_TICKS: u64 = 10;
