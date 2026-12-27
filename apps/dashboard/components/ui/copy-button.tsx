@@ -37,6 +37,6 @@ export function CopyButton({ text, label = "Copy", size = "sm" }: { text: string
   const copy = async () => {
     try { await copyText(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch { setDone(false); }
   };
-  if (size === "icon") return <Button size="icon" variant="ghost" aria-label={label} onClick={copy}>{done ? <Check className="size-3.5" strokeWidth={2.5} /> : <Copy className="size-3.5" strokeWidth={1.75} />}</Button>;
-  return <Button size="sm" variant="outline" onClick={copy}>{done ? <Check className="size-3.5" strokeWidth={2.5} /> : <Copy className="size-3.5" strokeWidth={1.75} />} {done ? "Copied" : label}</Button>;
+  if (size === "icon") return <Button type="button" size="icon" variant="ghost" aria-label={label} onClick={copy}>{done ? <Check className="size-3.5" strokeWidth={2.5} /> : <Copy className="size-3.5" strokeWidth={1.75} />}</Button>;
+  return <Button type="button" size="sm" variant="outline" onClick={copy}>{done ? <Check className="size-3.5" strokeWidth={2.5} /> : <Copy className="size-3.5" strokeWidth={1.75} />} {done ? "Copied" : label}</Button>;
 }

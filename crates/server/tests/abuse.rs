@@ -25,7 +25,7 @@ fn begin_upload(base: &str, token: &str, address: &str, bytes: u64) -> TcpStream
 fn upload(base: &str, address: &str) -> u16 {
     Http::new()
         .put(format!("{base}/v1/modules"))
-        .bearer_auth(cluster::create_token())
+        .bearer_auth(admin(base).token())
         .header("X-Forwarded-For", address)
         .body("module")
         .send()
@@ -43,7 +43,7 @@ fn unfinished_uploads_of_one_address_leave_room_for_the_others() {
     });
 
     let _held: Vec<TcpStream> =
-        (0..8).map(|_| begin_upload(&base, &cluster::create_token(), "8.8.8.8", 1 << 20)).collect();
+        (0..8).map(|_| begin_upload(&base, admin(&base).token(), "8.8.8.8", 1 << 20)).collect();
 
     std::thread::sleep(std::time::Duration::from_millis(500));
 
@@ -65,7 +65,7 @@ fn a_request_without_a_body_needs_no_room() {
 
     owner.put_input(task, "in.txt", b"input".to_vec()).unwrap();
 
-    let _held = begin_upload(&base, &cluster::create_token(), "8.8.8.8", 1 << 20);
+    let _held = begin_upload(&base, admin(&base).token(), "8.8.8.8", 1 << 20);
 
     std::thread::sleep(std::time::Duration::from_millis(500));
 

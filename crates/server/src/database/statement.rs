@@ -29,6 +29,32 @@ fn at(seconds: u64) -> Value<'static> {
 pub fn statements(change: &Change) -> Vec<Statement<'_>> {
     match change {
         Change::Together(_) => Vec::new(),
+        Change::Cluster {
+            cluster,
+            email,
+            password,
+            join_token,
+        } => vec![statement!(
+            "INSERT INTO clusters (id, email, password, join_token) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE \
+             SET email = excluded.email, password = excluded.password, join_token = excluded.join_token",
+            cluster,
+            email.as_ref(),
+            password.as_ref(),
+            join_token.as_ref(),
+        )],
+        Change::Session { cluster, id, expires } => vec![statement!(
+            "INSERT INTO sessions (id, cluster_id, expires_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+            id,
+            cluster,
+            at(*expires),
+        )],
+        Change::DropSession { id } => vec![statement!("DELETE FROM sessions WHERE id = $1", id)],
+        Change::DropSessions { cluster } => {
+            vec![statement!("DELETE FROM sessions WHERE cluster_id = $1", cluster)]
+        }
+        Change::ForgetSessions { before } => {
+            vec![statement!("DELETE FROM sessions WHERE expires_at <= $1", at(*before))]
+        }
         Change::NewWorkflow {
             cluster,
             id,
@@ -81,16 +107,9 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
                 *drained,
             ),
         ],
-        Change::ForgetNodes { before } => vec![
-            statement!("DELETE FROM nodes WHERE seen_at <= $1", at(*before)),
-            statement!(
-                "DELETE FROM clusters \
-                 WHERE NOT EXISTS (SELECT 1 FROM nodes WHERE cluster_id = clusters.id) \
-                 AND NOT EXISTS (SELECT 1 FROM modules WHERE cluster_id = clusters.id) \
-                 AND NOT EXISTS (SELECT 1 FROM jobs WHERE cluster_id = clusters.id) \
-                 AND NOT EXISTS (SELECT 1 FROM workflows WHERE cluster_id = clusters.id)"
-            ),
-        ],
+        Change::ForgetNodes { before } => {
+            vec![statement!("DELETE FROM nodes WHERE seen_at <= $1", at(*before))]
+        }
         Change::Module {
             cluster,
             sha,
@@ -241,13 +260,5 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
         Change::DropJob { cluster, job } => {
             vec![statement!("DELETE FROM jobs WHERE cluster_id = $1 AND id = $2", cluster, job)]
         }
-        Change::DropCluster { cluster } => vec![statement!(
-            "DELETE FROM clusters WHERE id = $1 \
-             AND NOT EXISTS (SELECT 1 FROM nodes WHERE cluster_id = $1) \
-             AND NOT EXISTS (SELECT 1 FROM modules WHERE cluster_id = $1) \
-             AND NOT EXISTS (SELECT 1 FROM jobs WHERE cluster_id = $1) \
-             AND NOT EXISTS (SELECT 1 FROM workflows WHERE cluster_id = $1)",
-            cluster,
-        )],
     }
 }

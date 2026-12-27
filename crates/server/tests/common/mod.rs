@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
-use synapse_protocol::identity::Identity;
-use synapse_protocol::{cluster, Assignment, Client, Completion, LimitsSpec, NewTask, RegisterRequest, Rejected};
+use synapse_protocol::identity::{self, Identity};
+use synapse_protocol::{cluster, Assignment, Client, Completion, Credentials, LimitsSpec, NewTask, RegisterRequest, Rejected};
 use synapse_server::{Limits, Options, Storage};
 use tokio::sync::oneshot;
 
@@ -14,8 +14,25 @@ static SCHEMAS: AtomicUsize = AtomicUsize::new(0);
 static FILES: AtomicUsize = AtomicUsize::new(0);
 static KEYS: AtomicUsize = AtomicUsize::new(0);
 
+pub fn email() -> String {
+    format!("owner-{}@example.com", &identity::create_nonce())
+}
+
+pub const PASSWORD: &str = "correct horse battery";
+
+pub fn credentials(email: &str) -> Credentials {
+    Credentials {
+        email: email.into(),
+        password: PASSWORD.into(),
+    }
+}
+
 pub fn admin(base: &str) -> Client {
-    Client::new(base, &cluster::create_token()).unwrap()
+    let client = Client::new(base, &cluster::create_token()).unwrap();
+
+    client.create_cluster(&credentials(&email())).unwrap();
+
+    client
 }
 
 pub fn node(base: &str, join: &str) -> Client {

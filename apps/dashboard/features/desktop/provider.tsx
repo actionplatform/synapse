@@ -23,10 +23,12 @@ export function MachineProvider({ children }: { children: ReactNode }) {
   const [machine, setMachine] = useState<Machine | null>(null);
   const [problem, setProblem] = useState("");
   const turn = useRef(0);
+  const signedIn = useRef(false);
 
   const apply = useCallback((next: Machine) => {
     turn.current += 1;
     token.set(next.token ?? "");
+    signedIn.current = next.signed_in;
     setMachine(next);
   }, []);
 
@@ -57,8 +59,10 @@ export function MachineProvider({ children }: { children: ReactNode }) {
       turn.current += 1;
       setMachine(null);
       setProblem(reason);
-      desktop
-        .leave()
+
+      const ended = reason && signedIn.current;
+
+      (ended ? desktop.signOut() : desktop.leave())
         .then(apply)
         .catch((failure: Error) => setProblem(failure.message));
     },
@@ -84,7 +88,7 @@ export function MachineProvider({ children }: { children: ReactNode }) {
   }
 
   if (!machine.mode) {
-    return <Setup error={problem || machine.error} onStart={start} />;
+    return <Setup error={problem || machine.error} cluster={machine.cluster} onStart={start} />;
   }
 
   return (

@@ -11,7 +11,7 @@ synapse server --bind 127.0.0.1:7878
 ```
 
 ```bash
-synapse token
+synapse token --email you@example.com
 export SYNAPSE_TOKEN=syn_admin_...
 synapse agent --token "$SYNAPSE_TOKEN" --name builder --concurrency 3
 ```

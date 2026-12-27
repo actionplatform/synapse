@@ -70,7 +70,7 @@ The first build of the workspace takes about 10 minutes because of Wasmtime. Inc
 
 ```bash
 synapse server --bind 127.0.0.1:7878 &
-export SYNAPSE_TOKEN=$(synapse token | sed -n 's/^admin token *//p')
+export SYNAPSE_TOKEN=$(SYNAPSE_PASSWORD='a password for tests' synapse token --email dev@example.com | sed -n 's/^admin token *//p')
 export JOIN=$(synapse join-token)
 synapse agent --server http://127.0.0.1:7878 --token "$JOIN" --name a --concurrency 2 &
 synapse agent --server http://127.0.0.1:7878 --token "$JOIN" --name b --concurrency 2 &

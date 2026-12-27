@@ -92,9 +92,17 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Chosen:** the client creates a random admin token. The join token is `HMAC-SHA256(admin token)` and the cluster id is a SHA-256 of the join token. The server keeps one separate structure per cluster id.
 
-**Why:** both tokens lead to the cluster by calculation, so the server needs no accounts, no sign-up and no configuration. The join token does not reveal the admin token. With separate structures and ids per cluster, a guessed task number can only reach the caller's own data.
+**Why:** both tokens lead to the cluster by calculation, so agents and scripts need no session. The join token does not reveal the admin token. With separate structures and ids per cluster, a guessed task number can only reach the caller's own data.
 
 **Cost:** a lost admin token cannot be recovered, and a join token cannot be changed without changing the cluster.
+
+## One owner per cluster
+
+**Chosen:** creating a cluster takes an email, unique on the server, and a password. The owner signs in with them and gets a session. Agents still join with the join token alone, and the admin token stays for scripts.
+
+**Why:** people lose tokens. A password can be recovered through the email, or on the machine of the server.
+
+**Cost:** the server now keeps emails, password hashes and the join tokens of clusters with an owner. It refuses a token until its cluster is created.
 
 ## Concepts borrowed, code not
 

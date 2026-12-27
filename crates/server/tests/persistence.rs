@@ -2,7 +2,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{admin, agent, database, enroll, finish, machine, node, query, spec, sqlite, status, submit, Server};
+use common::{admin, agent, credentials, database, enroll, finish, machine, node, query, spec, sqlite, status, submit, Server, PASSWORD};
 use synapse_protocol::{cluster, Client, NewTask};
 use synapse_server::{Limits, Options, Storage};
 
@@ -180,10 +180,12 @@ fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
 }
 
 #[test]
-fn no_token_is_stored() {
+fn neither_the_admin_token_nor_the_password_is_stored() {
     let database = database();
     let server = start(&database);
     let owner = admin(&server.base);
+
+    let session = owner.sign_in(&credentials(&owner.cluster().unwrap().email.unwrap())).unwrap().token;
 
     agent(&server.base, &owner);
     submit(&owner, "job", b"payload");
@@ -194,14 +196,16 @@ fn no_token_is_stored() {
         _ => query(
             &database,
             "SELECT to_json(c)::text FROM clusters c UNION ALL SELECT to_json(n)::text FROM nodes n \
-             UNION ALL SELECT to_json(t)::text FROM tasks t UNION ALL SELECT to_json(j)::text FROM jobs j",
+             UNION ALL SELECT to_json(t)::text FROM tasks t UNION ALL SELECT to_json(j)::text FROM jobs j \
+             UNION ALL SELECT to_json(s)::text FROM sessions s",
         ),
     };
 
     assert!(dump.iter().any(|row| row.contains("in.txt")));
 
     for row in dump {
-        assert!(!row.contains("syn_admin_") && !row.contains("syn_join_"), "{row}");
+        assert!(!row.contains("syn_admin_") && !row.contains(PASSWORD), "{row}");
+        assert!(!row.contains(&session[12..]), "{row}");
         assert!(!row.contains(&owner.token()[10..]), "{row}");
     }
 }
@@ -222,8 +226,8 @@ fn expired_state_leaves_the_database() {
     std::thread::sleep(Duration::from_secs(5));
     server.stop();
 
-    for table in ["clusters", "modules", "jobs", "tasks", "blobs"] {
-        assert_eq!(query(&database, &format!("SELECT count(*) FROM {table}")), ["0"], "{table}");
+    for (table, count) in [("clusters", "1"), ("modules", "0"), ("jobs", "0"), ("tasks", "0"), ("blobs", "0")] {
+        assert_eq!(query(&database, &format!("SELECT count(*) FROM {table}")), [count], "{table}");
     }
 }
 
@@ -363,4 +367,71 @@ fn a_new_sqlite_file_keeps_the_revoked_nodes_of_the_registry() {
 
         let _ = std::fs::remove_file(&registry);
     }
+}
+
+/// A state written before clusters had owners, with the cluster of `client`.
+fn old_state(client: &Client) -> Storage {
+    let database = database();
+    let id = cluster::id(&cluster::join_token(client.token()));
+
+    match &database {
+        Storage::Sqlite(path) => {
+            let connection = rusqlite::Connection::open(path).unwrap();
+
+            connection.execute_batch(include_str!("../src/database/sqlite.sql")).unwrap();
+            connection.execute("INSERT INTO clusters (id, next_task) VALUES (?1, 7)", [id]).unwrap();
+        }
+        _ => {
+            query(
+                &database,
+                &format!(
+                    "CREATE TABLE clusters (id TEXT PRIMARY KEY, next_task BIGINT NOT NULL DEFAULT 0, \
+                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()); \
+                     INSERT INTO clusters (id, next_task) VALUES ('{id}', 7)"
+                ),
+            );
+        }
+    }
+
+    database
+}
+
+#[test]
+fn a_cluster_from_before_the_owners_keeps_working_and_can_get_one() {
+    let old = Client::new("", &cluster::create_token()).unwrap();
+    let database = old_state(&old);
+
+    for _ in 0..2 {
+        let server = start(&database);
+        let owner = at(&server.base, &old);
+
+        assert_eq!(owner.cluster().unwrap().email, None);
+        agent(&server.base, &owner);
+        assert!(owner.create_task(&command("job")).unwrap().task_id > 7);
+        server.stop();
+    }
+
+    let server = start(&database);
+    let owner = at(&server.base, &old);
+    let account = credentials("old@example.com");
+
+    owner.create_cluster(&account).unwrap();
+    server.stop();
+
+    let server = start(&database);
+    let owner = at(&server.base, &old);
+
+    assert_eq!(owner.cluster().unwrap().email.as_deref(), Some("old@example.com"));
+    assert_eq!(status(admin(&server.base).create_cluster(&account)), 409);
+
+    let session = owner.sign_in(&account).unwrap().token;
+
+    server.stop();
+
+    let server = start(&database);
+    let signed_in = Client::new(&server.base, &session).unwrap();
+
+    assert_eq!(signed_in.cluster().unwrap().join_token, cluster::join_token(old.token()));
+    assert_eq!(signed_in.nodes().unwrap().len(), 0);
+    server.stop();
 }

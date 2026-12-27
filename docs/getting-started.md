@@ -36,10 +36,10 @@ On the machine that will coordinate the cluster:
 synapse server --bind 0.0.0.0:7878
 ```
 
-In a second terminal, create a cluster. It is a pair of tokens:
+In a second terminal, create a cluster with your email. The command asks for a password of 12 characters or more:
 
 ```bash
-synapse token
+synapse token --email you@example.com
 ```
 
 ```text
@@ -47,7 +47,7 @@ admin token  syn_admin_5b0c...
 join token   syn_join_9e41...
 ```
 
-Save the admin token: it is the only key to the cluster and cannot be recovered. Keep both at hand for the next steps:
+The email and the password open the cluster in the dashboard. Save the admin token, which gives the command line the same access and is shown once. Machines need only the join token:
 
 ```bash
 export SYNAPSE_TOKEN=syn_admin_...

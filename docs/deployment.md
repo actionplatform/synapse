@@ -92,7 +92,7 @@ docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse ghcr.io/actionplatform/synapse:<version>
 ```
 
-The image sets `SYNAPSE_STATE=memory`, so jobs and results are lost on a restart. The volume keeps the registry of node keys. Without it, every new container starts with an empty registry: agents enroll again on their own, but revoked nodes that still know the join token can come back. To keep everything in the volume, add `-e SYNAPSE_STATE=/home/synapse/.synapse/synapse.db`. With PostgreSQL the volume is not needed.
+The image sets `SYNAPSE_STATE=memory`, so jobs and results are lost on a restart. The volume keeps the clusters, their owners and the node keys. Without it, every new container starts with no clusters: create yours again with `synapse token --email EMAIL --token ADMIN_TOKEN`, and the agents come back on their own, revoked ones too. To keep everything in the volume, add `-e SYNAPSE_STATE=/home/synapse/.synapse/synapse.db`. With PostgreSQL the volume is not needed.
 
 ## Where the state is kept
 
@@ -100,14 +100,14 @@ The image sets `SYNAPSE_STATE=memory`, so jobs and results are lost on a restart
 |---|---|---|
 | SQLite file | The default of `synapse server` and of the [desktop app](desktop.md) | Only the running attempts |
 | PostgreSQL | With `DATABASE_URL` or `--database-url`. It wins over the others | Only the running attempts |
-| Memory | With `--state memory` or `SYNAPSE_STATE=memory`, as in the container image | Everything except the node keys |
+| Memory | With `--state memory` or `SYNAPSE_STATE=memory`, as in the container image | Everything except the clusters, their owners and the node keys |
 
 The SQLite file is `~/.synapse/synapse.db`. Change it with `--state FILE` or `SYNAPSE_STATE`. SQLite is part of the binary, so there is nothing to install.
 
 - One server uses a file at a time. A second server on the same machine stops with `another server is using it`: give it another file or `--state memory`.
 - While the server runs there is also a `synapse.db-wal` file. To back up the state, stop the server and copy `synapse.db`.
 - Keep the file on a local disk, not on a network share.
-- The first start with a new file takes the node keys of `~/.synapse/nodes.json`, so revoked nodes stay out. After that `nodes.json` is not used.
+- The first start with a new file takes the clusters, owners and node keys of `~/.synapse/nodes.json`, so revoked nodes stay out. After that `nodes.json` is not used.
 - The space of deleted jobs is used again, but the file does not shrink.
 - On macOS and Linux only your user can read the file. It holds what clients send, as described in [Security](security.md).
 
@@ -122,13 +122,34 @@ docker run -d -p 7878:7878 \
 ```
 
 - The server creates its tables on startup. Use a database of its own: table names such as `jobs` and `nodes` are generic.
-- `~/.synapse/nodes.json` is neither read nor written. Agents enroll again on their own, but a node revoked before the change must be revoked again.
+- `~/.synapse/nodes.json` is neither read nor written. Clusters that were only there must be created again with `synapse token --email EMAIL --token ADMIN_TOKEN`. Their agents then enroll on their own, but a node revoked before the change must be revoked again.
 - The connection is not encrypted. Keep the database on the same private network as the server.
 - Connect directly, not through a pooler in transaction mode. The server holds a lock on its connection so that two servers never share one state. During an upgrade the new server waits up to 60 seconds for the old one to stop.
 - If the database is unreachable for more than 60 seconds, the server stops with an error. Run it under something that restarts it.
-- The database holds what clients send, including commands, environment variables and files. Admin and join tokens are never stored. See [Security](security.md).
+- The database holds what clients send, including commands, environment variables and files. The admin token and the password are never stored. See [Security](security.md).
 
 What happens to running tasks is in [Server restarts](scheduling-and-reliability.md#server-restarts).
+
+## Password recovery
+
+An owner who forgot the password asks for a link in the dashboard. The server emails it when these variables are set:
+
+| Variable | Default | Content |
+|---|---|---|
+| `SYNAPSE_SMTP_HOST` | none | SMTP server. Without it the server sends no email |
+| `SYNAPSE_SMTP_PORT` | 587 | 465 uses TLS from the start. Any other port must offer STARTTLS |
+| `SYNAPSE_SMTP_USER`, `SYNAPSE_SMTP_PASSWORD` | none | Login of the SMTP server. Set both or none |
+| `SYNAPSE_SMTP_FROM` | required | Sender, as in `Synapse <synapse@example.org>` |
+| `SYNAPSE_DASHBOARD_URL` | required | Public address of the dashboard, as in `https://synapse.example.org`. The link opens its `/reset` page |
+
+The server does not start when the configuration is incomplete, and never sends over a connection without TLS.
+
+Without SMTP, set the password on the machine of the server:
+
+```bash
+synapse reset-password --email you@example.com
+docker exec -it CONTAINER synapse reset-password --email you@example.com
+```
 
 ## Limits
 
@@ -237,11 +258,14 @@ Build on the device, or use a cross toolchain for `aarch64-unknown-linux-gnu`. O
 
 Stop the server, replace the binary and start it again. Only the running attempts are interrupted. With the state in memory, queued work and results are discarded, so wait for jobs to finish first. Agents reconnect on their own. Use the same version across the cluster since the API is not yet versioned for compatibility.
 
+Clusters that the server knows from before owners existed keep working with their admin token. Give them an owner with `synapse token --email EMAIL --token ADMIN_TOKEN`. A token the server never saw needs that command too.
+
 Upgrade the server before the agents. Agents after 0.6.0 sign their requests in a way that servers up to 0.6.0 refuse with `401`. The new server accepts the agents of 0.6.0 and before until 26 January 2027.
 
 ## Checklist before real use
 
 - Read [Security](security.md): traffic is not encrypted.
-- Create the cluster with `synapse token` and store the admin token in a password manager.
+- Create the cluster with `synapse token --email EMAIL` and store the admin token and the password in a password manager.
+- Set up [password recovery](#password-recovery).
 - Confirm agents appear in `synapse nodes`.
 - Run a small job first and check the result.

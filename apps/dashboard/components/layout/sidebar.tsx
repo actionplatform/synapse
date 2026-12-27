@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { CircleUser, LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -11,6 +11,7 @@ import { useCluster } from "@/lib/cluster";
 import { DESKTOP } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 
+import { AccountDialog } from "./account";
 import { DESTINATIONS, pageActive } from "./nav";
 
 const STORAGE = "synapse-rail";
@@ -95,6 +96,7 @@ export function Sidebar() {
   const { error, logout } = useCluster();
   const { expanded, toggle } = useRail();
   const drawer = useDrawer(pathname);
+  const [account, setAccount] = useState(false);
 
   const item = cn("relative flex shrink-0 items-center rounded-lg transition-colors", focus, expanded ? "h-10 w-full gap-3 px-3 text-sm" : "h-10 w-14 justify-center");
   const Toggle = expanded ? PanelLeftClose : PanelLeftOpen;
@@ -144,6 +146,11 @@ export function Sidebar() {
               </button>
             </Tooltip>
 
+            <button type="button" title="Account" aria-label="Account" onClick={() => setAccount(true)} className={cn(item, idle)}>
+              <CircleUser className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              {expanded && <span className="flex-1 text-left">Account</span>}
+            </button>
+
             <button type="button" title={LEAVE} aria-label={LEAVE} onClick={logout} className={cn(item, idle)}>
               <LogOut className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
               {expanded && <span className="flex-1 text-left">{LEAVE}</span>}
@@ -162,6 +169,8 @@ export function Sidebar() {
           <Connection error={error} />
         </span>
       </header>
+
+      {account && <AccountDialog onClose={() => setAccount(false)} onEnded={() => setAccount(false)} />}
 
       {drawer.open && (
         <div className="fixed inset-0 z-40 bg-background/80 md:hidden" onClick={() => drawer.setOpen(false)}>
@@ -197,6 +206,18 @@ export function Sidebar() {
             </nav>
 
             <div className="flex flex-col gap-1.5 border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  drawer.setOpen(false);
+                  setAccount(true);
+                }}
+                className={cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm", idle, focus)}
+              >
+                <CircleUser className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                Account
+              </button>
+
               <button type="button" onClick={logout} className={cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm", idle, focus)}>
                 <LogOut className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 {LEAVE}

@@ -7,7 +7,9 @@ npm install
 SYNAPSE_API=http://127.0.0.1:7878 npm run dev
 ```
 
-Open http://localhost:3000 and choose **Create a cluster**. The browser generates the admin token and shows it once: it is the only key to that cluster. To come back, sign in with it.
+Open http://localhost:3000 and choose **Create a cluster**. It takes an email and a password, which sign you in later. The browser also generates an admin token for scripts and shows it once. **Account** changes the password, or gives an owner to a cluster that has none.
+
+**Forgot the password?** emails a link to `/reset` when the server has [SMTP](../../docs/deployment.md#password-recovery).
 
 **Nodes > Add a machine** shows the command that joins a computer to the cluster. It uses the join token, which cannot read results or send work.
 

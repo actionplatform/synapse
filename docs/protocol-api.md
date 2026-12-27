@@ -6,13 +6,13 @@ All endpoints live under `/v1` on the server (default port `7878`). Bodies are J
 
 Every `/v1` endpoint belongs to one cluster, found from the credentials of the request. See [Security](security.md#clusters-and-tokens).
 
-**Clients** send the admin token:
+**Clients** send the admin token, or a [session](#post-v1sessions) of the owner:
 
 ```http
 Authorization: Bearer syn_admin_<64 hex characters>
 ```
 
-Any random token of 32 to 256 visible ASCII characters works, except one that starts with `syn_join_`. A cluster needs no sign-up: a new token answers with empty lists.
+Any random token of 32 to 256 visible ASCII characters works, except one that starts with `syn_join_`. The cluster of a token exists after [`POST /v1/cluster`](#post-v1cluster). Before that its requests, and those of its agents, get `401`.
 
 **Agents** sign each request with their Ed25519 key:
 
@@ -52,11 +52,13 @@ Errors carry a short plain-text reason.
 
 | Status | Meaning |
 |---|---|
-| `401` | Bad token, bad or repeated signature, an agent that is too old, or a node that is not admitted or was revoked |
+| `400` | Bad email, password, name or recovery link |
+| `401` | Bad token, a token without a cluster, an ended session, a wrong email or password, bad or repeated signature, an agent that is too old, or a node that is not admitted or was revoked |
 | `403` | The route is for the other kind of caller |
 | `404` | Not found in this cluster |
+| `409` | The email or the cluster already has an owner, or the state of the task does not allow it |
 | `413` | The request body is larger than allowed |
-| `429` | Limit of nodes, jobs or tasks reached |
+| `429` | Limit of nodes, jobs, tasks, new clusters or attempts to sign in reached |
 | `500` | The change could not be saved in the database |
 | `503` | Too many uploads in progress, or [too many requests](deployment.md#limits) in the last minute. Try again |
 | `507` | Storage of the cluster or of the server is full |
@@ -73,9 +75,19 @@ Errors carry a short plain-text reason.
 | Long-poll wait | 25 s | Default wait for `/tasks/next` (server caps at 50 s) |
 | Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command. `retries` changes both |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
-| Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register` |
+| Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register`, `/v1/cluster`, `/v1/sessions` and `/v1/password` |
 
 ## Cluster
+
+### `POST /v1/cluster`
+
+Creates the cluster of the admin token in the request, or gives an owner to one that has none. Anyone who reaches the server can call it.
+
+```json
+{ "email": "you@example.com", "password": "at least 12 characters" }
+```
+
+The email is kept trimmed and in lowercase. The answer is that of `GET /v1/cluster`. Repeating the request with the same token, email and password changes nothing. An email with a cluster gets `409`.
 
 ### `GET /v1/cluster`
 
@@ -83,12 +95,44 @@ Describes the caller's cluster. The interface uses it to show the join token.
 
 ```json
 {
-  "id": "1f0c5a7be2d4", "join_token": "syn_join_...",
+  "id": "1f0c5a7be2d4", "email": "you@example.com", "join_token": "syn_join_...",
   "nodes": 2, "max_nodes": 50,
   "storage_bytes": 1048576, "max_storage_bytes": 268435456,
   "max_upload_bytes": 67108864, "retention_secs": 86400
 }
 ```
+
+`email` is `null` for a cluster without an owner.
+
+## Sessions and passwords
+
+### `POST /v1/sessions`
+
+Signs the owner in. No authentication.
+
+```json
+{ "email": "you@example.com", "password": "..." }
+```
+
+Response: `{ "token": "syn_session_...", "expires_secs": 604800 }`. The token works as a bearer token wherever the admin token does. `POST /v1/sessions/end` ends the session that calls it.
+
+A wrong email and a wrong password get the same `401`. In 15 minutes, one email takes 20 attempts and one public address 50.
+
+### `POST /v1/password`
+
+Changes the password with `{ "current": "...", "password": "..." }` and ends every session.
+
+### `POST /v1/password/forgot`
+
+Emails a recovery link to `{ "email": "..." }`. No authentication. It always answers `202`, whether the email has a cluster or not, or `501` on a server without [SMTP](deployment.md#password-recovery). In 15 minutes, one public address takes 10 requests, and one email gets at most 3 links.
+
+### `POST /v1/password/reset`
+
+Sets the password with `{ "token": "...", "password": "..." }`, where the token is the one of the link. It works once, for 30 minutes, and until the server restarts or sends another link. Every session ends.
+
+### `POST /v1/password/local`
+
+Used by [`synapse reset-password`](cli-reference.md#synapse-reset-password). It takes `{ "email": "...", "password": "..." }` and, in `x-synapse-local`, the key that the server wrote on its machine.
 
 ## Agents and nodes
 

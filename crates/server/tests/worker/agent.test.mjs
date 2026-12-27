@@ -82,7 +82,8 @@ before(async () => {
     });
   });
 
-  const { join_token: token } = await (await api("GET", "/v1/cluster")).json();
+  const owner = JSON.stringify({ email: "worker@example.com", password: "a password for tests" });
+  const { join_token: token } = await (await api("POST", "/v1/cluster", owner)).json();
 
   agent = new Agent({
     base,

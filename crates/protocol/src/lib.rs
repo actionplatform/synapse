@@ -285,9 +285,23 @@ pub struct JobInfo {
     pub tasks: Vec<TaskInfo>,
 }
 
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Credentials {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct SessionInfo {
+    pub token: String,
+    pub expires_secs: u64,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ClusterInfo {
     pub id: String,
+    #[serde(default)]
+    pub email: Option<String>,
     pub join_token: String,
     pub nodes: usize,
     pub max_nodes: usize,
@@ -467,6 +481,30 @@ impl Client {
             Some(identity) => self.signed(identity, request),
             None => Ok(request.bearer_auth(&self.token).send()?),
         }
+    }
+
+    /// Creates the cluster of the admin token of this client. Repeating it with the same email and password changes nothing.
+    pub fn create_cluster(&self, owner: &Credentials) -> Result<ClusterInfo> {
+        Ok(self.send(self.http.post(self.url("/v1/cluster")).json(owner))?.json()?)
+    }
+
+    pub fn sign_in(&self, owner: &Credentials) -> Result<SessionInfo> {
+        Ok(self.send(self.http.post(self.url("/v1/sessions")).json(owner))?.json()?)
+    }
+
+    pub fn sign_out(&self) -> Result<()> {
+        self.send(self.http.post(self.url("/v1/sessions/end")))?;
+
+        Ok(())
+    }
+
+    /// Sets the password of an owner with the key that the server keeps on its own machine.
+    pub fn reset_password(&self, key: &str, owner: &Credentials) -> Result<()> {
+        let request = self.http.post(self.url("/v1/password/local")).header(cluster::LOCAL_HEADER, key);
+
+        self.send(request.json(owner))?;
+
+        Ok(())
     }
 
     pub fn cluster(&self) -> Result<ClusterInfo> {
