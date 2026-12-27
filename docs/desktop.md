@@ -45,7 +45,14 @@ To set a forgotten password of the server in the app, run `synapse reset-passwor
 
 Pipelines of the cluster run on this computer with your user's permissions and no sandbox. Join only clusters you trust.
 
-Docker tasks need Docker to be running when the app joins, and the machine then also gets the label `docker`. On macOS and Linux the app also looks for programs in `/usr/local/bin` and `/opt/homebrew/bin`. On Windows the app ships `busybox.exe`, which runs the shell tasks.
+Docker tasks need a running Docker engine. The app looks for it every 15 seconds, so the machine gets the label `docker` when Docker starts and loses it when Docker stops, without a restart and without joining again. A task that is running goes on. On Windows and Linux, **This machine** says when Docker is missing or stopped:
+
+| System | Docker is missing | Docker is stopped |
+|---|---|---|
+| Windows | **Install Docker** opens a console that runs `winget install --exact --id Docker.DockerDesktop`, where you answer its questions and the ones of the installer. Restart the computer if Docker Desktop asks for it, then open it once and accept its terms | **Start Docker** opens Docker Desktop |
+| Linux | A link to the [instructions of Docker](https://docs.docker.com/engine/install/): the packages differ between distributions and need root, so the app installs nothing | **Start Docker** runs `systemctl start`, for your user's service or else the system's, which asks for your password |
+
+Nothing is installed or started before you confirm. On Linux, a user who is not in the `docker` group does not reach the engine even when it runs: add the user and log in again. On macOS and Linux the app also looks for programs in `/usr/local/bin` and `/opt/homebrew/bin`. On Windows the app ships `busybox.exe`, which runs the shell tasks.
 
 ## What is stored
 

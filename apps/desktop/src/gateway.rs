@@ -13,6 +13,7 @@ use serde::Deserialize;
 use serde_json::json;
 use synapse_protocol::Credentials;
 
+use crate::docker;
 use crate::session::{self, Session};
 
 pub const KEY_HEADER: &str = "x-synapse-desktop";
@@ -42,6 +43,11 @@ type App = Arc<Gateway>;
 struct StartServer {
     shared: bool,
     owner: Option<Credentials>,
+}
+
+#[derive(Deserialize)]
+struct Act {
+    action: docker::Action,
 }
 
 #[derive(Deserialize)]
@@ -86,6 +92,7 @@ impl Gateway {
             .route("/desktop/sign-in", post(sign_in))
             .route("/desktop/sign-out", post(sign_out))
             .route("/desktop/leave", post(leave))
+            .route("/desktop/docker", get(engine).post(act_on_engine))
             .layer(middleware::from_fn_with_state(app.clone(), only_the_window));
 
         Router::new()
@@ -158,6 +165,23 @@ async fn sign_out(State(app): State<App>) -> Response {
 
 async fn leave(State(app): State<App>) -> Response {
     change(app, Session::leave).await
+}
+
+async fn engine() -> Response {
+    match tokio::task::spawn_blocking(docker::look).await {
+        Ok(engine) => Json(engine).into_response(),
+        Err(error) => detail(StatusCode::INTERNAL_SERVER_ERROR, error),
+    }
+}
+
+async fn act_on_engine(Json(request): Json<Act>) -> Response {
+    let done = tokio::task::spawn_blocking(move || docker::act(request.action).map(|()| docker::look())).await;
+
+    match done {
+        Ok(Ok(engine)) => Json(engine).into_response(),
+        Ok(Err(error)) => detail(StatusCode::BAD_REQUEST, format!("{error:#}")),
+        Err(error) => detail(StatusCode::INTERNAL_SERVER_ERROR, error),
+    }
 }
 
 async fn config(State(app): State<App>) -> Response {
