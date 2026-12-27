@@ -15,11 +15,15 @@ const policy = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-const config: NextConfig = {
+const shared: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  output: "standalone",
   outputFileTracingRoot: __dirname,
+};
+
+const web: NextConfig = {
+  ...shared,
+  output: "standalone",
   async headers() {
     return [
       {
@@ -36,4 +40,11 @@ const config: NextConfig = {
   },
 };
 
-export default config;
+const desktop: NextConfig = {
+  ...shared,
+  output: "export",
+  pageExtensions: ["tsx", "desktop.tsx"],
+  env: { NEXT_PUBLIC_DESKTOP: "1" },
+};
+
+export default process.env.SYNAPSE_DESKTOP ? desktop : web;

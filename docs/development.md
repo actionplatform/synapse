@@ -8,6 +8,8 @@
 ├── apps/
 │   ├── android/            Android app (Kotlin, Gradle)
 │   ├── cli/                The `synapse` binary
+│   ├── dashboard/          Web interface (Next.js)
+│   ├── desktop/            Desktop app (Tauri, separate workspace)
 │   └── githubpage/         Documentation site
 ├── crates/
 │   ├── runtime/            Wasmtime sandbox with limits
