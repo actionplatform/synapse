@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs::File;
+use std::fs::{self, File};
 use std::path::Path;
 #[cfg(any(windows, test))]
 use std::path::PathBuf;
@@ -13,6 +13,8 @@ use synapse_runtime::{Signal, MAX_HOLD};
 
 pub const LOG_NAME: &str = "output.log";
 const STOPPED: &str = "Stopped";
+/// Docker reads no line of an environment file longer than 64 KiB.
+const MAX_LINE: usize = 32 << 10;
 
 pub struct Script<'a> {
     pub line: &'a str,
@@ -44,7 +46,7 @@ pub fn run(
     let file = File::create(log)?;
 
     let mut command = match script.image {
-        Some(image) => docker(script, image, dir),
+        Some(image) => docker(script, image, dir)?,
         None => shell(script)?,
     };
 
@@ -53,8 +55,6 @@ pub fn run(
 
     command
         .current_dir(dir)
-        .env_remove("SYNAPSE_TOKEN")
-        .envs(script.env)
         .stdin(Stdio::null())
         .stdout(file.try_clone()?)
         .stderr(file);
@@ -108,10 +108,28 @@ pub fn run(
     }
 }
 
-fn docker(script: &Script, image: &str, dir: &Path) -> Command {
+/// Whether an environment file of Docker can hold the variable.
+fn fits_file(key: &str, value: &str) -> bool {
+    !key.is_empty()
+        && !key.starts_with('#')
+        && !key.contains(char::is_whitespace)
+        && !value.contains(['\n', '\r'])
+        && key.len() + value.len() < MAX_LINE
+}
+
+/// Gives the variables to the container in a file beside `dir`, so they neither show in the process list nor change the
+/// Docker client, which reads names such as `PATH` and `DOCKER_HOST`. The client passes on only those a file cannot hold.
+fn docker(script: &Script, image: &str, dir: &Path) -> Result<Command> {
+    let (filed, passed): (Vec<_>, Vec<_>) = script.env.iter().partition(|(key, value)| fits_file(key, value));
+    let lines: String = filed.iter().map(|(key, value)| format!("{key}={value}\n")).collect();
+    let file = dir.with_extension("env");
+
+    fs::write(&file, lines)?;
+
     let mut command = Command::new("docker");
 
     command
+        .env_remove("SYNAPSE_TOKEN")
         .args(["run", "--rm", "--name", &script.container, "-w", "/work", "-v"])
         .arg(format!("{}:/work", dir.display()));
 
@@ -119,21 +137,27 @@ fn docker(script: &Script, image: &str, dir: &Path) -> Command {
         command.arg("--memory").arg(format!("{}m", script.memory_mb));
     }
 
-    for key in script.env.keys() {
-        command.arg("-e").arg(key);
+    command.arg("--env-file").arg(&file);
+
+    for (key, value) in passed {
+        command.env(key, value).arg("-e").arg(key);
     }
 
     command.args([image, "sh", "-ec", script.line]);
 
-    command
+    Ok(command)
 }
 
 fn shell(script: &Script) -> Result<Command> {
-    match script.shell {
-        None | Some("sh") => posix(script.line),
-        Some("cmd") => cmd(script.line),
+    let mut command = match script.shell {
+        None | Some("sh") => posix(script.line)?,
+        Some("cmd") => cmd(script.line)?,
         Some(other) => bail!("unknown shell {other:?}"),
-    }
+    };
+
+    command.env_remove("SYNAPSE_TOKEN").envs(script.env);
+
+    Ok(command)
 }
 
 #[cfg(unix)]
@@ -196,7 +220,7 @@ fn cmd(line: &str) -> Result<Command> {
 #[cfg(windows)]
 fn prepare(dir: &Path) {
     if let Some(root) = dir.ancestors().last() {
-        let _ = std::fs::create_dir(root.join("tmp"));
+        let _ = fs::create_dir(root.join("tmp"));
     }
 }
 
@@ -297,8 +321,8 @@ mod tests {
 
     fn work(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("synapse-shell-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
 
         dir
     }
@@ -321,10 +345,10 @@ mod tests {
 
         let timeout = Duration::from_secs(timeout_secs);
         let outcome = run(&script, &dir, &log, timeout, &AtomicBool::new(false), &Signal::default()).unwrap();
-        let text = String::from_utf8_lossy(&std::fs::read(&log).unwrap()).replace("\r\n", "\n");
+        let text = String::from_utf8_lossy(&fs::read(&log).unwrap()).replace("\r\n", "\n");
 
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::remove_file(&log);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_file(&log);
 
         (outcome, text.trim().to_string())
     }
@@ -404,7 +428,7 @@ mod tests {
     #[test]
     fn kills_the_whole_tree_on_timeout() {
         let marker = std::env::temp_dir().join(format!("synapse-tree-{}", std::process::id()));
-        let _ = std::fs::remove_file(&marker);
+        let _ = fs::remove_file(&marker);
         let path = marker.display().to_string().replace('\\', "/");
         let line = format!("(sh -c 'sleep 6; echo late > \"{path}\"' &); sh -c 'sleep 60 | cat'");
         let started = Instant::now();
@@ -444,8 +468,8 @@ mod tests {
         assert_eq!(outcome, "Cancelled");
         assert!(started.elapsed() < Duration::from_secs(30));
 
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::remove_file(&log);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_file(&log);
     }
 
     #[test]
@@ -478,7 +502,7 @@ mod tests {
 
         assert!(started.elapsed() < Duration::from_secs(3));
 
-        std::fs::remove_file(&log).unwrap();
+        fs::remove_file(&log).unwrap();
 
         assert_eq!(execute(), "Stopped");
         assert!(!log.exists());
@@ -487,12 +511,16 @@ mod tests {
 
         assert!(!marker.exists());
 
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn the_values_of_a_container_stay_out_of_the_process_list() {
-        let variables = BTreeMap::from([("API_KEY".to_string(), "s3cret".to_string())]);
+    fn the_variables_of_a_container_reach_neither_the_process_list_nor_the_client() {
+        let dir = work("container");
+        let variables = BTreeMap::from(
+            [("API_KEY", "s3cret"), ("CERT", "two\nlines"), ("DOCKER_HOST", "tcp://docker:2375"), ("PATH", "/app/bin")]
+                .map(|(key, value)| (key.to_string(), value.to_string())),
+        );
         let script = Script {
             line: "true",
             image: Some("alpine"),
@@ -501,11 +529,22 @@ mod tests {
             container: "name".into(),
             memory_mb: 0,
         };
-        let command = docker(&script, "alpine", Path::new("/tmp"));
+        let command = docker(&script, "alpine", &dir).unwrap();
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy()).collect();
+        let given: Vec<_> = command.get_envs().filter(|(_, value)| value.is_some()).map(|(key, _)| key).collect();
+        let file = dir.with_extension("env");
 
-        assert!(args.windows(2).any(|pair| pair == ["-e", "API_KEY"]));
-        assert!(!args.iter().any(|arg| arg.contains("s3cret")));
+        assert!(args.windows(2).any(|pair| pair[0] == "--env-file" && pair[1] == file.to_string_lossy()));
+        assert!(args.windows(2).any(|pair| pair == ["-e", "CERT"]));
+        assert!(!args.iter().any(|arg| arg.contains("s3cret") || arg.contains("lines")));
+        assert_eq!(given, ["CERT"]);
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\nPATH=/app/bin\n"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_file(&file);
     }
 
     #[test]
