@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.17.0 — 2026-12-27
+
+### Features
+- report the tools of each machine, route by them and install missing ones (#214) (#216)
+- speak gRPC between agent and server, beside the HTTP API (#189) (#218)
+
 ## v0.16.0 — 2026-12-27
 
 ### Features
