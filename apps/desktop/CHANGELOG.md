@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.14.0 — 2026-12-27
+
+### Features
+- keep a cache on each machine and pass files between stages (#184, #185) (#208)
+- limit the processors, the memory and the hours of a node (#174) (#197)
+
 ## v0.13.0 — 2026-12-27
 
 ### Build
