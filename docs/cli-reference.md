@@ -121,7 +121,7 @@ Installs a tool of the [catalog](protocol-api.md#post-v1nodeskeyinstall) on a ma
 synapse install --token "$ADMIN" 3f9a1c2b go
 ```
 
-On Windows without administrator rights only `python` and `cargo` can be installed, as they install for one user. On Linux the agent must run as root or have `sudo` that asks for no password.
+On Windows without administrator rights `python` and `cargo` install for the user through winget. The others come from their official download, checked against a SHA-256 kept in the agent, and go to `%LOCALAPPDATA%\\Synapse\\tools`, which the agent adds to the path of its tasks. On Linux the agent must run as root or have `sudo` that asks for no password.
 
 ## `synapse run`
 

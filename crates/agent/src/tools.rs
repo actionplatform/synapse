@@ -58,7 +58,7 @@ impl Scanner {
         self.scan_in(&path)
     }
 
-    fn scan_in(&mut self, path: &OsStr) -> Vec<Tool> {
+    pub(crate) fn scan_in(&mut self, path: &OsStr) -> Vec<Tool> {
         PROBES
             .iter()
             .filter_map(|(name, programs, flag)| {
@@ -221,6 +221,26 @@ fn adopt_path() {
         if let Some(path) = value.and_then(|value| joined(&path, value, |name| std::env::var(name).ok())) {
             std::env::set_var("PATH", path);
         }
+    }
+
+    adopt_installed();
+}
+
+/// The tools the agent installed for its user are in no path of the system.
+#[cfg(windows)]
+fn adopt_installed() {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    let before = dirs.len();
+
+    for dir in crate::portable::root().map(|root| crate::portable::dirs(&root)).unwrap_or_default() {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+
+    if let Some(path) = (dirs.len() > before).then(|| std::env::join_paths(dirs).ok()).flatten() {
+        std::env::set_var("PATH", path);
     }
 }
 
