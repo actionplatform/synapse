@@ -1,4 +1,21 @@
 use synapse_protocol::LOG_TAIL_BYTES;
+use tokio::sync::{Notify, Semaphore};
+
+const READERS: usize = 64;
+
+pub struct Readers {
+    pub wake: Notify,
+    pub seats: Semaphore,
+}
+
+impl Default for Readers {
+    fn default() -> Self {
+        Self {
+            wake: Notify::new(),
+            seats: Semaphore::new(READERS),
+        }
+    }
+}
 
 /// The end of the output of a running task. `start` is the position of its first byte in the whole output.
 #[derive(Default)]

@@ -79,6 +79,7 @@ Errors carry a short plain-text reason.
 | Heartbeat interval | 10 s | How often an agent renews its lease |
 | Usage interval | 5 s | How often an agent reports the use of its machine |
 | Long-poll wait | 25 s | Default wait for `/tasks/next` (server caps at 50 s) |
+| Log wait | 25 s | Longest wait for new output of a running task |
 | Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command. `retries` changes both |
 | Max lost nodes | 3 | Nodes a task may lose before it goes to quarantine, or 1 + `retries` if that is more |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
@@ -495,6 +496,8 @@ One task.
 ### `GET /v1/history/{job}/tasks/{id}/log`
 
 The last lines of a log. `bytes` sets the size, up to 128 KiB (default 32 KiB). `before` reads what ends before that position. Returns `{ "start": 0, "end": 120, "first": 0, "text": "..." }`, where `first` is the oldest position the server keeps.
+
+To follow a running task, send the `end` of the last answer as `after` and a `wait` in seconds, up to 25. The server holds the request while the log still ends at `after`, and answers as soon as there is new output, the task stops running or the wait is over. The answer has the same format, with the last lines. It comes at once without these parameters, for a task that is not running, and when 64 requests of the cluster already wait. A server before 0.12.0 ignores both parameters, so a reader that got nothing new at once must pause before it asks again.
 
 ## Service
 
