@@ -35,6 +35,7 @@ pub struct Control {
     commands: AtomicUsize,
     present: AtomicBool,
     device: Mutex<Option<String>>,
+    shell: Mutex<Vec<String>>,
     battery: Mutex<Option<bool>>,
     limits: Mutex<NodeLimits>,
 }
@@ -71,6 +72,16 @@ impl Control {
 
     pub(crate) fn device(&self) -> Option<String> {
         self.device.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    /// Gives a program and its first arguments that take the place of `sh`, on a system whose own is of no use to the
+    /// tasks, such as Android. `-c` and the command follow them. Call it before the agent runs.
+    pub fn set_shell(&self, command: Vec<String>) {
+        *self.shell.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = command;
+    }
+
+    pub(crate) fn shell(&self) -> Vec<String> {
+        self.shell.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
     /// Tells whether the machine runs on its battery, on a system that hides it from the agent, such as Android. The
