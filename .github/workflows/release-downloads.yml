@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version, X.Y.Z or vX.Y.Z
+        description: Client release version, X.Y.Z or client/vX.Y.Z
         required: true
         type: string
       registry:
@@ -35,8 +35,9 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          tag="v${VERSION#v}"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
+          version="${VERSION#client/}"
+          tag="client/v${version#v}"
+          [[ "$tag" =~ ^client/v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   cli:
@@ -66,6 +67,15 @@ jobs:
         with:
           ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
           persist-credentials: false
+
+      - name: Client version
+        if: needs.release.outputs.tag != ''
+        shell: bash
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          sed -i.bak "s|^version = \".*\"|version = \"${TAG#client/v}\"|" Cargo.toml
+          cargo update --workspace
 
       - name: Build
         run: |
