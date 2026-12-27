@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.0 — 2026-12-27
+
+### Features
+- show why a task is waiting or was moved (#98) (#107)
+- let jobs avoid nodes and nodes refuse jobs (#96) (#105)
+
 ## v0.8.0 — 2026-12-27
 
 ### Features
