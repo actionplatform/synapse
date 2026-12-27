@@ -21,7 +21,7 @@ Release 0.12.0 adds these, so a server or a client of an earlier release does no
 |---|---|
 | macOS, Linux and Windows agents | One binary, outbound connections only. [Deployment](deployment.md) |
 | Desktop app | Runs a server or joins a cluster, with the dashboard in a window. [Desktop app](desktop.md) |
-| Android app | Runs WebAssembly tasks, and shell commands in its Linux version, under rules about battery, temperature, network and time. [Android agent](android.md) |
+| Android app | Runs WebAssembly tasks, and shell commands in a companion app without the node key, under rules about battery, temperature, network and time. [Android agent](android.md) |
 | Browser node | A page at `/join` runs small WebAssembly tasks while it is visible. [Browser worker](browser-worker.md) |
 | One node per device | A machine that joins again takes the place of its old entry |
 | Machine usage | Processor, memory, disk and battery of each node |
