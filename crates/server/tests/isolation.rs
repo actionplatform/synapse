@@ -4,20 +4,33 @@ use std::time::Duration;
 
 use common::{admin, agent, enroll, finish, node, spec, start, status, submit};
 use reqwest::blocking::Client as Http;
-use synapse_protocol::{cluster, Client, NewTask, RegisterRequest};
+use synapse_protocol::{cluster, identity, Client, NewTask, RegisterRequest};
 use synapse_server::Limits;
 
 fn poll(base: &str, client: &Client, id: &str) -> u16 {
     let target = format!("/v1/tasks/next?agent_id={id}&wait=0");
-    let identity = client.identity().unwrap();
-    let time = synapse_protocol::identity::now();
+    let key = client.identity().unwrap();
+    let cluster = cluster::id(client.token());
+    let time = identity::now();
+    let nonce = identity::create_nonce();
+
+    let message = identity::message(&identity::Request {
+        host: base.trim_start_matches("http://"),
+        cluster: &cluster,
+        method: "GET",
+        target: &target,
+        time,
+        nonce: &nonce,
+        body: b"",
+    });
 
     Http::new()
         .get(format!("{base}{target}"))
-        .header("x-synapse-cluster", cluster::id(client.token()))
-        .header("x-synapse-key", identity.public_key())
+        .header("x-synapse-cluster", cluster)
+        .header("x-synapse-key", key.public_key())
         .header("x-synapse-time", time)
-        .header("x-synapse-signature", identity.sign("GET", &target, time, b""))
+        .header("x-synapse-nonce", nonce)
+        .header("x-synapse-signature", key.sign(&message))
         .send()
         .unwrap()
         .status()

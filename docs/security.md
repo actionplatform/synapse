@@ -46,7 +46,14 @@ synapse revoke --token "$ADMIN" 3f9a1c2b
 
 A revoked key is refused in that cluster. That PC could still enroll a new key while it knows the join token. The join token cannot be changed, so to shut the PC out create a new cluster and move the other machines to it.
 
-Signatures do not encrypt. Over plain HTTP the tokens can be read on the network, and a captured request can be replayed for five minutes. Machine clocks must agree within that window.
+A signature covers the cluster, the host name, the whole request and a random value that the server remembers while the signature is valid, five minutes on each side of its time. So a captured request cannot be sent again, to another cluster or to another host. Machine clocks must agree within those five minutes. The server compares the host with the `Host` header, or with the names in [`--hosts`](deployment.md#behind-a-proxy) when they are set. Set them when other machines can reach the port of the server directly.
+
+Two windows remain:
+
+- **Old agents.** Agents up to 0.5.1 sign neither the cluster nor the host, and their requests can be sent again for five minutes. The server refuses that signature from 27 January 2027.
+- **Restarts.** The random values are kept in memory. A request captured less than five minutes before the server restarts can be sent once more after it.
+
+Signatures do not encrypt. Over plain HTTP the tokens can be read on the network.
 
 ## Android nodes
 

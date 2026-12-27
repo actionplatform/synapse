@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
-use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, SIGNATURE_HEADER, TIME_HEADER};
+use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, NONCE_HEADER, SIGNATURE_HEADER, TIME_HEADER};
 
 use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits, JSON_BYTES, REGISTER_BYTES};
@@ -33,6 +33,7 @@ const DISCARD_TIMEOUT: Duration = Duration::from_secs(30);
 
 const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token");
 const BAD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this node is not admitted");
+const OLD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this agent is too old for the server: update it");
 
 #[derive(Clone)]
 pub struct Caller {
@@ -299,12 +300,52 @@ fn agent(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     })
 }
 
-fn signed(parts: &Parts, key: &str, body: &[u8]) -> bool {
+fn old_signature_allowed(now: u64) -> Result<(), Denied> {
+    (now < identity::OLD_SIGNATURE_UNTIL).then_some(()).ok_or(OLD_NODE)
+}
+
+/// The names the caller may have signed: the configured ones or, without them, the one it asked for.
+fn hosts(app: &App, parts: &Parts) -> Vec<String> {
+    if app.hosts.is_empty() {
+        return text(&parts.headers, header::HOST.as_str()).map(str::to_ascii_lowercase).into_iter().collect();
+    }
+
+    app.hosts.clone()
+}
+
+fn check_signature(app: &App, parts: &Parts, cluster: &str, key: &str, body: &[u8]) -> Result<(), Denied> {
     let signature = text(&parts.headers, SIGNATURE_HEADER).unwrap_or_default();
     let time = text(&parts.headers, TIME_HEADER).and_then(|value| value.parse().ok()).unwrap_or(0);
     let target = parts.uri.path_and_query().map_or("/", |target| target.as_str());
 
-    identity::verify(key, signature, parts.method.as_str(), target, time, body)
+    let Some(nonce) = text(&parts.headers, NONCE_HEADER) else {
+        old_signature_allowed(identity::now())?;
+
+        let message = identity::old_message(parts.method.as_str(), target, time, body);
+
+        return identity::verify(key, signature, time, &message).then_some(()).ok_or(BAD_NODE);
+    };
+
+    let valid = identity::valid_nonce(nonce)
+        && hosts(app, parts).iter().any(|host| {
+            let message = identity::message(&identity::Request {
+                host,
+                cluster,
+                method: parts.method.as_str(),
+                target,
+                time,
+                nonce,
+                body,
+            });
+
+            identity::verify(key, signature, time, &message)
+        });
+
+    if !valid {
+        return Err(BAD_NODE);
+    }
+
+    app.nonces.accept(key, nonce, time)
 }
 
 fn body_limit(limits: &Limits, parts: &Parts) -> u64 {
@@ -403,10 +444,7 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         .ok_or(too_large)?;
 
     if let Some(key) = &caller.key {
-        if !signed(&parts, key, &body) {
-            return Err(BAD_NODE);
-        }
-
+        check_signature(app, &parts, &caller.cluster, key, &body)?;
         app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty(), address)?;
     }
 
@@ -471,6 +509,12 @@ mod tests {
         assert!(join(ADDRESS_KEYS, 1).is_err());
         assert!(join(0, 1).is_ok());
         assert!(join(ADDRESS_KEYS, 2).is_ok());
+    }
+
+    #[test]
+    fn the_old_signature_has_a_last_day() {
+        assert!(old_signature_allowed(identity::OLD_SIGNATURE_UNTIL - 1).is_ok());
+        assert_eq!(old_signature_allowed(identity::OLD_SIGNATURE_UNTIL), Err(OLD_NODE));
     }
 
     #[test]

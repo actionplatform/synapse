@@ -21,8 +21,26 @@ Any random token of 32 to 256 visible ASCII characters works, except one that st
 | `x-synapse-cluster` | Cluster id: SHA-256, in hex, of `synapse cluster v1`, a newline and the join token |
 | `x-synapse-key` | Public key, 64 lowercase hex characters |
 | `x-synapse-time` | Unix time in seconds |
-| `x-synapse-signature` | Signature of method, path with query, time and SHA-256 of the body, separated by newlines |
+| `x-synapse-nonce` | 16 random bytes as 32 lowercase hex characters, new for each request |
+| `x-synapse-signature` | Signature, in hex, of the message below |
 | `x-synapse-join` | Join token. Only for `POST /v1/agents/register` |
+
+The signed message has eight lines, with no newline at the end:
+
+```text
+synapse request v2
+<host, with the port unless it is the default one of the scheme, as in the Host header>
+<x-synapse-cluster>
+<method>
+<path with query>
+<x-synapse-time>
+<x-synapse-nonce>
+<SHA-256 of the body, in hex>
+```
+
+For `POST /v1/agents/register` the cluster id comes from the join token. The server accepts a time up to 5 minutes from its own, and each nonce of a key once in that period.
+
+Up to version 0.5.1 agents sent no nonce and signed only the method, the path with query, the time and the SHA-256 of the body. The server accepts that signature until 26 January 2027 and then answers `401`.
 
 The join token is `syn_join_` plus the HMAC-SHA256, in hex, of `synapse join v1` with the admin token as the key.
 
@@ -34,7 +52,7 @@ Errors carry a short plain-text reason.
 
 | Status | Meaning |
 |---|---|
-| `401` | Bad token, bad signature, or a node that is not admitted or was revoked |
+| `401` | Bad token, bad or repeated signature, an agent that is too old, or a node that is not admitted or was revoked |
 | `403` | The route is for the other kind of caller |
 | `404` | Not found in this cluster |
 | `413` | The request body is larger than allowed |

@@ -123,6 +123,10 @@ enum Command {
         #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
         database_url: Option<String>,
 
+        /// Names agents reach the server by, separated by commas. Without them the name in each request is trusted
+        #[arg(long, env = "SYNAPSE_HOSTS", value_delimiter = ',')]
+        hosts: Vec<String>,
+
         #[command(flatten)]
         limits: ServerLimits,
     },
@@ -243,6 +247,7 @@ fn main() -> Result<()> {
             bind,
             nodes_file,
             database_url,
+            hosts,
             limits,
         } => {
             let registry = nodes_file.or_else(|| std::env::home_dir().map(|home| home.join(".synapse").join("nodes.json")));
@@ -252,6 +257,7 @@ fn main() -> Result<()> {
                 synapse_server::Options {
                     registry,
                     database: database_url.filter(|url| !url.is_empty()),
+                    hosts: hosts.into_iter().filter(|host| !host.is_empty()).collect(),
                     limits: limits.into(),
                 },
             ))?;
