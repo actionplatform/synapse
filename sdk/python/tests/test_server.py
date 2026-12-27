@@ -174,7 +174,7 @@ class ServerTest(unittest.TestCase):
         first = future.task_id
 
         self.assertIsNotNone(future.exception(timeout=60))
-        self.assertEqual(future.task_id, first)
+        self.assertNotEqual(future.task_id, first)
 
     def test_refuses_at_once_what_no_node_serves(self):
         with self.assertRaises(Unschedulable):
