@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.15.0 — 2026-12-27
+
+### Features
+- follow Docker without a restart, and offer to install or start it (#206) (#210)
+
 ## v0.14.0 — 2026-12-27
 
 ### Features
