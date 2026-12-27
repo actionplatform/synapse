@@ -1,4 +1,20 @@
+export interface Usage {
+  cpu_percent: number;
+  memory_used_mb: number;
+  memory_total_mb: number;
+  disk_free_mb: number | null;
+  disk_total_mb: number | null;
+  slots: number;
+}
+
+export interface Sample {
+  cpu_percent: number;
+  memory_used_mb: number;
+}
+
 export interface Node {
+  usage?: Usage;
+  history?: Sample[];
   agent_id: string;
   name: string;
   os: string;

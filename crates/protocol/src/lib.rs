@@ -16,6 +16,7 @@ pub const LEASE_SECS: u64 = 30;
 pub const GRACE_SECS: u64 = 30;
 pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
+pub const USAGE_SECS: u64 = 5;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
 /// Shells a command may ask for. Without one the agent uses `sh`.
 pub const SHELLS: [&str; 2] = ["sh", "cmd"];
@@ -131,6 +132,33 @@ pub struct NodeInfo {
     pub key: String,
     #[serde(default)]
     pub reputation: Vec<Reputation>,
+    /// Absent when the node sent nothing lately.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    /// Oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<Sample>,
+}
+
+/// What a node measures on its machine.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct Usage {
+    pub cpu_percent: f32,
+    pub memory_used_mb: u64,
+    pub memory_total_mb: u64,
+    #[serde(default)]
+    pub disk_free_mb: Option<u64>,
+    #[serde(default)]
+    pub disk_total_mb: Option<u64>,
+    /// Tasks the node runs at once.
+    #[serde(default)]
+    pub slots: usize,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub struct Sample {
+    pub cpu_percent: f32,
+    pub memory_used_mb: u64,
 }
 
 /// What validation found about the results of a node for one module.
@@ -410,6 +438,14 @@ impl Client {
         self.send(self.http.post(self.url(&format!(
             "/v1/tasks/{task_id}/heartbeat?agent_id={agent_id}&attempt_id={attempt_id}"
         ))))?;
+        Ok(())
+    }
+
+    pub fn report_usage(&self, agent_id: &str, usage: &Usage) -> Result<()> {
+        let url = self.url(&format!("/v1/agents/usage?agent_id={agent_id}"));
+
+        self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(LOG_SECS)))?;
+
         Ok(())
     }
 

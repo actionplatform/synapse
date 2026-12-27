@@ -51,6 +51,7 @@ Errors carry a short plain-text reason.
 | Grace window | 30 s | How much longer a silent node keeps its tasks. [Configurable](deployment.md#limits) |
 | First retry wait | 2 s | Doubles on each failure, up to 60 s. [Configurable](deployment.md#limits) |
 | Heartbeat interval | 10 s | How often an agent renews its lease |
+| Usage interval | 5 s | How often an agent reports the use of its machine |
 | Long-poll wait | 25 s | Default wait for `/tasks/next` (server caps at 50 s) |
 | Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
@@ -85,6 +86,26 @@ Registers an agent and returns its id.
 
 Response: `{ "agent_id": "a-2" }`
 
+### `POST /v1/agents/usage?agent_id={id}`
+
+Reports the current use of the machine of an agent. The server keeps the last 60 reports of a node in memory only.
+
+```json
+{
+  "cpu_percent": 23.5,
+  "memory_used_mb": 6144, "memory_total_mb": 16384,
+  "disk_free_mb": 204800, "disk_total_mb": 512000,
+  "slots": 8
+}
+```
+
+| Status | Meaning |
+|---|---|
+| `200` | Recorded |
+| `403` | The agent id belongs to another node or is unknown |
+
+A server of an earlier version answers `403`. The agent then tries again once a minute and runs tasks as before.
+
 ### `GET /v1/nodes`
 
 Lists registered agents.
@@ -99,6 +120,8 @@ Lists registered agents.
   }
 ]
 ```
+
+`usage` holds the last report of the node and `history` its recent `cpu_percent` and `memory_used_mb`, oldest first. Both are absent for a node that sent no report in the last 20 seconds, such as an agent of an earlier version, the Android agent or the browser worker.
 
 `reputation` lists the modules whose results were [compared](scheduling-and-reliability.md#validating-results): `valid` counts the results confirmed in a row and `invalid` all the wrong ones. It belongs to the key of the node.
 
