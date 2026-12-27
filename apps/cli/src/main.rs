@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::identity::safe_name;
+use synapse_protocol::identity::{create_nonce, safe_name};
 use synapse_protocol::{
     cpu_millis, Client, JobInfo, LimitsSpec, NewTask, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
 };
@@ -666,6 +666,13 @@ fn is_hidden(path: &Path) -> bool {
         .is_some_and(|name| name.to_string_lossy().starts_with('.'))
 }
 
+/// A name that two jobs sent at the same moment do not share.
+fn job_name(kind: &str) -> Result<String> {
+    let time = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
+
+    Ok(format!("{kind}-{time}-{}", &create_nonce()[..8]))
+}
+
 /// Where each result of the finished tasks goes. A name that several tasks return goes to a folder per task.
 fn destinations<'a>(tasks: &'a [TaskInfo], out: &Path) -> Result<Vec<(u64, &'a str, PathBuf)>> {
     let results = || {
@@ -721,10 +728,7 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
         bail!("no online agent that runs commands has the labels {runs_on:?}");
     }
 
-    let job_id = format!(
-        "run-{}",
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis()
-    );
+    let job_id = job_name("run")?;
 
     let task = client.create_task(&NewTask {
         job_id: job_id.clone(),
@@ -795,11 +799,7 @@ fn submit(
     let sent = files.len().div_ceil(batch);
     let started = Instant::now();
     let sha = client.put_module(fs::read(module)?)?.sha;
-    let job_id = format!(
-        "job-{}",
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs()
-    );
-
+    let job_id = job_name("job")?;
     let args: Vec<String> = args.split_whitespace().map(String::from).collect();
 
     for chunk in files.chunks(batch) {
@@ -992,6 +992,11 @@ mod tests {
             [out.join("task-1/report.txt"), out.join("a.png"), out.join("task-2/Report.txt"), out.join("b.png")]
         );
         assert!(destinations(&[task(1, "done", &["../x"])], out).is_err());
+    }
+
+    #[test]
+    fn two_jobs_never_share_a_name() {
+        assert_ne!(job_name("job").unwrap(), job_name("job").unwrap());
     }
 
     #[test]
