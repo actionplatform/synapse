@@ -1,0 +1,264 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "tests-3-15",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python '3.15' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run' > \"$RUNNER_TEMP/step.sh\"\n(\nexport TOX_ENV='py3.15'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "3.15",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "12b7c41e816373d25d2bbdcf1ed57873a77c5ccbf3cce080578f16654c87c446"
+        }
+      ],
+      [
+        "tests-3-15t",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python '3.15t' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run' > \"$RUNNER_TEMP/step.sh\"\n(\nexport TOX_ENV='py3.15t'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "3.15t",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "586cb1d4f381f45eaefe2f0ed9845d0b04b5510f1a21814758f363a76782f6c7"
+        }
+      ],
+      [
+        "tests-Windows-3-15-windows-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python '3.15' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nuv run --locked --no-default-groups --group dev tox run\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\nexport TOX_ENV='py3.15'\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Windows",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_powershell sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "8e5b6eeac458b49cace59d0299d66e79d8dbff59adf0baa93db2c227fcf08365"
+        }
+      ],
+      [
+        "tests-Mac-3-15-macos-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python '3.15' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run' > \"$RUNNER_TEMP/step.sh\"\n(\nexport TOX_ENV='py3.15'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Mac",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "12b7c41e816373d25d2bbdcf1ed57873a77c5ccbf3cce080578f16654c87c446"
+        }
+      ],
+      [
+        "tests-3-14",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python '3.14' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run' > \"$RUNNER_TEMP/step.sh\"\n(\nexport TOX_ENV='py3.14'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "3.14",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "df66b8b284940ef26797378a5356a823811ac67f5f55a35fcf2739c7d3f9ebb3"
+        }
+      ],
+      [
+        "tests-3-13",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python '3.13' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run' > \"$RUNNER_TEMP/step.sh\"\n(\nexport TOX_ENV='py3.13'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "3.13",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "7215a7f1f4ac3a5074d40937910437eb554f827e5cb771861449a90d28de850c"
+        }
+      ],
+      [
+        "tests-3-12",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python '3.12' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run' > \"$RUNNER_TEMP/step.sh\"\n(\nexport TOX_ENV='py3.12'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "3.12",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "ad74943c669067888f1636ae490b72dcbc50d26dde0a5e65071824deb23896af"
+        }
+      ],
+      [
+        "tests-3-11",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python '3.11' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run' > \"$RUNNER_TEMP/step.sh\"\n(\nexport TOX_ENV='py3.11'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "3.11",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "809d6cd47925c4be63e97a162288b366513117600768fe5134f2a6fb04d73722"
+        }
+      ],
+      [
+        "tests-PyPy-pypy-3-11-pypy3-11",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='tests'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python 'pypy-3.11' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run' > \"$RUNNER_TEMP/step.sh\"\n(\nexport TOX_ENV='pypy3.11'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "PyPy",
+          "summary": "4 steps",
+          "groups": [
+            "TESTS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "ea06b436f036f33185a79b8fefe48d278d2cea7a737d924c65886d5b2e50d0c8"
+        }
+      ],
+      [
+        "typing",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'click'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='typing'\nexport GITHUB_REPOSITORY='pallets/click'\nexport GITHUB_REPOSITORY_OWNER='pallets'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"click\",\"full_name\":\"pallets/click\",\"owner\":{\"login\":\"pallets\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'\nsy_rc=0\nsy_checkout 'https://github.com/pallets/click.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' ''\nfi\nif sy_ok; then\nsy_begin 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9'\nsy_rc=0\n{ sy_action 'astral-sh/setup-uv' 'c771a70e6277c0a99b617c7a806ffedaca235ff9' 'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'astral-sh-setup-uv-c771a70e6277c0a99b617c7a806ffedaca235ff9'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97'\nsy_rc=0\nsy_setup_python \"$(cd \"$GITHUB_WORKSPACE\" && case 'pyproject.toml' in *.toml) sed -n 's/^ *requires-python *= *[\"'\"'\"']\\([^\"'\"'\"']*\\).*/\\1/p' 'pyproject.toml' ;; *) cat 'pyproject.toml' ;; esac)\" || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97' ''\nfi\nif sy_ok; then\nsy_begin 'cache mypy'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'cache mypy' ''\nfi\nif sy_ok; then\nsy_begin 'uv run --locked --no-default-groups --group dev tox run -e typing'\nsy_rc=0\nprintf '%s\\n' 'uv run --locked --no-default-groups --group dev tox run -e typing' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'uv run --locked --no-default-groups --group dev tox run -e typing' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "typing",
+          "summary": "5 steps",
+          "groups": [
+            "TYPING"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state sy_uv sy_python sy_setup_python",
+          "sha256": "8c70d1680fa46f7586a1cc55527d5c906a3b27479a895b88337560f1eb786e8c"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "change",
+        "message": "\"permissions\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "\"concurrency\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu-latest\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      },
+      {
+        "level": "change",
+        "message": "Job \"tests\", step \"astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9\": the action has no input \"enable-cache\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"typing\", step \"astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9\": the action has no input \"enable-cache\""
+      },
+      {
+        "level": "change",
+        "message": "Caches are not kept between runs: cache steps do nothing"
+      }
+    ],
+    "parameters": [],
+    "sources": [
+      "Node.js 24, from nodejs.org",
+      "astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9",
+      "uv and Python, from github.com/astral-sh"
+    ],
+    "checkout": true
+  },
+  "problem": null
+}

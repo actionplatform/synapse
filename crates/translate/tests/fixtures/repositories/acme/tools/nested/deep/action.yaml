@@ -1,0 +1,7 @@
+inputs: {value: {required: true}}
+outputs: {seen: {value: "${{ steps.n.outputs.x }}"}}
+runs:
+  using: Composite
+  steps:
+    - {id: n, run: "echo x=${{ inputs.value }} >> $GITHUB_ENV", shell: bash, working-directory: "${{ env.PLACE }}"}
+    - {run: "echo ${{ env.LATE }} ${{ env.NAME }}", shell: python, env: {A: "${{ env.NAME }}"}}

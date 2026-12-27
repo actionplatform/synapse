@@ -1,0 +1,17 @@
+on: push
+jobs:
+  boxed:
+    runs-on: [linux, gpu]
+    container: {image: "node:${{ matrix.v }}", env: {A: 1}, options: x, ports: [1]}
+    strategy: {matrix: {v: [22]}}
+    env: {B: "${{ env.A }}"}
+    steps: [{run: "echo ${{ runner.os }}"}, {uses: acme/tools/docker@v1}, {uses: "docker://alpine"}, {run: sudo x}]
+  both: {runs-on: x, container: a, services: {db: {image: b}}, steps: [{run: x}]}
+  nullbox: {runs-on: x, container: , steps: [{run: x}]}
+  services:
+    runs-on: windows-latest
+    services:
+      db: {image: "postgres:17", env: {P: "${{ secrets.X }}", "a b": 1}, ports: [5432, "80:80/tcp"], volumes: ["/a:/b"], options: "--health-cmd \"pg isready\" --x 'y z'"}
+      "it's": {image: "${{ vars.NONE }}"}
+      cache: {image: redis}
+    steps: [{run: "echo ${{ job.services.db.ports['5432'] }} ${{ job.services.db.id }} ${{ job.services.db.network }}"}]

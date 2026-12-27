@@ -1,0 +1,9 @@
+on: push
+name: Windows
+jobs:
+  a:
+    runs-on: windows-latest
+    steps:
+      - run: |
+          one
+          two

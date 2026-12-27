@@ -1,0 +1,1 @@
+runs: {using: composite, steps: [{run: "echo ${{ github.action_path }}", shell: bash}, {uses: ./.github/actions/image}]}

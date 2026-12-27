@@ -1,0 +1,116 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "test-3-10",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW=\"$(printf '\\360\\237\\247\\252')\"' Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY=''\nexport GITHUB_REPOSITORY_OWNER=''\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"\",\"full_name\":\"\",\"owner\":{\"login\":\"\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nsy_skip \"$(printf '\\360\\237\\223\\245')\"' Checkout code: not supported' ''\nif sy_ok; then\nsy_begin \"$(printf '\\360\\237\\224\\204')\"' Update submodules'\nsy_rc=0\nprintf '%s\\n' 'git submodule foreach git checkout master\ngit submodule foreach git pull\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\360\\237\\224\\204')\"' Update submodules' ''\nfi\nsy_skip \"$(printf '\\360\\237\\223\\246')\"' Setup Poetry: not supported' ''\nif sy_ok; then\nsy_begin \"$(printf '\\360\\237\\247\\252')\"' Run tests with pytest and coverage'\nsy_rc=0\nprintf '%s\\n' 'poetry run pytest tests/ -v --tb=short --cov=dotflow --cov-report=xml --cov-report=term-missing\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\360\\237\\247\\252')\"' Run tests with pytest and coverage' ''\nfi\nif true; then\nsy_begin \"$(printf '\\342\\234\\205')\"' Test Summary'\nsy_rc=0\nprintf '%s\\n' 'echo \"### Tests Completed '\"$(printf '\\342\\234\\205')\"'\" >> $GITHUB_STEP_SUMMARY\necho \"Python Version: 3.10\" >> $GITHUB_STEP_SUMMARY\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\342\\234\\205')\"' Test Summary' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Run Tests (3.10)",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_git",
+          "sha256": "6c06f699a4cfe4e03f3e6f838557a5a31be6b5b5d46e191131149748e8773dd9"
+        }
+      ],
+      [
+        "test-3-11",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW=\"$(printf '\\360\\237\\247\\252')\"' Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY=''\nexport GITHUB_REPOSITORY_OWNER=''\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"\",\"full_name\":\"\",\"owner\":{\"login\":\"\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nsy_skip \"$(printf '\\360\\237\\223\\245')\"' Checkout code: not supported' ''\nif sy_ok; then\nsy_begin \"$(printf '\\360\\237\\224\\204')\"' Update submodules'\nsy_rc=0\nprintf '%s\\n' 'git submodule foreach git checkout master\ngit submodule foreach git pull\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\360\\237\\224\\204')\"' Update submodules' ''\nfi\nsy_skip \"$(printf '\\360\\237\\223\\246')\"' Setup Poetry: not supported' ''\nif sy_ok; then\nsy_begin \"$(printf '\\360\\237\\247\\252')\"' Run tests with pytest and coverage'\nsy_rc=0\nprintf '%s\\n' 'poetry run pytest tests/ -v --tb=short --cov=dotflow --cov-report=xml --cov-report=term-missing\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\360\\237\\247\\252')\"' Run tests with pytest and coverage' ''\nfi\nif true; then\nsy_begin \"$(printf '\\342\\234\\205')\"' Test Summary'\nsy_rc=0\nprintf '%s\\n' 'echo \"### Tests Completed '\"$(printf '\\342\\234\\205')\"'\" >> $GITHUB_STEP_SUMMARY\necho \"Python Version: 3.11\" >> $GITHUB_STEP_SUMMARY\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\342\\234\\205')\"' Test Summary' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Run Tests (3.11)",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_git",
+          "sha256": "421d573ee69a55dd2aad240e3a011b82c03663b9cfdcd59f2b4097b9dad2b6f3"
+        }
+      ],
+      [
+        "test-3-12",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW=\"$(printf '\\360\\237\\247\\252')\"' Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY=''\nexport GITHUB_REPOSITORY_OWNER=''\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"\",\"full_name\":\"\",\"owner\":{\"login\":\"\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nsy_skip \"$(printf '\\360\\237\\223\\245')\"' Checkout code: not supported' ''\nif sy_ok; then\nsy_begin \"$(printf '\\360\\237\\224\\204')\"' Update submodules'\nsy_rc=0\nprintf '%s\\n' 'git submodule foreach git checkout master\ngit submodule foreach git pull\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\360\\237\\224\\204')\"' Update submodules' ''\nfi\nsy_skip \"$(printf '\\360\\237\\223\\246')\"' Setup Poetry: not supported' ''\nif sy_ok; then\nsy_begin \"$(printf '\\360\\237\\247\\252')\"' Run tests with pytest and coverage'\nsy_rc=0\nprintf '%s\\n' 'poetry run pytest tests/ -v --tb=short --cov=dotflow --cov-report=xml --cov-report=term-missing\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\360\\237\\247\\252')\"' Run tests with pytest and coverage' ''\nfi\nif true; then\nsy_begin \"$(printf '\\342\\234\\205')\"' Test Summary'\nsy_rc=0\nprintf '%s\\n' 'echo \"### Tests Completed '\"$(printf '\\342\\234\\205')\"'\" >> $GITHUB_STEP_SUMMARY\necho \"Python Version: 3.12\" >> $GITHUB_STEP_SUMMARY\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\342\\234\\205')\"' Test Summary' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Run Tests (3.12)",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_git",
+          "sha256": "56498739209a9564e3889b145ecbda2fde2663b4560cc94258cf052cb1aea986"
+        }
+      ],
+      [
+        "test-3-13",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW=\"$(printf '\\360\\237\\247\\252')\"' Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY=''\nexport GITHUB_REPOSITORY_OWNER=''\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"\",\"full_name\":\"\",\"owner\":{\"login\":\"\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nsy_skip \"$(printf '\\360\\237\\223\\245')\"' Checkout code: not supported' ''\nif sy_ok; then\nsy_begin \"$(printf '\\360\\237\\224\\204')\"' Update submodules'\nsy_rc=0\nprintf '%s\\n' 'git submodule foreach git checkout master\ngit submodule foreach git pull\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\360\\237\\224\\204')\"' Update submodules' ''\nfi\nsy_skip \"$(printf '\\360\\237\\223\\246')\"' Setup Poetry: not supported' ''\nif sy_ok; then\nsy_begin \"$(printf '\\360\\237\\247\\252')\"' Run tests with pytest and coverage'\nsy_rc=0\nprintf '%s\\n' 'poetry run pytest tests/ -v --tb=short --cov=dotflow --cov-report=xml --cov-report=term-missing\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\360\\237\\247\\252')\"' Run tests with pytest and coverage' ''\nfi\nif true; then\nsy_begin \"$(printf '\\342\\234\\205')\"' Test Summary'\nsy_rc=0\nprintf '%s\\n' 'echo \"### Tests Completed '\"$(printf '\\342\\234\\205')\"'\" >> $GITHUB_STEP_SUMMARY\necho \"Python Version: 3.13\" >> $GITHUB_STEP_SUMMARY\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip \"$(printf '\\342\\234\\205')\"' Test Summary' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "Run Tests (3.13)",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_git",
+          "sha256": "68fa7c0b615086ff783fc8c33e2dd287cfbd53ca3d4981a9d84f947ab8ab84f8"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "gap",
+        "message": "Job \"test\", step \"📥 Checkout code\": fill in the repository to check out the code"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"test\", step \"📦 Setup Poetry\": fill in the repository to read \".github/actions/setup-poetry/action.yml\""
+      },
+      {
+        "level": "change",
+        "message": "When one job of a matrix fails, the others keep running"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu-latest\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      }
+    ],
+    "parameters": [],
+    "sources": [],
+    "checkout": true
+  },
+  "problem": null
+}

@@ -17,3 +17,5 @@
 *.ttf binary
 *.otf binary
 *.eot binary
+
+crates/translate/tests/fixtures/workflows/crlf.yml -text

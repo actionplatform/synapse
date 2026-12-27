@@ -1,0 +1,1522 @@
+{
+  "expressions": [
+    [
+      "github.ref == 'REFS/heads/main'",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "startsWith(matrix.os, 'windows') && 'yes' || 'no'",
+      {
+        "value": "\"yes\""
+      }
+    ],
+    [
+      "matrix.missing || 'ubuntu-latest'",
+      {
+        "value": "\"ubuntu-latest\""
+      }
+    ],
+    [
+      "!contains(github.event.labels.*.name, 'bug')",
+      {
+        "value": "false"
+      }
+    ],
+    [
+      "join(github.event.labels.*.name, ' ')",
+      {
+        "value": "\"bug help\""
+      }
+    ],
+    [
+      "github.event.labels.*.missing[0] == ''",
+      {
+        "value": "false"
+      }
+    ],
+    [
+      "format('{0}-{1} {{}}', env.NAME, matrix.version)",
+      {
+        "value": "\"synapse-3.1 {}\""
+      }
+    ],
+    [
+      "fromJSON('[1, 2]')[1] >= 2",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "join(fromJSON('[\"a\", \"b\"]'), '+')",
+      {
+        "value": "\"a+b\""
+      }
+    ],
+    [
+      "matrix['nested'].tag != 'it''s'",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "(env.EMPTY == '' && 1 < 2) || false",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "env.EMPTY == null",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "'10' == 10",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "unknown.value",
+      {
+        "error": "\"unknown\" is not available here"
+      }
+    ],
+    [
+      "1 +",
+      {
+        "error": "cannot read the expression \"1 +\" at \"+\""
+      }
+    ],
+    [
+      "",
+      {
+        "error": "cannot read the expression \"\""
+      }
+    ],
+    [
+      "matrix.nested == matrix.nested",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "matrix.nested == fromJSON('{}')",
+      {
+        "value": "false"
+      }
+    ],
+    [
+      "matrix.list",
+      {
+        "value": "[1,\"two\",null,[3]]"
+      }
+    ],
+    [
+      "matrix.list.*",
+      {
+        "value": "[1,\"two\",null,[3]]"
+      }
+    ],
+    [
+      "matrix.*",
+      {
+        "value": "[\"windows-latest\",3.1,{\"tag\":\"a\"},\"É\",[1,\"two\",null,[3]]]"
+      }
+    ],
+    [
+      "github.event.*.*.name",
+      {
+        "value": "[\"bug\",\"help\"]"
+      }
+    ],
+    [
+      "github.event.labels[1].name",
+      {
+        "value": "\"help\""
+      }
+    ],
+    [
+      "matrix.list[-1]",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "matrix.list[0.5]",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "matrix.list['1']",
+      {
+        "value": "\"two\""
+      }
+    ],
+    [
+      "matrix.list[true]",
+      {
+        "value": "\"two\""
+      }
+    ],
+    [
+      "matrix.upper == 'é'",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "toJSON(matrix)",
+      {
+        "value": "\"{\\n  \\\"os\\\": \\\"windows-latest\\\",\\n  \\\"version\\\": 3.1,\\n  \\\"nested\\\": {\\n    \\\"tag\\\": \\\"a\\\"\\n  },\\n  \\\"Upper\\\": \\\"É\\\",\\n  \\\"list\\\": [\\n    1,\\n    \\\"two\\\",\\n    null,\\n    [\\n      3\\n    ]\\n  ]\\n}\""
+      }
+    ],
+    [
+      "toJSON(run.x)",
+      {
+        "error": "toJSON needs a value that is known only while the job runs"
+      }
+    ],
+    [
+      "toJSON('a\"\\')",
+      {
+        "value": "\"\\\"a\\\\\\\"\\\\\\\\\\\"\""
+      }
+    ],
+    [
+      "tojson(fromjson('{\"2\":1,\"b\":{},\"1\":[],\"a\":[[],1e30,1.5e-9,0.000001]}'))",
+      {
+        "value": "\"{\\n  \\\"1\\\": [],\\n  \\\"2\\\": 1,\\n  \\\"b\\\": {},\\n  \\\"a\\\": [\\n    [],\\n    1e+30,\\n    1.5e-9,\\n    0.000001\\n  ]\\n}\""
+      }
+    ],
+    [
+      "0x1F",
+      {
+        "value": "31"
+      }
+    ],
+    [
+      "-0x1F",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "1.50",
+      {
+        "value": "1.5"
+      }
+    ],
+    [
+      "-3",
+      {
+        "value": "-3"
+      }
+    ],
+    [
+      "1e3",
+      {
+        "value": "1000"
+      }
+    ],
+    [
+      "1e21",
+      {
+        "value": "1e+21"
+      }
+    ],
+    [
+      "123456789012345678901",
+      {
+        "value": "123456789012345680000"
+      }
+    ],
+    [
+      "1e400",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "fromJSON('{')",
+      {
+        "error": "fromJSON cannot read \"{\""
+      }
+    ],
+    [
+      "fromJSON('01')",
+      {
+        "error": "fromJSON cannot read \"01\""
+      }
+    ],
+    [
+      "fromJSON(' true ')",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "fromJSON('1e2')",
+      {
+        "value": "100"
+      }
+    ],
+    [
+      "fromJSON(run.x)",
+      {
+        "error": "fromJSON needs a value that is known only while the job runs"
+      }
+    ],
+    [
+      "contains('Hello', 'ELL')",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "contains('undefined')",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "contains()",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "contains(matrix.list, 2)",
+      {
+        "value": "false"
+      }
+    ],
+    [
+      "contains(matrix.list, '1')",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "endsWith('abc', 'BC')",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "startsWith(1.5, 1)",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "contains(matrix.nested, 'obj')",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "contains(run.x, 'a')",
+      {
+        "word": "\"$(if sy_match contains \"${x-}\" 'a'; then echo true; else echo false; fi)\"",
+        "test": "sy_match contains \"${x-}\" 'a'"
+      }
+    ],
+    [
+      "contains('a', run.x)",
+      {
+        "word": "\"$(if sy_match contains 'a' \"${x-}\"; then echo true; else echo false; fi)\"",
+        "test": "sy_match contains 'a' \"${x-}\""
+      }
+    ],
+    [
+      "contains(matrix.list, run.x)",
+      {
+        "word": "\"$(if { sy_same '1' \"${x-}\" || sy_same 'two' \"${x-}\" || sy_same '' \"${x-}\" || sy_same 'Array' \"${x-}\"; }; then echo true; else echo false; fi)\"",
+        "test": "{ sy_same '1' \"${x-}\" || sy_same 'two' \"${x-}\" || sy_same '' \"${x-}\" || sy_same 'Array' \"${x-}\"; }"
+      }
+    ],
+    [
+      "contains(matrix.nested, run.x)",
+      {
+        "word": "\"$(if { false; }; then echo true; else echo false; fi)\"",
+        "test": "{ false; }"
+      }
+    ],
+    [
+      "startsWith(fromJSON('[]'), run.x)",
+      {
+        "word": "\"$(if { false; }; then echo true; else echo false; fi)\"",
+        "test": "{ false; }"
+      }
+    ],
+    [
+      "join(matrix.list)",
+      {
+        "value": "\"1,two,,Array\""
+      }
+    ],
+    [
+      "join('x', ',')",
+      {
+        "value": "\"x\""
+      }
+    ],
+    [
+      "join()",
+      {
+        "value": "\"undefined\""
+      }
+    ],
+    [
+      "format()",
+      {
+        "value": "\"undefined\""
+      }
+    ],
+    [
+      "format('{0} {1} {00} {5}', run.x, 'it''s')",
+      {
+        "word": "\"${x-}\"' it'\\''s '\"${x-}\"' '",
+        "test": "[ -n \"${x-}\"' it'\\''s '\"${x-}\"' ' ]"
+      }
+    ],
+    [
+      "format('{{0}}')",
+      {
+        "value": "\"{0}\""
+      }
+    ],
+    [
+      "format(run.x)",
+      {
+        "error": "format needs a value that is known only while the job runs"
+      }
+    ],
+    [
+      "hashFiles('**/x', 'a/**/b', '')",
+      {
+        "word": "\"$(sy_hash '*x' 'a/*b' '')\"",
+        "test": "[ -n \"$(sy_hash '*x' 'a/*b' '')\" ]"
+      }
+    ],
+    [
+      "hashFiles()",
+      {
+        "word": "\"$(sy_hash )\"",
+        "test": "[ -n \"$(sy_hash )\" ]"
+      }
+    ],
+    [
+      "nope(1)",
+      {
+        "error": "the function nope() is not supported"
+      }
+    ],
+    [
+      "nope(",
+      {
+        "error": "cannot read the expression \"nope(\""
+      }
+    ],
+    [
+      "run.x",
+      {
+        "word": "\"${x-}\"",
+        "test": "[ -n \"${x-}\" ]"
+      }
+    ],
+    [
+      "run.x && 'a'",
+      {
+        "word": "\"$(if [ -n \"${x-}\" ]; then printf %s 'a'; else printf %s \"${x-}\"; fi)\"",
+        "test": "{ [ -n \"${x-}\" ] && true; }"
+      }
+    ],
+    [
+      "run.x || 'a'",
+      {
+        "word": "\"$(if [ -n \"${x-}\" ]; then printf %s \"${x-}\"; else printf %s 'a'; fi)\"",
+        "test": "{ [ -n \"${x-}\" ] || true; }"
+      }
+    ],
+    [
+      "'a' && run.x",
+      {
+        "word": "\"${x-}\"",
+        "test": "[ -n \"${x-}\" ]"
+      }
+    ],
+    [
+      "'' && run.x",
+      {
+        "value": "\"\""
+      }
+    ],
+    [
+      "'a' || run.x",
+      {
+        "value": "\"a\""
+      }
+    ],
+    [
+      "run.x && run.y",
+      {
+        "word": "\"$(if [ -n \"${x-}\" ]; then printf %s \"${y-}\"; else printf %s \"${x-}\"; fi)\"",
+        "test": "{ [ -n \"${x-}\" ] && [ -n \"${y-}\" ]; }"
+      }
+    ],
+    [
+      "run.x == 'a'",
+      {
+        "word": "\"$(if sy_same \"${x-}\" 'a'; then echo true; else echo false; fi)\"",
+        "test": "sy_same \"${x-}\" 'a'"
+      }
+    ],
+    [
+      "'a' != run.x",
+      {
+        "word": "\"$(if { ! sy_same 'a' \"${x-}\"; }; then echo true; else echo false; fi)\"",
+        "test": "{ ! sy_same 'a' \"${x-}\"; }"
+      }
+    ],
+    [
+      "run.x == null",
+      {
+        "word": "\"$(if sy_same \"${x-}\" ''; then echo true; else echo false; fi)\"",
+        "test": "sy_same \"${x-}\" ''"
+      }
+    ],
+    [
+      "run.x == 1",
+      {
+        "error": "a comparison with a number of a value that is known only while the job runs"
+      }
+    ],
+    [
+      "run.x < 'a'",
+      {
+        "error": "a comparison with a number of a value that is known only while the job runs"
+      }
+    ],
+    [
+      "run.x == run.y",
+      {
+        "word": "\"$(if sy_same \"${x-}\" \"${y-}\"; then echo true; else echo false; fi)\"",
+        "test": "sy_same \"${x-}\" \"${y-}\""
+      }
+    ],
+    [
+      "!run.x",
+      {
+        "word": "\"$(if { ! [ -n \"${x-}\" ]; }; then echo true; else echo false; fi)\"",
+        "test": "{ ! [ -n \"${x-}\" ]; }"
+      }
+    ],
+    [
+      "!(run.x == 'a')",
+      {
+        "word": "\"$(if { ! sy_same \"${x-}\" 'a'; }; then echo true; else echo false; fi)\"",
+        "test": "{ ! sy_same \"${x-}\" 'a'; }"
+      }
+    ],
+    [
+      "!!run.x",
+      {
+        "word": "\"$(if { ! { ! [ -n \"${x-}\" ]; }; }; then echo true; else echo false; fi)\"",
+        "test": "{ ! { ! [ -n \"${x-}\" ]; }; }"
+      }
+    ],
+    [
+      "(run.x == 'a' && 'b') || 'c'",
+      {
+        "word": "\"$(if { sy_same \"${x-}\" 'a' && true; }; then printf %s \"$(if sy_same \"${x-}\" 'a'; then printf %s 'b'; else printf %s \"$(if sy_same \"${x-}\" 'a'; then echo true; else echo false; fi)\"; fi)\"; else printf %s 'c'; fi)\"",
+        "test": "{ { sy_same \"${x-}\" 'a' && true; } || true; }"
+      }
+    ],
+    [
+      "run.x.y",
+      {
+        "error": "a field of a value that is known only while the job runs"
+      }
+    ],
+    [
+      "matrix[run.x]",
+      {
+        "error": "an index needs a value that is known only while the job runs"
+      }
+    ],
+    [
+      "run",
+      {
+        "error": "a whole context cannot be used as a value"
+      }
+    ],
+    [
+      "run.*",
+      {
+        "error": "a filter needs a value that is known only while the job runs"
+      }
+    ],
+    [
+      "run == 1",
+      {
+        "error": "a whole context cannot be used as a value"
+      }
+    ],
+    [
+      "run && 1",
+      {
+        "error": "a whole context cannot be used as a value"
+      }
+    ],
+    [
+      "1 && run",
+      {
+        "error": "a whole context cannot be used as a value"
+      }
+    ],
+    [
+      "true",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "FALSE",
+      {
+        "value": "false"
+      }
+    ],
+    [
+      "Null",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "null == false",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "null < 1",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "'a' < 'B'",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "'b' >= 'B'",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "'x' < 1",
+      {
+        "value": "false"
+      }
+    ],
+    [
+      "true > false",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "true == 1",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "'' == 0",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "' 12 ' == 12",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "'0x10' == 16",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "'Infinity' > 1",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "matrix.list == 'Array'",
+      {
+        "value": "false"
+      }
+    ],
+    [
+      "matrix.list > 0",
+      {
+        "value": "false"
+      }
+    ],
+    [
+      "a b",
+      {
+        "error": "cannot read the expression \"a b\""
+      }
+    ],
+    [
+      "a.'b'",
+      {
+        "error": "cannot read the expression \"a.'b'\""
+      }
+    ],
+    [
+      "a.",
+      {
+        "error": "cannot read the expression \"a.\""
+      }
+    ],
+    [
+      "a[",
+      {
+        "error": "cannot read the expression \"a[\""
+      }
+    ],
+    [
+      "a[1",
+      {
+        "error": "the expression \"a[1\" lacks \"]\""
+      }
+    ],
+    [
+      "(1",
+      {
+        "error": "the expression \"(1\" lacks \")\""
+      }
+    ],
+    [
+      "1)",
+      {
+        "error": "cannot read the expression \"1)\""
+      }
+    ],
+    [
+      "#",
+      {
+        "error": "cannot read the expression \"#\" at \"#\""
+      }
+    ],
+    [
+      "matrix.os #",
+      {
+        "error": "cannot read the expression \"matrix.os #\" at \"#\""
+      }
+    ],
+    [
+      "&&",
+      {
+        "error": "cannot read the expression \"&&\""
+      }
+    ],
+    [
+      "1 == 2 == false",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "1 < 2 < 3",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "true && false || true",
+      {
+        "value": "true"
+      }
+    ],
+    [
+      "matrix . os",
+      {
+        "value": "\"windows-latest\""
+      }
+    ],
+    [
+      "matrix.os.x.y",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "'é ✅'",
+      {
+        "value": "\"é ✅\""
+      }
+    ],
+    [
+      "  1 ﻿",
+      {
+        "value": "1"
+      }
+    ],
+    [
+      "matrix.nested.TAG",
+      {
+        "value": "\"a\""
+      }
+    ],
+    [
+      "github.event.labels.*",
+      {
+        "value": "[{\"name\":\"bug\"},{\"name\":\"help\"},{\"other\":null}]"
+      }
+    ],
+    [
+      "contains('a', 'a',)",
+      {
+        "value": "true"
+      }
+    ]
+  ],
+  "templates": [
+    [
+      "v${{ matrix.version }} ${{ '}}' }}",
+      {
+        "value": "\"v3.1 }}\""
+      }
+    ],
+    [
+      "plain",
+      {
+        "value": "\"plain\""
+      }
+    ],
+    [
+      "",
+      {
+        "value": "\"\""
+      }
+    ],
+    [
+      "${{ matrix.list }}",
+      {
+        "value": "[1,\"two\",null,[3]]"
+      }
+    ],
+    [
+      " ${{ matrix.list }}",
+      {
+        "value": "\" Array\""
+      }
+    ],
+    [
+      "${{ run.x }}",
+      {
+        "word": "\"${x-}\"",
+        "test": "[ -n \"${x-}\" ]"
+      }
+    ],
+    [
+      "a${{ run.x }}b",
+      {
+        "word": "'a'\"${x-}\"'b'",
+        "test": "[ -n 'a'\"${x-}\"'b' ]"
+      }
+    ],
+    [
+      "it's ${{ run.x }}é${{ run.y }}${{ '' }}",
+      {
+        "word": "'it'\\''s '\"${x-}\"\"$(printf '\\303\\251')\"\"${y-}\"",
+        "test": "[ -n 'it'\\''s '\"${x-}\"\"$(printf '\\303\\251')\"\"${y-}\" ]"
+      }
+    ],
+    [
+      "${{ null }}",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "${{ null }}x",
+      {
+        "value": "\"x\""
+      }
+    ],
+    [
+      "${{ }}",
+      {
+        "error": "cannot read the expression \"\""
+      }
+    ],
+    [
+      "${{ 'a",
+      {
+        "value": "\"${{ 'a\""
+      }
+    ],
+    [
+      "${{ 'a' }} ${{",
+      {
+        "value": "\"a ${{\""
+      }
+    ],
+    [
+      "${{ a }",
+      {
+        "value": "\"${{ a }\""
+      }
+    ],
+    [
+      "${{ matrix.os }}${{ matrix.version }}",
+      {
+        "value": "\"windows-latest3.1\""
+      }
+    ],
+    [
+      "${{ '' }}${{ run.x }}",
+      {
+        "word": "\"${x-}\"",
+        "test": "[ -n \"${x-}\" ]"
+      }
+    ],
+    [
+      "$${{ 1 }}",
+      {
+        "value": "\"$1\""
+      }
+    ],
+    [
+      "${{ run.x == 'a' }}!",
+      {
+        "word": "\"$(if sy_same \"${x-}\" 'a'; then echo true; else echo false; fi)\"'!'",
+        "test": "[ -n \"$(if sy_same \"${x-}\" 'a'; then echo true; else echo false; fi)\"'!' ]"
+      }
+    ]
+  ],
+  "unwraps": [
+    [
+      "${{ a }}",
+      " a "
+    ],
+    [
+      " ${{ a }} ",
+      " a "
+    ],
+    [
+      "a",
+      "a"
+    ],
+    [
+      "${{ a }} || ${{ b }}",
+      " a }} || ${{ b "
+    ],
+    [
+      "${{ '}}' }}",
+      " '}}' "
+    ],
+    [
+      "${{}}",
+      ""
+    ],
+    [
+      "x ${{ a }}",
+      "x ${{ a }}"
+    ]
+  ],
+  "quotes": [
+    [
+      "",
+      "''"
+    ],
+    [
+      "a",
+      "'a'"
+    ],
+    [
+      "it's",
+      "'it'\\''s'"
+    ],
+    [
+      "é",
+      "\"$(printf '\\303\\251')\""
+    ],
+    [
+      "aéb✅c",
+      "'a'\"$(printf '\\303\\251')\"'b'\"$(printf '\\342\\234\\205')\"'c'"
+    ],
+    [
+      "'",
+      "''\\'''"
+    ],
+    [
+      "\n",
+      "'\n'"
+    ],
+    [
+      "a\\b$c`d`",
+      "'a\\b$c`d`'"
+    ],
+    [
+      "",
+      "''\"$(printf '\\302\\200')\""
+    ]
+  ],
+  "words": [
+    [
+      "a b",
+      [
+        "a",
+        "b"
+      ]
+    ],
+    [
+      "",
+      []
+    ],
+    [
+      "--x \"a b\" 'c d'",
+      [
+        "--x",
+        "a b",
+        "c d"
+      ]
+    ],
+    [
+      "a\"b\\\"c\"d",
+      [
+        "ab\"cd"
+      ]
+    ],
+    [
+      "'it''s'",
+      [
+        "its"
+      ]
+    ],
+    [
+      "a\\ b",
+      [
+        "a\\",
+        "b"
+      ]
+    ],
+    [
+      "\"\"",
+      [
+        ""
+      ]
+    ],
+    [
+      "\"open",
+      [
+        "open"
+      ]
+    ],
+    [
+      "x='y z' w",
+      [
+        "x=y z",
+        "w"
+      ]
+    ],
+    [
+      "\"a\\\\b\"",
+      [
+        "a\\b"
+      ]
+    ],
+    [
+      "a b\ttab\nline",
+      [
+        "a",
+        "b",
+        "tab",
+        "line"
+      ]
+    ]
+  ],
+  "matrices": [
+    [
+      "{\"fruit\":[\"apple\",\"pear\"],\"animal\":[\"cat\",\"dog\"],\"exclude\":[{\"fruit\":\"pear\",\"animal\":\"dog\"}],\"include\":[{\"color\":\"green\"},{\"color\":\"pink\",\"animal\":\"cat\"},{\"fruit\":\"banana\"}]}",
+      {
+        "value": "[{\"fruit\":\"apple\",\"animal\":\"cat\",\"color\":\"pink\"},{\"fruit\":\"apple\",\"animal\":\"dog\",\"color\":\"green\"},{\"fruit\":\"pear\",\"animal\":\"cat\",\"color\":\"pink\"},{\"fruit\":\"banana\"}]"
+      }
+    ],
+    [
+      "{\"a\":[1,\"1\",null,\"\"],\"exclude\":[{\"a\":\"1\"}]}",
+      {
+        "value": "[{\"a\":null},{\"a\":\"\"}]"
+      }
+    ],
+    [
+      "{\"a\":[{\"x\":1,\"y\":2},{\"x\":2}],\"exclude\":[{\"a\":{\"x\":1}},{}]}",
+      {
+        "error": "the matrix is empty"
+      }
+    ],
+    [
+      "{\"a\":[{\"x\":1}],\"include\":[{\"1\":0,\"2\":true,\"a\":{\"x\":1}}]}",
+      {
+        "value": "[{\"1\":0,\"2\":true,\"a\":{\"x\":1}}]"
+      }
+    ],
+    [
+      "{\"include\":[{\"a\":1},{\"a\":1}]}",
+      {
+        "value": "[{\"a\":1},{\"a\":1}]"
+      }
+    ],
+    [
+      "{\"include\":[]}",
+      {
+        "error": "the matrix is empty"
+      }
+    ],
+    [
+      "{}",
+      {
+        "error": "the matrix is empty"
+      }
+    ],
+    [
+      "[]",
+      {
+        "error": "the matrix is not a list of values"
+      }
+    ],
+    [
+      "\"x\"",
+      {
+        "error": "the matrix is not a list of values"
+      }
+    ],
+    [
+      "null",
+      {
+        "error": "the matrix is not a list of values"
+      }
+    ],
+    [
+      "{\"a\":\"b\"}",
+      {
+        "error": "the matrix axis \"a\" is not a list"
+      }
+    ],
+    [
+      "{\"a\":[]}",
+      {
+        "error": "the matrix is empty"
+      }
+    ],
+    [
+      "{\"a\":[],\"include\":[{\"a\":1}]}",
+      {
+        "value": "[{\"a\":1}]"
+      }
+    ],
+    [
+      "{\"a\":[1],\"exclude\":\"x\",\"include\":\"y\"}",
+      {
+        "value": "[{\"a\":1}]"
+      }
+    ],
+    [
+      "{\"a\":[1],\"exclude\":[{\"b\":1}]}",
+      {
+        "value": "[{\"a\":1}]"
+      }
+    ],
+    [
+      "{\"9\":[3],\"10\":[2],\"b\":[1]}",
+      {
+        "value": "[{\"9\":3,\"10\":2,\"b\":1}]"
+      }
+    ]
+  ],
+  "yaml": [
+    [
+      "",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "~",
+      {
+        "value": "null"
+      }
+    ],
+    [
+      "a: 010",
+      {
+        "value": "{\"a\":10}"
+      }
+    ],
+    [
+      "a: 0b1",
+      {
+        "value": "{\"a\":\"0b1\"}"
+      }
+    ],
+    [
+      "a: 1_000",
+      {
+        "value": "{\"a\":\"1_000\"}"
+      }
+    ],
+    [
+      "a: .5",
+      {
+        "value": "{\"a\":0.5}"
+      }
+    ],
+    [
+      "a: 5.",
+      {
+        "value": "{\"a\":5}"
+      }
+    ],
+    [
+      "a: 1e3",
+      {
+        "value": "{\"a\":1000}"
+      }
+    ],
+    [
+      "a: 12e03",
+      {
+        "value": "{\"a\":12000}"
+      }
+    ],
+    [
+      "a: +.INF",
+      {
+        "value": "{\"a\":null}"
+      }
+    ],
+    [
+      "a: .NaN",
+      {
+        "value": "{\"a\":null}"
+      }
+    ],
+    [
+      "a: 0xfF",
+      {
+        "value": "{\"a\":255}"
+      }
+    ],
+    [
+      "a: 0o8",
+      {
+        "value": "{\"a\":\"0o8\"}"
+      }
+    ],
+    [
+      "a: Yes",
+      {
+        "value": "{\"a\":\"Yes\"}"
+      }
+    ],
+    [
+      "a: 'true'",
+      {
+        "value": "{\"a\":\"true\"}"
+      }
+    ],
+    [
+      "a: TRUE",
+      {
+        "value": "{\"a\":true}"
+      }
+    ],
+    [
+      "a: tRUE",
+      {
+        "value": "{\"a\":\"tRUE\"}"
+      }
+    ],
+    [
+      "3.10: x",
+      {
+        "value": "{\"3.1\":\"x\"}"
+      }
+    ],
+    [
+      "null: x",
+      {
+        "value": "{\"\":\"x\"}"
+      }
+    ],
+    [
+      "true: x",
+      {
+        "value": "{\"true\":\"x\"}"
+      }
+    ],
+    [
+      "2: b\n1: a\nx: c",
+      {
+        "value": "{\"1\":\"a\",\"2\":\"b\",\"x\":\"c\"}"
+      }
+    ],
+    [
+      "1: a\n'1': b",
+      {
+        "value": "{\"1\":\"b\"}"
+      }
+    ],
+    [
+      "a: 1\na: 2",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "a: &x 1\nb: *x",
+      {
+        "value": "{\"a\":1,\"b\":1}"
+      }
+    ],
+    [
+      "a: !foo 1",
+      {
+        "value": "{\"a\":\"1\"}"
+      }
+    ],
+    [
+      "a: !!int '3'",
+      {
+        "value": "{\"a\":3}"
+      }
+    ],
+    [
+      "a: !!float 3",
+      {
+        "value": "{\"a\":\"3\"}"
+      }
+    ],
+    [
+      "a: !!str 3",
+      {
+        "value": "{\"a\":\"3\"}"
+      }
+    ],
+    [
+      "- a\n-\n- - b",
+      {
+        "value": "[\"a\",null,[\"b\"]]"
+      }
+    ],
+    [
+      "{a, b: , c}",
+      {
+        "value": "{\"a\":null,\"b\":null,\"c\":null}"
+      }
+    ],
+    [
+      "[a, b: c]",
+      {
+        "value": "[\"a\",{\"b\":\"c\"}]"
+      }
+    ],
+    [
+      "a: b: c",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "a:\n- 1\n- 2",
+      {
+        "value": "{\"a\":[1,2]}"
+      }
+    ],
+    [
+      "a: |-\n  x\n\n\n  y\n",
+      {
+        "value": "{\"a\":\"x\\n\\n\\ny\"}"
+      }
+    ],
+    [
+      "a: >\n x\n\n y\n\n\n z\n",
+      {
+        "value": "{\"a\":\"x\\ny\\n\\nz\\n\"}"
+      }
+    ],
+    [
+      "a: \"x\\n\\x41\\u263a\\/\"",
+      {
+        "value": "{\"a\":\"x\\nA☺/\"}"
+      }
+    ],
+    [
+      "﻿a: 1",
+      {
+        "value": "{\"a\":1}"
+      }
+    ],
+    [
+      "a: 1 # c",
+      {
+        "value": "{\"a\":1}"
+      }
+    ],
+    [
+      "a: x#y",
+      {
+        "value": "{\"a\":\"x#y\"}"
+      }
+    ],
+    [
+      "a: 'x\n\n  y'",
+      {
+        "value": "{\"a\":\"x\\ny\"}"
+      }
+    ],
+    [
+      "---\na: 1\n...\n",
+      {
+        "value": "{\"a\":1}"
+      }
+    ],
+    [
+      "%YAML 1.2\n---\na: 1",
+      {
+        "value": "{\"a\":1}"
+      }
+    ],
+    [
+      "a: 1\n---\nb: 2",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "a:\n  b:\n    c: 1\n  d: 2",
+      {
+        "value": "{\"a\":{\"b\":{\"c\":1},\"d\":2}}"
+      }
+    ],
+    [
+      "a: !!int 3.5",
+      {
+        "value": "{\"a\":\"3.5\"}"
+      }
+    ],
+    [
+      "a: !!bool x",
+      {
+        "value": "{\"a\":\"x\"}"
+      }
+    ],
+    [
+      "a: !!null ''",
+      {
+        "value": "{\"a\":null}"
+      }
+    ],
+    [
+      "a: ! 3",
+      {
+        "value": "{\"a\":\"3\"}"
+      }
+    ],
+    [
+      "a: !!float 1e3",
+      {
+        "value": "{\"a\":1000}"
+      }
+    ],
+    [
+      "a: 123456789012345678901234567890",
+      {
+        "value": "{\"a\":1.2345678901234568e+29}"
+      }
+    ],
+    [
+      "a: 1.7976931348623157e309",
+      {
+        "value": "{\"a\":null}"
+      }
+    ],
+    [
+      "a: -0",
+      {
+        "value": "{\"a\":0}"
+      }
+    ],
+    [
+      "a: \"\"",
+      {
+        "value": "{\"a\":\"\"}"
+      }
+    ],
+    [
+      "\"a b\": 'c'",
+      {
+        "value": "{\"a b\":\"c\"}"
+      }
+    ],
+    [
+      "a: *x",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "a: @x",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "a: [1, 2",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "a:\n\t- 1",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "a: 'open",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "- a\nb: 1",
+      {
+        "error": "unreadable"
+      }
+    ],
+    [
+      "a: {<<: {b: 1}}",
+      {
+        "value": "{\"a\":{\"<<\":{\"b\":1}}}"
+      }
+    ]
+  ]
+}

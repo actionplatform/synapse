@@ -1,0 +1,606 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "build-3-10-ubuntu-22-04",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.10'\nsy_rc=0\nsy_setup_python '3.10' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.10' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.10, ubuntu-22.04)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "fec1e351948eddb26021a1a2346547e7fbd8e507c8c0b9adbd1b33b134e16a6a"
+        }
+      ],
+      [
+        "build-3-10-macOS-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.10'\nsy_rc=0\nsy_setup_python '3.10' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.10' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.10, macOS-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "fec1e351948eddb26021a1a2346547e7fbd8e507c8c0b9adbd1b33b134e16a6a"
+        }
+      ],
+      [
+        "build-3-10-windows-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.10'\nsy_rc=0\nsy_setup_python '3.10' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.10' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake ci\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.10, windows-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_powershell sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "5fefbbb1fe1d4620660a8f6155bb3a2cfbc07ff677c8968dfc6e54c3cc3f1ef6"
+        }
+      ],
+      [
+        "build-3-11-ubuntu-22-04",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.11'\nsy_rc=0\nsy_setup_python '3.11' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.11' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.11, ubuntu-22.04)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "e547547dcde758371972b5542329754e7e84ece8c44ab7ff8d4a116bab55debb"
+        }
+      ],
+      [
+        "build-3-11-macOS-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.11'\nsy_rc=0\nsy_setup_python '3.11' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.11' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.11, macOS-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "e547547dcde758371972b5542329754e7e84ece8c44ab7ff8d4a116bab55debb"
+        }
+      ],
+      [
+        "build-3-11-windows-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.11'\nsy_rc=0\nsy_setup_python '3.11' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.11' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake ci\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.11, windows-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_powershell sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "a4180525364b798b16567ed9393523e992f2057d83f66f6790803a9a6f99bb20"
+        }
+      ],
+      [
+        "build-3-12-ubuntu-22-04",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.12'\nsy_rc=0\nsy_setup_python '3.12' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.12' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.12, ubuntu-22.04)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "a4c33cbfc4f1a3eb5aba28c1a24afea72e7e59b8e172230649ec7fdc68189992"
+        }
+      ],
+      [
+        "build-3-12-macOS-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.12'\nsy_rc=0\nsy_setup_python '3.12' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.12' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.12, macOS-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "a4c33cbfc4f1a3eb5aba28c1a24afea72e7e59b8e172230649ec7fdc68189992"
+        }
+      ],
+      [
+        "build-3-12-windows-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.12'\nsy_rc=0\nsy_setup_python '3.12' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.12' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake ci\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.12, windows-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_powershell sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "552844f1298a920a586d94b07e00e722685326815c8c29bffe37a11f2c5d9c03"
+        }
+      ],
+      [
+        "build-3-13-ubuntu-22-04",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.13'\nsy_rc=0\nsy_setup_python '3.13' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.13' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.13, ubuntu-22.04)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "464f7faef332c7a79d446134b9726f98484b0ad199c052f47c5205983e2980ce"
+        }
+      ],
+      [
+        "build-3-13-macOS-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.13'\nsy_rc=0\nsy_setup_python '3.13' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.13' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.13, macOS-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "464f7faef332c7a79d446134b9726f98484b0ad199c052f47c5205983e2980ce"
+        }
+      ],
+      [
+        "build-3-13-windows-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.13'\nsy_rc=0\nsy_setup_python '3.13' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.13' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake ci\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.13, windows-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_powershell sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "58d05c6e6b8d7cbc6751856c0815eb2547284b13592e36a95e256d6a5226badd"
+        }
+      ],
+      [
+        "build-3-14-ubuntu-22-04",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.14'\nsy_rc=0\nsy_setup_python '3.14' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.14' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.14, ubuntu-22.04)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "406396e299ecaff19e0530f589ba7e5668268fca37e020467720897c24477c4a"
+        }
+      ],
+      [
+        "build-3-14-macOS-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.14'\nsy_rc=0\nsy_setup_python '3.14' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.14' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.14, macOS-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "406396e299ecaff19e0530f589ba7e5668268fca37e020467720897c24477c4a"
+        }
+      ],
+      [
+        "build-3-14-windows-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.14'\nsy_rc=0\nsy_setup_python '3.14' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.14' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake ci\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.14, windows-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_powershell sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "27a46b45abfe8d4036223a16e25b0e6e63e6205c5dc05e50a1cc6ede29404a2e"
+        }
+      ],
+      [
+        "build-3-14t-ubuntu-22-04",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.14t'\nsy_rc=0\nsy_setup_python '3.14t' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.14t' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.14t, ubuntu-22.04)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "b6953fce93c51b4d50c24cc1bd16a61be7a93135ff34df354fa6e0e01fc1ac17"
+        }
+      ],
+      [
+        "build-3-14t-macOS-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.14t'\nsy_rc=0\nsy_setup_python '3.14t' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.14t' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.14t, macOS-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "b6953fce93c51b4d50c24cc1bd16a61be7a93135ff34df354fa6e0e01fc1ac17"
+        }
+      ],
+      [
+        "build-3-14t-windows-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.14t'\nsy_rc=0\nsy_setup_python '3.14t' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.14t' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake ci\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.14t, windows-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_powershell sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "fcc91c853132c4d8d5fb3285d2beb32f86f926a5b4caff81988efa83245dd7c8"
+        }
+      ],
+      [
+        "build-3-15-dev-ubuntu-22-04",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.15-dev'\nsy_rc=0\nsy_setup_python '3.15-dev' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.15-dev' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY='1'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.15-dev, ubuntu-22.04)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "1db51164f58020e94b277e77941f5e2d305c9db30046a12480af3b88ad4e306c"
+        }
+      ],
+      [
+        "build-3-15-dev-macOS-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.15-dev'\nsy_rc=0\nsy_setup_python '3.15-dev' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.15-dev' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY='1'\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.15-dev, macOS-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "1db51164f58020e94b277e77941f5e2d305c9db30046a12480af3b88ad4e306c"
+        }
+      ],
+      [
+        "build-3-15-dev-windows-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.15-dev'\nsy_rc=0\nsy_setup_python '3.15-dev' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.15-dev' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY='1'\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nmake ci\n\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (3.15-dev, windows-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_powershell sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "13726eaf3b20a07e7b168574664f42b43ee7c017e4a4440407c1a1f0c439f57b"
+        }
+      ],
+      [
+        "build-pypy-3-11-ubuntu-22-04",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python pypy-3.11'\nsy_rc=0\nsy_setup_python 'pypy-3.11' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python pypy-3.11' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (pypy-3.11, ubuntu-22.04)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "c7e1cb326376998306f5ca9c3491383174cbfc03f351ee58279d4d10cbf2232b"
+        }
+      ],
+      [
+        "build-pypy-3-11-macOS-latest",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='build'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python pypy-3.11'\nsy_rc=0\nsy_setup_python 'pypy-3.11' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python pypy-3.11' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n' > \"$RUNNER_TEMP/step.sh\"\n(\nexport PYO3_USE_ABI3_FORWARD_COMPATIBILITY=''\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 600,
+          "when": "success",
+          "optional": false,
+          "label": "build (pypy-3.11, macOS-latest)",
+          "summary": "4 steps",
+          "groups": [
+            "BUILD"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "c7e1cb326376998306f5ca9c3491383174cbfc03f351ee58279d4d10cbf2232b"
+        }
+      ],
+      [
+        "no_chardet",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='no_chardet'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.10'\nsy_rc=0\nsy_setup_python '3.10' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.10' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\npython -m pip uninstall -y \"charset_normalizer\" \"chardet\"\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "No Character Detection",
+          "summary": "4 steps",
+          "groups": [
+            "NO_CHARDET"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "27e1c1f326435ca3fba802f9775ccd6849988d48f94f3a2399ae09b4b2d05c2d"
+        }
+      ],
+      [
+        "urllib3",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'requests'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Tests'\nexport GITHUB_JOB='urllib3'\nexport GITHUB_REPOSITORY='psf/requests'\nexport GITHUB_REPOSITORY_OWNER='psf'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"requests\",\"full_name\":\"psf/requests\",\"owner\":{\"login\":\"psf\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'\nsy_rc=0\nsy_checkout 'https://github.com/psf/requests.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Python 3.10'\nsy_rc=0\nsy_setup_python '3.10' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Python 3.10' ''\nfi\nif sy_ok; then\nsy_begin 'Install dependencies'\nsy_rc=0\nprintf '%s\\n' 'make\n# trustme 1.2.1 can'\\''t issue the no-SAN cert used by test_https_warnings\n# (python-trio/trustme#733). Remove cryptography pin once fixed.\npython  -m pip install \"urllib3<2\" \"cryptography<51\"\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Install dependencies' ''\nfi\nif sy_ok; then\nsy_begin 'Run tests'\nsy_rc=0\nprintf '%s\\n' 'make ci\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run tests' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "urllib3 1.x",
+          "summary": "4 steps",
+          "groups": [
+            "URLLIB3"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_uv sy_python sy_setup_python",
+          "sha256": "0a4c5220c836d241d5971b0da315adbbbfbd154bd5a8e8df0d29d40ceba3ce2f"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "change",
+        "message": "\"permissions\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu-22.04\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu-latest\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      }
+    ],
+    "parameters": [],
+    "sources": [
+      "uv and Python, from github.com/astral-sh"
+    ],
+    "checkout": true
+  },
+  "problem": null
+}

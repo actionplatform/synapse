@@ -1,0 +1,5 @@
+on: push
+jobs:
+  a: {runs-on: x}
+  b: {runs-on: x}
+  a: {runs-on: y}
