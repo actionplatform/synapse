@@ -81,6 +81,8 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 | `--timeout-secs` | `3600` | The process tree is killed after this time |
 | `--shell` | `sh` | `cmd` sends the command to the command interpreter of a Windows agent |
 | `--retries` | `0` | Attempts after a failed one, or after one lost with its node. At most 10 |
+| `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2` |
+| `--memory-mb` | `0` | Memory to reserve |
 
 The command runs through `sh -c` on every system, in a temporary directory that is deleted afterwards. A failed command is not retried without `--retries`. The command prints the output when the task finishes; while it runs, the output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 

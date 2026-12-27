@@ -21,8 +21,11 @@ A node gets a task only when all of these hold:
 - The node was started with `--allow-shell`, if the task is a command.
 - The node has every label in `runs_on`.
 - The memory limit of the task, added to the limits of the tasks the node is already running, fits in the memory the node declared. That is the total memory of the machine, or less with `--memory-mb`.
+- The CPUs in `cpu_millis`, added to those of the tasks the node is already running, fit in the CPUs of the machine.
 
-The limit is reserved in full while the task runs, even if the task uses less. A command without a memory limit reserves nothing.
+Both are reserved in full while the task runs, even if the task uses less. A command without them reserves nothing. The CPUs are only a reservation: nothing stops a task that uses more.
+
+A node also [reports](protocol-api.md#post-v1agentsusageagent_idid) the memory and CPU its machine is using, with other programs included. When the last report shows less free than the task asks for, and another idle node has enough, the task is left to that node. After 30 seconds without being taken it goes to any node where the reservation fits, so a task never waits forever for a calm machine.
 
 ### Failing at submission
 

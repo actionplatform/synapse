@@ -185,6 +185,7 @@ Optional fields:
 | `wait_for_node` | `false` | Queue the task even if no node can run it yet |
 | `validate` | `false` | [Compare the results](scheduling-and-reliability.md#validating-results) of different nodes. Not for commands |
 | `retries` | none | Attempts after the first one, 0 to 10. Without it a module gets 2 and a command none. A server of an earlier version drops the field |
+| `cpu_millis` | `0` | Thousandths of a CPU [reserved](scheduling-and-reliability.md#placement) on the node |
 
 ### `PUT /v1/tasks/{id}/inputs/{name}`
 
@@ -321,7 +322,7 @@ Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment
 | `optional` | `false` | A failure counts as a success for the workflow and for later stages |
 | `shards` | `1` | Tasks of the stage. Each gets `SYNAPSE_SHARD` and `SYNAPSE_SHARDS` |
 | `runs_on`, `image`, `shell`, `env`, `retries` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
-| `memory_mb`, `timeout_secs` | `0`, `3600` | Limits of each task |
+| `memory_mb`, `cpu_millis`, `timeout_secs` | `0`, `0`, `3600` | Resources and time limit of each task |
 | `label`, `summary` | none | Text for people in place of the name and the command |
 | `groups`, `reports` | `[]`, `false` | Pass results and small outputs of a stage to later ones, in environment variables |
 
