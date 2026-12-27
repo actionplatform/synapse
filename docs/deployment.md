@@ -49,10 +49,10 @@ Find the server's address with `ipconfig` (Windows), `ifconfig` or `ip addr` (ma
 
 ## Hosted server
 
-A public server runs at `https://synapse-server.actionplatform.io`:
+A public server runs at `https://server.synapsecloud.dev`:
 
 ```bash
-synapse agent --server https://synapse-server.actionplatform.io --token "$JOIN" --name laptop
+synapse agent --server https://server.synapsecloud.dev --token "$JOIN" --name laptop
 ```
 
 - Use the `https://` address. Plain HTTP is redirected, and the redirect drops the token.

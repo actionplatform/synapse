@@ -118,7 +118,7 @@ Use the same version for the server and the agents. The container keeps jobs and
 
 <br>
 
-A public server runs at `https://synapse-server.actionplatform.io`. Pass that `https://` address to `--server`. It needs a client newer than release 0.4.0, which speaks plain HTTP only: until the next release, install from the repository as above. See [Hosted server](docs/deployment.md#hosted-server).
+A public server runs at `https://server.synapsecloud.dev`. Pass that `https://` address to `--server`. It needs a client newer than release 0.4.0, which speaks plain HTTP only: until the next release, install from the repository as above. See [Hosted server](docs/deployment.md#hosted-server).
 
 </details>
 
