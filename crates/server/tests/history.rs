@@ -77,12 +77,9 @@ fn jobs_tasks_and_logs_are_read_in_parts() {
 
 #[test]
 fn the_history_keeps_its_order_and_times_after_a_restart() {
-    let Some(database) = database() else {
-        eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
-        return;
-    };
+    let database = database();
 
-    let server = Server::start(Some(database.clone()), Limits::default());
+    let server = Server::start(database.clone(), Limits::default());
     let owner = admin(&server.base);
     let (worker, id) = agent(&server.base, &owner);
 
@@ -95,7 +92,7 @@ fn the_history_keeps_its_order_and_times_after_a_restart() {
 
     server.stop();
 
-    let server = Server::start(Some(database), Limits::default());
+    let server = Server::start(database, Limits::default());
     let (_, after) = get(&server.base, &owner, "/v1/history");
 
     assert_eq!(after["items"], before["items"]);

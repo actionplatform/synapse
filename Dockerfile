@@ -14,6 +14,8 @@ RUN useradd --create-home --uid 10001 synapse \
 
 COPY --from=build /src/target/release/synapse /usr/local/bin/synapse
 
+ENV SYNAPSE_STATE=memory
+
 USER synapse
 EXPOSE 7878
 

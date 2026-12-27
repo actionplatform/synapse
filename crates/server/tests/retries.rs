@@ -129,12 +129,9 @@ fn a_command_runs_again_only_when_it_asks_for_retries() {
 
 #[test]
 fn the_retries_of_a_command_survive_a_restart() {
-    let Some(database) = database() else {
-        eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
-        return;
-    };
+    let database = database();
 
-    let server = Server::start(Some(database.clone()), limits(0));
+    let server = Server::start(database.clone(), limits(0));
     let owner = admin(&server.base);
     let (worker, id) = agent(&server.base, &owner);
     let task = owner.create_task(&command(Some(1))).unwrap().task_id;
@@ -143,7 +140,7 @@ fn the_retries_of_a_command_survive_a_restart() {
     worker.next(&id).unwrap().unwrap();
     server.kill();
 
-    let server = Server::start(Some(database), limits(0));
+    let server = Server::start(database, limits(0));
     let owner = Client::new(&server.base, owner.token()).unwrap();
     let worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
     let id = enroll(&worker, "node");
@@ -159,12 +156,9 @@ fn the_retries_of_a_command_survive_a_restart() {
 
 #[test]
 fn quarantine_and_waits_survive_a_restart() {
-    let Some(database) = database() else {
-        eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
-        return;
-    };
+    let database = database();
 
-    let server = Server::start(Some(database.clone()), limits(0));
+    let server = Server::start(database.clone(), limits(0));
     let owner = admin(&server.base);
     let (worker, id) = agent(&server.base, &owner);
     let (stuck, sha) = submit(&owner, "stuck", b"payload");
@@ -172,7 +166,7 @@ fn quarantine_and_waits_survive_a_restart() {
     exhaust(&worker, &id);
     server.stop();
 
-    let server = Server::start(Some(database.clone()), limits(60));
+    let server = Server::start(database.clone(), limits(60));
     let owner = Client::new(&server.base, owner.token()).unwrap();
     let worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
     let id = enroll(&worker, "node");
@@ -190,7 +184,7 @@ fn quarantine_and_waits_survive_a_restart() {
     report(&worker, &id, &assignment, false).unwrap();
     server.stop();
 
-    let server = Server::start(Some(database), limits(60));
+    let server = Server::start(database, limits(60));
     let owner = Client::new(&server.base, owner.token()).unwrap();
     let info = &owner.job("stuck").unwrap().tasks[0];
 

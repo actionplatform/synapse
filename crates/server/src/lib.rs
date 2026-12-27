@@ -45,6 +45,7 @@ use nonces::Nonces;
 use rate::Rates;
 use store::{file_size, Status, Store, LOG_NAME};
 
+pub use database::Storage;
 pub use limits::{Limits, MIB};
 
 const ONLINE_SECS: u64 = 15;
@@ -80,8 +81,9 @@ impl Shared {
 
 #[derive(Default)]
 pub struct Options {
+    /// The file of node keys when the state is in memory. A new SQLite file starts with its keys.
     pub registry: Option<PathBuf>,
-    pub database: Option<String>,
+    pub storage: Storage,
     /// The names agents reach the server by. Empty to trust the name in each request.
     pub hosts: Vec<String>,
     pub limits: Limits,
@@ -124,27 +126,35 @@ pub async fn serve_until(
     options: Options,
     stop: oneshot::Receiver<()>,
 ) -> std::io::Result<()> {
-    let (journal, registry, store, writer) = match &options.database {
-        Some(url) => {
+    let database = Database::open(&options.storage).await?;
+
+    let (journal, registry, store, writer) = match database {
+        Some(mut database) => {
             let (journal, inbox) = Journal::open();
             let registry = Registry::durable(journal.clone());
             let mut store = Store::new(options.limits.clone(), journal.clone());
 
-            let database = Database::open(url).await?;
             database.load(&registry, &mut store).await?;
-            println!("state is kept in PostgreSQL");
+
+            if let Storage::Sqlite(_) = &options.storage {
+                registry.import(options.registry)?;
+            }
 
             (journal, registry, store, Some(tokio::spawn(database.write_all(inbox))))
         }
         None => {
-            println!("state is kept in memory");
-
             let journal = Journal::default();
             let store = Store::new(options.limits.clone(), journal.clone());
 
             (journal, Registry::load(options.registry)?, store, None)
         }
     };
+
+    match &options.storage {
+        Storage::Memory => println!("state is kept in memory"),
+        Storage::Sqlite(path) => println!("state is kept in {}", path.display()),
+        Storage::Postgres(_) => println!("state is kept in PostgreSQL"),
+    }
 
     let shared: App = Arc::new(Shared {
         registry,
