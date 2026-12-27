@@ -45,6 +45,7 @@ use history::{ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, Task
 use journal::Journal;
 use limits::{Denied, Uploads};
 use nonces::Nonces;
+use placement::ONLINE;
 use rate::Rates;
 use store::{file_size, Status, Store, Task, FORGET_PAUSED, LOG_NAME};
 
@@ -52,7 +53,6 @@ pub use database::Storage;
 pub use limits::{Limits, MIB};
 pub use mail::{Mail, Smtp};
 
-const ONLINE_SECS: u64 = 15;
 const GONE_SECS: u64 = 30;
 const RECENT_JOBS: usize = 10;
 const MAX_NAME: usize = 255;
@@ -349,8 +349,8 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
             let (usage, history) = agent.meter.read(Instant::now());
             let state = match idle {
                 _ if agent.paused => "paused",
-                idle if idle <= ONLINE_SECS && running > 0 => "busy",
-                idle if idle <= ONLINE_SECS => "online",
+                idle if idle <= ONLINE.as_secs() && running > 0 => "busy",
+                idle if idle <= ONLINE.as_secs() => "online",
                 idle if idle <= LEASE_SECS + app.limits.grace.as_secs() => "unknown",
                 _ => "lost",
             };

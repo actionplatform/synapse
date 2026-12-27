@@ -577,19 +577,11 @@ impl Agent {
     }
 
     fn side_client(&self) -> Result<Client> {
-        let client = Client::new(&self.client_base(), &self.client_token())?;
+        let client = Client::new(self.client.base(), self.client.token())?;
 
         Ok(match self.client.identity() {
             Some(identity) => client.with_identity(identity),
             None => client,
         })
-    }
-
-    fn client_base(&self) -> String {
-        self.client.base().to_string()
-    }
-
-    fn client_token(&self) -> String {
-        self.client.token().to_string()
     }
 }
