@@ -7,7 +7,9 @@ use axum::http::StatusCode;
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, Reputation, TaskInfo, LEASE_SECS, MAX_RETRIES};
+use synapse_protocol::{
+    Assignment, JobInfo, NewTask, NodeLacks, RegisterRequest, Reputation, TaskDetail, TaskEvent, TaskInfo, LEASE_SECS, MAX_RETRIES,
+};
 use tokio::sync::Notify;
 
 use crate::history::{self, millis, Jobs, TaskPage, TaskQuery};
@@ -27,6 +29,8 @@ pub const LOG_NAME: &str = "output.log";
 const MAX_DELAY: Duration = Duration::from_secs(60);
 const ITEM_BYTES: u64 = 1024;
 const TEXT_BYTES: u64 = 64;
+const MAX_EVENTS: usize = 32;
+const MAX_DETAIL: usize = 256;
 const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
 pub const KEEP_FINISHED: Duration = Duration::from_secs(600);
@@ -126,6 +130,7 @@ pub struct SavedTask {
     pub outcome: Option<String>,
     pub changed: SystemTime,
     pub started: Option<SystemTime>,
+    pub events: String,
 }
 
 pub struct Task {
@@ -147,6 +152,7 @@ pub struct Task {
     changed: SystemTime,
     started: Option<SystemTime>,
     counted: Option<usize>,
+    events: Vec<TaskEvent>,
 }
 
 impl Task {
@@ -170,7 +176,32 @@ impl Task {
             changed: SystemTime::now(),
             started: None,
             counted: None,
+            events: Vec::new(),
         }
+    }
+
+    /// Adds an event. It belongs to the node of the attempt in progress, if there is one.
+    pub fn log(&mut self, kind: &str, detail: Option<&str>) {
+        let node = self.events.last().filter(|event| event.kind == "started").and_then(|event| event.node.clone());
+
+        self.push_event(kind, node, detail);
+    }
+
+    fn push_event(&mut self, kind: &str, node: Option<String>, detail: Option<&str>) {
+        if self.events.len() >= MAX_EVENTS {
+            self.events.remove(0);
+        }
+
+        self.events.push(TaskEvent {
+            at_ms: millis(SystemTime::now()),
+            kind: kind.into(),
+            node,
+            detail: detail.map(|detail| detail.chars().take(MAX_DETAIL).collect()),
+        });
+    }
+
+    fn events_json(&self) -> String {
+        serde_json::to_string(&self.events).unwrap_or_else(|_| "[]".into())
     }
 
     pub fn finished(&self) -> bool {
@@ -262,7 +293,17 @@ impl Task {
             .map(|(name, bytes)| file_size(name, bytes))
             .sum();
 
-        ITEM_BYTES + self.spec_bytes + files + self.live.len() as u64 + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
+        let events: u64 = self
+            .events
+            .iter()
+            .map(|event| {
+                let texts = event.node.as_ref().map_or(0, String::len) + event.detail.as_ref().map_or(0, String::len);
+
+                TEXT_BYTES + texts as u64
+            })
+            .sum();
+
+        ITEM_BYTES + self.spec_bytes + files + events + self.live.len() as u64 + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
     }
 }
 
@@ -336,6 +377,7 @@ impl Cluster {
             outcome: task.outcome.clone(),
             changed: task.changed,
             started: task.started,
+            events: task.events_json(),
         })
     }
 
@@ -348,6 +390,7 @@ impl Cluster {
             status: task.status.label(),
             max_attempts: task.max_attempts,
             changed: task.changed,
+            events: task.events_json(),
         })
     }
 
@@ -363,6 +406,7 @@ impl Cluster {
 
             task.outcome = Some("cancelled".into());
             task.retry_at = None;
+            task.log("cancelled", None);
             task.set(Status::Failed);
 
             self.count(id);
@@ -451,6 +495,7 @@ impl Cluster {
 
         let loads = self.loads();
         let load = loads.get(agent_id).copied().unwrap_or_default();
+        let name = agent.request.name.clone();
 
         let (id, task) = self.tasks.iter_mut().find(|(_, task)| {
             task.claimable()
@@ -463,6 +508,7 @@ impl Cluster {
         task.attempts += 1;
         task.retry_at = None;
         task.started.get_or_insert_with(SystemTime::now);
+        task.push_event("started", Some(name), None);
 
         let attempt = task.attempts as u64;
 
@@ -497,6 +543,8 @@ impl Cluster {
             return;
         };
 
+        task.log("finished", None);
+
         if !task.spec.validate {
             task.set(Status::Done);
 
@@ -530,10 +578,12 @@ impl Cluster {
         } else if task.votes.len() >= MAX_RESULTS {
             task.outcome = Some("three nodes returned three different results".into());
             task.quarantined = true;
+            task.log("failed", Some("three nodes returned three different results"));
             task.set(Status::Failed);
         } else {
             task.outcome = Some("waiting for another node to confirm the result".into());
             task.max_attempts += 1;
+            task.log("queued", Some("waiting for another node to confirm the result"));
             task.requeue(Duration::ZERO);
         }
     }
@@ -627,6 +677,7 @@ impl Cluster {
         for (id, task) in &mut self.tasks {
             if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
                 task.outcome = Some("node revoked".into());
+                task.log("lost", Some("node revoked"));
 
                 if task.spec.retries.is_some() {
                     task.fail(delay);
@@ -757,6 +808,7 @@ impl Cluster {
         task.quarantined = false;
         task.votes = Vec::new();
         task.max_attempts = task.attempts + budget(&task.spec);
+        task.log("released", None);
         task.requeue(Duration::ZERO);
 
         self.record_task(id);
@@ -782,6 +834,7 @@ impl Cluster {
                     };
 
                     task.outcome = Some(outcome.into());
+                    task.log("lost", Some(outcome));
                     task.fail(limits.retry_delay);
                     changed.push(*id);
                 }
@@ -795,11 +848,13 @@ impl Cluster {
                 {
                     task.outcome = Some("two nodes returned different results and no third node can decide".into());
                     task.quarantined = true;
+                    task.log("failed", Some("two nodes returned different results and no third node can decide"));
                     task.set(Status::Failed);
                     changed.push(*id);
                 }
                 Status::Staging | Status::Pending if idle(task.changed) >= limits.retention => {
                     task.outcome = Some("expired before an agent took it".into());
+                    task.log("failed", Some("expired before an agent took it"));
                     task.set(Status::Failed);
                     changed.push(*id);
                 }
@@ -883,6 +938,52 @@ impl Cluster {
         info.agent = self.node_of(task);
 
         Some(info)
+    }
+
+    pub fn task_detail(&self, id: u64) -> Option<TaskDetail> {
+        let task = self.tasks.get(&id)?;
+        let mut info = task_info(id, task);
+
+        info.agent = self.node_of(task);
+
+        Some(TaskDetail {
+            task: info,
+            events: task.events.clone(),
+            nodes: self.lacking(task),
+        })
+    }
+
+    fn lacking(&self, task: &Task) -> Vec<NodeLacks> {
+        if !matches!(task.status, Status::Pending) {
+            return Vec::new();
+        }
+
+        let loads = self.loads();
+
+        let mut nodes: Vec<NodeLacks> = self
+            .agents
+            .iter()
+            .map(|(id, agent)| {
+                let mut lacks = agent.lacks(&task.spec, loads.get(id).copied().unwrap_or_default());
+
+                if task.voted(&agent.key) {
+                    lacks.push("a different key: it already returned a result of this task".into());
+                }
+
+                if lacks.is_empty() && yields(&self.agents, &loads, id, &task.spec, task.waited()) {
+                    lacks.push("free resources on the machine: another node has more room".into());
+                }
+
+                NodeLacks {
+                    node: agent.request.name.clone(),
+                    lacks,
+                }
+            })
+            .collect();
+
+        nodes.sort_by(|a, b| a.node.cmp(&b.node));
+
+        nodes
     }
 
     pub fn task_page(&self, job: &str, query: &TaskQuery) -> Option<TaskPage> {
@@ -997,6 +1098,7 @@ impl Store {
         task.outcome = saved.outcome;
         task.changed = saved.changed;
         task.started = saved.started;
+        task.events = serde_json::from_str(&saved.events).unwrap_or_default();
 
         let cluster = self.open(id);
 
@@ -1037,6 +1139,7 @@ impl Store {
                     task.outcome = Some("the server restarted while the task was running, attempts exhausted".into());
                 }
 
+                task.log("lost", Some("the server restarted while the task was running"));
                 task.fail(Duration::ZERO);
 
                 interrupted.push(*id);
@@ -1214,6 +1317,7 @@ impl Store {
             .map(|spec| {
                 let mut task = Task::new(spec, bytes);
 
+                task.log("queued", None);
                 task.set(Status::Pending);
 
                 self.insert_task(id, task)

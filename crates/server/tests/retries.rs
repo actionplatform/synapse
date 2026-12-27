@@ -198,3 +198,40 @@ fn quarantine_and_waits_survive_a_restart() {
     assert!(info.retry_in_secs.unwrap() > 20);
     server.stop();
 }
+
+#[test]
+fn a_task_keeps_its_events_and_says_what_a_node_lacks() {
+    let base = start(limits(0));
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+    let (task, _) = submit(&owner, "job", b"payload");
+
+    exhaust(&worker, &id);
+    owner.release(task).unwrap();
+
+    let detail = owner.task(task).unwrap();
+    let kinds: Vec<&str> = detail.events.iter().map(|event| event.kind.as_str()).collect();
+
+    assert_eq!(kinds, ["queued", "started", "failed", "started", "failed", "started", "failed", "released"]);
+    assert_eq!((detail.events[2].node.as_deref(), detail.events[2].detail.as_deref()), (Some("node"), Some("Trapped")));
+    assert!(detail.nodes[0].lacks.is_empty());
+    assert_eq!(status(worker.task(task)), 403);
+
+    let gpu = owner
+        .create_task(&NewTask {
+            command: Some("true".into()),
+            runs_on: vec!["gpu".into()],
+            wait_for_node: true,
+            input_names: Vec::new(),
+            ..spec("labelled", "")
+        })
+        .unwrap()
+        .task_id;
+
+    owner.ready(gpu).unwrap();
+
+    let waiting = owner.task(gpu).unwrap();
+
+    assert_eq!(waiting.nodes[0].node, "node");
+    assert!(waiting.nodes[0].lacks.contains(&"the label gpu".to_string()));
+}

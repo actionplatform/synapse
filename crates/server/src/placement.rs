@@ -66,6 +66,40 @@ impl Agent {
         load.cpu_millis.saturating_add(spec.cpu_millis) <= self.cpu_millis()
     }
 
+    pub fn lacks(&self, spec: &NewTask, load: Load) -> Vec<String> {
+        let mut lacks = Vec::new();
+
+        if self.last_seen.elapsed() > ONLINE {
+            lacks.push("a connection: the node is offline".to_string());
+        }
+
+        if spec.command.is_some() && !self.request.shell {
+            lacks.push("--allow-shell".to_string());
+        }
+
+        for label in spec.runs_on.iter().filter(|label| !self.request.labels.contains(label)) {
+            lacks.push(format!("the label {label}"));
+        }
+
+        if !self.has_memory(spec, load) {
+            let free = self.request.memory_mb.saturating_sub(load.memory_mb);
+
+            lacks.push(format!("memory: {} MB asked, {free} MB not reserved", spec.limits.memory_mb));
+        }
+
+        if !self.has_cpu(spec, load) {
+            let free = self.cpu_millis().saturating_sub(load.cpu_millis);
+
+            lacks.push(format!("CPU: {} asked, {} not reserved", spec.cpu_millis as f64 / 1000.0, free as f64 / 1000.0));
+        }
+
+        if load.tasks >= self.slots() {
+            lacks.push("a free task slot".to_string());
+        }
+
+        lacks
+    }
+
     pub fn holds(&self, spec: &NewTask, load: Load) -> bool {
         self.has_memory(spec, load) && self.has_cpu(spec, load)
     }
@@ -86,10 +120,12 @@ impl Agent {
         spec.limits.memory_mb <= free_mb && spec.cpu_millis as f64 <= idle
     }
 
-    fn has_slot(&self, load: Load) -> bool {
-        let slots = self.meter.last(Instant::now()).map_or(1, |usage| usage.slots.max(1));
+    fn slots(&self) -> usize {
+        self.meter.last(Instant::now()).map_or(1, |usage| usage.slots.max(1))
+    }
 
-        self.last_seen.elapsed() <= ONLINE && load.tasks < slots
+    fn has_slot(&self, load: Load) -> bool {
+        self.last_seen.elapsed() <= ONLINE && load.tasks < self.slots()
     }
 }
 

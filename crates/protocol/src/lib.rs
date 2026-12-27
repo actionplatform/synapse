@@ -220,6 +220,30 @@ pub struct TaskInfo {
     pub validated: bool,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct TaskEvent {
+    pub at_ms: u64,
+    /// `queued`, `started`, `failed`, `lost`, `released`, `cancelled` or `finished`.
+    pub kind: String,
+    pub node: Option<String>,
+    pub detail: Option<String>,
+}
+
+/// What one node is missing to run a pending task. Nothing means it can take it.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct NodeLacks {
+    pub node: String,
+    pub lacks: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct TaskDetail {
+    #[serde(flatten)]
+    pub task: TaskInfo,
+    pub events: Vec<TaskEvent>,
+    pub nodes: Vec<NodeLacks>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct JobInfo {
     pub job_id: String,
@@ -554,6 +578,12 @@ impl Client {
     pub fn cancel_workflow(&self, id: &str) -> Result<()> {
         self.send(self.http.post(self.url(&format!("/v1/workflows/{id}/cancel"))))?;
         Ok(())
+    }
+
+    pub fn task(&self, task_id: u64) -> Result<TaskDetail> {
+        Ok(self
+            .send(self.http.get(self.url(&format!("/v1/tasks/{task_id}"))))?
+            .json()?)
     }
 
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {

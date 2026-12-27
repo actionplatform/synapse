@@ -60,6 +60,7 @@ pub enum Change {
         status: &'static str,
         max_attempts: u32,
         changed: SystemTime,
+        events: String,
     },
     Task {
         cluster: String,
@@ -75,6 +76,7 @@ pub enum Change {
         outcome: Option<String>,
         changed: SystemTime,
         started: Option<SystemTime>,
+        events: String,
     },
     File {
         cluster: String,
