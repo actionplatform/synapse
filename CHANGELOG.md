@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.13.0 — 2026-12-27
+
+### Features
+- send a project folder to a command and get its files back (#179, #180) (#200)
+
+### Refactoring
+- move the Android app to the synapse-mobile repository (#201)
+
+### Docs
+- record that a single job can be cancelled (#195) (#199)
+
 ## v0.12.0 — 2026-12-27
 
 ### Features
