@@ -1,0 +1,19 @@
+# Changelog
+
+## v0.11.0 — 2026-12-27
+
+### Breaking Changes
+- rename the application identifiers to dev.synapsecloud.synapse (#155)
+- **server:** give each cluster an owner with an email and a password (#134) (#139)
+- **agent:** always run shell commands (#119)
+
+### Features
+- keep the state of a local server in SQLite by default (#118) (#120)
+- add a desktop app that runs a server or joins a cluster (#111) (#114)
+
+### Bug Fixes
+- resolve the code quality findings in the Rust code (#147) (#148)
+- **desktop:** ship busybox with the windows installer (#130) (#131)
+
+### Chores
+- point the repository back at actionplatform (#125) (#126)
