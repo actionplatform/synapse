@@ -4,8 +4,8 @@
 
 Do not open a public issue with the details of a vulnerability.
 
-1. Open the [Security tab](https://github.com/actionplatform/synapse/security/advisories/new) of the repository and choose **Report a vulnerability**. Only the maintainers can read the report.
-2. If the form is not available, open an [issue](https://github.com/actionplatform/synapse/issues/new) that only asks for a private channel, with no details.
+1. Open the [Security tab](https://github.com/dotflow-io/synapse/security/advisories/new) of the repository and choose **Report a vulnerability**. Only the maintainers can read the report.
+2. If the form is not available, open an [issue](https://github.com/dotflow-io/synapse/issues/new) that only asks for a private channel, with no details.
 
 Include the version or commit, the part affected (server, agent, browser worker, dashboard or SDK), the steps to reproduce it and what an attacker gains.
 

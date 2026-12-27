@@ -1,7 +1,7 @@
 import { REPO } from "@/lib/docs";
 
 export const RELEASES = `${REPO}/releases`;
-export const LATEST_RELEASE = "https://api.github.com/repos/actionplatform/synapse/releases/latest";
+export const LATEST_RELEASE = "https://api.github.com/repos/dotflow-io/synapse/releases/latest";
 
 export type Release = { tag: string; publishedAt: string; assets: string[] };
 
