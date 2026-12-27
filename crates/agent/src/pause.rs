@@ -28,7 +28,7 @@ impl Agent {
             if pause.is_some() && SystemTime::now() >= due {
                 let seen = self.registration();
 
-                match self.client.report_pause(&self.agent_id(), true) {
+                match self.server.http().report_pause(&self.agent_id(), true) {
                     Ok(()) => {
                         reported = true;
                         due = SystemTime::now() + REPEAT;
@@ -50,7 +50,7 @@ impl Agent {
         }
 
         if reported {
-            let _ = self.client.report_pause(&self.agent_id(), false);
+            let _ = self.server.http().report_pause(&self.agent_id(), false);
         }
     }
 }

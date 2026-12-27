@@ -113,6 +113,11 @@ pub struct Task {
 }
 
 impl Task {
+    /// Whether this attempt of this agent is the one that counts now.
+    pub fn leased(&self, agent_id: &str, attempt_id: u64) -> bool {
+        matches!(&self.status, Status::Leased { agent, attempt, .. } if agent == agent_id && *attempt == attempt_id)
+    }
+
     pub(super) fn new(spec: NewTask, sent: u64) -> Self {
         Self {
             spec_bytes: spec_size(&spec, sent),

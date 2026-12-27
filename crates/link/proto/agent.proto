@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+package synapse.v1;
+
+// Work, logs and files between an agent and the server. Everything else goes over the HTTP API.
+service Agent {
+  // Gives tasks to an agent and keeps their leases. The first frame is a WorkRequest with a Hello.
+  rpc Work(stream Frame) returns (stream WorkReply);
+
+  // Adds to the logs of running tasks. Each frame is a LogPart and gets one Answer.
+  rpc Log(stream Frame) returns (stream Answer);
+
+  // Reads a module, an input or files of a project. The frame is a ReadRequest.
+  rpc Read(Frame) returns (stream Part);
+
+  // Writes one output. The first frame is an Output and each of the others is a Part.
+  rpc Write(stream Frame) returns (Answer);
+}
+
+// One signed message of an agent.
+message Frame {
+  bytes payload = 1;
+  string signature = 2;
+}
+
+message Attempt {
+  uint64 task_id = 1;
+  uint64 attempt_id = 2;
+}
+
+// The status codes and reasons of the HTTP API.
+message Answer {
+  uint32 status = 1;
+  string reason = 2;
+}
+
+message Hello {
+  string agent_id = 1;
+  repeated Attempt running = 2;
+}
+
+// Asks for one task. The number comes back in its Offer.
+message Take {
+  uint64 number = 1;
+  uint64 wait_secs = 2;
+}
+
+message WorkRequest {
+  oneof kind {
+    Hello hello = 1;
+    Take take = 2;
+    // Keeps the lease of an attempt.
+    Attempt beat = 3;
+  }
+}
+
+message Ready {}
+
+message Offer {
+  uint64 number = 1;
+  Answer answer = 2;
+  // The assignment of the HTTP API, as JSON. Empty when no task came in time.
+  bytes assignment = 3;
+}
+
+// Answers a beat. The server also sends it on its own when it takes an attempt back.
+message Lease {
+  Attempt attempt = 1;
+  Answer answer = 2;
+}
+
+message WorkReply {
+  oneof kind {
+    Ready ready = 1;
+    Offer offer = 2;
+    Lease lease = 3;
+  }
+}
+
+message LogPart {
+  string agent_id = 1;
+  Attempt attempt = 2;
+  uint64 offset = 3;
+  bytes data = 4;
+}
+
+message Input {
+  uint64 task_id = 1;
+  string name = 2;
+}
+
+message Files {
+  string project = 1;
+  repeated string shas = 2;
+}
+
+message ReadRequest {
+  oneof kind {
+    string module = 1;
+    Input input = 2;
+    // The answer has the same format as `POST /v1/projects/{digest}/files`.
+    Files files = 3;
+  }
+}
+
+message Output {
+  string agent_id = 1;
+  Attempt attempt = 2;
+  string name = 3;
+  uint64 size = 4;
+}
+
+message Part {
+  bytes data = 1;
+}

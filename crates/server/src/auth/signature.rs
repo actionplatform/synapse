@@ -16,7 +16,9 @@ pub(super) fn old_signature_allowed(now: u64) -> Result<(), Denied> {
 /// The names the caller may have signed: the configured ones or, without them, the one it asked for.
 fn hosts(app: &App, parts: &Parts) -> Vec<String> {
     if app.hosts.is_empty() {
-        return text(&parts.headers, header::HOST.as_str()).map(str::to_ascii_lowercase).into_iter().collect();
+        let host = text(&parts.headers, header::HOST.as_str()).or(parts.uri.authority().map(|name| name.as_str()));
+
+        return host.map(str::to_ascii_lowercase).into_iter().collect();
     }
 
     app.hosts.clone()

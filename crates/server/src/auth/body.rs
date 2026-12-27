@@ -38,7 +38,7 @@ pub(super) async fn discard(mut body: Body, mut left: u64) {
 }
 
 /// A body must keep arriving: a slow client gives its room back long before the longest upload ends.
-pub(super) fn read_timeout(size: u64) -> Duration {
+pub fn read_timeout(size: u64) -> Duration {
     (READ_START + Duration::from_secs(size / READ_BYTES_PER_SEC)).min(READ_TIMEOUT)
 }
 

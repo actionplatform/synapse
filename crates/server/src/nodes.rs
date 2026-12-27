@@ -6,7 +6,7 @@ use axum::Json;
 use serde::Deserialize;
 use synapse_protocol::identity::valid_device;
 use synapse_protocol::{
-    incompatible, ClusterInfo, NodeInfo, NodeLabels, NodeLimits, RegisterRequest, RegisterResponse, LEASE_SECS,
+    incompatible, ClusterInfo, NodeInfo, NodeLabels, NodeLimits, RegisterRequest, RegisterResponse, GRPC_FEATURE, LEASE_SECS,
 };
 
 use crate::auth::Caller;
@@ -78,6 +78,7 @@ pub async fn register(
     Ok(Json(RegisterResponse {
         agent_id,
         limits: rules.limits,
+        features: vec![GRPC_FEATURE.into()],
     }))
 }
 
