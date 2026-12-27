@@ -2,7 +2,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post, put};
 use axum::{middleware, Json, Router};
 
-use crate::{account, auth, controller, jobs, journal, leases, logs, nodes, tasks, usage, worker, App};
+use crate::{account, auth, controller, files, jobs, journal, leases, logs, nodes, tasks, usage, worker, App};
 
 pub fn router(shared: App) -> Router {
     let open = Router::new()
@@ -29,6 +29,10 @@ pub fn router(shared: App) -> Router {
         .route("/v1/nodes/{key}/limits", put(nodes::limit))
         .route("/v1/modules", put(tasks::put_module))
         .route("/v1/modules/{sha}", get(tasks::get_module))
+        .route("/v1/files", put(files::put_files))
+        .route("/v1/files/missing", post(files::missing))
+        .route("/v1/projects", put(files::put_project))
+        .route("/v1/projects/{sha}/files", post(files::read_files))
         .route("/v1/tasks", post(tasks::create_task))
         .route("/v1/tasks/next", get(leases::next_task))
         .route("/v1/tasks/{id}", get(tasks::task_detail))

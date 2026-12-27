@@ -1,3 +1,4 @@
+mod artifacts;
 mod battery;
 mod control;
 mod device;
@@ -6,6 +7,7 @@ mod follow;
 mod heartbeat;
 mod modules;
 mod pause;
+mod project;
 mod shell;
 mod throttle;
 mod usage;
@@ -21,6 +23,7 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, bail, Result};
 use synapse_protocol::cluster;
 use synapse_protocol::identity::{self, safe_name, Identity};
+use synapse_protocol::project::{Project, FILES_FEATURE, PATCH_NAME};
 use synapse_protocol::{
     Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS, PROTOCOL_VERSION,
 };
@@ -29,6 +32,7 @@ use sysinfo::System;
 
 use heartbeat::Heartbeat;
 use modules::Modules;
+use project::Projects;
 
 pub use control::{Control, Status};
 
@@ -56,6 +60,7 @@ struct Agent {
     registrations: Mutex<u64>,
     runtime: Runtime,
     modules: Modules<Module>,
+    projects: Projects,
     work_dir: PathBuf,
     control: Arc<Control>,
 }
@@ -149,6 +154,7 @@ pub fn run(config: Config) -> Result<()> {
         labels: labels(&config),
         taints: config.taints.clone(),
         on_battery: None,
+        features: vec![FILES_FEATURE.into()],
         device: config.control.device().or_else(device::machine).map(|machine| identity::device(&cluster::id(&token), &machine)),
     };
 
@@ -174,6 +180,7 @@ pub fn run(config: Config) -> Result<()> {
         registrations: Mutex::new(0),
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
         modules: Modules::default(),
+        projects: Projects::new(work_dir.join("files")),
         work_dir,
         control: config.control.clone(),
     });
@@ -402,9 +409,14 @@ impl Agent {
         );
 
         let running = self.control.command();
-        let result = fs::create_dir_all(&work)
-            .map_err(Into::into)
-            .and_then(|()| shell::run(&script, &work, &log, timeout, &lost, &self.control.signal));
+        let project = fs::create_dir_all(&work).map_err(Into::into).and_then(|()| match &assignment.project {
+            Some(sha) => self.projects.prepare(&self.client, sha, &work, &lost).map(Some),
+            None => Ok(None),
+        });
+        let result = match &project {
+            Ok(_) => shell::run(&script, &work, &log, timeout, &lost, &self.control.signal),
+            Err(error) => Err(anyhow!("{error:#}")),
+        };
 
         drop(running);
 
@@ -440,6 +452,13 @@ impl Agent {
             }
         }
 
+        if let Ok(project) = &project {
+            if let Err(error) = self.return_files(assignment, &agent_id, project.as_ref(), &work) {
+                completed = false;
+                outcome = format!("{outcome}; not every file came back: {error:#}");
+            }
+        }
+
         drop(beat);
 
         println!("task {task_id}: {outcome} in {elapsed_ms} ms");
@@ -456,6 +475,39 @@ impl Agent {
         insist(|| self.client.complete(task_id, &completion))?;
 
         Ok(completed)
+    }
+
+    /// Sends the files that the task asked for. One that fails does not keep the others back.
+    fn return_files(&self, assignment: &Assignment, agent_id: &str, project: Option<&Project>, work: &Path) -> Result<()> {
+        let attempt = attempt(assignment, agent_id);
+        let patterns = artifacts::patterns(&assignment.artifacts)?;
+        let send = |name: &str, bytes: Vec<u8>| {
+            insist(|| self.client.put_output(assignment.task_id, Some(&attempt), name, bytes.clone()))
+        };
+        let mut result = Ok(());
+
+        for (name, path) in artifacts::matching(work, &patterns)? {
+            if [shell::LOG_NAME, PATCH_NAME].contains(&name.as_str()) {
+                continue;
+            }
+
+            let sent = artifacts::read(&path).and_then(|bytes| send(&name, bytes));
+
+            if let Err(error) = sent {
+                result = Err(error.context(name));
+            }
+        }
+
+        if let Some(project) = project.filter(|_| assignment.patch) {
+            let sha = assignment.project.as_deref().unwrap_or_default();
+            let patch = artifacts::patch(work, project, &patterns, |file| self.projects.read(&self.client, sha, file))?;
+
+            if let Some(patch) = patch {
+                send(PATCH_NAME, patch.into_bytes())?;
+            }
+        }
+
+        result
     }
 
     fn run_task(&self, assignment: &Assignment, input: &Path, output: &Path) -> Result<bool> {

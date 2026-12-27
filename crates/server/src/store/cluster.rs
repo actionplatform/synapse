@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Bytes;
@@ -20,6 +20,7 @@ use crate::{NO_AGENT, REPLACED};
 pub(super) struct Module {
     pub(super) bytes: Bytes,
     pub(super) used: SystemTime,
+    pub(super) files: OnceLock<Option<HashSet<String>>>,
 }
 
 #[derive(Default)]
@@ -183,9 +184,14 @@ impl Cluster {
 
     pub fn module(&self, sha: &str, key: Option<&str>) -> Option<Bytes> {
         let allowed = key.is_none_or(|key| {
-            self.tasks
-                .values()
-                .any(|task| task.spec.command.is_none() && task.spec.module_sha == sha && self.leased_to(task, key))
+            self.tasks.values().any(|task| {
+                let named = match &task.spec.command {
+                    Some(_) => task.spec.project.as_deref() == Some(sha),
+                    None => task.spec.module_sha == sha,
+                };
+
+                named && self.leased_to(task, key)
+            })
         });
 
         self.modules.get(sha).filter(|_| allowed).map(|module| module.bytes.clone())
@@ -255,6 +261,9 @@ impl Cluster {
             image: spec.image,
             shell: spec.shell,
             env: spec.env,
+            project: spec.project,
+            artifacts: spec.artifacts,
+            patch: spec.patch,
         })
     }
 

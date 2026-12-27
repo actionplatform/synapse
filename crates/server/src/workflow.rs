@@ -136,7 +136,9 @@ impl Workflow {
         let texts: usize = spec
             .stages
             .iter()
-            .map(|stage| 8 + stage.needs.len() + stage.runs_on.len() + stage.groups.len() + 2 * stage.env.len())
+            .map(|stage| {
+                8 + stage.needs.len() + stage.runs_on.len() + stage.artifacts.len() + stage.groups.len() + 2 * stage.env.len()
+            })
             .sum();
 
         Self {
@@ -443,6 +445,9 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         cpu_millis: stage.cpu_millis,
         avoid: stage.avoid.clone(),
         tolerates: stage.tolerates.clone(),
+        project: stage.project.clone(),
+        artifacts: stage.artifacts.clone(),
+        patch: stage.patch,
     }
 }
 
@@ -473,6 +478,10 @@ fn check_stage(stage: &NewStage) -> Result<(), String> {
 
     if texts.into_iter().flatten().any(|text| text.len() > MAX_TEXT) {
         return Err(format!("stage {name}: the label or the summary is too long"));
+    }
+
+    if let Err(error) = task(stage, "").check_files() {
+        return Err(format!("stage {name}: {error}"));
     }
 
     if !stage.groups.iter().all(|group| word(group)) {

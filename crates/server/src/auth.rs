@@ -60,6 +60,7 @@ fn agent_only(method: &Method, path: &str) -> bool {
 
 fn agent_route(method: &Method, path: &str) -> bool {
     agent_only(method, path)
+        || (method == Method::POST && matches!(segments(path).as_slice(), ["v1", "projects", _, "files"]))
         || (method == Method::GET && matches!(segments(path).as_slice(), ["v1", "modules", _] | ["v1", "tasks", _, "inputs", _]))
 }
 

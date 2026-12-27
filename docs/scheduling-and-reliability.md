@@ -50,7 +50,7 @@ The agent learns a change with its next report, within 5 seconds, or 15 seconds 
 
 Time spent waiting counts for the time limit of a task, so a strict limit may need longer time limits. The agent itself, the transfer of files and the compilation of modules are not capped.
 
-An agent older than 0.13.0 and the browser worker do not cap running tasks. The server still limits their new tasks.
+An agent older than 0.14.0 and the browser worker do not cap running tasks. The server still limits their new tasks.
 
 The hours are kept in UTC. The **Nodes** page shows them in the time zone of the browser, so they move by one hour when daylight saving time starts or ends.
 

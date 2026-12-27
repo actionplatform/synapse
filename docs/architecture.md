@@ -50,8 +50,6 @@ The repositories depend on each other in three places:
 - The mobile app builds the agent and the runtime of `synapse` at the release tag in its `Cargo.toml`.
 - The website reads `docs/` of `synapse` when its image is built, so a change here reaches the site with the next deploy of the site.
 
-A copy of the Android app is still in `apps/android` and `crates/android` of `synapse`. Its removal is [planned](https://github.com/synapseclouddev/synapse/issues/171).
-
 ## The hosted service
 
 ```mermaid
@@ -128,6 +126,7 @@ The server loads the state back when it restarts, unless it was told to [keep it
 - Detects OS, architecture, CPU count and total memory, and registers with the server.
 - Starts `--concurrency` worker threads. Each thread long-polls for a task, runs it, and loops.
 - Caches compiled modules by SHA-256, so a module is downloaded and compiled once per agent.
+- Keeps the files of [projects](protocol-api.md#files-and-projects) by SHA-256, up to 2 GiB, so the next task downloads only what changed. It checks each file before it uses it.
 - Runs a heartbeat thread for each running task.
 - Sends the new output of a shell or Docker task every second.
 - Reports the processor, memory, disk and battery use of its machine.

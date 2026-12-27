@@ -43,6 +43,7 @@ impl Load {
 #[derive(Clone, Copy, PartialEq)]
 enum Refusal<'a> {
     Shell,
+    Feature,
     Label(&'a str),
     Avoided(&'a str),
     Taint(&'a str),
@@ -52,6 +53,7 @@ impl fmt::Display for Refusal<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Shell => write!(f, "support for shell commands"),
+            Self::Feature => write!(f, "a newer agent, because this one cannot pass files to a command"),
             Self::Label(label) => write!(f, "the label {label}"),
             Self::Avoided(label) => write!(f, "a task that does not avoid {label}"),
             Self::Taint(taint) => write!(f, "a task that tolerates {taint}"),
@@ -63,6 +65,7 @@ impl Refusal<'_> {
     fn reason(self) -> String {
         match self {
             Self::Shell => "shell commands are refused".into(),
+            Self::Feature => "the agent is too old to pass files to a command: update it".into(),
             Self::Label(label) => format!("the label {label} is missing"),
             Self::Avoided(label) => format!("the task avoids the label {label}"),
             Self::Taint(taint) => format!("the task does not tolerate the taint {taint}"),
@@ -137,12 +140,15 @@ impl Agent {
 
     fn refusals<'a>(&'a self, spec: &'a NewTask) -> impl Iterator<Item = Refusal<'a>> {
         let shell = (spec.command.is_some() && !self.request.shell).then_some(Refusal::Shell);
+        let known = |feature: &&str| self.request.features.iter().any(|known| known == feature);
+        let feature = (!spec.features().iter().all(known)).then_some(Refusal::Feature);
         let labels = spec.runs_on.iter().filter(|label| !self.has(label));
         let avoided = spec.avoid.iter().filter(|label| self.has(label));
         let taints = self.request.taints.iter().filter(|taint| *taint != ON_BATTERY && !spec.tolerates.contains(taint));
 
         shell
             .into_iter()
+            .chain(feature)
             .chain(labels.map(|label| Refusal::Label(label)))
             .chain(avoided.map(|label| Refusal::Avoided(label)))
             .chain(taints.map(|taint| Refusal::Taint(taint)))

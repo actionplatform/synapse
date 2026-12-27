@@ -150,33 +150,39 @@ impl Cluster {
         true
     }
 
+    /// Drops the unused modules and files that were last used together, longest ago.
     pub(super) fn drop_unused_module(&mut self, age: Duration) -> bool {
         let used: HashSet<&str> = self
             .tasks
             .values()
             .filter(|task| !task.finished() || task.quarantined)
             .map(|task| task.spec.module_sha.as_str())
+            .chain(self.needed_files())
             .collect();
 
-        let oldest = self
+        let unused: Vec<(&String, SystemTime)> = self
             .modules
             .iter()
             .filter(|(sha, module)| !used.contains(sha.as_str()) && idle(module.used) >= age)
-            .min_by_key(|(_, module)| module.used)
-            .map(|(sha, _)| sha.clone());
+            .map(|(sha, module)| (sha, module.used))
+            .collect();
 
-        let Some(sha) = oldest else {
+        let Some(oldest) = unused.iter().map(|(_, used)| *used).min() else {
             return false;
         };
 
-        self.modules.remove(&sha);
-        self.trust.retain(|(_, module), _| *module != sha);
+        let gone: HashSet<String> = unused.into_iter().filter(|(_, used)| *used == oldest).map(|(sha, _)| sha.clone()).collect();
+
+        self.modules.retain(|sha, _| !gone.contains(sha));
+        self.trust.retain(|(_, module), _| !gone.contains(module));
         self.recount();
 
-        self.journal.record(|| Change::DropModule {
-            cluster: self.id.clone(),
-            sha,
-        });
+        for sha in gone {
+            self.journal.record(|| Change::DropModule {
+                cluster: self.id.clone(),
+                sha,
+            });
+        }
 
         true
     }

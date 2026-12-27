@@ -34,7 +34,7 @@ impl Store {
     }
 
     pub fn restore_module(&mut self, id: &str, sha: String, bytes: Bytes, used: SystemTime) {
-        self.open(id).modules.insert(sha, Module { bytes, used });
+        self.open(id).modules.insert(sha, Module::new(bytes, used));
     }
 
     pub fn restore_task(&mut self, id: &str, task_id: u64, saved: SavedTask) {

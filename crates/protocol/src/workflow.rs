@@ -70,6 +70,15 @@ pub struct NewStage {
     pub retries: Option<u32>,
     #[serde(default)]
     pub wait_for_node: bool,
+    /// The digest of the project the command starts in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// Patterns of the files the command leaves for the client, such as `dist/*.whl`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<String>,
+    /// Returns the changes the command made to the project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patch: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]

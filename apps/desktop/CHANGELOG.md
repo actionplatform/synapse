@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.12.0 — 2026-12-27
+
+### Bug Fixes
+- move the tasks of a lost or revoked node and stop a revoked machine (#170) (#176)
+
+### CI
+- check formatting and lints on pull requests (#165) (#168)
+
 ## v0.11.1 — 2026-12-27
 
 ### Features

@@ -1,6 +1,7 @@
 pub mod cluster;
 pub mod identity;
 mod node_limits;
+pub mod project;
 pub mod workflow;
 
 use std::thread;
@@ -14,6 +15,7 @@ use sha2::{Digest, Sha256};
 
 use identity::Identity;
 pub use node_limits::{Hours, NodeLimits};
+use project::{Digests, Missing, Project, ProjectResponse};
 use workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
 /// The version of what agents and server say to each other. Raise it with every incompatible change.
@@ -93,6 +95,9 @@ pub struct RegisterRequest {
     pub taints: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_battery: Option<bool>,
+    /// What the agent can do beyond the first version of the protocol.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
     /// The machine, as `identity::device` hides it. One device is one node, whatever its key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
@@ -154,6 +159,15 @@ pub struct NewTask {
     /// Taints of a node that do not matter to the task.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tolerates: Vec<String>,
+    /// The digest of the project the command starts in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// Patterns of the files the command leaves for the client, such as `dist/*.whl`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<String>,
+    /// Returns the changes the command made to the project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patch: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -182,6 +196,15 @@ pub struct Assignment {
     pub shell: Option<String>,
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
+    /// The digest of the project the command starts in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// Patterns of the files the command leaves for the client, such as `dist/*.whl`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<String>,
+    /// Returns the changes the command made to the project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patch: bool,
 }
 
 /// One run of a task by one agent.
@@ -623,6 +646,45 @@ impl Client {
         }
 
         Ok(bytes)
+    }
+
+    /// The files among `shas` that the server does not have.
+    pub fn missing_files(&self, shas: &[String]) -> Result<Vec<String>> {
+        let request = self.http.post(self.url("/v1/files/missing")).json(&Digests {
+            shas: shas.to_vec(),
+        });
+        let answer: Missing = self.send(request)?.json()?;
+
+        Ok(answer.missing)
+    }
+
+    /// Sends many files at once and answers their digests, in order.
+    pub fn put_files<T: AsRef<[u8]>>(&self, files: &[T]) -> Result<Vec<String>> {
+        let answer: Digests = self.transfer(self.http.put(self.url("/v1/files")).body(project::pack(files)))?.json()?;
+
+        Ok(answer.shas)
+    }
+
+    /// Keeps a folder whose files were sent before, and answers the digest that a task names.
+    pub fn put_project(&self, project: &Project) -> Result<String> {
+        let answer: ProjectResponse = self.transfer(self.http.put(self.url("/v1/projects")).json(project))?.json()?;
+
+        Ok(answer.project)
+    }
+
+    /// Reads many files at once. Each one is checked against its digest.
+    pub fn read_files(&self, project: &str, shas: &[String]) -> Result<Vec<Vec<u8>>> {
+        let request = self.http.post(self.address(&["projects", project, "files"])?).json(&Digests {
+            shas: shas.to_vec(),
+        });
+        let body = self.transfer(request)?.bytes()?;
+        let files = project::unpack(&body)?;
+
+        if files.len() != shas.len() || files.iter().zip(shas).any(|(file, sha)| hex::encode(Sha256::digest(file)) != *sha) {
+            bail!("a file of the project does not match its digest");
+        }
+
+        Ok(files.into_iter().map(<[u8]>::to_vec).collect())
     }
 
     pub fn create_task(&self, task: &NewTask) -> Result<NewTaskResponse> {

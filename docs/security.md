@@ -34,7 +34,7 @@ One server holds any number of clusters. Anyone who reaches the server can creat
 
 The join token does not reveal the admin token. Clients send the admin token as a bearer token. Agents send the join token only when they register, and an agent that was given the admin token derives the join token itself.
 
-Agents, jobs, tasks, files, modules and revocations are stored per cluster, and task numbers start at 1 in each one. A request can only look inside the cluster of its own token, so guessing an id finds the caller's own data or nothing. An agent also needs the lease of a task to read its inputs and module or to send its outputs and result.
+Agents, jobs, tasks, files, modules and revocations are stored per cluster, and task numbers start at 1 in each one. A request can only look inside the cluster of its own token, so guessing an id finds the caller's own data or nothing. An agent also needs the lease of a task to read its inputs, module and project or to send its outputs and result.
 
 The server refuses admin tokens shorter than 32 characters or with little variety. It cannot tell a random token from a predictable long one, so create it with `synapse token`. Whoever has the admin token controls the cluster, and nobody can recover or change it.
 
@@ -79,7 +79,7 @@ Signatures do not encrypt. Over plain HTTP the tokens can be read on the network
 
 ## Android nodes
 
-The app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a [signing key](android.md#signing-key) of the project, an APK proves nothing about who built it, so download it only from the releases of [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/releases).
+The app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a signing key of the project, an APK proves nothing about who built it, so download it only from the releases of [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/releases).
 
 ## Browser nodes
 

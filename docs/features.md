@@ -25,7 +25,7 @@ Release 0.12.0 adds these, so a server or a client of an earlier release does no
 | Browser node | A page at `/join` runs small WebAssembly tasks while it is visible. [Browser worker](browser-worker.md) |
 | One node per device | A machine that joins again takes the place of its old entry |
 | Machine usage | Processor, memory, disk and battery of each node |
-| Device limits | Processor cores, memory and hours that the tasks may use on each machine, from release 0.13.0. [Limits of a node](scheduling-and-reliability.md#limits-of-a-node) |
+| Device limits | Processor cores, memory and hours that the tasks may use on each machine, from release 0.14.0. [Limits of a node](scheduling-and-reliability.md#limits-of-a-node) |
 
 ## Scheduling and reliability
 
