@@ -7,7 +7,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from .errors import Unschedulable
 from .futures import Future, Job
-from .spec import Spec, cores, labels, memory_mb, read_bytes, read_inputs, seconds
+from .spec import Spec, cores, labels, memory_mb, read_bytes, read_inputs, seconds, tools
 from .tasks import Tasks
 from .transport import Transport
 
@@ -120,13 +120,14 @@ class Cluster:
         memory: Optional[Memory] = None,
         timeout: float = 3600,
         runs_on: Labels = (),
+        requires: Labels = (),
         retries: int = 0,
         retry_exceptions: bool = False,
         pure: bool = False,
         check: bool = True,
     ) -> Future:
         """Sends one shell or Docker command to a node that runs commands."""
-        spec = self._command(command, image, env, cpu, memory, timeout, runs_on)
+        spec = self._command(command, image, env, cpu, memory, timeout, runs_on, requires)
 
         if check:
             self._require(spec, [])
@@ -145,6 +146,7 @@ class Cluster:
         memory: Optional[Memory] = None,
         timeout: float = 3600,
         runs_on: Labels = (),
+        requires: Labels = (),
         retries: int = 0,
         retry_exceptions: bool = False,
         pure: bool = False,
@@ -152,7 +154,7 @@ class Cluster:
     ) -> Job:
         """Sends the command once per environment of `envs` and returns a Job."""
         specs = [
-            replace(self._command(command, image, env, cpu, memory, timeout, runs_on), wait_for_node=not check)
+            replace(self._command(command, image, env, cpu, memory, timeout, runs_on, requires), wait_for_node=not check)
             for env in envs
         ]
 
@@ -197,6 +199,7 @@ class Cluster:
         memory: Optional[Memory],
         timeout: float,
         runs_on: Labels,
+        requires: Labels = (),
     ) -> Spec:
         if not command:
             raise ValueError("the command is empty")
@@ -209,6 +212,7 @@ class Cluster:
             cpu=cores(cpu),
             timeout=seconds(timeout),
             runs_on=labels(runs_on, image),
+            requires=tools(requires),
         )
 
     def _require(self, spec: Spec, files: Sequence[bytes]) -> None:

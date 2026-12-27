@@ -38,6 +38,7 @@ The **Workflows** page of the dashboard also runs [GitHub Actions workflows and 
 | `steps[].run` | required | Command lines. All lines of a job are joined with `&&` and run in one directory |
 | `needs` | none | Job or list of jobs that must succeed first |
 | `runs-on` | any | Label or list of labels the agent must have |
+| `requires` | none | Tool or list of tools the machine must have. See [Tools](#tools) |
 | `avoid` | none | Label or list of labels the agent must not have. See [Choosing the nodes](#choosing-the-nodes) |
 | `tolerates` | none | Name or list of names of [taints](#nodes-that-refuse-jobs) the job accepts |
 | `image` | none | Container image. The job runs inside it with `sh -ec`, on an agent with Docker |
@@ -195,6 +196,22 @@ The server must be 0.5.1 or newer: an older one drops the field, and the job run
 ## Labels
 
 Every agent has its operating system as a label (`windows`, `linux`, `macos`). An agent also gets `docker` while `docker version` works: it checks every 15 seconds, so the label follows Docker without a restart. Add your own with `--label`, repeatable.
+
+## Tools
+
+Every agent looks for `cargo`, `cmake`, `dotnet`, `gcc`, `git`, `go`, `java`, `make`, `maven`, `node`, `php`, `python` and `ruby`, with their versions, and looks again while it runs. `synapse nodes` and the dashboard show them. A job that names them in `requires` goes only to a machine that has all of them:
+
+```yaml
+jobs:
+  build:
+    requires: [go, git]
+    steps:
+      - run: go build ./...
+```
+
+When no machine has a tool, the job is refused with `the tool go is missing`, or waits for one. A name outside the list is an error. Nothing is inferred from the command: a job with no `requires` may go to any machine. An agent of an earlier version reports no tools and takes no job that requires one, and a server of an earlier version ignores `requires`.
+
+Versions are shown and not matched. A missing tool is never installed by a job; the owner can [install it](cli-reference.md#synapse-install-key-tool).
 
 ## Choosing the nodes
 

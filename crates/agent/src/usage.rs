@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -69,7 +70,7 @@ impl Sampler {
 }
 
 impl Agent {
-    pub(crate) fn report_usage(&self, slots: usize) {
+    pub(crate) fn report_usage(self: &Arc<Self>, slots: usize) {
         let mut sampler = Sampler::new(slots);
         let mut pause = PAUSE;
 
@@ -83,8 +84,12 @@ impl Agent {
             let usage = sampler.sample(&self.work_dir, self.control.on_battery());
 
             let unsupported = match self.server.http().report_usage(&self.agent_id(), &usage) {
-                Ok(limits) => {
-                    self.control.set_limits(limits);
+                Ok(answer) => {
+                    self.control.set_limits(answer.limits);
+
+                    if let Some(order) = answer.install {
+                        self.take_order(order);
+                    }
 
                     false
                 }

@@ -65,6 +65,7 @@ pub struct State {
     signed_in: bool,
     addresses: Vec<String>,
     shared: bool,
+    remote_install: bool,
     token: Option<String>,
     error: String,
     agent: Option<AgentState>,
@@ -252,6 +253,16 @@ impl Session {
         Ok(())
     }
 
+    pub fn allow_remote_install(&mut self, allowed: bool) -> Result<()> {
+        self.settings.no_remote_install = !allowed;
+
+        if let Active::Agent(control) = &self.active {
+            control.set_remote_install(allowed);
+        }
+
+        self.settings.save(&self.dir)
+    }
+
     /// Stops the work and asks for a mode again. The cluster of the local server keeps its token.
     pub fn leave(&mut self) -> Result<()> {
         self.retire()?;
@@ -331,6 +342,9 @@ impl Session {
     fn launch_agent(&self, agent: Agent) -> Active {
         let control = Arc::new(Control::default());
         let watched = control.clone();
+
+        control.set_remote_install(!self.settings.no_remote_install);
+
         let config = Config {
             server: agent.address,
             token: agent.token,
@@ -410,6 +424,7 @@ impl Session {
             signed_in: token.as_deref().is_some_and(cluster::valid_session),
             addresses: self.addresses(),
             shared: mode == Some(Mode::Server) && self.settings.server.as_ref().is_some_and(|server| server.shared),
+            remote_install: !self.settings.no_remote_install,
             token,
             error: self.failure(),
             agent,

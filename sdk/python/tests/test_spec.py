@@ -58,6 +58,14 @@ class PlacementTest(unittest.TestCase):
         with self.assertRaises(Unschedulable):
             cores(2)
 
+    def test_a_required_tool_must_be_on_the_node(self):
+        spec = Spec(command="go test", requires=("go",))
+        node = dict(NODE, shell=True)
+
+        self.assertFalse(spec.feasible(node))
+        self.assertTrue(spec.feasible(dict(node, tools=[{"name": "go", "version": "1.22.1"}])))
+        self.assertNotIn("requires", Spec(command="ls").payload("job", []))
+
     def test_an_image_needs_docker(self):
         self.assertEqual(labels("linux", "alpine"), ("docker", "linux"))
 

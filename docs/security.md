@@ -110,6 +110,23 @@ The page at `/join` makes a browser a node with the rules above: the join token 
 
 The `--allow-shell` argument of older versions is accepted and ignored, so installed services still start. A machine that did not use it runs commands once its agent is upgraded.
 
+## Remote installation of tools
+
+The owner of a cluster can ask a machine to install a tool, from the dashboard, the command line or the connector. **This is allowed by default.** To refuse it on a machine:
+
+| How the machine joined | Turn it off with |
+|---|---|
+| `synapse agent` | `--no-remote-install`, or `SYNAPSE_NO_REMOTE_INSTALL=1` |
+| Desktop app | The setting on the join screen or on **This machine** |
+
+- Only the owner asks: the admin token, a session of the owner, or an application the owner signed in. A key of an application is refused.
+- Only a name of a fixed catalog is sent, never a command. The agent builds the `winget` or `apt-get` call itself, so a server cannot run anything else through this.
+- The agent refuses the order when the setting is off, whatever the server says.
+- It runs with the rights of the agent and never asks for more: it fails when it lacks administrator rights or `sudo` needs a password.
+- The server records who asked, when, the result and the end of the log.
+
+A package manager installs what its repository holds, so trust it as much as the machine already does. Machines that were already in a cluster accept installations once their agent is updated.
+
 ## Actions of other people
 
 The **Workflows** page of the dashboard can run [GitHub Actions workflows and Jenkinsfiles](workflows.md#github-actions-and-jenkins). They bring code that you did not write, and it runs as a shell command: with the permissions of the agent, without a sandbox. The page lists it before you run.

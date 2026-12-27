@@ -3,6 +3,7 @@ pub mod cluster;
 pub mod identity;
 mod node_limits;
 pub mod project;
+pub mod tools;
 pub mod workflow;
 
 use std::thread;
@@ -18,6 +19,7 @@ use application::{ApplicationInfo, CreatedApplication, NewApplication, Rules};
 use identity::Identity;
 pub use node_limits::{Hours, NodeLimits};
 use project::{Digests, Missing, Project, ProjectResponse};
+use tools::{InstallOrder, InstallReport, NewInstall, Tool};
 use workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
 /// The version of what agents and server say to each other. Raise it with every incompatible change.
@@ -108,12 +110,22 @@ pub struct RegisterRequest {
     /// The machine, as `identity::device` hides it. One device is one node, whatever its key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
+    /// The tools of the machine that a task can require.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<Tool>,
+    /// Whether the machine lets the owner of the cluster install tools on it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remote_install: bool,
 }
 
-/// The labels of a node that changed after it registered. They take the place of all it had.
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+/// What a node has that changed after it registered. It takes the place of all it had.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct NodeLabels {
     pub labels: Vec<String>,
+    #[serde(default)]
+    pub tools: Vec<Tool>,
+    #[serde(default)]
+    pub remote_install: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -131,6 +143,9 @@ pub struct RegisterResponse {
 pub struct UsageResponse {
     #[serde(default, skip_serializing_if = "NodeLimits::is_empty")]
     pub limits: NodeLimits,
+    /// What the owner of the cluster asked the node to install and it did not start yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<InstallOrder>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
@@ -190,6 +205,9 @@ pub struct NewTask {
     /// Names the request, so that sending it again does not run it twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_key: Option<String>,
+    /// Tools the node must have.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
     /// The application that sent the task. The server fills it in, whatever the client says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub application: Option<String>,
@@ -297,6 +315,16 @@ pub struct NodeInfo {
     /// Oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<Sample>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<Tool>,
+    #[serde(default)]
+    pub remote_install: bool,
+    /// The tools the node lacks and can install now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub installable: Vec<String>,
+    /// The installations asked of the node, the newest last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub installs: Vec<tools::Install>,
 }
 
 /// What a node measures on its machine.
@@ -807,19 +835,33 @@ impl Client {
     }
 
     /// Answers the limits of the node. A server of an earlier version answers none.
-    pub fn report_usage(&self, agent_id: &str, usage: &Usage) -> Result<NodeLimits> {
+    pub fn report_usage(&self, agent_id: &str, usage: &Usage) -> Result<UsageResponse> {
         let url = self.url(&format!("/v1/agents/usage?agent_id={agent_id}"));
         let response = self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(REPORT_SECS)))?;
-        let answer: UsageResponse = response.json().unwrap_or_default();
 
-        Ok(answer.limits)
+        Ok(response.json().unwrap_or_default())
     }
 
-    pub fn set_labels(&self, agent_id: &str, labels: &[String]) -> Result<()> {
+    pub fn set_labels(&self, agent_id: &str, labels: &NodeLabels) -> Result<()> {
         let url = self.url(&format!("/v1/agents/labels?agent_id={agent_id}"));
-        let body = NodeLabels {
-            labels: labels.to_vec(),
-        };
+
+        self.send(self.http.post(url).json(labels).timeout(Duration::from_secs(REPORT_SECS)))?;
+
+        Ok(())
+    }
+
+    pub fn report_install(&self, agent_id: &str, report: &InstallReport) -> Result<()> {
+        let url = self.url(&format!("/v1/agents/install?agent_id={agent_id}"));
+
+        self.send(self.http.post(url).json(report).timeout(Duration::from_secs(REPORT_SECS)))?;
+
+        Ok(())
+    }
+
+    /// Asks a node to install a tool of the catalog. Only the owner of the cluster may.
+    pub fn install(&self, key: &str, tool: &str) -> Result<()> {
+        let url = self.url(&format!("/v1/nodes/{key}/install"));
+        let body = NewInstall { tool: tool.into() };
 
         self.send(self.http.post(url).json(&body).timeout(Duration::from_secs(REPORT_SECS)))?;
 

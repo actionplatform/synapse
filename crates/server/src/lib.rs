@@ -9,6 +9,7 @@ mod excerpt;
 mod files;
 mod grpc;
 mod history;
+mod installs;
 mod jobs;
 mod journal;
 mod leases;

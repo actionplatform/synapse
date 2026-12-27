@@ -4,7 +4,8 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
-use synapse_protocol::identity::valid_device;
+use synapse_protocol::identity::{now, valid_device};
+use synapse_protocol::tools::{installable, InstallState, Tool, CATALOG};
 use synapse_protocol::{
     incompatible, ClusterInfo, NodeInfo, NodeLabels, NodeLimits, RegisterRequest, RegisterResponse, GRPC_FEATURE, LEASE_SECS,
 };
@@ -55,6 +56,8 @@ pub async fn register(
         return Err(TOO_LONG);
     }
 
+    check_tools(&request.tools)?;
+
     let key = caller.key.unwrap_or_default();
     let trusted = !caller.join_token.is_empty();
 
@@ -62,7 +65,13 @@ pub async fn register(
 
     let (agent_id, rules) = {
         let mut store = app.lock();
-        let rules = app.registry.rules(&caller.cluster, &key);
+        let mut rules = app.registry.rules(&caller.cluster, &key);
+
+        for install in rules.installs.iter_mut().filter(|install| install.state == InstallState::Running) {
+            install.state = InstallState::Failed;
+            install.log.push_str("\nthe agent started again before it told the end");
+            install.finished_ms = Some(now() * 1000);
+        }
 
         store.register(&caller.cluster, &key, request, rules)?
     };
@@ -80,6 +89,16 @@ pub async fn register(
         limits: rules.limits,
         features: vec![GRPC_FEATURE.into()],
     }))
+}
+
+fn check_tools(tools: &[Tool]) -> Result<(), Denied> {
+    let long = |tool: &Tool| tool.name.len() > MAX_NAME || tool.version.len() > MAX_NAME;
+
+    if tools.len() > MAX_LABELS || tools.iter().any(long) {
+        return Err(TOO_LONG);
+    }
+
+    Ok(())
 }
 
 pub async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<NodeInfo>> {
@@ -130,6 +149,18 @@ pub async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>)
                 reputation: cluster.reputation(&agent.key),
                 usage,
                 history,
+                tools: agent.request.tools.clone(),
+                remote_install: agent.request.remote_install,
+                installable: CATALOG
+                    .iter()
+                    .filter(|entry| agent.request.remote_install && installable(&agent.request.os, entry.name))
+                    .filter(|entry| agent.request.tools.iter().all(|tool| tool.name != entry.name))
+                    .map(|entry| entry.name.to_string())
+                    .collect(),
+                installs: match caller.application {
+                    Some(_) => Vec::new(),
+                    None => agent.rules.installs.clone(),
+                },
             }
         })
         .collect();
@@ -182,7 +213,7 @@ pub async fn limit(
     rule(state, caller, key, |rules| rules.limits = limits).await
 }
 
-async fn rule(
+pub async fn rule(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     Path(prefix): Path<String>,
@@ -216,6 +247,8 @@ pub async fn relabel(
     Query(query): Query<LabelsQuery>,
     Json(update): Json<NodeLabels>,
 ) -> Result<StatusCode, Denied> {
+    check_tools(&update.tools)?;
+
     {
         let mut store = app.lock();
         let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
@@ -232,6 +265,8 @@ pub async fn relabel(
         }
 
         agent.request.labels = update.labels;
+        agent.request.tools = update.tools;
+        agent.request.remote_install = update.remote_install;
         cluster.notify.notify_waiters();
         store.advance(&caller.cluster);
     }

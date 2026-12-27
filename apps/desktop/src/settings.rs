@@ -36,6 +36,9 @@ pub struct Settings {
     pub mode: Option<Mode>,
     pub server: Option<Server>,
     pub agent: Option<Agent>,
+    /// Refuses the tools the owner of a cluster asks to install on this machine.
+    #[serde(default)]
+    pub no_remote_install: bool,
 }
 
 impl Settings {

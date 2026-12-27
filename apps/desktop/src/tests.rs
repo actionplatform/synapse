@@ -209,6 +209,24 @@ async fn joins_a_cluster_with_either_token() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn remembers_that_remote_installation_was_turned_off() {
+    let dir = folder("remote-install");
+    let desk = open(&dir).await;
+
+    assert_eq!(desk.state().await["remote_install"], json!(true));
+
+    let (status, state) = desk.control(Method::POST, "remote-install", json!({ "allowed": false })).await;
+
+    assert_eq!((status, &state["remote_install"]), (StatusCode::OK, &json!(false)));
+
+    let again = open(&dir).await;
+
+    assert_eq!(again.state().await["remote_install"], json!(false));
+
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_revoked_machine_stops_and_joins_again_with_a_new_key() {
     let (host_dir, dir) = (folder("revoke-host"), folder("revoke-agent"));
     let host = open(&host_dir).await;

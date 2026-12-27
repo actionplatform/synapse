@@ -17,6 +17,7 @@ use image::{ImageBuffer, Rgb};
 use synapse_agent::Control;
 use synapse_protocol::identity::create_nonce;
 use synapse_protocol::project::safe_path;
+use synapse_protocol::tools::InstallState;
 use synapse_protocol::{
     cpu_millis, Client, JobInfo, LimitsSpec, NewTask, Rejected, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
 };
@@ -253,6 +254,10 @@ enum Command {
         #[arg(long)]
         key_file: Option<PathBuf>,
 
+        /// Do not let the owner of the cluster install tools on this machine
+        #[arg(long, env = "SYNAPSE_NO_REMOTE_INSTALL")]
+        no_remote_install: bool,
+
         /// Name of this device. Two agents of one device are one node, and the last to join stays. The default is the
         /// identifier the system gave to the machine
         #[arg(long)]
@@ -321,12 +326,31 @@ enum Command {
         #[arg(long = "tolerate")]
         tolerates: Vec<String>,
 
+        /// Tool the node must have, such as `go` or `node`
+        #[arg(long)]
+        requires: Vec<String>,
+
         #[arg(required = true, trailing_var_arg = true)]
         line: Vec<String>,
     },
     Nodes {
         #[command(flatten)]
         connection: Connection,
+    },
+    /// Install a tool of the catalog on a node, with winget or apt. Only the owner of the cluster may
+    Install {
+        #[command(flatten)]
+        connection: Connection,
+
+        /// Key of the node, as `synapse nodes` shows it
+        key: String,
+
+        /// Name of the tool, such as `go`
+        tool: String,
+
+        /// Return without waiting for the end
+        #[arg(long)]
+        detach: bool,
     },
     Revoke {
         #[command(flatten)]
@@ -404,8 +428,9 @@ fn storage(database_url: Option<String>, state: Option<PathBuf>, home: Option<&P
     }
 }
 
-fn control(device: Option<String>) -> Arc<Control> {
+fn control(device: Option<String>, remote_install: bool) -> Arc<Control> {
     let control = Arc::new(Control::default());
+    control.set_remote_install(remote_install);
 
     if let Some(device) = device {
         control.set_device(device);
@@ -472,6 +497,7 @@ fn main() -> Result<()> {
             labels,
             taints,
             key_file,
+            no_remote_install,
             device,
         } => synapse_agent::run(synapse_agent::Config {
             server: connection.server,
@@ -485,7 +511,7 @@ fn main() -> Result<()> {
             taints,
             key_file,
             work_dir: None,
-            control: control(device),
+            control: control(device, !no_remote_install),
         }),
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;
@@ -554,6 +580,7 @@ fn main() -> Result<()> {
             mut runs_on,
             avoid,
             tolerates,
+            requires,
             line,
         } => {
             if shell.as_deref() == Some("cmd") {
@@ -567,6 +594,7 @@ fn main() -> Result<()> {
                     runs_on,
                     avoid,
                     tolerates,
+                    requires,
                     shell,
                     image,
                     retries,
@@ -581,6 +609,12 @@ fn main() -> Result<()> {
             )
         }
         Command::Nodes { connection } => nodes(&connection),
+        Command::Install {
+            connection,
+            key,
+            tool,
+            detach,
+        } => install(&Client::new(&connection.server, &connection.token)?, &key, &tool, detach),
         Command::GenImages {
             out,
             count,
@@ -622,9 +656,51 @@ fn nodes(connection: &Connection) -> Result<()> {
             node.completed,
             wrong
         );
+
+        if !node.tools.is_empty() {
+            let tools: Vec<String> = node.tools.iter().map(|tool| format!("{} {}", tool.name, tool.version)).collect();
+
+            println!("       tools: {}", tools.join(", "));
+        }
     }
 
     Ok(())
+}
+
+fn install(client: &Client, key: &str, tool: &str, detach: bool) -> Result<()> {
+    client.install(key, tool)?;
+    println!("asked {key} to install {tool}");
+
+    if detach {
+        return Ok(());
+    }
+
+    loop {
+        thread::sleep(Duration::from_secs(3));
+
+        let nodes = client.nodes()?;
+        let install = nodes
+            .iter()
+            .filter(|node| node.key.starts_with(key) || key.starts_with(&node.key))
+            .flat_map(|node| node.installs.iter().rev())
+            .find(|install| install.tool == tool);
+
+        let Some(install) = install else {
+            bail!("the node left the cluster before the installation ended");
+        };
+
+        if install.finished() {
+            println!("{}", install.log);
+
+            if install.state == InstallState::Failed {
+                bail!("the installation of {tool} failed");
+            }
+
+            println!("{tool} is installed");
+
+            return Ok(());
+        }
+    }
 }
 
 fn describe(connection: &Connection, job_id: &str) -> Result<()> {

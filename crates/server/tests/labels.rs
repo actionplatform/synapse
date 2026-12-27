@@ -1,7 +1,7 @@
 mod common;
 
 use common::{admin, agent, start, status};
-use synapse_protocol::NewTask;
+use synapse_protocol::{NewTask, NodeLabels};
 use synapse_server::Limits;
 
 fn labelled(label: &str) -> NewTask {
@@ -18,6 +18,13 @@ fn texts(list: &[&str]) -> Vec<String> {
     list.iter().map(|text| text.to_string()).collect()
 }
 
+fn labels(labels: Vec<String>) -> NodeLabels {
+    NodeLabels {
+        labels,
+        ..NodeLabels::default()
+    }
+}
+
 #[test]
 fn a_node_changes_its_labels_and_keeps_its_id_and_its_task() {
     let base = start(Limits::default());
@@ -26,13 +33,13 @@ fn a_node_changes_its_labels_and_keeps_its_id_and_its_task() {
     let first = owner.create_task(&labelled("docker")).unwrap().task_id;
 
     owner.ready(first).unwrap();
-    worker.set_labels(&id, &texts(&["docker", "linux"])).unwrap();
+    worker.set_labels(&id, &labels(texts(&["docker", "linux"]))).unwrap();
 
     let assignment = worker.next(&id).unwrap().unwrap();
 
     assert_eq!(assignment.task_id, first);
 
-    worker.set_labels(&id, &texts(&["linux"])).unwrap();
+    worker.set_labels(&id, &labels(texts(&["linux"]))).unwrap();
 
     let nodes = owner.nodes().unwrap();
 
@@ -51,8 +58,8 @@ fn only_the_node_itself_changes_its_labels() {
     let (second, id) = agent(&base, &owner);
     let docker = texts(&["docker"]);
 
-    assert_ne!(status(second.set_labels(&first, &docker)), 200);
-    assert_ne!(status(owner.set_labels(&first, &docker)), 200);
-    assert_eq!(status(second.set_labels(&id, &vec!["a".to_string(); 101])), 400);
+    assert_ne!(status(second.set_labels(&first, &labels(docker.clone()))), 200);
+    assert_ne!(status(owner.set_labels(&first, &labels(docker.clone()))), 200);
+    assert_eq!(status(second.set_labels(&id, &labels(vec!["a".to_string(); 101]))), 400);
     assert!(owner.nodes().unwrap().iter().all(|node| node.labels.is_empty()));
 }

@@ -112,3 +112,5 @@ CREATE TABLE IF NOT EXISTS trust (
     PRIMARY KEY (cluster_id, node, module),
     FOREIGN KEY (cluster_id, module) REFERENCES modules (cluster_id, sha) ON DELETE CASCADE
 );
+
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS installs TEXT;

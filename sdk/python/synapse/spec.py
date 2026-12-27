@@ -25,6 +25,7 @@ class Spec:
     timeout: int = 300
     wait_for_node: bool = False
     validate: bool = False
+    requires: tuple = ()
 
     def payload(self, job_id, input_names):
         content = {
@@ -47,6 +48,9 @@ class Spec:
         if self.validate:
             content["validate"] = True
 
+        if self.requires:
+            content["requires"] = list(self.requires)
+
         return content
 
     def key(self, inputs):
@@ -63,6 +67,7 @@ class Spec:
             and node["memory_mb"] >= self.memory_mb
             and node["cpus"] >= self.cpu
             and set(self.runs_on) <= set(node.get("labels", []))
+            and set(self.requires) <= {tool["name"] for tool in node.get("tools", [])}
             and (self.command is None or node.get("shell", False))
         )
 
@@ -79,6 +84,9 @@ class Spec:
 
         if self.runs_on:
             needs.append(f"labels {list(self.runs_on)}")
+
+        if self.requires:
+            needs.append(f"tools {list(self.requires)}")
 
         if self.command is not None:
             needs.append("shell tasks allowed")
@@ -119,6 +127,13 @@ def seconds(value):
         raise ValueError("timeout must be positive")
 
     return math.ceil(value)
+
+
+def tools(requires):
+    if isinstance(requires, str):
+        requires = [requires]
+
+    return tuple(sorted(set(requires)))
 
 
 def labels(runs_on, image=None):

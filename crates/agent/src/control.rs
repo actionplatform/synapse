@@ -34,6 +34,7 @@ pub struct Control {
     status: Mutex<Status>,
     commands: AtomicUsize,
     present: AtomicBool,
+    no_install: AtomicBool,
     device: Mutex<Option<String>>,
     shell: Mutex<Vec<String>>,
     battery: Mutex<Option<bool>>,
@@ -88,6 +89,15 @@ impl Control {
     /// next report to the server carries it.
     pub fn set_on_battery(&self, on_battery: bool) {
         *self.battery.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(on_battery);
+    }
+
+    /// Lets the owner of the cluster install tools on this machine, or not. It is allowed until the machine says no.
+    pub fn set_remote_install(&self, allowed: bool) {
+        self.no_install.store(!allowed, Ordering::SeqCst);
+    }
+
+    pub fn remote_install(&self) -> bool {
+        !self.no_install.load(Ordering::SeqCst)
     }
 
     pub(crate) fn on_battery(&self) -> Option<bool> {

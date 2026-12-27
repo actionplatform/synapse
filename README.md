@@ -197,6 +197,7 @@ for future in job.as_completed(timeout=600):
 | **Shell and Docker jobs** | One-off commands or YAML workflows with dependencies, labels, memory and shards |
 | **Memory-aware placement** | An agent gets only tasks that fit in the memory it declares. A task that no machine can run is refused when you send it |
 | **Built for unreliable machines** | A short disconnection loses nothing, and the tasks of a lost machine go to another one. WebAssembly tasks get up to 3 attempts, then go to quarantine until you release them |
+| **Machine tools** | Each machine reports its Go, Python, Node.js and other tools, and a job that [requires](docs/workflows.md#tools) one goes only to a machine that has it |
 | **Result validation** | `synapse submit --validate` runs each task on two machines and compares the files, with a third to decide. Machines that prove reliable are checked less often |
 | **Browser nodes** | Open `/join` on your server and a phone or computer runs small WebAssembly tasks while the page is visible |
 | **Android app** | A phone runs WebAssembly tasks in the background under battery, temperature, network and time rules that its owner sets. See [Android agent](docs/android.md) |
@@ -240,6 +241,7 @@ The server never connects to an agent. Details are in [Architecture](docs/archit
 
 - **The server has no TLS of its own.** At an `http://` address, tokens and data can be read on the network. Use a trusted network or a VPN.
 - **The admin token and the password of the owner can run code on your machines.** On every machine running `synapse agent`, commands run outside the sandbox with the permissions of the agent's user. There is no option to turn this off.
+- **The owner can install tools of a fixed list on your machines.** This is allowed by default; `--no-remote-install` or the setting of the desktop app [turns it off](docs/security.md#remote-installation-of-tools).
 - **The operator of a server can read the data it holds.** Run your own for anything sensitive.
 - **Modules are not signed, and results are verified only with `--validate`.** Two machines that lie together still pass. Enroll only machines you trust.
 - **A revoked machine that still has the join token can enroll again** with a new key. To shut it out for good, move to a new cluster.

@@ -460,6 +460,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         patch: stage.patch,
         cache: stage.cache.clone(),
         request_key: None,
+        requires: stage.requires.clone(),
         application: None,
     }
 }
@@ -483,6 +484,10 @@ fn check_stage(stage: &NewStage) -> Result<(), String> {
 
     if stage.retries.is_some_and(|retries| retries > MAX_RETRIES) {
         return Err(format!("stage {name}: at most {MAX_RETRIES} retries"));
+    }
+
+    if let Some(reason) = synapse_protocol::tools::unknown(&stage.requires) {
+        return Err(format!("stage {name}: {reason}"));
     }
 
     if stage.shell.as_ref().is_some_and(|shell| !SHELLS.contains(&shell.as_str())) {

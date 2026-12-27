@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use synapse_protocol::identity::now;
+use synapse_protocol::tools::{Install, InstallOrder, InstallState};
 use synapse_protocol::{NewTask, NodeLimits, RegisterRequest, NODE_PREFIX, ON_BATTERY};
 
 use crate::limits::{Denied, Refused};
@@ -46,6 +47,7 @@ enum Refusal<'a> {
     Outside,
     Feature,
     Label(&'a str),
+    Tool(&'a str),
     Avoided(&'a str),
     Taint(&'a str),
 }
@@ -57,6 +59,7 @@ impl fmt::Display for Refusal<'_> {
             Self::Outside => write!(f, "a command in a container: name an image"),
             Self::Feature => write!(f, "a newer agent, because this one cannot pass files to a command"),
             Self::Label(label) => write!(f, "the label {label}"),
+            Self::Tool(tool) => write!(f, "the tool {tool}"),
             Self::Avoided(label) => write!(f, "a task that does not avoid {label}"),
             Self::Taint(taint) => write!(f, "a task that tolerates {taint}"),
         }
@@ -70,6 +73,7 @@ impl Refusal<'_> {
             Self::Outside => "commands outside a container are refused: name an image".into(),
             Self::Feature => "the agent is too old to pass files to a command: update it".into(),
             Self::Label(label) => format!("the label {label} is missing"),
+            Self::Tool(tool) => format!("the tool {tool} is missing"),
             Self::Avoided(label) => format!("the task avoids the label {label}"),
             Self::Taint(taint) => format!("the task does not tolerate the taint {taint}"),
         }
@@ -113,6 +117,9 @@ pub struct Rules {
     pub drained: bool,
     #[serde(default, skip_serializing_if = "NodeLimits::is_empty")]
     pub limits: NodeLimits,
+    /// What the owner asked to install, the newest last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub installs: Vec<Install>,
 }
 
 impl Rules {
@@ -122,6 +129,24 @@ impl Rules {
         }
 
         serde_json::to_string(&self.limits).ok()
+    }
+
+    pub fn saved_installs(&self) -> Option<String> {
+        if self.installs.is_empty() {
+            return None;
+        }
+
+        serde_json::to_string(&self.installs).ok()
+    }
+
+    /// The installation that waits for the agent.
+    pub fn order(&self) -> Option<InstallOrder> {
+        let waiting = self.installs.last().filter(|install| install.state == InstallState::Pending)?;
+
+        Some(InstallOrder {
+            id: waiting.id.clone(),
+            tool: waiting.tool.clone(),
+        })
     }
 }
 
@@ -148,6 +173,8 @@ impl Agent {
         let known = |feature: &&str| self.request.features.iter().any(|known| known == feature);
         let feature = (!spec.features().iter().all(known)).then_some(Refusal::Feature);
         let labels = spec.runs_on.iter().filter(|label| !self.has(label));
+        let found = |tool: &&String| self.request.tools.iter().any(|known| known.name == **tool);
+        let tools = spec.requires.iter().filter(move |tool| !found(tool));
         let avoided = spec.avoid.iter().filter(|label| self.has(label));
         let taints = self.request.taints.iter().filter(|taint| *taint != ON_BATTERY && !spec.tolerates.contains(taint));
 
@@ -156,6 +183,7 @@ impl Agent {
             .chain(outside)
             .chain(feature)
             .chain(labels.map(|label| Refusal::Label(label)))
+            .chain(tools.map(|tool| Refusal::Tool(tool)))
             .chain(avoided.map(|label| Refusal::Avoided(label)))
             .chain(taints.map(|taint| Refusal::Taint(taint)))
     }
