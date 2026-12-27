@@ -197,7 +197,7 @@ The proxy must pass the `Host` header it receives, because agents sign the name 
 
 ### gRPC through a proxy
 
-From release 0.17.0 agents also speak [gRPC](protocol-api.md#grpc) with the server, on the same port. A proxy that does not pass it needs no change: the agent finds out and does the same work over the HTTP API, and tries gRPC again every 10 minutes. The log of the agent says which way it uses.
+From release 0.18.0 agents also speak [gRPC](protocol-api.md#grpc) with the server, on the same port. A proxy that does not pass it needs no change: the agent finds out and does the same work over the HTTP API, and tries gRPC again every 10 minutes. The log of the agent says which way it uses.
 
 To pass it, the proxy must:
 

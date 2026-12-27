@@ -38,7 +38,7 @@ Release 0.12.0 adds these, so a server or a client of an earlier release does no
 | Cancel | `synapse cancel` stops a workflow or a job. [CLI](cli-reference.md) |
 | Containers only | A machine can refuse the commands that name no container image, from release 0.16.0. [CLI](cli-reference.md#synapse-agent) |
 | Drain, resume and revoke | Stop new work for a node, or shut it out |
-| gRPC | Agents get tasks, send logs and move files over streams, and learn at once that a task was cancelled. HTTP stays for all the others and where a proxy does not pass gRPC. From release 0.17.0. [API](protocol-api.md#grpc) |
+| gRPC | Agents get tasks, send logs and move files over streams, and learn at once that a task was cancelled. HTTP stays for all the others and where a proxy does not pass gRPC. From release 0.18.0. [API](protocol-api.md#grpc) |
 | Live logs | Output of shell and Docker tasks while they run |
 | Job history | Jobs, tasks and logs in pages, with filters. [API](protocol-api.md#job-history) |
 
