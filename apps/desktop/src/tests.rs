@@ -115,12 +115,43 @@ async fn runs_a_server_and_brings_it_back() {
 
     assert!(uploaded.status().is_success());
 
+    let task = json!({
+        "job_id": "kept",
+        "module_sha": "",
+        "args": [],
+        "input_names": [],
+        "limits": { "memory_mb": 1, "fuel": 1, "timeout_secs": 1 },
+        "command": "true"
+    });
+    let sent = desk
+        .client
+        .post(format!("{}/v1/tasks", desk.base))
+        .bearer_auth(&token)
+        .json(&task)
+        .send()
+        .await
+        .unwrap();
+
+    assert!(sent.status().is_success());
+
     desk.close().await;
+
+    assert!(dir.join("synapse.db").is_file());
 
     let again = open(&dir).await;
     let state = again.state().await;
 
     assert_eq!((&state["mode"], &state["token"]), (&json!("server"), &json!(token)));
+
+    let job = again
+        .client
+        .get(format!("{}/v1/jobs/kept", again.base))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(job.json::<Value>().await.unwrap()["total"], json!(1));
 
     let (_, left) = again.control(Method::POST, "leave", json!({})).await;
 
