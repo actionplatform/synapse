@@ -72,6 +72,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
 name = "async-broadcast"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4088,6 +4094,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "saphyr-parser"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27fbff2b37a9ac0b496eff9046f702203a77d64c5364f7ada7191ed0d02d9b07"
+dependencies = [
+ "arraydeque",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "schemars"
 version = "0.8.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4547,7 +4563,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-agent"
-version = "0.15.0"
+version = "0.17.1"
 dependencies = [
  "anyhow",
  "globset",
@@ -4586,7 +4602,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-link"
-version = "0.15.0"
+version = "0.17.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4605,7 +4621,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-protocol"
-version = "0.15.0"
+version = "0.17.1"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
@@ -4619,7 +4635,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-runtime"
-version = "0.15.0"
+version = "0.17.1"
 dependencies = [
  "tokio",
  "wasmtime",
@@ -4628,7 +4644,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-server"
-version = "0.15.0"
+version = "0.17.1"
 dependencies = [
  "argon2",
  "axum",
@@ -4646,9 +4662,23 @@ dependencies = [
  "sha2 0.10.9",
  "synapse-link",
  "synapse-protocol",
+ "synapse-translate",
  "tokio",
  "tokio-postgres",
  "tonic",
+]
+
+[[package]]
+name = "synapse-translate"
+version = "0.17.1"
+dependencies = [
+ "indexmap",
+ "regex",
+ "reqwest 0.12.28",
+ "saphyr-parser",
+ "serde",
+ "serde_json",
+ "synapse-protocol",
 ]
 
 [[package]]
