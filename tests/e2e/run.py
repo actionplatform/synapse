@@ -1,0 +1,498 @@
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import urllib.request
+
+WINDOWS = os.name == "nt"
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BIN = os.path.join(ROOT, "target", "release", "synapse.exe" if WINDOWS else "synapse")
+WORK = tempfile.mkdtemp(prefix="synapse-e2e-")
+PROCESSES = []
+PASSWORD = "end-to-end-password"
+
+
+def free_port():
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", 0))
+
+        return held.getsockname()[1]
+
+
+def wait(what, check, seconds=90):
+    end = time.time() + seconds
+
+    while time.time() < end:
+        found = check()
+
+        if found:
+            return found
+
+        time.sleep(1)
+
+    raise AssertionError(f"timed out waiting for {what}")
+
+
+def start(name, arguments):
+    log = os.path.join(WORK, f"{name}.log")
+
+    with open(log, "wb") as out:
+        process = subprocess.Popen(arguments, stdout=out, stderr=subprocess.STDOUT)
+
+    PROCESSES.append(process)
+
+    return process, log
+
+
+def read(path):
+    with open(path, encoding="utf-8", errors="replace") as file:
+        return file.read()
+
+
+class Cluster:
+    def __init__(self):
+        self.url = f"http://127.0.0.1:{free_port()}"
+        address = self.url.split("//")[1]
+        start("server", [BIN, "server", "--bind", address, "--state", os.path.join(WORK, "state.db")])
+        wait("the server", lambda: self.answers(address))
+        environment = dict(os.environ, SYNAPSE_PASSWORD=PASSWORD)
+        shown = subprocess.run(
+            [BIN, "token", "--server", self.url, "--email", "e2e@example.com"],
+            env=environment, capture_output=True, text=True, check=True,
+        ).stdout
+        self.admin = re.search(r"admin token\s+(\S+)", shown).group(1)
+        self.join = re.search(r"join token\s+(\S+)", shown).group(1)
+
+    def answers(self, address):
+        host, port = address.split(":")
+
+        with socket.socket() as held:
+            return held.connect_ex((host, int(port))) == 0
+
+    def cli(self, command, *arguments, timeout=300, check=True):
+        line = [BIN, command, "--server", self.url, "--token", self.admin, *arguments]
+        done = subprocess.run(line, capture_output=True, text=True, timeout=timeout, errors="replace")
+
+        if check and done.returncode != 0:
+            raise AssertionError(f"synapse {command} {' '.join(arguments)}\n{done.stdout}{done.stderr}")
+
+        return done
+
+    def request(self, method, path, body=None):
+        request = urllib.request.Request(self.url + path, method=method, data=None if body is None else json.dumps(body).encode())
+        request.add_header("Authorization", f"Bearer {self.admin}")
+        request.add_header("Content-Type", "application/json")
+
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            text = answer.read()
+
+        return json.loads(text) if text else None
+
+    def nodes(self):
+        return self.request("GET", "/v1/nodes")
+
+    def node(self, name):
+        return next((node for node in self.nodes() if node["name"] == name), None)
+
+    def agent(self, name, *arguments, url=None):
+        key = os.path.join(WORK, name, "node.key")
+        process, log = start(name, [
+            BIN, "agent", "--server", url or self.url, "--token", self.join, "--name", name, "--key-file", key, *arguments,
+        ])
+        wait(f"the node {name}", lambda: self.node(name))
+
+        return process, log
+
+
+def stop(process):
+    process.kill()
+    process.wait()
+
+
+def version_of(program, flag):
+    found = shutil.which(program)
+
+    if not found:
+        return None
+
+    done = subprocess.run([found, flag], capture_output=True, text=True, errors="replace")
+
+    if done.returncode != 0:
+        return None
+
+    match = re.search(r"\d+\.\d+[\d._]*", done.stdout + done.stderr)
+
+    return match.group(0) if match else ""
+
+
+def test_tools_are_detected(cluster):
+    probes = {
+        "cargo": (["cargo"], "--version"), "cmake": (["cmake"], "--version"), "dotnet": (["dotnet"], "--version"),
+        "gcc": (["gcc"], "--version"), "git": (["git"], "--version"), "go": (["go"], "version"),
+        "java": (["java"], "-version"), "make": (["make"], "--version"), "maven": (["mvn"], "--version"),
+        "node": (["node"], "--version"), "php": (["php"], "--version"), "python": (["python3", "python"], "--version"),
+        "ruby": (["ruby"], "--version"),
+    }
+    expected = {
+        name for name, (programs, flag) in probes.items()
+        if any(version_of(program, flag) is not None for program in programs)
+    }
+    tools = {tool["name"]: tool["version"] for tool in cluster.node("main")["tools"]}
+
+    assert expected <= set(tools), f"not detected: {sorted(expected - set(tools))}; detected {tools}"
+    assert all(tools.values()), f"tools without a version: {tools}"
+    print("    detected", tools)
+
+
+def test_command_runs(cluster):
+    done = cluster.cli("run", "--runs-on", "node:main", "echo", "hello from $(uname -s)")
+
+    assert "hello from" in done.stdout, done.stdout
+
+
+def test_work_goes_over_grpc(cluster):
+    cluster.cli("run", "--runs-on", "node:main", "echo", "grpc")
+
+    assert "work, logs and files go over gRPC" in read(os.path.join(WORK, "main.log"))
+
+
+def workflow(cluster, name, text):
+    path = os.path.join(WORK, f"{name}.yml")
+
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+
+    return cluster.cli("workflow", path)
+
+
+def test_cache_stays_on_the_machine(cluster):
+    workflow(cluster, "fill", """
+jobs:
+  fill:
+    runs-on: node:main
+    cache: e2e
+    steps:
+      - run: echo kept > "$SYNAPSE_CACHE/value"
+""")
+    workflow(cluster, "use", """
+jobs:
+  use:
+    runs-on: node:main
+    cache: e2e
+    steps:
+      - run: test "$(cat "$SYNAPSE_CACHE/value")" = kept
+      - run: test -n "$PIP_CACHE_DIR" && test -n "$GOCACHE"
+""")
+
+
+def test_files_go_between_stages(cluster):
+    workflow(cluster, "files", """
+jobs:
+  build:
+    runs-on: node:main
+    shards: 2
+    artifacts: out/*.txt
+    steps:
+      - run: mkdir out && echo "part $SYNAPSE_SHARD" > "out/$SYNAPSE_SHARD.txt"
+  check:
+    runs-on: node:main
+    needs: build
+    files-from: build
+    steps:
+      - run: test "$(cat needs/build/1/out/1.txt)" = "part 1"
+      - run: test "$(cat needs/build/2/out/2.txt)" = "part 2"
+""")
+
+
+def pending_until_cleared(cluster, key, limits, *arguments):
+    cluster.request("PUT", f"/v1/nodes/{key}/limits", limits)
+    line = [BIN, "run", "--server", cluster.url, "--token", cluster.admin, "--runs-on", "node:main", *arguments, "echo", "limited"]
+    waiting = subprocess.Popen(line, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    try:
+        time.sleep(10)
+        assert waiting.poll() is None, f"{limits} did not hold the task: {waiting.communicate()[0]}"
+        cluster.request("PUT", f"/v1/nodes/{key}/limits", {})
+        output = waiting.communicate(timeout=90)[0]
+        assert waiting.returncode == 0 and "limited" in output, output
+    finally:
+        waiting.kill()
+        cluster.request("PUT", f"/v1/nodes/{key}/limits", {})
+
+
+def test_device_limits_hold_tasks(cluster):
+    key = cluster.node("main")["key"]
+    minute = int(time.time() // 60 % 1440)
+
+    pending_until_cleared(cluster, key, {"memory_mb": 64}, "--memory-mb", "256")
+    pending_until_cleared(cluster, key, {"hours": {"from": (minute + 120) % 1440, "to": (minute + 180) % 1440}})
+
+
+def test_one_device_is_one_node(cluster):
+    first, first_log = cluster.agent("twin")
+    second_key = os.path.join(WORK, "again", "node.key")
+    start("again", [BIN, "agent", "--server", cluster.url, "--token", cluster.join, "--name", "again", "--key-file", second_key])
+
+    wait("the second agent", lambda: cluster.node("again"))
+    wait("the first agent to end", lambda: first.poll() is not None)
+
+    names = sorted(node["name"] for node in cluster.nodes())
+    assert "twin" not in names and "main" not in names, f"one machine shows as several nodes: {names}\n{read(first_log)}"
+
+
+class Proxy:
+    def __init__(self, target):
+        self.target = ("127.0.0.1", int(target.rsplit(":", 1)[1]))
+        self.blocks = True
+        self.open = []
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen(64)
+        self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            client, _ = self.listener.accept()
+            threading.Thread(target=self.serve, args=(client,), daemon=True).start()
+
+    def serve(self, client):
+        try:
+            first = client.recv(65536)
+            http2 = first.startswith(b"PRI ")
+
+            if not first or (http2 and self.blocks):
+                client.close()
+                return
+
+            server = socket.create_connection(self.target)
+            server.sendall(first)
+
+            if http2:
+                self.open.append((client, server))
+
+            threading.Thread(target=self.copy, args=(server, client), daemon=True).start()
+            self.copy(client, server)
+        except OSError:
+            client.close()
+
+    def copy(self, source, sink):
+        try:
+            while data := source.recv(65536):
+                sink.sendall(data)
+        except OSError:
+            pass
+
+        for end in (source, sink):
+            try:
+                end.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def cut(self):
+        self.blocks = True
+
+        for client, server in self.open:
+            for end in (client, server):
+                try:
+                    end.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+
+def only_node(cluster, name, url):
+    return cluster.agent(name, "--device", name, "--label", name, url=url)
+
+
+def test_http_takes_over_when_grpc_is_blocked(cluster):
+    proxy = Proxy(cluster.url)
+    process, log = only_node(cluster, "blocked", proxy.url)
+
+    try:
+        done = cluster.cli("run", "--runs-on", "blocked", "echo", "over", "http", timeout=120)
+        assert "over http" in done.stdout, done.stdout
+        assert "work, logs and files go over HTTP" in read(log), read(log)
+    finally:
+        stop(process)
+
+
+def test_http_takes_over_when_grpc_breaks(cluster):
+    proxy = Proxy(cluster.url)
+    proxy.blocks = False
+    process, log = only_node(cluster, "broken", proxy.url)
+
+    try:
+        cluster.cli("run", "--runs-on", "broken", "echo", "first", timeout=120)
+        wait("gRPC to work", lambda: "go over gRPC" in read(log))
+        proxy.cut()
+        done = cluster.cli("run", "--runs-on", "broken", "echo", "second", timeout=120)
+        assert "second" in done.stdout, done.stdout
+        assert "work, logs and files go over HTTP" in read(log), read(log)
+    finally:
+        stop(process)
+
+
+def docker_service(action):
+    if WINDOWS:
+        line = "Stop-Service docker -Force" if action == "stop" else "Start-Service docker"
+        subprocess.run(["powershell", "-NoProfile", "-Command", line], check=True)
+    else:
+        subprocess.run(["sudo", "systemctl", action, "docker.socket", "docker"], check=True)
+
+
+def test_docker_is_followed(cluster):
+    labels = lambda: cluster.node("main")["labels"]
+
+    assert subprocess.run(["docker", "version"], capture_output=True).returncode == 0, "the runner has no Docker"
+    assert "docker" in labels(), labels()
+
+    try:
+        docker_service("stop")
+        wait("the docker label to go", lambda: "docker" not in labels(), 90)
+    finally:
+        docker_service("start")
+
+    wait("the docker label to come back", lambda: "docker" in labels(), 120)
+
+
+def test_command_runs_in_a_container(cluster):
+    if WINDOWS:
+        print("    skipped: the engine of this runner runs Windows containers only")
+        return
+
+    done = cluster.cli(
+        "run", "--runs-on", "node:main", "--image", "alpine:3", "cat /etc/os-release && echo cached > /cache/x || true",
+    )
+    assert "Alpine" in done.stdout, done.stdout
+
+    workflow(cluster, "container", """
+jobs:
+  make:
+    runs-on: node:main
+    image: alpine:3
+    cache: box
+    artifacts: made.txt
+    steps:
+      - run: echo made > made.txt && echo kept > "$SYNAPSE_CACHE/value"
+  read:
+    runs-on: node:main
+    image: alpine:3
+    cache: box
+    needs: make
+    files-from: make
+    steps:
+      - run: test "$(cat needs/make/1/made.txt)" = made && test "$(cat /cache/value)" = kept
+""")
+
+
+def install(cluster, name, tool):
+    key = cluster.node(name)["key"]
+    done = cluster.cli("install", key, tool, timeout=1500, check=False)
+    assert done.returncode == 0, f"install of {tool} failed\n{done.stdout[-4000:]}{done.stderr}"
+    wait(f"{tool} to be detected", lambda: tool in [found["name"] for found in cluster.node(name)["tools"]], 90)
+
+
+def test_linux_installs_tools(cluster):
+    if WINDOWS:
+        return
+
+    name = "clean"
+    subprocess.run([
+        "docker", "run", "--detach", "--name", "synapse-e2e-clean", "--network", "host", "--volume", f"{BIN}:/usr/bin/synapse:ro",
+        "ubuntu:24.04", "synapse", "agent", "--server", cluster.url, "--token", cluster.join, "--name", name,
+    ], check=True)
+
+    try:
+        wait("the node in a clean system", lambda: cluster.node(name))
+        assert not cluster.node(name)["tools"], cluster.node(name)["tools"]
+        assert cluster.node(name)["remote_install"]
+
+        for tool in ["git", "go", "python"]:
+            install(cluster, name, tool)
+
+        cluster.cli("run", "--runs-on", f"node:{name}", "--requires", "go", "go version && git --version && python3 -V")
+    finally:
+        subprocess.run(["docker", "logs", "synapse-e2e-clean"])
+        subprocess.run(["docker", "rm", "--force", "synapse-e2e-clean"])
+
+
+def test_windows_installs_tools(cluster):
+    if not WINDOWS:
+        return
+
+    assert cluster.node("main")["remote_install"]
+
+    for tool in ["python", "ruby", "go"]:
+        install(cluster, "main", tool)
+
+
+def test_catalog_packages_exist(cluster):
+    catalog = read(os.path.join(ROOT, "crates", "protocol", "src", "tools.rs"))
+    missing = []
+
+    if WINDOWS:
+        for package in re.findall(r'(?:machine|user)\("([^"]+)"\)', catalog):
+            found = subprocess.run(
+                ["winget", "show", "--id", package, "--exact", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"],
+                capture_output=True,
+            )
+
+            if found.returncode != 0:
+                missing.append(package)
+    else:
+        subprocess.run(["sudo", "apt-get", "update", "-qq"], check=True)
+
+        for package in re.findall(r'Some\("([a-z0-9.+-]+)"\)\),', catalog):
+            if subprocess.run(["apt-cache", "show", package], capture_output=True).returncode != 0:
+                missing.append(package)
+
+    assert not missing, f"no such package: {missing}"
+
+
+def main():
+    cluster = Cluster()
+    cluster.agent("main")
+    wanted = sys.argv[1:]
+    tests = [(name, test) for name, test in globals().items() if name.startswith("test_")]
+    tests.sort(key=lambda pair: pair[0] == "test_one_device_is_one_node")
+    failed = []
+
+    for name, test in tests:
+        if wanted and name not in wanted:
+            continue
+
+        print(f"::group::{name}", flush=True)
+        started = time.time()
+
+        try:
+            test(cluster)
+            result = "passed"
+        except Exception:
+            traceback.print_exc()
+            failed.append(name)
+            result = "FAILED"
+
+        print("::endgroup::")
+        print(f"{result}: {name} ({time.time() - started:.0f}s)", flush=True)
+
+    for process in PROCESSES:
+        stop(process)
+
+    if failed:
+        for log in ["server.log", "main.log"]:
+            print(f"::group::{log}")
+            print(read(os.path.join(WORK, log))[-20000:])
+            print("::endgroup::")
+
+        sys.exit(f"failed: {', '.join(failed)}")
+
+
+if __name__ == "__main__":
+    main()
