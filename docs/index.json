@@ -10,6 +10,7 @@
     ]},
     { "title": "Using Synapse", "pages": [
       { "slug": "deployment", "title": "Deployment", "description": "Multi-machine setup, firewall rules, Windows and cross-compiling." },
+      { "slug": "android", "title": "Android agent", "description": "Run tasks on an Android phone under battery, temperature and network rules." },
       { "slug": "browser-worker", "title": "Browser worker", "description": "Join a cluster from a web page and run WebAssembly tasks while it is open." },
       { "slug": "workflows", "title": "Workflows", "description": "Run multi-job pipelines across your agents." },
       { "slug": "writing-tasks", "title": "Writing tasks", "description": "The task contract and how to build a WebAssembly task." },

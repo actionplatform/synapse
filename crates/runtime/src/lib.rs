@@ -1,3 +1,5 @@
+mod signal;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -6,11 +8,14 @@ use std::time::{Duration, Instant};
 
 use wasmtime::{Error, Result};
 pub use wasmtime::Module;
-use wasmtime::{Config, Engine, Linker, Store, StoreLimits, StoreLimitsBuilder, Trap};
+use wasmtime::{Config, Engine, Linker, Store, StoreLimits, StoreLimitsBuilder, Trap, UpdateDeadline};
 use wasmtime_wasi::p1::{self, WasiP1Ctx};
 use wasmtime_wasi::{FsPerms, I32Exit, WasiCtxBuilder};
 
+pub use signal::Signal;
+
 const EPOCH_TICK: Duration = Duration::from_millis(10);
+const CHECK_TICKS: u64 = 10;
 
 #[derive(Debug, Clone)]
 pub struct Limits {
@@ -35,6 +40,7 @@ pub struct TaskSpec {
     pub input_dir: PathBuf,
     pub output_dir: PathBuf,
     pub limits: Limits,
+    pub signal: Arc<Signal>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +49,7 @@ pub enum Outcome {
     Exited(i32),
     OutOfFuel,
     TimedOut,
+    Stopped,
     Trapped(String),
 }
 
@@ -70,6 +77,12 @@ impl Runtime {
         config.consume_fuel(true);
         config.epoch_interruption(true);
         config.relaxed_simd_deterministic(true);
+
+        if cfg!(target_os = "android") {
+            config.signals_based_traps(false);
+            config.memory_guard_size(0);
+            config.memory_reservation(0);
+        }
 
         let engine = Engine::new(&config)?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -126,12 +139,40 @@ impl Runtime {
         store.set_fuel(spec.limits.fuel)?;
 
         let ticks = (spec.limits.timeout.as_millis() / EPOCH_TICK.as_millis()).max(1) as u64;
-        store.set_epoch_deadline(ticks);
+        let stopped = Arc::new(AtomicBool::new(false));
+        let started = Instant::now();
+
+        store.set_epoch_deadline(ticks.min(CHECK_TICKS));
+        store.epoch_deadline_callback({
+            let signal = spec.signal.clone();
+            let stopped = stopped.clone();
+            let mut limit = spec.limits.timeout;
+
+            move |_| {
+                if started.elapsed() >= limit {
+                    return Ok(UpdateDeadline::Interrupt);
+                }
+
+                let paused = Instant::now();
+
+                if !signal.hold() {
+                    stopped.store(true, Ordering::Relaxed);
+
+                    return Ok(UpdateDeadline::Interrupt);
+                }
+
+                limit = limit.saturating_add(paused.elapsed());
+
+                let left = limit.saturating_sub(started.elapsed());
+                let next = left.as_millis().div_ceil(EPOCH_TICK.as_millis()).clamp(1, CHECK_TICKS.into());
+
+                Ok(UpdateDeadline::Continue(next as u64))
+            }
+        });
 
         let mut linker: Linker<State> = Linker::new(&self.engine);
         p1::add_to_linker_sync(&mut linker, |state: &mut State| &mut state.wasi)?;
 
-        let started = Instant::now();
         let instance = linker.instantiate(&mut store, module)?;
         let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
         let result = start.call(&mut store, ());
@@ -141,6 +182,7 @@ impl Runtime {
 
         let outcome = match result {
             Ok(()) => Outcome::Completed,
+            Err(_) if stopped.load(Ordering::Relaxed) => Outcome::Stopped,
             Err(error) => classify(&error),
         };
 

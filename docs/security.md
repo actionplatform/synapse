@@ -48,6 +48,10 @@ A revoked key is refused in that cluster. That PC could still enroll a new key w
 
 Signatures do not encrypt. Over plain HTTP the tokens can be read on the network, and a captured request can be replayed for five minutes. Machine clocks must agree within that window.
 
+## Android nodes
+
+The app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a [signing key](android.md#signing-key) of the project, an APK proves nothing about who built it, so download it only from the releases of this repository.
+
 ## Browser nodes
 
 The page at `/join` makes a browser a node with the rules above: the join token only, its own key and revocation. A few points are different:

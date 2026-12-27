@@ -27,6 +27,13 @@ A [limit](deployment.md#limits) was reached: `413` is the size of one request, `
 - Confirm a job exists: tasks only become available after `POST /ready`, which `submit` does after uploading all inputs.
 - If you restarted the server, agents re-register on their next poll. Wait a few seconds.
 
+## The Android app does not work
+
+- `Paused: ...`: a rule is broken, and the text says which one. By default the phone must be charging and on Wi-Fi.
+- `Joining the cluster. register failed: ...`: the message has the reason. The phone must reach the address of the server, and `localhost` is the phone itself.
+- `App not installed` when updating: the new APK has another signature. Uninstall the old one first.
+- It stops after some hours: exclude the app from battery optimization. Some brands have one more setting of their own.
+
 ## A browser does not join
 
 - `The server refused this browser`: the join token is from another cluster, the clock of the device is wrong by more than five minutes, or its key was revoked.

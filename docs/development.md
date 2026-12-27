@@ -6,13 +6,15 @@
 .
 ├── Cargo.toml              Workspace
 ├── apps/
+│   ├── android/            Android app (Kotlin, Gradle)
 │   ├── cli/                The `synapse` binary
-│   └── website/            Documentation site
+│   └── githubpage/         Documentation site
 ├── crates/
 │   ├── runtime/            Wasmtime sandbox with limits
 │   ├── protocol/           API types and blocking HTTP client
 │   ├── server/             Queue, leases, API and browser worker (axum)
 │   ├── agent/              Long-poll worker
+│   ├── android/            The agent as a native library for the app
 │   └── bench/              Local benchmark harness (`synapse-bench`)
 ├── examples/
 │   └── image-resize/       WebAssembly task (separate workspace)
@@ -30,6 +32,7 @@ flowchart TD
     server --> protocol
     agent --> protocol
     agent --> runtime[synapse-runtime]
+    android[synapse-android] --> agent
     bench[synapse-bench] --> runtime
 ```
 
@@ -111,6 +114,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 | New API endpoint | Route and handler in `crates/server/src/lib.rs`, client method and types in `crates/protocol/src/lib.rs` |
 | New CLI command | `Command` enum and function in `apps/cli/src/main.rs` |
 | New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
+| Android rule | `Rules.kt`, `Sensors.kt` and `Settings.kt` in `apps/android/app/src/main/kotlin` |
 | Browser worker | `crates/server/src/worker/`. List new files in `crates/server/src/worker.rs` |
 | Agent behaviour | `crates/agent/src/lib.rs` |
 
@@ -130,3 +134,5 @@ SYNAPSE_BIN=target/debug/synapse node --test crates/server/tests/worker/*.test.m
 ```
 
 The page itself (`index.html` and `page.js`) has no automated test. After changing it, open `/join` and run a job.
+
+The Android app is built and tested by the **Android** workflow: unit tests for the rules, lint, and a job that runs on an emulator joined to a real server. See [Android agent](android.md#building).

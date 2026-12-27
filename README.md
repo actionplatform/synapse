@@ -198,6 +198,7 @@ for future in job.as_completed(timeout=600):
 | **Built for unreliable machines** | A short disconnection loses nothing. WebAssembly tasks get up to 3 attempts, then go to quarantine until you release them |
 | **Result validation** | `synapse submit --validate` runs each task on two machines and compares the files, with a third to decide. Machines that prove reliable are checked less often |
 | **Browser nodes** | Open `/join` on your server and a phone or computer runs small WebAssembly tasks while the page is visible |
+| **Android app** | A phone runs WebAssembly tasks in the background under battery, temperature, network and time rules that its owner sets. See [Android agent](docs/android.md) |
 | **Isolated clusters** | One server holds many clusters. Each admin token sees only its own |
 | **Live logs** | Read the output of shell and Docker tasks while they run, through the [HTTP API](docs/protocol-api.md) |
 | **Optional PostgreSQL** | Keep jobs, inputs and results across server restarts |
@@ -214,6 +215,7 @@ flowchart LR
     A2["Agent on Linux"] -- "pull tasks" --> S
     A3["Agent on Windows"] -- "pull tasks" --> S
     A4["Browser page"] -- "pull tasks" --> S
+    A5["Android app"] -- "pull tasks" --> S
 ```
 
 1. A client sends tasks and the server queues them.
@@ -260,7 +262,8 @@ Synapse is not made for tightly coupled work, such as distributed model training
 | [CLI reference](docs/cli-reference.md) | [Workflows](docs/workflows.md) | [Runtime and sandbox](docs/runtime-and-sandbox.md) |
 | [Deployment](docs/deployment.md) | [Python SDK](docs/python-sdk.md) | [Scheduling and reliability](docs/scheduling-and-reliability.md) |
 | [Browser worker](docs/browser-worker.md) | [HTTP API](docs/protocol-api.md) | [Security](docs/security.md) |
-| [Troubleshooting](docs/troubleshooting.md) | [Development](docs/development.md) | [Roadmap](docs/roadmap.md) |
+| [Android agent](docs/android.md) | [Development](docs/development.md) | [Roadmap](docs/roadmap.md) |
+| [Troubleshooting](docs/troubleshooting.md) | | |
 
 ## Contributing
 

@@ -162,6 +162,7 @@ fn spec(input: &Path, output: &Path, width: u32, limits: Limits) -> TaskSpec {
         input_dir: input.to_path_buf(),
         output_dir: output.to_path_buf(),
         limits,
+        signal: Default::default(),
     }
 }
 

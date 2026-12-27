@@ -23,11 +23,11 @@ Systems studied before writing Synapse, and what each one contributed. Only conc
 - **Redundancy is a policy**, not a protocol feature. BOINC replicates every task to catch bad results; a private cluster of trusted machines can run each task once and keep replication optional. The [reputation](scheduling-and-reliability.md#reputation-and-spot-checks) of a node per module version, and checks that become rarer as it grows, follow the same idea.
 - **Licences matter early.** Golem is GPL and Nomad is BSL, so they were used as references only. Wasmtime, Wasmi and WasmEdge are Apache-2.0.
 - **WASM removes the packaging problem.** One artefact runs on every operating system and CPU, which is the main obstacle for heterogeneous idle machines.
-- **Android is the hard edge.** Wasmtime lists it as Tier 3, so phone support likely means Wasmi.
+- **Android is the hard edge.** Wasmtime lists it as Tier 3. It works on an emulator without signal handlers, and Wasmi stays the fallback.
 - **Single-core tasks.** WASI preview1 has no threads. Parallelism comes from running many tasks, not from threads inside one.
 
 ## What was not verified
 
-Throughput on separate physical machines, behaviour on Android and iOS, and long-running stability have not been measured. See the [roadmap](roadmap.md).
+Throughput on separate physical machines, behaviour on physical Android phones and on iOS, and long-running stability have not been measured. See the [roadmap](roadmap.md).
 
 Related: [Design decisions](decisions.md), [Architecture](architecture.md).

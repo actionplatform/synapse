@@ -35,7 +35,7 @@ Details:
 - **Memory:** growing linear memory past the limit raises a trap, so the run ends instead of the host running out of memory. Other limits per store: 1 instance, 1 memory, 10 tables.
 - **Fuel:** Wasmtime consumes fuel as instructions execute. When it reaches zero the run stops with `OutOfFuel`. Fuel is deterministic, which makes it suitable for CPU budgets.
 - **Same results everywhere:** relaxed SIMD instructions run in their deterministic form. The bits of a NaN can still differ between processors, because making them equal cost about a third of the speed of the example task.
-- **Wall clock:** a background thread advances the engine epoch every 10 ms. The deadline is `timeout / 10 ms` ticks. When exceeded, the run stops with `TimedOut`.
+- **Wall clock:** a background thread advances the engine epoch every 10 ms. At most every 100 ms the running task checks the clock and whether the agent was paused or stopped. Past the time limit, the run stops with `TimedOut`. Time spent paused does not count.
 
 Killing a module mid-run is safe: the trap unwinds and the store is dropped.
 
@@ -47,6 +47,7 @@ Killing a module mid-run is safe: the trap unwinds and the store is dropped.
 | `Exited(code)` | The module called `exit` with a non-zero code | Yes |
 | `OutOfFuel` | Fuel budget exhausted | Yes |
 | `TimedOut` | Wall-clock limit exceeded | Yes |
+| `Stopped` | The agent was stopped, or paused for more than a minute. Only in the [Android agent](android.md#what-a-pause-does) | Yes |
 | `Trapped(message)` | Any other trap, including memory limit and invalid operations | Yes |
 
 A task that fails on all 3 attempts is marked `failed`.
@@ -79,7 +80,7 @@ Today every native agent uses Wasmtime with the Cranelift JIT. The [browser work
 |---|---|---|
 | Linux, macOS, Windows (x86_64) | Mature | Cranelift JIT |
 | Linux aarch64 (Raspberry Pi 64-bit) | 2 | Cranelift JIT |
-| Android aarch64 | 3 | No CI and no dedicated maintainer. Best effort |
+| Android aarch64 | 3 | No CI and no dedicated maintainer in Wasmtime. Runs without signal handlers. The [app](android.md) is tested on an x86_64 emulator |
 | iOS | 3 | JIT is not available, interpreter only |
 
 Wasmtime ships frequent security patches. Pin the version and update regularly.
