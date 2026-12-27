@@ -1,18 +1,6 @@
 name: Desktop
 
 on:
-  pull_request:
-    branches: [master]
-    paths:
-      - apps/desktop/**
-      - apps/dashboard/desktop.env
-      - apps/dashboard/next.config.ts
-      - apps/dashboard/lib/desktop.ts
-      - apps/dashboard/features/desktop/**
-      - packaging/windows/busybox/**
-      - .github/workflows/desktop.yml
-      - .github/actions/release-tag/**
-      - .github/actions/release-attach/**
   workflow_dispatch:
     inputs:
       version:

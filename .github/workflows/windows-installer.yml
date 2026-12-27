@@ -1,9 +1,6 @@
 name: Windows installer
 
 on:
-  pull_request:
-    branches: [master]
-    paths: [packaging/windows/**, .github/workflows/windows-installer.yml]
   workflow_call:
     inputs:
       version:

@@ -1,9 +1,6 @@
 name: Package Dashboard
 
 on:
-  pull_request:
-    branches: [master]
-    paths: [apps/dashboard/Dockerfile, apps/dashboard/.dockerignore, apps/dashboard/package-lock.json, apps/dashboard/next.config.ts, .github/workflows/dashboard-image.yml, .github/actions/release-tag/**]
   workflow_dispatch:
     inputs:
       version:

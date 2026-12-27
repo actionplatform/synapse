@@ -1,9 +1,6 @@
 name: Android
 
 on:
-  pull_request:
-    branches: [master]
-    paths: [apps/android/**, crates/android/**, crates/agent/**, crates/runtime/**, crates/protocol/**, Cargo.lock, .github/workflows/android.yml, .github/actions/release-tag/**]
   workflow_dispatch:
     inputs:
       version:
