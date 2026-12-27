@@ -15,8 +15,8 @@ The token is missing, too weak or of the wrong kind. Clients use the admin token
 
 - its key was revoked;
 - its clock is wrong by more than five minutes;
-- it is newer than 0.5.1 and the server is not: [upgrade the server first](deployment.md#upgrading);
-- it is 0.5.1 or older and the date is after 26 January 2027: update it;
+- it is newer than 0.6.0 and the server is not: [upgrade the server first](deployment.md#upgrading);
+- it is 0.6.0 or older and the date is after 26 January 2027: update it;
 - a proxy changes the `Host` header: see [Behind a proxy](deployment.md#behind-a-proxy).
 
 ## The cluster is empty

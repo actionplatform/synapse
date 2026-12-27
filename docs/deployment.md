@@ -220,7 +220,7 @@ Build on the device, or use a cross toolchain for `aarch64-unknown-linux-gnu`. O
 
 Without a database, upgrading the server discards queued work and results. Wait for jobs to finish, stop the server, replace the binary and start it again. With a database only the running attempts are interrupted. Agents reconnect on their own. Use the same version across the cluster since the API is not yet versioned for compatibility.
 
-Upgrade the server before the agents. Agents after 0.5.1 sign their requests in a way that servers up to 0.5.1 refuse with `401`. The new server accepts the agents of 0.5.1 and before until 26 January 2027.
+Upgrade the server before the agents. Agents after 0.6.0 sign their requests in a way that servers up to 0.6.0 refuse with `401`. The new server accepts the agents of 0.6.0 and before until 26 January 2027.
 
 ## Checklist before real use
 

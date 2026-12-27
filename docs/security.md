@@ -50,7 +50,7 @@ A signature covers the cluster, the host name, the whole request and a random va
 
 Two windows remain:
 
-- **Old agents.** Agents up to 0.5.1 sign neither the cluster nor the host, and their requests can be sent again for five minutes. The server refuses that signature from 27 January 2027.
+- **Old agents.** Agents up to 0.6.0 sign neither the cluster nor the host, and their requests can be sent again for five minutes. The server refuses that signature from 27 January 2027.
 - **Restarts.** The random values are kept in memory. A request captured less than five minutes before the server restarts can be sent once more after it.
 
 Signatures do not encrypt. Over plain HTTP the tokens can be read on the network.

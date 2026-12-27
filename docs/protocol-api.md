@@ -40,7 +40,7 @@ synapse request v2
 
 For `POST /v1/agents/register` the cluster id comes from the join token. The server accepts a time up to 5 minutes from its own, and each nonce of a key once in that period.
 
-Up to version 0.5.1 agents sent no nonce and signed only the method, the path with query, the time and the SHA-256 of the body. The server accepts that signature until 26 January 2027 and then answers `401`.
+Up to version 0.6.0 agents sent no nonce and signed only the method, the path with query, the time and the SHA-256 of the body. The server accepts that signature until 26 January 2027 and then answers `401`.
 
 The join token is `syn_join_` plus the HMAC-SHA256, in hex, of `synapse join v1` with the admin token as the key.
 
