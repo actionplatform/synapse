@@ -102,8 +102,8 @@ stateDiagram-v2
     Pending --> Leased: agent claims (attempt n)
     Leased --> Done: complete (success)
     Leased --> Pending: result to be confirmed by another node (validated tasks)
-    Leased --> Pending: failed attempt or lost node (n < 3), after a wait
-    Leased --> Failed: failed attempt or lost node (n >= 3), in quarantine
+    Leased --> Pending: failed attempt or lost node with attempts left, after a wait
+    Leased --> Failed: failed attempt or lost node on the last attempt
     Failed --> Pending: POST /release
     Done --> [*]
     Failed --> [*]
