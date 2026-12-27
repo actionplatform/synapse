@@ -1,5 +1,6 @@
 mod cleanup;
 mod cluster;
+mod files;
 mod restore;
 mod task;
 #[cfg(test)]
@@ -155,7 +156,7 @@ impl Store {
             used,
         });
 
-        cluster.modules.insert(sha.to_string(), Module { bytes, used });
+        cluster.modules.insert(sha.to_string(), Module::new(bytes, used));
         cluster.recount();
 
         Ok(())
@@ -172,6 +173,12 @@ impl Store {
 
         if spec.command.is_none() && !self.get_mut(id).is_some_and(|cluster| cluster.use_module(&spec.module_sha)) {
             return Err(refused((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded")));
+        }
+
+        spec.check_files().map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, error.to_string()))?;
+
+        if let Some(project) = &spec.project {
+            self.require_project(id, project).map_err(refused)?;
         }
 
         if let Some(cluster) = self.get(id) {

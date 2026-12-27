@@ -170,7 +170,7 @@ Registers an agent and returns its id.
 { "protocol": 1, "name": "laptop", "os": "windows", "arch": "x86_64", "cpus": 8, "memory_mb": 8192 }
 ```
 
-`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`, `device`. `protocol` is the [version](#versions) of the agent.
+`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`, `device`, `features`. `protocol` is the [version](#versions) of the agent. The only feature is `files`: the agent can give a command a [project](#files-and-projects) and return its files. A task that needs a feature waits for a node that has it.
 
 One device is one node. A registration takes the place of the agent that has the same key or, when the request carries the join token, the same `device`. The completed count and the drained state stay, and the tasks of the old agent go back to the queue. The old agent gets `409` with `this device joined the cluster again, and this agent was replaced` when it asks for a task, and stops.
 
@@ -259,6 +259,34 @@ Uploads a WebAssembly module as the raw request body. Response: `{ "sha": "<sha2
 
 Returns the module bytes, or `404`. An agent gets a module only while it holds a task that uses it.
 
+## Files and projects
+
+A project is one exact version of a folder. The server keeps each file once, under its SHA-256, in the store of the modules, so a client sends only what changed.
+
+Where a body holds many files, each one comes after its length, as eight bytes in big endian.
+
+### `POST /v1/files/missing`
+
+Body: `{ "shas": ["<sha256 hex>"] }`. Response: `{ "missing": [...] }`, the files that the server does not have.
+
+### `PUT /v1/files`
+
+Uploads many files in one body. Response: `{ "shas": [...] }`, in the order of the files.
+
+### `PUT /v1/projects`
+
+```json
+{ "files": [{ "path": "src/main.rs", "sha": "<sha256 hex>", "size": 120, "executable": true }] }
+```
+
+Response: `{ "project": "<sha256 hex>" }`, the value for the `project` field of a task. `executable` is optional. Returns `422` when a file was not uploaded or a path is not valid. A path uses `/`, stays inside the folder, has at most 255 bytes and never contains `.git`. A project has at most 10,000 files.
+
+### `POST /v1/projects/{sha}/files`
+
+Body: `{ "shas": [...] }`. Returns these files of the project in one body. An agent reads a project only while it holds a task that uses it. More than one file answers `413` above 16 MiB or the upload limit, whichever is larger.
+
+The files stay while a task or an open workflow needs them. After that they leave with the unused modules.
+
 ## Tasks
 
 ### `POST /v1/tasks`
@@ -292,6 +320,15 @@ Optional fields:
 | `cpu_millis` | `0` | Thousandths of a CPU [reserved](scheduling-and-reliability.md#placement) on the node |
 | `avoid` | `[]` | Labels the node must not have |
 | `tolerates` | `[]` | Taints of a node that do not matter to the task |
+| `project` | none | Digest of the [project](#files-and-projects) the command starts in |
+| `artifacts` | `[]` | Patterns of the files the command returns as outputs, such as `dist/**/*.whl`, at most 64. Only for commands |
+| `patch` | `false` | Returns the changes the command made to its project as the output `changes.patch` |
+
+`*` in a pattern does not cross a `/`, and `**` does. A pattern also finds files that Git ignores, and never a link. The names of these outputs contain `/`. In a URL, write it as `%2F`.
+
+`changes.patch` is for `git apply`. It has no output when nothing changed. It leaves out the files that a pattern returns and the new files that `.gitignore` names. Lines at its start that begin with `# changed, not in this patch:` name binary files, files above 4 MiB and files that became links.
+
+The files and the patch come back when the command fails too, so a test report is there after a failed test.
 
 ### `PUT /v1/tasks/{id}/inputs/{name}`
 
@@ -444,7 +481,7 @@ Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment
 | `when` | `success` | Runs when all its needs succeeded (`success`), when one failed (`failure`) or in both cases (`always`). `never` skips it |
 | `optional` | `false` | A failure counts as a success for the workflow and for later stages |
 | `shards` | `1` | Tasks of the stage. Each gets `SYNAPSE_SHARD` and `SYNAPSE_SHARDS` |
-| `runs_on`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
+| `runs_on`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries`, `project`, `artifacts`, `patch` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
 | `memory_mb`, `cpu_millis`, `timeout_secs` | `0`, `0`, `3600` | Resources and time limit of each task |
 | `label`, `summary` | none | Text for people in place of the name and the command |
 | `groups`, `reports` | `[]`, `false` | Pass results and small outputs of a stage to later ones, in environment variables |

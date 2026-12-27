@@ -14,7 +14,8 @@ use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
 use synapse_agent::Control;
-use synapse_protocol::identity::{create_nonce, safe_name};
+use synapse_protocol::identity::create_nonce;
+use synapse_protocol::project::safe_path;
 use synapse_protocol::{
     cpu_millis, Client, JobInfo, LimitsSpec, NewTask, Rejected, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
 };
@@ -704,7 +705,7 @@ fn destinations<'a>(tasks: &'a [TaskInfo], out: &Path) -> Result<Vec<(u64, &'a s
     let mut uses: HashMap<String, usize> = HashMap::new();
 
     for (_, name) in results() {
-        if !safe_name(name) {
+        if !safe_path(name) {
             bail!("the server sent an unsafe file name {name:?}");
         }
 
@@ -967,7 +968,11 @@ mod tests {
         let paths: Vec<&Path> = found.iter().map(|(_, _, path)| path.as_path()).collect();
 
         assert_eq!(paths, [out.join("task-1/report.txt"), out.join("a.png"), out.join("task-2/Report.txt"), out.join("b.png")]);
-        assert!(destinations(&[task(1, "done", &["../x"])], out).is_err());
+        assert_eq!(destinations(&[task(1, "done", &["dist/a.whl"])], out).unwrap()[0].2, out.join("dist/a.whl"));
+
+        for name in ["../x", "a/../../x", "/x"] {
+            assert!(destinations(&[task(1, "done", &[name])], out).is_err());
+        }
     }
 
     #[test]

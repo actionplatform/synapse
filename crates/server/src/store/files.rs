@@ -1,0 +1,174 @@
+use std::collections::HashSet;
+use std::sync::OnceLock;
+use std::time::{Duration, SystemTime};
+
+use axum::body::Bytes;
+use axum::http::StatusCode;
+use synapse_protocol::project::Project;
+
+use super::cluster::{Cluster, Module};
+use super::{file_size, idle, Store};
+use crate::journal::Change;
+use crate::limits::Denied;
+
+const FRESH: Duration = Duration::from_secs(60);
+const NO_PROJECT: Denied =
+    (StatusCode::UNPROCESSABLE_ENTITY, "the project was not uploaded, or the server no longer holds it: send it again");
+const INCOMPLETE: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "a file of the project was not uploaded");
+
+impl Module {
+    pub(super) fn new(bytes: Bytes, used: SystemTime) -> Self {
+        Self {
+            bytes,
+            used,
+            files: OnceLock::new(),
+        }
+    }
+
+    /// The digests a project names, or nothing when this is not a project.
+    fn files(&self) -> Option<&HashSet<String>> {
+        let read = || {
+            let project: Project = serde_json::from_slice(&self.bytes).ok()?;
+
+            project.check().ok()?;
+
+            Some(project.files.into_iter().map(|file| file.sha).collect())
+        };
+
+        self.files.get_or_init(read).as_ref()
+    }
+}
+
+impl Cluster {
+    /// Marks files as used now. A recent mark is kept, so a large project does not write one row for each file every time.
+    fn use_files<'a>(&mut self, shas: impl Iterator<Item = &'a String>) {
+        let now = SystemTime::now();
+
+        for sha in shas {
+            let Some(module) = self.modules.get_mut(sha).filter(|module| idle(module.used) >= FRESH) else {
+                continue;
+            };
+
+            module.used = now;
+
+            self.journal.record(|| Change::UseModule {
+                cluster: self.id.clone(),
+                sha: sha.clone(),
+                used: now,
+            });
+        }
+    }
+
+    /// Marks a project and its files as used. False when one of them is not here.
+    fn use_project(&mut self, sha: &str) -> bool {
+        let Some(files) = self.modules.get(sha).and_then(Module::files).cloned() else {
+            return false;
+        };
+
+        if !files.iter().all(|file| self.modules.contains_key(file)) {
+            return false;
+        }
+
+        self.use_files(files.iter().chain([&sha.to_string()]));
+
+        true
+    }
+
+    /// The projects that open work needs, with their files.
+    pub(super) fn needed_files(&self) -> HashSet<&str> {
+        let tasks = self.tasks.values().filter(|task| !task.finished() || task.quarantined).map(|task| &task.spec.project);
+
+        let stages = self
+            .workflows
+            .values()
+            .filter(|workflow| !workflow.finished())
+            .flat_map(|workflow| workflow.spec.stages.iter().map(|stage| &stage.project));
+
+        let projects: HashSet<&str> = tasks.chain(stages).flatten().map(String::as_str).collect();
+
+        let files: HashSet<&str> = projects
+            .iter()
+            .filter_map(|project| self.modules.get(*project).and_then(Module::files))
+            .flat_map(|files| files.iter().map(String::as_str))
+            .collect();
+
+        projects.union(&files).copied().collect()
+    }
+
+    /// Reads files of a project. An agent reads only those of the task it runs.
+    pub fn project_files(&self, project: &str, key: Option<&str>, shas: &[String]) -> Option<Vec<Bytes>> {
+        let allowed = key.is_none_or(|key| {
+            self.tasks.values().any(|task| task.spec.project.as_deref() == Some(project) && self.leased_to(task, key))
+        });
+
+        let files = self.modules.get(project).filter(|_| allowed)?.files()?;
+
+        shas.iter().map(|sha| self.modules.get(sha).filter(|_| files.contains(sha)).map(|module| module.bytes.clone())).collect()
+    }
+}
+
+impl Store {
+    pub fn missing_files(&mut self, id: &str, shas: Vec<String>) -> Vec<String> {
+        let Some(cluster) = self.get_mut(id) else {
+            return shas;
+        };
+
+        cluster.use_files(shas.iter());
+
+        shas.into_iter().filter(|sha| !cluster.modules.contains_key(sha)).collect()
+    }
+
+    pub fn put_files(&mut self, id: &str, files: Vec<(String, Bytes)>) -> Result<(), Denied> {
+        let mut seen = HashSet::new();
+
+        let new: Vec<_> = files
+            .into_iter()
+            .filter(|(sha, _)| !self.get(id).is_some_and(|cluster| cluster.modules.contains_key(sha)))
+            .filter(|(sha, _)| seen.insert(sha.clone()))
+            .collect();
+
+        if new.is_empty() {
+            return Ok(());
+        }
+
+        self.make_room(id, new.iter().map(|(_, bytes)| file_size("", bytes)).sum())?;
+
+        let cluster = self.open(id);
+        let used = SystemTime::now();
+
+        for (sha, bytes) in new {
+            cluster.journal.record(|| Change::Module {
+                cluster: id.to_string(),
+                sha: sha.clone(),
+                bytes: bytes.clone(),
+                used,
+            });
+
+            cluster.modules.insert(sha, Module::new(bytes, used));
+        }
+
+        cluster.recount();
+
+        Ok(())
+    }
+
+    pub fn put_project(&mut self, id: &str, sha: &str, body: Bytes, project: &Project) -> Result<(), Denied> {
+        let complete = |cluster: &Cluster| project.files.iter().all(|file| cluster.modules.contains_key(&file.sha));
+
+        if !self.get(id).is_some_and(complete) {
+            return Err(INCOMPLETE);
+        }
+
+        self.put_files(id, vec![(sha.to_string(), body)])?;
+        self.require_project(id, sha)
+    }
+
+    /// Refuses a project that is not here with all its files, and marks one that is.
+    pub fn require_project(&mut self, id: &str, sha: &str) -> Result<(), Denied> {
+        if self.get_mut(id).is_some_and(|cluster| cluster.use_project(sha)) {
+            return Ok(());
+        }
+
+        Err(NO_PROJECT)
+    }
+}

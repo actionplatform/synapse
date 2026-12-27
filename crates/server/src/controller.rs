@@ -180,6 +180,13 @@ impl Store {
             return Err(bad(format!("stage {}: a cluster keeps at most {} tasks", stage.name, self.limits.cluster_tasks)));
         }
 
+        for stage in runnable() {
+            if let Some(project) = &stage.project {
+                self.require_project(id, project)
+                    .map_err(|(status, reason)| (status, format!("stage {}: {reason}", stage.name)))?;
+            }
+        }
+
         if let Some(cluster) = self.get(id) {
             for stage in runnable() {
                 cluster

@@ -2,7 +2,7 @@
 
 How a program that works on a project, such as an [MCP](https://github.com/synapseclouddev/synapse-mcp) client or a script, sends heavy commands to the cluster and gets the results back.
 
-**Planned.** Each section names its issue. The page of a feature replaces its section when the feature is released.
+Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects). The other phases are **planned**. Each section names its issue. The page of a feature replaces its section when the feature is released.
 
 ## Rules of the design
 
@@ -33,7 +33,7 @@ sequenceDiagram
     C->>S: PUT /v1/projects (paths and digests)
     S-->>C: digest of the project
     C->>S: POST /v1/tasks (command, project, artifacts, patch)
-    A->>S: GET the project, POST /v1/files/read (what it does not have)
+    A->>S: GET the project, POST /v1/projects/{sha}/files (what it does not have)
     A->>A: rebuild the folder, run the command
     A->>S: PUT outputs: files that match, changes.patch, output.log
 ```

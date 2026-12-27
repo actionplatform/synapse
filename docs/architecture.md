@@ -128,6 +128,7 @@ The server loads the state back when it restarts, unless it was told to [keep it
 - Detects OS, architecture, CPU count and total memory, and registers with the server.
 - Starts `--concurrency` worker threads. Each thread long-polls for a task, runs it, and loops.
 - Caches compiled modules by SHA-256, so a module is downloaded and compiled once per agent.
+- Keeps the files of [projects](protocol-api.md#files-and-projects) by SHA-256, up to 2 GiB, so the next task downloads only what changed. It checks each file before it uses it.
 - Runs a heartbeat thread for each running task.
 - Sends the new output of a shell or Docker task every second.
 - Reports the processor, memory, disk and battery use of its machine.
