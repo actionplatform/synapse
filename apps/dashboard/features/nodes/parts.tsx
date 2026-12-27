@@ -11,10 +11,21 @@ const STATES: Record<string, { tone: "success" | "info" | "warning" | "neutral";
   online: { tone: "success", dot: "bg-status-ok" },
   busy: { tone: "info", dot: "bg-status-run" },
   unknown: { tone: "warning", dot: "bg-status-warn" },
+  draining: { tone: "warning", dot: "bg-status-warn" },
+  drained: { tone: "warning", dot: "bg-status-warn" },
   lost: { tone: "neutral", dot: "bg-muted-foreground" },
 };
 
-export function NodeStatusBadge({ state }: { state: string }) {
+const status = (node: Node) => {
+  if (!node.drained) {
+    return node.state;
+  }
+
+  return node.running ? "draining" : "drained";
+};
+
+export function NodeStatusBadge({ node }: { node: Node }) {
+  const state = status(node);
   const { tone, dot } = STATES[state] ?? STATES.lost;
 
   return (
@@ -68,10 +79,27 @@ export function NodeCapabilities({ node }: { node: Node }) {
   );
 }
 
-export function NodeActions({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => void }) {
+export interface NodeHandlers {
+  onRevoke: (node: Node) => void;
+  onDrain: (node: Node) => void;
+}
+
+export function NodeActions({ node, onRevoke, onDrain }: { node: Node } & NodeHandlers) {
   return (
-    <Button size="sm" variant="outline" className="h-7 hover:border-status-bad/40 hover:bg-status-bad/10 hover:text-status-bad" onClick={() => onRevoke(node)}>
-      Revoke
-    </Button>
+    <div className="flex items-center gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-7"
+        title={node.drained ? "Give jobs to this node again" : "Finish the running jobs and take no new one"}
+        onClick={() => onDrain(node)}
+      >
+        {node.drained ? "Resume" : "Drain"}
+      </Button>
+
+      <Button size="sm" variant="outline" className="h-7 hover:border-status-bad/40 hover:bg-status-bad/10 hover:text-status-bad" onClick={() => onRevoke(node)}>
+        Revoke
+      </Button>
+    </div>
   );
 }

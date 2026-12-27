@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS nodes (
     PRIMARY KEY (cluster_id, key)
 );
 
+ALTER TABLE nodes ADD COLUMN IF NOT EXISTS drained BOOLEAN NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS modules (
     cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
     sha TEXT NOT NULL,

@@ -243,6 +243,20 @@ enum Command {
 
         job_id: String,
     },
+    /// Give no new task to a node, and let it finish the ones it has
+    Drain {
+        #[command(flatten)]
+        connection: Connection,
+
+        key: String,
+    },
+    /// Give tasks again to a drained node
+    Resume {
+        #[command(flatten)]
+        connection: Connection,
+
+        key: String,
+    },
     /// Queue a quarantined task again
     Release {
         #[command(flatten)]
@@ -372,6 +386,16 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Describe { connection, job_id } => describe(&connection, &job_id),
+        Command::Drain { connection, key } => {
+            Client::new(&connection.server, &connection.token)?.drain(&key)?;
+            println!("draining {key}: it finishes its tasks and takes no new one");
+            Ok(())
+        }
+        Command::Resume { connection, key } => {
+            Client::new(&connection.server, &connection.token)?.resume(&key)?;
+            println!("resumed {key}");
+            Ok(())
+        }
         Command::Release { connection, task_id } => {
             Client::new(&connection.server, &connection.token)?.release(task_id)?;
             println!("released task {task_id}");
@@ -473,6 +497,11 @@ fn nodes(connection: &Connection) -> Result<()> {
     );
 
     for node in list {
+        let state = match (node.drained, node.running) {
+            (false, _) => node.state.as_str(),
+            (true, 0) => "drained",
+            (true, _) => "draining",
+        };
         let wrong: u64 = node.reputation.iter().map(|module| module.invalid).sum();
 
         println!(
@@ -484,7 +513,7 @@ fn nodes(connection: &Connection) -> Result<()> {
             node.arch,
             node.cpus,
             node.memory_mb,
-            node.state,
+            state,
             node.running,
             node.completed,
             wrong

@@ -50,6 +50,8 @@ pub struct Agent {
     pub completed: u64,
     pub key: String,
     pub meter: Meter,
+    /// Takes no new task, and finishes the ones it has.
+    pub drained: bool,
 }
 
 impl Agent {
@@ -88,6 +90,10 @@ impl Agent {
 
         if self.last_seen.elapsed() > ONLINE {
             lacks.push("a connection: the node is offline".to_string());
+        }
+
+        if self.drained {
+            lacks.push("a resume: the node is drained".to_string());
         }
 
         if spec.command.is_some() && !self.request.shell {
@@ -155,6 +161,6 @@ pub fn yields(agents: &HashMap<String, Agent>, loads: &HashMap<String, Load>, id
     agents.iter().filter(|(other, _)| *other != id).any(|(other, agent)| {
         let load = loads.get(other).copied().unwrap_or_default();
 
-        agent.accepts(spec) && agent.powered(spec) && agent.holds(spec, load) && agent.has_slot(load) && agent.relaxed(spec)
+        !agent.drained && agent.accepts(spec) && agent.powered(spec) && agent.holds(spec, load) && agent.has_slot(load) && agent.relaxed(spec)
     })
 }

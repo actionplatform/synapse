@@ -171,6 +171,9 @@ pub struct NodeInfo {
     pub taints: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_battery: Option<bool>,
+    /// Takes no new task until it is resumed.
+    #[serde(default)]
+    pub drained: bool,
     #[serde(default)]
     pub key: String,
     #[serde(default)]
@@ -394,6 +397,18 @@ impl Client {
         }
 
         Ok(self.http.execute(request)?)
+    }
+
+    pub fn drain(&self, key: &str) -> Result<()> {
+        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/drain"))))?;
+
+        Ok(())
+    }
+
+    pub fn resume(&self, key: &str) -> Result<()> {
+        self.send(self.http.post(self.url(&format!("/v1/nodes/{key}/resume"))))?;
+
+        Ok(())
     }
 
     pub fn revoke(&self, key: &str) -> Result<()> {

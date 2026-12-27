@@ -109,11 +109,11 @@ impl Database {
     }
 
     async fn read(&self, registry: &Registry, store: &mut Store) -> Result<(), Error> {
-        for row in self.client.query("SELECT cluster_id, key, revoked, seen_at FROM nodes", &[]).await? {
+        for row in self.client.query("SELECT cluster_id, key, revoked, seen_at, drained FROM nodes", &[]).await? {
             let seen: SystemTime = row.get(3);
             let seen = seen.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
 
-            registry.restore(row.get(0), row.get(1), row.get(2), seen);
+            registry.restore(row.get(0), row.get(1), row.get(2), row.get(4), seen);
         }
 
         for row in self.client.query("SELECT id, next_task FROM clusters", &[]).await? {
@@ -339,15 +339,17 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             cluster,
             key,
             revoked,
+            drained,
             seen,
         } => {
             ensure_cluster(transaction, cluster).await?;
 
             transaction
                 .execute(
-                    "INSERT INTO nodes (cluster_id, key, revoked, seen_at) VALUES ($1, $2, $3, $4) \
-                     ON CONFLICT (cluster_id, key) DO UPDATE SET revoked = excluded.revoked, seen_at = excluded.seen_at",
-                    &[cluster, key, revoked, &at(*seen)],
+                    "INSERT INTO nodes (cluster_id, key, revoked, seen_at, drained) VALUES ($1, $2, $3, $4, $5) \
+                     ON CONFLICT (cluster_id, key) DO UPDATE \
+                     SET revoked = excluded.revoked, seen_at = excluded.seen_at, drained = excluded.drained",
+                    &[cluster, key, revoked, &at(*seen), drained],
                 )
                 .await?;
         }

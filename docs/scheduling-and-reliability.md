@@ -19,6 +19,7 @@ Tasks are claimed in creation order (lowest task id first), skipping those the n
 A node gets a task only when all of these hold:
 
 - The node was started with `--allow-shell`, if the task is a command.
+- The node is not [drained](cli-reference.md#synapse-drain-key).
 - The node has every label in `runs_on` and none in `avoid`. `node:<name>` is a label of the node with that name.
 - The task tolerates every [taint](workflows.md#nodes-that-refuse-jobs) of the node. The taint `on-battery`, and `avoid: on-battery`, count only while the machine is on its battery.
 - The memory limit of the task, added to the limits of the tasks the node is already running, fits in the memory the node declared. That is the total memory of the machine, or less with `--memory-mb`.
@@ -37,6 +38,8 @@ The task is queued without this check when:
 - The cluster has no nodes yet.
 - The server loaded the cluster from its database less than 60 seconds ago, because the nodes are still coming back.
 - The task sets `wait_for_node`, for nodes that join later.
+
+A drained node still counts here, because it can come back.
 
 A queued task waits until a node can run it, or until the [retention time](deployment.md#limits) ends. A large task can wait while smaller ones keep a node busy.
 

@@ -84,7 +84,7 @@ Shared request and response types plus a blocking HTTP client used by the agent 
 
 ### CLI (`apps/cli`)
 
-The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `workflows`, `cancel`, `revoke`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
+The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `workflows`, `cancel`, `drain`, `resume`, `revoke`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
 
 ## Design principles
 
