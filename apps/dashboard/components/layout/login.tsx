@@ -9,6 +9,7 @@ import { useSubmit } from "@/lib/use-submit";
 
 import { Entry } from "./entry";
 import { EmailField, NewPasswordFields, PasswordField } from "./fields";
+import { Legal } from "./legal";
 import { Problem } from "./problem";
 
 type View = "sign-in" | "token" | "create" | "forgot";
@@ -192,6 +193,8 @@ export function Login({ error, onLogin }: { error: string; onLogin: Login }) {
       {view === "token" && <TokenSignIn onLogin={onLogin} onOpen={setView} />}
       {view === "create" && <Create onLogin={onLogin} onOpen={setView} />}
       {view === "forgot" && <Forgot onOpen={setView} />}
+
+      <Legal />
     </Entry>
   );
 }
