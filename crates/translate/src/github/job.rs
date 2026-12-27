@@ -149,7 +149,7 @@ pub fn build_job(translator: &mut Translator, target: &Target, doc: &Doc, group:
         needs: needs.to_vec(),
         runs_on: labels.into_iter().collect(),
         image,
-        timeout_secs,
+        timeout_secs: Some(timeout_secs),
         when,
         optional: Some(flag(&optional)),
         label: title,

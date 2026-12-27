@@ -39,7 +39,7 @@ impl<'a> Translator<'a> {
             needs: needs.to_vec(),
             runs_on: Vec::new(),
             image: String::new(),
-            timeout_secs: 60,
+            timeout_secs: Some(60),
             when: When::Never,
             optional: None,
             label: label.to_string(),

@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use crate::text::is_word;
+use crate::unsupported::Failure;
 
 pattern!(LINUX, r"(?m)(?:^|[;&|(]|", space!(), r")(?:sudo|apt|apt-get|dpkg|snap|systemctl|dnf|yum)", space!());
 pattern!(DOCKER, r"(?m)(?:^|[;&|(]|", space!(), r")(?:docker|docker-compose)", space!());
@@ -28,12 +29,13 @@ pub struct Stage {
     pub needs: Vec<String>,
     pub runs_on: Vec<String>,
     pub image: String,
-    pub timeout_secs: u64,
+    pub timeout_secs: Option<u64>,
     pub when: When,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub optional: Option<bool>,
     pub label: String,
     pub summary: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reports: Option<bool>,
@@ -104,6 +106,25 @@ pub struct Plan {
 pub struct Translation {
     pub plan: Plan,
     pub problem: Option<Problem>,
+}
+
+impl From<Result<Plan, Failure>> for Translation {
+    fn from(result: Result<Plan, Failure>) -> Self {
+        let plain = |message| Problem { message, line: None, column: None };
+
+        match result {
+            Ok(plan) => {
+                let runnable = plan.stages.iter().any(|(_, stage)| stage.when != When::Never);
+                let problem = (!runnable).then(|| plain("Nothing here can run on the cluster".into()));
+
+                Translation { plan, problem }
+            }
+            Err(Failure::Unsupported(message)) => Translation { plan: Plan::default(), problem: Some(plain(message)) },
+            Err(Failure::Broken { message, line, column }) => {
+                Translation { plan: Plan::default(), problem: Some(Problem { message, line, column }) }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Default)]

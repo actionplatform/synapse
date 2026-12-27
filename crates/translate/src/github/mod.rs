@@ -20,7 +20,7 @@ mod values;
 mod variables;
 
 use crate::json::Json;
-use crate::plan::{Kind, Options, Plan, Problem, Translation, When};
+use crate::plan::{Kind, Options, Plan, Translation, When};
 use crate::shell::Values;
 use crate::text::code_units;
 use crate::unsupported::{Failure, Result};
@@ -38,25 +38,17 @@ pattern!(
 );
 
 pub fn translate_github(text: &str, options: &Options) -> Translation {
-    match plan(text, options) {
-        Ok(plan) => {
-            let runnable = plan.stages.iter().any(|(_, stage)| stage.when != When::Never);
-            let problem = (!runnable).then(|| Problem { message: "Nothing here can run on the cluster".into(), line: None, column: None });
-
-            Translation { plan, problem }
-        }
-        Err(failure) => Translation { plan: Plan::default(), problem: Some(problem(failure)) },
-    }
+    plan(text, options).map_err(first_line).into()
 }
 
-fn problem(failure: Failure) -> Problem {
+fn first_line(failure: Failure) -> Failure {
     match failure {
-        Failure::Unsupported(message) => Problem { message, line: None, column: None },
         Failure::Broken { message, line, column } => {
             let message = message.split('\n').next().unwrap_or_default().to_string();
 
-            Problem { message, line, column }
+            Failure::Broken { message, line, column }
         }
+        other => other,
     }
 }
 
