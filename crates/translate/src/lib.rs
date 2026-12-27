@@ -2,6 +2,7 @@
 mod text;
 
 pub mod builtins;
+pub mod detect;
 pub mod expression;
 pub mod github;
 pub mod groovy;
@@ -14,6 +15,7 @@ pub mod shell;
 pub mod unsupported;
 pub mod yaml;
 
+pub use detect::{detect, Format};
 pub use github::translate_github;
 pub use jenkins::translate_jenkins;
 pub use plan::{Note, Options, Parameter, Plan, Problem, Stage, Translation};
