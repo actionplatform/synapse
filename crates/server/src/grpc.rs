@@ -441,5 +441,7 @@ async fn admit(State(app): State<App>, request: Request, next: Next) -> Response
 pub fn router(app: App) -> Router<App> {
     let service = AgentServer::new(Service(app.clone())).max_decoding_message_size(MAX_FRAME_BYTES);
 
-    Router::new().route_service(&format!("{SERVICE_PATH}{{method}}"), service).layer(middleware::from_fn_with_state(app, admit))
+    Router::new()
+        .route_service(&format!("{SERVICE_PATH}{{method}}"), service)
+        .route_layer(middleware::from_fn_with_state(app, admit))
 }

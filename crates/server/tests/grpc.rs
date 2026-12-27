@@ -217,6 +217,14 @@ fn a_call_over_http_1_is_refused() {
     assert_eq!(answer.status().as_u16(), 505);
 }
 
+#[test]
+fn an_unknown_path_is_not_a_grpc_call() {
+    let base = start(Limits::default());
+    let answer = reqwest::blocking::get(format!("{base}/nothing")).unwrap();
+
+    assert_eq!(answer.status().as_u16(), 404);
+}
+
 fn command_through(http2: bool) -> Proxy {
     let base = start(Limits::default());
     let owner = admin(&base);
