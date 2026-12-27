@@ -181,6 +181,8 @@ pub async fn serve_until(
         .route("/v1/agents/usage", post(usage::report))
         .route("/v1/nodes", get(nodes))
         .route("/v1/nodes/{key}/revoke", post(revoke))
+        .route("/v1/nodes/{key}/drain", post(drain))
+        .route("/v1/nodes/{key}/resume", post(resume))
         .route("/v1/modules", put(put_module))
         .route("/v1/modules/{sha}", get(get_module))
         .route("/v1/tasks", post(create_task))
@@ -257,7 +259,13 @@ async fn register(
     }
 
     let key = caller.key.unwrap_or_default();
-    let agent_id = app.lock().register(&caller.cluster, &key, request)?;
+
+    let agent_id = {
+        let mut store = app.lock();
+        let drained = app.registry.drained(&caller.cluster, &key);
+
+        store.register(&caller.cluster, &key, request, drained)?
+    };
 
     app.journal.saved().await?;
 
@@ -303,6 +311,7 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
                 labels: agent.request.labels.clone(),
                 taints: agent.request.taints.clone(),
                 on_battery: agent.request.on_battery,
+                drained: agent.drained,
                 reputation: cluster.reputation(&agent.key),
                 usage,
                 history,
@@ -330,6 +339,36 @@ async fn revoke(
         }
 
         store.advance(&caller.cluster);
+    }
+
+    app.journal.saved().await?;
+
+    Ok(StatusCode::OK)
+}
+
+async fn drain(state: State<App>, caller: Extension<Caller>, key: Path<String>) -> Result<StatusCode, Denied> {
+    set_drained(state, caller, key, true).await
+}
+
+async fn resume(state: State<App>, caller: Extension<Caller>, key: Path<String>) -> Result<StatusCode, Denied> {
+    set_drained(state, caller, key, false).await
+}
+
+async fn set_drained(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(prefix): Path<String>,
+    drained: bool,
+) -> Result<StatusCode, Denied> {
+    let key = app.registry.drain(&caller.cluster, &prefix, drained)?;
+
+    {
+        let mut store = app.lock();
+        let drained = app.registry.drained(&caller.cluster, &key);
+
+        if let Some(cluster) = store.get_mut(&caller.cluster) {
+            cluster.drain(&key, drained);
+        }
     }
 
     app.journal.saved().await?;

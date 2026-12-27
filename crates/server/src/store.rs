@@ -493,6 +493,10 @@ impl Cluster {
 
         let agent = &self.agents[agent_id];
 
+        if agent.drained {
+            return None;
+        }
+
         let loads = self.loads();
         let load = loads.get(agent_id).copied().unwrap_or_default();
         let name = agent.request.name.clone();
@@ -662,6 +666,14 @@ impl Cluster {
         }
 
         Ok(())
+    }
+
+    pub fn drain(&mut self, key: &str, drained: bool) {
+        for agent in self.agents.values_mut().filter(|agent| agent.key == key) {
+            agent.drained = drained;
+        }
+
+        self.notify.notify_waiters();
     }
 
     /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and ends the attempts it holds.
@@ -1200,7 +1212,7 @@ impl Store {
         }
     }
 
-    pub fn register(&mut self, id: &str, key: &str, request: RegisterRequest) -> Result<String, Denied> {
+    pub fn register(&mut self, id: &str, key: &str, request: RegisterRequest, drained: bool) -> Result<String, Denied> {
         if let Some(cluster) = self.get_mut(id) {
             let stale: Vec<String> = cluster
                 .agents
@@ -1240,6 +1252,7 @@ impl Store {
                 last_seen: Instant::now(),
                 completed: 0,
                 meter: Meter::default(),
+                drained,
             },
         );
 
@@ -1413,7 +1426,7 @@ mod tests {
             ..RegisterRequest::default()
         };
 
-        store.register("c", key, request).unwrap()
+        store.register("c", key, request, false).unwrap()
     }
 
     fn queue(store: &mut Store, command: Option<&str>) -> u64 {
