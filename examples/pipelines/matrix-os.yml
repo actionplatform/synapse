@@ -2,7 +2,7 @@ jobs:
   linux:
     runs-on: linux
     steps: &test
-      - run: git clone --quiet --depth 1 https://github.com/dotflow-io/synapse.git src
+      - run: git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
       - run: cargo test --locked --manifest-path src/Cargo.toml -p synapse-protocol
 
   macos:

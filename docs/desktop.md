@@ -34,9 +34,9 @@ Docker tasks need Docker to be running when the app joins, and the machine then 
 
 | System | Folder |
 |---|---|
-| macOS | `~/Library/Application Support/io.dotflow.synapse` |
-| Linux | `~/.local/share/io.dotflow.synapse` |
-| Windows | `%APPDATA%\io.dotflow.synapse` |
+| macOS | `~/Library/Application Support/io.actionplatform.synapse` |
+| Linux | `~/.local/share/io.actionplatform.synapse` |
+| Windows | `%APPDATA%\io.actionplatform.synapse` |
 
 `settings.json` has the mode, the address and the tokens, and `node.key` is the private key of the node. On macOS and Linux only your user can read these two files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token.
 
