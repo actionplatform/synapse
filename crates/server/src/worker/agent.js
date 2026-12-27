@@ -1,5 +1,6 @@
 import { Client, Rejected, hash, wait } from "./client.js";
 
+export const PROTOCOL_VERSION = 1;
 const HEARTBEAT_MS = 10_000;
 const POLL_SECS = 25;
 const MIB = 1024 * 1024;
@@ -67,7 +68,7 @@ export class Agent {
           continue;
         }
 
-        if (error instanceof Rejected && error.status === 401) {
+        if (error instanceof Rejected && (error.status === 401 || error.status === 426)) {
           this.stopped = true;
           this.onEvent({ type: "refused", error });
 
@@ -83,6 +84,7 @@ export class Agent {
 
   async register(signal) {
     const request = {
+      protocol: PROTOCOL_VERSION,
       name: this.name,
       os: "browser",
       arch: "wasm32",

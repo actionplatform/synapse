@@ -2,6 +2,12 @@
 
 All endpoints live under `/v1` on the server (default port `7878`). Bodies are JSON unless noted. The shared types are defined in `crates/protocol/src/lib.rs`.
 
+## Versions
+
+Server and agents update separately. `PROTOCOL_VERSION` in `crates/protocol/src/lib.rs` is the version of what they say to each other, now `1`. It grows only with a change that an older side cannot follow, not with each release.
+
+An agent sends it as `protocol` when it registers. The server accepts its own version and the one before. An agent that sends none has version `0`. Any other version gets `426` with a message that says which side to update. A newer agent is refused, so update the server first.
+
 ## Authentication
 
 Every `/v1` endpoint belongs to one cluster, found from the credentials of the request. See [Security](security.md#clusters-and-tokens).
@@ -141,12 +147,12 @@ Used by [`synapse reset-password`](cli-reference.md#synapse-reset-password). It 
 Registers an agent and returns its id.
 
 ```json
-{ "name": "laptop", "os": "windows", "arch": "x86_64", "cpus": 8, "memory_mb": 8192 }
+{ "protocol": 1, "name": "laptop", "os": "windows", "arch": "x86_64", "cpus": 8, "memory_mb": 8192 }
 ```
 
-`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`.
+`memory_mb` is what the node offers to tasks. The server never gives it tasks whose limits add up to more. Optional: `shell`, `labels`, `taints` (names that a task must tolerate) and `on_battery`. `protocol` is the [version](#versions) of the agent.
 
-Response: `{ "agent_id": "a-2" }`
+Response: `{ "agent_id": "a-2" }`, or `426` when the version of the agent is not accepted.
 
 ### `POST /v1/agents/usage?agent_id={id}`
 

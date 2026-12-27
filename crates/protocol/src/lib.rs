@@ -14,6 +14,8 @@ use sha2::{Digest, Sha256};
 use identity::Identity;
 use workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
+/// The version of what agents and server say to each other. Raise it with every incompatible change.
+pub const PROTOCOL_VERSION: u32 = 1;
 pub const LEASE_SECS: u64 = 30;
 pub const GRACE_SECS: u64 = 30;
 pub const HEARTBEAT_SECS: u64 = 10;
@@ -51,8 +53,28 @@ pub fn cpu_millis(cpus: f64) -> Result<u64> {
     Ok((cpus * 1000.0).round() as u64)
 }
 
+/// Why a server refuses an agent. It accepts its own version of the protocol and the one before.
+pub fn incompatible(agent: u32) -> Option<&'static str> {
+    refusal(agent, PROTOCOL_VERSION)
+}
+
+fn refusal(agent: u32, server: u32) -> Option<&'static str> {
+    if agent > server {
+        return Some("this agent speaks a newer protocol than the server, update the server");
+    }
+
+    if server - agent > 1 {
+        return Some("this agent speaks a protocol that the server no longer accepts, update the agent");
+    }
+
+    None
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct RegisterRequest {
+    /// Zero when the agent is older than the versions of the protocol.
+    #[serde(default)]
+    pub protocol: u32,
     pub name: String,
     pub os: String,
     pub arch: String,
@@ -716,6 +738,14 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_accepts_its_version_and_the_one_before() {
+        assert_eq!(refusal(3, 3), None);
+        assert_eq!(refusal(2, 3), None);
+        assert!(refusal(1, 3).unwrap().contains("update the agent"));
+        assert!(refusal(4, 3).unwrap().contains("update the server"));
+    }
 
     #[test]
     fn a_name_stays_one_part_of_the_address() {
