@@ -2846,7 +2846,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-agent"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "globset",
@@ -2866,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-bench"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "image",
  "synapse-runtime",
@@ -2874,7 +2874,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-cli"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2890,7 +2890,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-link"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2909,7 +2909,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-protocol"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
@@ -2923,7 +2923,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-runtime"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "tokio",
  "wasmtime",
@@ -2932,7 +2932,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-server"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2961,7 +2961,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-translate"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "indexmap",
  "regex",
