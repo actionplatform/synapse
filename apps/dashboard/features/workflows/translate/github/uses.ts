@@ -78,6 +78,7 @@ export async function runUses(translator: Translator, step: Step) {
   } else if (using === "docker") {
     dockerAction(translator, step, action);
   } else {
+    build.count++;
     throw new Unsupported(`actions that run with "${using}" are not supported`);
   }
 }
