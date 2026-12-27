@@ -121,7 +121,7 @@ Lists registered agents.
 ]
 ```
 
-`usage` holds the last report of the node and `history` its recent `cpu_percent` and `memory_used_mb`, oldest first. Both are absent for a node that sent no report in the last 20 seconds, such as an agent of an earlier version or the browser worker.
+`usage` holds the last report of the node and `history` its recent `cpu_percent` and `memory_used_mb`, oldest first. Both are absent for a node that sent no report in the last 20 seconds, such as an agent of an earlier version, the Android agent or the browser worker.
 
 `reputation` lists the modules whose results were [compared](scheduling-and-reliability.md#validating-results): `valid` counts the results confirmed in a row and `invalid` all the wrong ones. It belongs to the key of the node.
 
