@@ -15,7 +15,7 @@ Synapse is an open source compute cluster and job scheduler. One Rust binary run
 [![Latest release](https://img.shields.io/github/v/release/synapseclouddev/synapse?filter=v*)](https://github.com/synapseclouddev/synapse/releases)
 [![License](https://img.shields.io/github/license/synapseclouddev/synapse)](LICENSE)
 
-[Website](https://synapseclouddev.github.io/synapse/) · [Documentation](https://synapseclouddev.github.io/synapse/docs/) · [Quick start](#quick-start) · [Pipeline examples](#pipeline-examples) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
+[Website](https://synapseclouddev.github.io/synapse-cloud/) · [Documentation](https://synapseclouddev.github.io/synapse-cloud/docs/) · [Quick start](#quick-start) · [Pipeline examples](#pipeline-examples) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
 
 </div>
 
@@ -86,7 +86,7 @@ synapse run uname -a
 
 The command runs on a free machine and its output comes back to your terminal. Next: [run a WebAssembly job](docs/getting-started.md).
 
-The server is an API only and serves no web interface. The [dashboard](apps/dashboard/) is a separate app that talks to it. Follow jobs with [`GET /v1/jobs`](docs/protocol-api.md).
+The server is an API only and serves no web interface. The [dashboard](https://github.com/synapseclouddev/synapse-cloud) is a separate app that talks to it. Follow jobs with [`GET /v1/jobs`](docs/protocol-api.md).
 
 <details>
 <summary><b>Run the server with Docker</b></summary>
@@ -269,7 +269,7 @@ Synapse is not made for tightly coupled work, such as distributed model training
 
 ## Related projects
 
-- [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud): web dashboard for Synapse clusters, with nodes, jobs, workflows and live logs in the browser.
+- [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud): web dashboard for Synapse clusters, with nodes, jobs, workflows and live logs in the browser, and the source of the website.
 - [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp): Model Context Protocol (MCP) server and Python library that let an assistant run jobs on your own machines.
 
 ## Contributing
