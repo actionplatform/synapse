@@ -33,7 +33,6 @@ const PROBES: &[(&str, &[&str], &str)] = &[
 ];
 
 struct Known {
-    program: PathBuf,
     changed: Option<SystemTime>,
     asked: Instant,
     version: Option<String>,
@@ -42,7 +41,7 @@ struct Known {
 /// Looks for the tools, and asks a program for its version only when it is new or its file changed.
 #[derive(Default)]
 pub(crate) struct Scanner {
-    known: HashMap<&'static str, Known>,
+    known: HashMap<PathBuf, Known>,
 }
 
 impl Scanner {
@@ -62,8 +61,7 @@ impl Scanner {
         PROBES
             .iter()
             .filter_map(|(name, programs, flag)| {
-                let version =
-                    programs.iter().filter_map(|program| find(path, program)).find_map(|found| self.ask(name, found, flag))?;
+                let version = programs.iter().flat_map(|program| find(path, program)).find_map(|found| self.ask(found, flag))?;
 
                 Some(Tool {
                     name: name.to_string(),
@@ -73,11 +71,11 @@ impl Scanner {
             .collect()
     }
 
-    fn ask(&mut self, name: &'static str, program: PathBuf, flag: &str) -> Option<String> {
+    fn ask(&mut self, program: PathBuf, flag: &str) -> Option<String> {
         let changed = program.metadata().and_then(|file| file.modified()).ok();
 
-        if let Some(known) = self.known.get(name) {
-            if known.program == program && known.changed == changed && known.asked.elapsed() < ASK_AGAIN {
+        if let Some(known) = self.known.get(&program) {
+            if known.changed == changed && known.asked.elapsed() < ASK_AGAIN {
                 return known.version.clone();
             }
         }
@@ -85,9 +83,8 @@ impl Scanner {
         let version = usable(&program).then(|| answer(&program, flag)).flatten();
 
         self.known.insert(
-            name,
+            program,
             Known {
-                program,
                 changed,
                 asked: Instant::now(),
                 version: version.clone(),
@@ -98,12 +95,13 @@ impl Scanner {
     }
 }
 
-fn find(path: &OsStr, program: &str) -> Option<PathBuf> {
+/// Every file of the path that has this name, because the first one may not run.
+fn find<'a>(path: &'a OsStr, program: &'a str) -> impl Iterator<Item = PathBuf> + 'a {
     let names: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat"] } else { &[""] };
 
     std::env::split_paths(path)
-        .flat_map(|dir| names.iter().map(move |end| dir.join(format!("{program}{end}"))))
-        .find(|file| file.is_file())
+        .flat_map(move |dir| names.iter().map(move |end| dir.join(format!("{program}{end}"))))
+        .filter(|file| file.is_file())
 }
 
 /// macOS has programs in `/usr/bin` that only open a window which offers to install the developer tools.
@@ -226,22 +224,48 @@ fn adopt_path() {
     adopt_installed();
 }
 
-/// The tools the agent installed for its user are in no path of the system.
+/// The tools installed for the user are in no path of the system, and the aliases of the Microsoft Store, which only offer
+/// to install, shadow them.
 #[cfg(windows)]
 fn adopt_installed() {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
-    let before = dirs.len();
+    let mut installed = crate::portable::root().map(|root| crate::portable::dirs(&root)).unwrap_or_default();
 
-    for dir in crate::portable::root().map(|root| crate::portable::dirs(&root)).unwrap_or_default() {
+    if let Some(data) = std::env::var_os("LOCALAPPDATA") {
+        installed.extend(python_dirs(Path::new(&data)));
+    }
+
+    let dirs = arranged(std::env::split_paths(&path).collect(), installed);
+
+    if let Some(arranged) = std::env::join_paths(dirs).ok().filter(|arranged| *arranged != path) {
+        std::env::set_var("PATH", arranged);
+    }
+}
+
+/// Where the Python installer puts an installation of one user. It changes no path unless asked to.
+#[cfg(any(windows, test))]
+fn python_dirs(data: &Path) -> Vec<PathBuf> {
+    let python = data.join("Programs").join("Python").join("Python312");
+
+    if !python.join("python.exe").is_file() {
+        return Vec::new();
+    }
+
+    vec![python.join("Scripts"), python]
+}
+
+/// The path with the new folders in it, and the aliases of the Microsoft Store at its end.
+#[cfg(any(windows, test))]
+fn arranged(mut dirs: Vec<PathBuf>, installed: Vec<PathBuf>) -> Vec<PathBuf> {
+    for dir in installed {
         if !dirs.contains(&dir) {
             dirs.push(dir);
         }
     }
 
-    if let Some(path) = (dirs.len() > before).then(|| std::env::join_paths(dirs).ok()).flatten() {
-        std::env::set_var("PATH", path);
-    }
+    dirs.sort_by_key(|dir| dir.ends_with(Path::new("Microsoft").join("WindowsApps")));
+
+    dirs
 }
 
 #[cfg(not(windows))]
@@ -308,6 +332,57 @@ mod tests {
         assert_eq!(scanner.scan_in(path), []);
 
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_does_not_run_does_not_hide_the_next_one() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("synapse-shadow-{}", std::process::id()));
+        let folders = [dir.join("alias"), dir.join("real")];
+
+        for (folder, script) in folders.iter().zip(["exit 9", "echo Python 3.12.1"]) {
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::write(folder.join("python3"), format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(folder.join("python3"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let path = std::env::join_paths(&folders).unwrap();
+
+        assert_eq!(
+            Scanner::default().scan_in(&path),
+            [Tool {
+                name: "python".into(),
+                version: "3.12.1".into()
+            }]
+        );
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_aliases_of_the_store_come_after_what_is_installed() {
+        let store = Path::new("Microsoft").join("WindowsApps");
+        let dirs = vec![PathBuf::from("first"), store.clone(), PathBuf::from("last")];
+        let found = arranged(dirs, vec!["python".into(), "first".into()]);
+
+        assert_eq!(found, [PathBuf::from("first"), "last".into(), "python".into(), store]);
+    }
+
+    #[test]
+    fn python_of_the_user_is_added_once_it_is_there() {
+        let data = crate::files::private_dir(&std::env::temp_dir()).unwrap();
+        let python = data.join("Programs").join("Python").join("Python312");
+
+        assert!(python_dirs(&data).is_empty());
+
+        std::fs::create_dir_all(&python).unwrap();
+        std::fs::write(python.join("python.exe"), "").unwrap();
+
+        assert_eq!(python_dirs(&data), [python.join("Scripts"), python]);
+
+        std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
