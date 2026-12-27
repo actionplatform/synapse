@@ -1,20 +1,31 @@
 import type { Node } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-import { ago, gigabytes } from "./format";
+import { ago } from "./format";
+import { CpuUsage, MemoryUsage, UsageHistory } from "./meters";
 import { NodeActions, NodeCapabilities, NodeIdentity, NodeStatusBadge } from "./parts";
+import { disk } from "./usage";
 
 const COLUMNS = [
   { label: "Node", width: "auto" },
   { label: "Status", width: 128 },
-  { label: "CPU", width: 108 },
-  { label: "RAM", width: 92 },
+  { label: "CPU", width: 148 },
+  { label: "Memory", width: 148 },
+  { label: "History", width: 136 },
   { label: "Running", width: 92 },
   { label: "Completed", width: 108 },
-  { label: "Last seen", width: 112 },
+  { label: "Last seen", width: 104 },
 ];
 
 const cell = "px-3 py-2.5 align-middle whitespace-nowrap first:pl-5 last:pr-5";
+
+const running = (node: Node) => (node.usage?.slots ? `${node.running} of ${node.usage.slots}` : node.running);
+
+function DiskFree({ node }: { node: Node }) {
+  const free = node.usage && disk(node.usage);
+
+  return free ? <span className="text-[13px] text-secondary tabular-nums">Disk {free}</span> : null;
+}
 
 interface Props {
   nodes: Node[];
@@ -31,9 +42,16 @@ function NodeRow({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => voi
         <td className={cell}>
           <NodeStatusBadge state={node.state} />
         </td>
-        <td className={cn(cell, "tabular-nums")}>{node.cpus} cores</td>
-        <td className={cn(cell, "tabular-nums")}>{gigabytes(node.memory_mb)} GB</td>
-        <td className={cn(cell, "tabular-nums")}>{node.running}</td>
+        <td className={cell}>
+          <CpuUsage node={node} />
+        </td>
+        <td className={cell}>
+          <MemoryUsage node={node} />
+        </td>
+        <td className={cell}>
+          <UsageHistory node={node} />
+        </td>
+        <td className={cn(cell, "tabular-nums")}>{running(node)}</td>
         <td className={cn(cell, "tabular-nums")}>{node.completed}</td>
         <td className={cn(cell, "text-secondary tabular-nums")}>{ago(node.last_seen_secs)}</td>
       </tr>
@@ -42,7 +60,10 @@ function NodeRow({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => voi
         <td colSpan={COLUMNS.length} className="px-5">
           <div className="flex min-h-11 items-center justify-between gap-3 border-t border-border py-1.5">
             <NodeCapabilities node={node} />
-            <NodeActions node={node} onRevoke={onRevoke} />
+            <div className="flex shrink-0 items-center gap-3">
+              <DiskFree node={node} />
+              <NodeActions node={node} onRevoke={onRevoke} />
+            </div>
           </div>
         </td>
       </tr>
@@ -52,9 +73,7 @@ function NodeRow({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => voi
 
 function NodeCard({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => void }) {
   const values = [
-    ["CPU", `${node.cpus} cores`],
-    ["RAM", `${gigabytes(node.memory_mb)} GB`],
-    ["Running", node.running],
+    ["Running", running(node)],
     ["Completed", node.completed],
     ["Last seen", ago(node.last_seen_secs)],
   ];
@@ -65,6 +84,14 @@ function NodeCard({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => vo
         <NodeIdentity node={node} />
         <NodeStatusBadge state={node.state} />
       </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <CpuUsage node={node} />
+        <MemoryUsage node={node} />
+      </div>
+
+      <UsageHistory node={node} />
+      <DiskFree node={node} />
 
       <dl className="grid grid-cols-3 gap-2">
         {values.map(([label, value]) => (
@@ -86,8 +113,8 @@ function NodeCard({ node, onRevoke }: { node: Node; onRevoke: (node: Node) => vo
 export function NodesTable({ nodes, onRevoke }: Props) {
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface md:block xl:overflow-visible">
-        <table className="w-full min-w-[860px] table-fixed border-collapse text-sm">
+      <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface md:block 2xl:overflow-visible">
+        <table className="w-full min-w-[1040px] table-fixed border-collapse text-sm">
           <colgroup>
             {COLUMNS.map((column) => (
               <col key={column.label} style={{ width: column.width }} />
