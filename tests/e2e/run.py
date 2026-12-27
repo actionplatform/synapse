@@ -249,6 +249,7 @@ def test_one_device_is_one_node(cluster):
 
     wait("the second agent", lambda: cluster.node("again"))
     wait("the first agent to end", lambda: first.poll() is not None)
+    print("    the first agent stopped, as one device is one node:", read(first_log).strip().splitlines()[-1])
 
     names = sorted(node["name"] for node in cluster.nodes())
     assert "twin" not in names and "main" not in names, f"one machine shows as several nodes: {names}\n{read(first_log)}"
