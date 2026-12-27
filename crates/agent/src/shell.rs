@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Result};
 use synapse_runtime::{Signal, MAX_HOLD};
 
+use crate::throttle::{self, Container};
+
 pub const LOG_NAME: &str = "output.log";
 const STOPPED: &str = "Stopped";
 /// Docker reads no line of an environment file longer than 64 KiB.
@@ -38,8 +40,10 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
 
     let file = File::create(log)?;
 
+    let pace = signal.pace();
+
     let mut command = match script.image {
-        Some(image) => docker(script, image, dir)?,
+        Some(image) => docker(script, image, dir, pace)?,
         None => shell(script)?,
     };
 
@@ -49,7 +53,8 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
     command.current_dir(dir).stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
 
     let mut child = command.spawn()?;
-    let tree = Tree::of(&child);
+    let mut tree = Tree::of(&child);
+    let mut container = Container::new(&script.container, pace);
     let started = Instant::now();
     let mut paused = None;
 
@@ -62,6 +67,11 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
             };
 
             return Ok(outcome);
+        }
+
+        match script.image {
+            Some(_) => container.keep(signal.pace()),
+            None => tree.keep(&child, signal.pace()),
         }
 
         paused = signal.paused().then(|| paused.unwrap_or_else(Instant::now));
@@ -104,7 +114,7 @@ fn fits_file(key: &str, value: &str) -> bool {
 
 /// Gives the variables to the container in a file beside `dir`, so they neither show in the process list nor change the
 /// Docker client, which reads names such as `PATH` and `DOCKER_HOST`. The client passes on only those a file cannot hold.
-fn docker(script: &Script, image: &str, dir: &Path) -> Result<Command> {
+fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result<Command> {
     let (filed, passed): (Vec<_>, Vec<_>) = script.env.iter().partition(|(key, value)| fits_file(key, value));
     let lines: String = filed.iter().map(|(key, value)| format!("{key}={value}\n")).collect();
     let file = dir.with_extension("env");
@@ -120,6 +130,10 @@ fn docker(script: &Script, image: &str, dir: &Path) -> Result<Command> {
 
     if script.memory_mb > 0 {
         command.arg("--memory").arg(format!("{}m", script.memory_mb));
+    }
+
+    if pace.is_some() {
+        command.args(["--cpu-period", &throttle::period(), "--cpu-quota", &throttle::quota(pace)]);
     }
 
     command.arg("--env-file").arg(&file);
@@ -232,12 +246,16 @@ pub fn hide(_command: &mut Command) {}
 
 /// The processes a command started, killed together.
 #[cfg(unix)]
-struct Tree;
+struct Tree(throttle::Throttle);
 
 #[cfg(unix)]
 impl Tree {
-    fn of(_child: &Child) -> Self {
-        Self
+    fn of(child: &Child) -> Self {
+        Self(throttle::Throttle::new(child))
+    }
+
+    fn keep(&mut self, child: &Child, pace: Option<u64>) {
+        self.0.keep(child, pace);
     }
 
     fn kill(&self, child: &mut Child) {
@@ -250,7 +268,10 @@ impl Tree {
 
 /// The processes a command started, killed together. A job object also holds those whose parent has ended.
 #[cfg(windows)]
-struct Tree(Option<std::os::windows::io::OwnedHandle>);
+struct Tree {
+    job: Option<std::os::windows::io::OwnedHandle>,
+    pace: Option<u64>,
+}
 
 #[cfg(windows)]
 impl Tree {
@@ -261,13 +282,54 @@ impl Tree {
         let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
 
         if job.is_null() {
-            return Self(None);
+            return Self {
+                job: None,
+                pace: None,
+            };
         }
 
         let job = unsafe { OwnedHandle::from_raw_handle(job) };
         let held = unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) } != 0;
 
-        Self(held.then_some(job))
+        Self {
+            job: held.then_some(job),
+            pace: None,
+        }
+    }
+
+    /// Caps the job, in ten-thousandths of the processor time of the whole machine.
+    fn keep(&mut self, _child: &Child, pace: Option<u64>) {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::{
+            JobObjectCpuRateControlInformation, SetInformationJobObject, JOBOBJECT_CPU_RATE_CONTROL_INFORMATION,
+            JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0, JOB_OBJECT_CPU_RATE_CONTROL_ENABLE, JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP,
+        };
+
+        let Some(job) = self.job.as_ref().filter(|_| pace != self.pace) else {
+            return;
+        };
+
+        let cores = thread::available_parallelism().map_or(1, |cores| cores.get()) as u64;
+        let rate = pace.map_or(10_000, |millis| (millis * 10 / cores).clamp(1, 10_000)) as u32;
+        let flags = if pace.is_some() { JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP } else { 0 };
+
+        let control = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION {
+            ControlFlags: flags,
+            Anonymous: JOBOBJECT_CPU_RATE_CONTROL_INFORMATION_0 { CpuRate: rate },
+        };
+
+        let set = unsafe {
+            SetInformationJobObject(
+                job.as_raw_handle(),
+                JobObjectCpuRateControlInformation,
+                (&raw const control).cast(),
+                size_of::<JOBOBJECT_CPU_RATE_CONTROL_INFORMATION>() as u32,
+            )
+        };
+
+        if set != 0 {
+            self.pace = pace;
+        }
     }
 
     fn kill(&self, child: &mut Child) {
@@ -279,7 +341,7 @@ impl Tree {
 
         let _ = taskkill.args(["/T", "/F", "/PID", &child.id().to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
 
-        if let Some(job) = &self.0 {
+        if let Some(job) = &self.job {
             unsafe { TerminateJobObject(job.as_raw_handle(), 1) };
         }
 
@@ -301,6 +363,10 @@ mod tests {
     }
 
     fn execute(name: &str, line: &str, shell: Option<&str>, timeout_secs: u64) -> (String, String) {
+        execute_with(name, line, shell, timeout_secs, &Signal::default())
+    }
+
+    fn execute_with(name: &str, line: &str, shell: Option<&str>, timeout_secs: u64, signal: &Signal) -> (String, String) {
         let dir = work(name);
         let log = std::env::temp_dir().join(format!("synapse-shell-{}-{name}.log", std::process::id()));
         let env =
@@ -315,7 +381,7 @@ mod tests {
         };
 
         let timeout = Duration::from_secs(timeout_secs);
-        let outcome = run(&script, &dir, &log, timeout, &AtomicBool::new(false), &Signal::default()).unwrap();
+        let outcome = run(&script, &dir, &log, timeout, &AtomicBool::new(false), signal).unwrap();
         let text = String::from_utf8_lossy(&fs::read(&log).unwrap()).replace("\r\n", "\n");
 
         let _ = fs::remove_dir_all(&dir);
@@ -378,6 +444,26 @@ mod tests {
         assert_eq!(execute("nested-exit", "sh -c 'exit 3'", None, 60).0, "exit code 3");
         assert_eq!(execute("missing", "synapse-no-such-command", None, 60).0, "exit code 127");
         assert_eq!(execute("and", "false && echo no", None, 60), ("exit code 1".into(), "".into()));
+    }
+
+    #[test]
+    fn a_limited_command_works_more_slowly() {
+        let line = "i=0; while :; do i=$((i+1)); [ $((i % 500)) -eq 0 ] && echo $i; done";
+        let count = |name: &str, pace| {
+            let signal = Signal::default();
+            signal.set_pace(pace);
+
+            let (outcome, text) = execute_with(name, line, None, 6, &signal);
+
+            assert_eq!(outcome, "TimedOut");
+
+            text.lines().last().and_then(|last| last.parse::<u64>().ok()).unwrap_or(0)
+        };
+
+        let limited = count("limited", Some(200));
+        let free = count("free", None);
+
+        assert!(limited > 0 && limited * 2 < free, "{limited} against {free}");
     }
 
     #[test]
@@ -484,7 +570,7 @@ mod tests {
             container: "name".into(),
             memory_mb: 0,
         };
-        let command = docker(&script, "alpine", &dir).unwrap();
+        let command = docker(&script, "alpine", &dir, Some(1500)).unwrap();
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy()).collect();
         let given: Vec<_> = command.get_envs().filter(|(_, value)| value.is_some()).map(|(key, _)| key).collect();
         let file = dir.with_extension("env");

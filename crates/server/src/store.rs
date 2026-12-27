@@ -19,7 +19,7 @@ use synapse_protocol::{NewTask, RegisterRequest, MAX_RETRIES};
 use crate::history::millis;
 use crate::journal::{Change, Journal};
 use crate::limits::{refused, Denied, Limits, Refused};
-use crate::placement::Agent;
+use crate::placement::{Agent, Rules};
 use crate::usage::Meter;
 use cluster::Module;
 use task::spec_size;
@@ -104,12 +104,23 @@ impl Store {
         }
     }
 
-    /// Adds a node, in the place of the one its key or its device already has. Answers whether it is drained.
-    pub fn register(&mut self, id: &str, key: &str, request: RegisterRequest, drained: bool) -> Result<(String, bool), Denied> {
+    /// Adds a node, in the place of the one its key or its device already has. Answers its rules.
+    pub fn register(
+        &mut self,
+        id: &str,
+        key: &str,
+        request: RegisterRequest,
+        mut rules: Rules,
+    ) -> Result<(String, Rules), Denied> {
         let delay = self.limits.retry_delay;
         let old = self.get_mut(id).map_or_else(Vec::new, |cluster| cluster.replace(key, request.device.as_deref(), delay));
         let completed = old.iter().map(|agent| agent.completed).sum();
-        let drained = drained || old.iter().any(|agent| agent.drained);
+
+        rules.drained |= old.iter().any(|agent| agent.rules.drained);
+
+        if let Some(agent) = old.iter().find(|agent| rules.limits.is_empty() && !agent.rules.limits.is_empty()) {
+            rules.limits = agent.rules.limits.clone();
+        }
 
         if self.get(id).map_or(0, |cluster| cluster.agents.len()) >= self.limits.cluster_nodes {
             return Err((StatusCode::TOO_MANY_REQUESTS, "this cluster has reached its node limit"));
@@ -132,12 +143,12 @@ impl Store {
                 last_seen: Instant::now(),
                 completed,
                 meter: Meter::default(),
-                drained,
+                rules: rules.clone(),
                 paused: false,
             },
         );
 
-        Ok((agent_id, drained))
+        Ok((agent_id, rules))
     }
 
     pub fn put_module(&mut self, id: &str, sha: &str, bytes: Bytes) -> Result<(), Denied> {

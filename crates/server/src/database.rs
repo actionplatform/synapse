@@ -8,12 +8,14 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use synapse_protocol::NodeLimits;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::block_in_place;
 use tokio::time::Instant;
 
 use crate::auth::{Owner, Registry};
 use crate::journal::{Change, Message};
+use crate::placement::Rules;
 use crate::store::{SavedTask, Store};
 use postgres::Postgres;
 use sqlite::Sqlite;
@@ -50,14 +52,16 @@ pub enum Failure {
 type Restore = fn(&dyn Row, &Registry, &mut Store) -> Result<(), String>;
 
 const READS: [(&str, Restore); 9] = [
-    ("SELECT cluster_id, key, revoked, seen_at, drained FROM nodes", |row, registry, _| {
-        registry.restore(
-            row.read("cluster_id")?,
-            row.read("key")?,
-            row.read("revoked")?,
-            row.read("drained")?,
-            seconds(row.read("seen_at")?),
-        );
+    ("SELECT cluster_id, key, revoked, seen_at, drained, limits FROM nodes", |row, registry, _| {
+        let limits: Option<String> = row.read("limits")?;
+        let rules = Rules {
+            drained: row.read("drained")?,
+            limits: limits
+                .map_or_else(|| Ok(NodeLimits::default()), |limits| serde_json::from_str(&limits))
+                .map_err(|error| error.to_string())?,
+        };
+
+        registry.restore(row.read("cluster_id")?, row.read("key")?, row.read("revoked")?, rules, seconds(row.read("seen_at")?));
 
         Ok(())
     }),

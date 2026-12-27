@@ -1,29 +1,8 @@
 mod common;
 
-use common::{admin, agent, database, enroll, finish, machine, node, spec, start, status, Server};
-use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, RegisterRequest, Usage};
+use common::{admin, agent, database, enroll, finish, joined, machine, reason, sized, start, status, Server};
+use synapse_protocol::{Client, NewTask, RegisterRequest, Usage};
 use synapse_server::Limits;
-
-fn joined(base: &str, owner: &Client, machine: &RegisterRequest) -> (Client, String) {
-    let client = node(base, &cluster::join_token(owner.token()));
-    let id = client.register(machine).unwrap().agent_id;
-
-    (client, id)
-}
-
-fn sized(owner: &Client, job: &str, memory_mb: u64) -> NewTask {
-    let sha = owner.put_module(b"module".to_vec()).unwrap().sha;
-
-    NewTask {
-        input_names: Vec::new(),
-        limits: LimitsSpec {
-            memory_mb,
-            fuel: 1,
-            timeout_secs: 1,
-        },
-        ..spec(job, &sha)
-    }
-}
 
 fn queue(owner: &Client, task: &NewTask) -> u64 {
     let id = owner.create_task(task).unwrap().task_id;
@@ -31,10 +10,6 @@ fn queue(owner: &Client, task: &NewTask) -> u64 {
     owner.ready(id).unwrap();
 
     id
-}
-
-fn reason(result: anyhow::Result<impl Sized>) -> String {
-    format!("{:#}", result.err().expect("a refusal"))
 }
 
 #[test]

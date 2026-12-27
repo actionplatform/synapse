@@ -13,7 +13,7 @@ use crate::history::{millis, Jobs};
 use crate::journal::{Change, Journal};
 use crate::limits::{refused, Denied, Refused};
 use crate::live::Readers;
-use crate::placement::{no_node, yields, Agent, Load, NO_CPU, NO_MEMORY, NO_PAIR};
+use crate::placement::{no_node, yields, Agent, Load, Rules, NO_CPU, NO_MEMORY, NO_PAIR};
 use crate::workflow::Workflow;
 use crate::{NO_AGENT, REPLACED};
 
@@ -214,12 +214,13 @@ impl Cluster {
 
         let agent = &self.agents[agent_id];
 
-        if agent.drained || agent.paused {
+        let loads = self.loads();
+        let load = loads.get(agent_id).copied().unwrap_or_default();
+
+        if agent.paused || !agent.open(load) {
             return None;
         }
 
-        let loads = self.loads();
-        let load = loads.get(agent_id).copied().unwrap_or_default();
         let name = agent.request.name.clone();
 
         let (id, task) = self.tasks.iter_mut().find(|(_, task)| {
@@ -303,9 +304,9 @@ impl Cluster {
         Ok(())
     }
 
-    pub fn drain(&mut self, key: &str, drained: bool) {
+    pub fn rule(&mut self, key: &str, rules: &Rules) {
         for agent in self.agents.values_mut().filter(|agent| agent.key == key) {
-            agent.drained = drained;
+            agent.rules = rules.clone();
         }
 
         self.notify.notify_waiters();
