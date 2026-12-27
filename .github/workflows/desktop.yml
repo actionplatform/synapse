@@ -70,7 +70,11 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run build -- --bundles ${{ matrix.bundles }} -- --locked
+      - name: Version
+        shell: bash
+        run: printf '{"version":"%s"}\n' "$(cat ../../LAST_VERSION)" > version.conf.json
+
+      - run: npm run build -- --bundles ${{ matrix.bundles }} --config version.conf.json -- --locked
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
