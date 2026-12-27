@@ -66,7 +66,10 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
             tree.kill(&mut child);
 
             if script.image.is_some() {
-                let _ = Command::new("docker")
+                let mut remove = Command::new("docker");
+                hide(&mut remove);
+
+                let _ = remove
                     .args(["rm", "-f", &script.container])
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
@@ -183,7 +186,21 @@ fn isolate(command: &mut Command) {
 }
 
 #[cfg(windows)]
-fn isolate(_command: &mut Command) {}
+fn isolate(command: &mut Command) {
+    hide(command);
+}
+
+/// Keeps a program started by the desktop app from opening a console window.
+#[cfg(windows)]
+pub fn hide(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(unix)]
+pub fn hide(_command: &mut Command) {}
 
 /// The processes a command started, killed together.
 #[cfg(unix)]
@@ -231,7 +248,10 @@ impl Tree {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::System::JobObjects::TerminateJobObject;
 
-        let _ = Command::new("taskkill")
+        let mut taskkill = Command::new("taskkill");
+        hide(&mut taskkill);
+
+        let _ = taskkill
             .args(["/T", "/F", "/PID", &child.id().to_string()])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
