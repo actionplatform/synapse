@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::Deserialize;
+use synapse_protocol::project::valid_cache;
 use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo};
 use synapse_protocol::{cpu_millis, Client, Rejected, TaskInfo, MAX_RETRIES, SHELLS};
 
@@ -37,6 +38,7 @@ struct Job {
     shards: u32,
     #[serde(default)]
     retries: u32,
+    cache: Option<String>,
     steps: Vec<Step>,
 }
 
@@ -148,6 +150,10 @@ fn parse(text: &str) -> Result<Workflow> {
             }
         }
 
+        if let Some(cache) = job.cache.as_ref().filter(|cache| !valid_cache(cache)) {
+            bail!("job {name}: bad cache name {cache:?}");
+        }
+
         if job.script().is_empty() {
             bail!("job {name} has no steps");
         }
@@ -203,6 +209,7 @@ fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
                 cpu_millis: cpu_millis(job.cpu)?,
                 timeout_secs: job.timeout_secs,
                 retries: (job.retries > 0).then_some(job.retries),
+                cache: job.cache.clone(),
                 ..NewStage::default()
             })
         })

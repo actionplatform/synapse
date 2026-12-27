@@ -448,6 +448,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         project: stage.project.clone(),
         artifacts: stage.artifacts.clone(),
         patch: stage.patch,
+        cache: stage.cache.clone(),
         request_key: None,
     }
 }

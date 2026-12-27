@@ -79,6 +79,9 @@ pub struct NewStage {
     /// Returns the changes the command made to the project.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub patch: bool,
+    /// Names a folder of the machine that stays between tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]

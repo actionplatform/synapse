@@ -94,6 +94,39 @@ fn an_executable_file_stays_executable() {
 }
 
 #[test]
+fn a_cache_stays_on_the_machine_and_needs_an_agent_that_knows_it() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let cached = |job: &str, line: &str, cache: &str| NewTask {
+        cache: Some(cache.into()),
+        ..shell(job, line)
+    };
+
+    {
+        let _machine = Machine::start(&base, &owner);
+        let first = send(&owner, &cached("first", "echo kept > \"$SYNAPSE_CACHE/a\" && test -n \"$PIP_CACHE_DIR\"", "deps"));
+
+        assert_eq!(wait(&owner, "first", ended).done, 1, "{:?}", owner.get_log(first));
+
+        let same = send(&owner, &cached("same", "cat \"$SYNAPSE_CACHE/a\"", "deps"));
+        let other = send(&owner, &cached("other", "ls -A \"$SYNAPSE_CACHE\"", "more"));
+
+        assert_eq!(wait(&owner, "same", ended).done, 1);
+        assert_eq!(wait(&owner, "other", ended).done, 1);
+        assert_eq!(owner.get_log(same).unwrap(), b"kept\n");
+        assert_eq!(owner.get_log(other).unwrap(), b"");
+    }
+
+    assert_eq!(status(owner.create_task(&cached("bad", "true", "../a"))), 422);
+
+    let old = admin(&base);
+    let _agent = agent(&base, &old);
+    let refused = old.create_task(&cached("job", "true", "deps")).unwrap_err().to_string();
+
+    assert!(refused.contains("update the agent"), "{refused}");
+}
+
+#[test]
 fn only_what_is_missing_is_sent() {
     let base = start(Limits::default());
     let owner = admin(&base);

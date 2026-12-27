@@ -47,6 +47,7 @@ The **Workflows** page of the dashboard also runs [GitHub Actions workflows and 
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
 | `retries` | `0` | Times each shard runs again after a failure, at most 10. See [Retries](#retries) |
+| `cache` | none | Name of a folder that stays on the machine between jobs. See [Cache](#cache) |
 
 ## The server runs the workflow
 
@@ -66,6 +67,26 @@ synapse cancel wf-1767225600000    # stops it
 - A finished workflow is kept as long as its [jobs](deployment.md#limits). Releasing a task from quarantine does not start the jobs that were skipped because of it.
 
 This needs a server newer than 0.6.0. Commands of earlier versions still work with it, but they send the jobs one by one and must stay open, and so does the **Workflows** page of the dashboard.
+
+## Cache
+
+A job starts in an empty folder. With `cache`, it also gets a folder that stays on the machine, so the next job there does not download its dependencies again:
+
+```yaml
+jobs:
+  test:
+    cache: rust
+    steps:
+      - run: CARGO_HOME="$SYNAPSE_CACHE/cargo" cargo test
+```
+
+`SYNAPSE_CACHE` holds the path of the folder. pip, uv, npm, Yarn and Go use it without any setting, through their own variables such as `PIP_CACHE_DIR`. A variable that the job sets itself wins.
+
+- Each machine has its own cache for each cluster and name. A job on another machine starts with the cache of that machine, which may be empty. A cache saves time; it does not pass files between jobs.
+- Jobs in a container have a cache apart from the one of the jobs outside, even with the same name.
+- Two jobs with the same cache can run at once on one machine. Package managers allow that. Other files need a lock of your own.
+- Above 20 GiB the agent deletes the caches used longest ago, at most once an hour. On Linux, a container that runs as root leaves files that an agent without root cannot delete.
+- The folder is `cache`, beside the [key file](security.md) of the agent. It can be deleted when no job runs.
 
 ## Containers and shards
 
