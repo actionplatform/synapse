@@ -51,6 +51,7 @@ synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --
 | `--allow-shell` | off | Accept `synapse run` commands. |
 | `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
 | `--label` | none | Extra label for `runs-on`, repeatable |
+| `--taint` | none | Refuse the jobs that do not [tolerate](workflows.md#nodes-that-refuse-jobs) this name, repeatable. `on-battery` counts only while the machine is not plugged in |
 | `--concurrency` | CPU count | Number of tasks to run in parallel |
 | `--memory-mb` | total memory | Memory offered to tasks. The limits of the tasks running at once never add up to more |
 
@@ -83,6 +84,8 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 | `--retries` | `0` | Attempts after a failed one, or after one lost with its node. At most 10 |
 | `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2` |
 | `--memory-mb` | `0` | Memory to reserve |
+| `--runs-on`, `--avoid` | none | Label the node must have, or must not have, repeatable. See [Choosing the nodes](workflows.md#choosing-the-nodes) |
+| `--tolerate` | none | Taint of a node to ignore, repeatable |
 
 The command runs through `sh -c` on every system, in a temporary directory that is deleted afterwards. A failed command is not retried without `--retries`. The command prints the output when the task finishes; while it runs, the output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 

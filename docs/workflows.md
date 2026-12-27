@@ -38,6 +38,8 @@ The **Workflows** page of the dashboard also runs [GitHub Actions workflows and 
 | `steps[].run` | required | Command lines. All lines of a job are joined with `&&` and run in one directory |
 | `needs` | none | Job or list of jobs that must succeed first |
 | `runs-on` | any | Label or list of labels the agent must have |
+| `avoid` | none | Label or list of labels the agent must not have. See [Choosing the nodes](#choosing-the-nodes) |
+| `tolerates` | none | Name or list of names of [taints](#nodes-that-refuse-jobs) the job accepts |
 | `image` | none | Container image. The job runs inside it with `sh -ec`, on an agent with Docker |
 | `shell` | `sh` | `sh`, or `cmd` for commands written for the Windows command interpreter. `cmd` jobs go only to Windows agents and cannot have `image` |
 | `memory` | none | Memory the job needs, `512m` or `8g`. With `image` it is also the container limit. See [Memory and CPU](#memory-and-cpu) |
@@ -144,6 +146,41 @@ The server must be 0.5.1 or newer: an older one drops the field, and the job run
 ## Labels
 
 Every agent has its operating system as a label (`windows`, `linux`, `macos`). An agent with `--allow-shell` also gets `docker` when `docker version` works. Add your own with `--label`, repeatable.
+
+## Choosing the nodes
+
+```yaml
+jobs:
+  train:
+    runs-on: gpu
+    avoid: on-battery
+    steps:
+      - run: ./train.sh
+  deploy:
+    runs-on: node:office-mac
+    steps:
+      - run: ./deploy.sh
+```
+
+`runs-on` and `avoid` take the labels of agents, and two that need no configuration:
+
+| Label | Matches |
+|---|---|
+| `node:<name>` | The agent with this name |
+| `on-battery`, only in `avoid` | A machine that is running on its battery now. The job waits until it is plugged in, or goes to another node |
+
+### Nodes that refuse jobs
+
+`--taint` keeps jobs away from an agent, except those that name it in `tolerates`:
+
+```bash
+synapse agent --token "$JOIN" --allow-shell --taint gpu         # only jobs with `tolerates: gpu`
+synapse agent --token "$JOIN" --allow-shell --taint on-battery  # no new job while on battery
+```
+
+`tolerates` allows the node, and does not ask for it: add `runs-on` when the job must run there. Losing power does not stop a job that already started. The agent reads the power source on Windows, macOS and Linux.
+
+The server and the agent must be newer than 0.6.0: an earlier server ignores these fields.
 
 ## GitHub Actions and Jenkins
 

@@ -19,7 +19,8 @@ Tasks are claimed in creation order (lowest task id first), skipping those the n
 A node gets a task only when all of these hold:
 
 - The node was started with `--allow-shell`, if the task is a command.
-- The node has every label in `runs_on`.
+- The node has every label in `runs_on` and none in `avoid`. `node:<name>` is a label of the node with that name.
+- The task tolerates every [taint](workflows.md#nodes-that-refuse-jobs) of the node. The taint `on-battery`, and `avoid: on-battery`, count only while the machine is on its battery.
 - The memory limit of the task, added to the limits of the tasks the node is already running, fits in the memory the node declared. That is the total memory of the machine, or less with `--memory-mb`.
 - The CPUs in `cpu_millis`, added to those of the tasks the node is already running, fit in the CPUs of the machine.
 
@@ -29,7 +30,7 @@ A node also [reports](protocol-api.md#post-v1agentsusageagent_idid) the memory a
 
 ### Failing at submission
 
-`POST /v1/tasks` answers `422` when the cluster has nodes and none of them, even idle, could run the task. The task is not created. A node counts until 10 minutes after it was last seen.
+`POST /v1/tasks` answers `422` when the cluster has nodes and none of them, even idle and plugged in, could run the task. The task is not created. A node counts until 10 minutes after it was last seen.
 
 The task is queued without this check when:
 
