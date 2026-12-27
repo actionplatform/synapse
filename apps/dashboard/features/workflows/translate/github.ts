@@ -6,7 +6,7 @@ import { matrices } from "./matrix";
 import { DEFAULTS, Names, Notes, toolLabels, type Entry, type Options, type Parameter, type Plan } from "./plan";
 import { concat, Dynamic, IDENTIFIER, program, quote, string, Unsupported, variable, word, words, type Json, type Value } from "./shell";
 
-type Doc = Record<string, any>;
+type Doc = { [key: string]: Json };
 type When = NonNullable<Entry[1]["when"]>;
 
 interface Source {
@@ -80,6 +80,8 @@ const many = (value: unknown): string[] => (value === undefined || value === nul
 const key = (text: string) => text.replace(/\W/g, "_").toUpperCase();
 
 const record = (value: unknown): Doc => (value && typeof value === "object" && !Array.isArray(value) ? (value as Doc) : {});
+
+const text = (value: Json | undefined) => (typeof value === "string" ? value : undefined);
 
 const flag = (value: Json) => value === true || string(value).toLowerCase() === "true";
 
@@ -438,7 +440,7 @@ class Translator {
 
       const start = build.body.length;
 
-      await this.steps(runs.steps ?? [], nested, build);
+      await this.steps(Array.isArray(runs.steps) ? runs.steps.map(record) : [], nested, build);
 
       const lines = build.body.splice(start);
       const files = !local && /action_path/i.test(JSON.stringify(runs));
@@ -998,7 +1000,7 @@ class Translator {
       env: new Map(),
       action: "",
       source: { repository: "", ref: "" },
-      defaults: { shell: defaults.shell, directory: defaults["working-directory"] },
+      defaults: { shell: text(defaults.shell), directory: text(defaults["working-directory"]) },
       depth: 0,
     };
 
@@ -1054,7 +1056,7 @@ function parameters(doc: Doc): Parameter[] {
       description: string(spec.description ?? ""),
       type,
       options: many(spec.options),
-      value: string(spec.default ?? (type === "boolean" ? false : type === "choice" ? (spec.options?.[0] ?? "") : "")),
+      value: string(spec.default ?? (type === "boolean" ? false : type === "choice" ? (many(spec.options)[0] ?? "") : "")),
       required: spec.required === true,
     };
   });
