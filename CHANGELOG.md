@@ -3,6 +3,8 @@
 ## v0.14.0 — 2026-12-27
 
 ### Features
+- keep a cache on each machine and pass files between stages (#184, #185) (#208)
+- limit the processors, the memory and the hours of a node (#174) (#197)
 - **server:** request keys, and logs read from a position or by their errors (#182, #183) (#203)
 
 ## v0.13.0 — 2026-12-27
