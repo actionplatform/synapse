@@ -167,7 +167,7 @@ export class Agent {
 
       try {
         for (const [name, bytes] of report.outputs) {
-          await this.client.output(taskId, name, bytes, cancel.signal);
+          await this.client.output(taskId, agentId, attemptId, name, bytes, cancel.signal);
         }
       } catch (error) {
         if (cancel.signal.aborted) {

@@ -47,7 +47,7 @@ Killing a module mid-run is safe: the trap unwinds and the store is dropped.
 | `Exited(code)` | The module called `exit` with a non-zero code | Yes |
 | `OutOfFuel` | Fuel budget exhausted | Yes |
 | `TimedOut` | Wall-clock limit exceeded | Yes |
-| `Stopped` | The agent was stopped, or paused for more than a minute. Only in the [Android agent](android.md#what-a-pause-does) | Yes |
+| `Stopped` | The agent was stopped, or [paused](android.md#what-a-pause-does) for more than a minute | Yes |
 | `Trapped(message)` | Any other trap, including memory limit and invalid operations | Yes |
 
 A task that fails on all 3 attempts is marked `failed`.

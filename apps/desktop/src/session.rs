@@ -2,6 +2,7 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use reqwest::Url;
@@ -13,6 +14,8 @@ use tokio::sync::oneshot;
 
 use crate::network;
 use crate::settings::{Agent, Mode, Server, Settings};
+
+const STOP_LIMIT: Duration = Duration::from_secs(10);
 
 type Failure = Arc<Mutex<String>>;
 
@@ -260,7 +263,9 @@ impl Session {
 
         match std::mem::replace(&mut self.active, Active::Nothing) {
             Active::Nothing => {}
-            Active::Agent(control) => control.stop(),
+            Active::Agent(control) => {
+                control.stop_commands(STOP_LIMIT);
+            }
             Active::Server(server) => {
                 let _ = server.stop.send(());
                 let _ = server.thread.join();

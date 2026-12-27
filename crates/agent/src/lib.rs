@@ -2,11 +2,12 @@ mod battery;
 mod control;
 mod files;
 mod follow;
+mod heartbeat;
+mod modules;
 mod pause;
 mod shell;
 mod usage;
 
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -19,10 +20,13 @@ use anyhow::{anyhow, bail, Result};
 use synapse_protocol::cluster;
 use synapse_protocol::identity::{safe_name, Identity};
 use synapse_protocol::{
-    Assignment, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
+    Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
+
+use heartbeat::Heartbeat;
+use modules::Modules;
 
 pub use control::{Control, Status};
 
@@ -48,7 +52,7 @@ struct Agent {
     agent_id: Mutex<String>,
     registrations: Mutex<u64>,
     runtime: Runtime,
-    modules: Mutex<HashMap<String, Module>>,
+    modules: Modules<Module>,
     work_dir: PathBuf,
     control: Arc<Control>,
 }
@@ -73,6 +77,13 @@ fn insist(mut call: impl FnMut() -> Result<()>) -> Result<()> {
         }
 
         thread::sleep(RESEND_PAUSE);
+    }
+}
+
+fn attempt(assignment: &Assignment, agent_id: &str) -> Attempt {
+    Attempt {
+        agent_id: agent_id.to_string(),
+        id: assignment.attempt_id,
     }
 }
 
@@ -169,7 +180,7 @@ pub fn run(config: Config) -> Result<()> {
         agent_id: Mutex::new(String::new()),
         registrations: Mutex::new(0),
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
-        modules: Mutex::new(HashMap::new()),
+        modules: Modules::default(),
         work_dir,
         control: config.control.clone(),
     });
@@ -317,22 +328,14 @@ impl Agent {
     }
 
     fn module(&self, sha: &str) -> Result<Module> {
-        if let Some(module) = self
-            .modules
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get(sha)
-        {
-            return Ok(module.clone());
+        if let Some(module) = self.modules.get(sha) {
+            return Ok(module);
         }
 
         let bytes = self.client.get_module(sha)?;
         let module = self.runtime.compile(&bytes).map_err(|e| anyhow!("{e}"))?;
 
-        self.modules
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(sha.to_string(), module.clone());
+        self.modules.keep(sha, module.clone());
 
         Ok(module)
     }
@@ -365,9 +368,8 @@ impl Agent {
 
         println!("task {task_id}: running command: {line}");
 
-        let stop = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicBool::new(false));
-        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone(), lost.clone());
+        let beat = self.heartbeat(assignment, &agent_id, lost.clone())?;
 
         let started = Instant::now();
         let timeout = Duration::from_secs(assignment.limits.timeout_secs);
@@ -381,8 +383,6 @@ impl Agent {
         };
         let work = output.with_file_name("work");
 
-        fs::create_dir_all(&work)?;
-
         let ran = Arc::new(AtomicBool::new(false));
         let following = self.follow(
             follow::Follow {
@@ -395,16 +395,19 @@ impl Agent {
             lost.clone(),
         );
 
-        let result = shell::run(&script, &work, &log, timeout, &lost);
+        let running = self.control.command();
+        let result = fs::create_dir_all(&work)
+            .map_err(Into::into)
+            .and_then(|()| shell::run(&script, &work, &log, timeout, &lost, &self.control.signal));
+
+        drop(running);
+
         let elapsed_ms = started.elapsed().as_millis() as u64;
 
         ran.store(true, Ordering::Relaxed);
         let _ = following.join();
 
         if lost.load(Ordering::Relaxed) {
-            stop.store(true, Ordering::Relaxed);
-            let _ = beat.join();
-
             println!("task {task_id}: the server took it back after {elapsed_ms} ms");
 
             return Ok(false);
@@ -414,9 +417,10 @@ impl Agent {
         let mut completed = outcome == "Completed";
 
         if log.is_file() {
-            let uploaded = fs::read(&log)
-                .map_err(Into::into)
-                .and_then(|bytes| insist(|| self.client.put_output(task_id, shell::LOG_NAME, bytes.clone())));
+            let attempt = attempt(assignment, &agent_id);
+            let uploaded = fs::read(&log).map_err(Into::into).and_then(|bytes| {
+                insist(|| self.client.put_output(task_id, Some(&attempt), shell::LOG_NAME, bytes.clone()))
+            });
 
             if let Err(error) = uploaded {
                 completed = false;
@@ -424,8 +428,7 @@ impl Agent {
             }
         }
 
-        stop.store(true, Ordering::Relaxed);
-        let _ = beat.join();
+        drop(beat);
 
         println!("task {task_id}: {outcome} in {elapsed_ms} ms");
 
@@ -451,8 +454,8 @@ impl Agent {
         let agent_id = self.agent_id();
         let task_id = assignment.task_id;
 
-        let stop = Arc::new(AtomicBool::new(false));
-        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone(), Arc::default());
+        let lost = Arc::new(AtomicBool::new(false));
+        let beat = self.heartbeat(assignment, &agent_id, lost.clone())?;
 
         let prepared = match self.control.signal.hold() {
             true => self.prepare(assignment, input),
@@ -471,6 +474,7 @@ impl Agent {
                         timeout: Duration::from_secs(assignment.limits.timeout_secs),
                     },
                     signal: self.control.signal.clone(),
+                    lost: lost.clone(),
                 };
 
                 let started = Instant::now();
@@ -490,18 +494,23 @@ impl Agent {
             Err(error) => (format!("prepare failed: {error:#}"), false, 0, 0),
         };
 
+        if lost.load(Ordering::Relaxed) {
+            println!("task {task_id}: the server took it back after {elapsed_ms} ms");
+
+            return Ok(false);
+        }
+
         let mut completed = completed;
         let mut outcome = outcome;
 
         if completed {
-            if let Err(error) = self.upload(task_id, output) {
+            if let Err(error) = self.upload(task_id, &attempt(assignment, &agent_id), output) {
                 completed = false;
                 outcome = format!("upload failed: {error:#}");
             }
         }
 
-        stop.store(true, Ordering::Relaxed);
-        let _ = beat.join();
+        drop(beat);
 
         println!(
             "task {task_id} attempt {}: {} in {} ms",
@@ -537,48 +546,24 @@ impl Agent {
         Ok(module)
     }
 
-    fn upload(&self, task_id: u64, output: &Path) -> Result<()> {
+    fn upload(&self, task_id: u64, attempt: &Attempt, output: &Path) -> Result<()> {
         for (name, path) in files::outputs(output)? {
             let bytes = fs::read(&path)?;
 
-            insist(|| self.client.put_output(task_id, &name, bytes.clone()))?;
+            insist(|| self.client.put_output(task_id, Some(attempt), &name, bytes.clone()))?;
         }
 
         Ok(())
     }
 
-    fn heartbeat(
-        &self,
-        task_id: u64,
-        agent_id: &str,
-        attempt_id: u64,
-        stop: Arc<AtomicBool>,
-        lost: Arc<AtomicBool>,
-    ) -> thread::JoinHandle<()> {
-        let client = self.side_client();
+    fn heartbeat(&self, assignment: &Assignment, agent_id: &str, lost: Arc<AtomicBool>) -> Result<Heartbeat> {
+        let client = self.side_client()?;
         let agent_id = agent_id.to_string();
+        let (task_id, attempt_id) = (assignment.task_id, assignment.attempt_id);
 
-        thread::spawn(move || {
-            let Ok(client) = client else {
-                return;
-            };
-
-            let mut waited = Duration::ZERO;
-
-            while !stop.load(Ordering::Relaxed) {
-                thread::sleep(Duration::from_millis(250));
-                waited += Duration::from_millis(250);
-
-                if waited >= Duration::from_secs(HEARTBEAT_SECS) {
-                    waited = Duration::ZERO;
-
-                    if let Err(error) = client.heartbeat(task_id, &agent_id, attempt_id) {
-                        eprintln!("task {task_id}: heartbeat failed: {error:#}");
-                        lost.fetch_or(follow::taken_back(&error), Ordering::Relaxed);
-                    }
-                }
-            }
-        })
+        Ok(Heartbeat::start(task_id, Duration::from_secs(HEARTBEAT_SECS), lost, move || {
+            client.heartbeat(task_id, &agent_id, attempt_id)
+        }))
     }
 
     fn follow(&self, follow: follow::Follow, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) -> thread::JoinHandle<()> {
@@ -592,19 +577,11 @@ impl Agent {
     }
 
     fn side_client(&self) -> Result<Client> {
-        let client = Client::new(&self.client_base(), &self.client_token())?;
+        let client = Client::new(self.client.base(), self.client.token())?;
 
         Ok(match self.client.identity() {
             Some(identity) => client.with_identity(identity),
             None => client,
         })
-    }
-
-    fn client_base(&self) -> String {
-        self.client.base().to_string()
-    }
-
-    fn client_token(&self) -> String {
-        self.client.token().to_string()
     }
 }

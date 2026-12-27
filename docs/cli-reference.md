@@ -205,7 +205,7 @@ synapse submit --module image-resize.wasm --input ./imgs --out ./resized --batch
 |---|---|---|
 | `--module` | required | Path to the `.wasm` module |
 | `--input` | required | Directory of input files |
-| `--out` | required | Directory for downloaded results (created if missing) |
+| `--out` | required | Directory for downloaded results (created if missing). A name that several tasks return goes to `task-<id>/` |
 | `--batch` | `4` | Input files per task |
 | `--args` | `image-resize /in /out 256` | Command line given to the module, split on whitespace |
 | `--memory-mb` | `512` | Memory limit per task. Refused when no node has that much |

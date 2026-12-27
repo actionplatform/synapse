@@ -184,7 +184,7 @@ async fn check(app: &Shared, email: &str, password: String) -> Result<(String, O
 async fn set_password(app: &Shared, cluster: &str, password: String) -> Result<StatusCode, Denied> {
     let password = app.accounts.hash(password).await?;
 
-    app.registry.set_password(cluster, password)?;
+    app.registry.set_password(cluster, password).await?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -216,7 +216,7 @@ pub async fn create(
                 join_token: caller.join_token.clone(),
             };
 
-            app.registry.create(&caller.cluster, owner, caller.address)?;
+            app.registry.create(&caller.cluster, owner, caller.address).await?;
         }
     }
 
@@ -236,7 +236,7 @@ pub async fn sign_in(
     app.accounts.limit("login", address, ADDRESS_LOGINS)?;
 
     let (cluster, owner) = check(&app, &email, request.password).await?;
-    let token = app.registry.open_session(&cluster, &owner.password)?;
+    let token = app.registry.open_session(&cluster, &owner.password).await?;
 
     app.journal.saved().await?;
 
@@ -247,7 +247,7 @@ pub async fn sign_in(
 }
 
 pub async fn sign_out(State(app): State<App>, headers: HeaderMap) -> Result<StatusCode, Denied> {
-    app.registry.end_session(bearer(&headers).unwrap_or_default())?;
+    app.registry.end_session(bearer(&headers).unwrap_or_default()).await?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)

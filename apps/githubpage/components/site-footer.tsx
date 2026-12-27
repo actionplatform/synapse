@@ -18,6 +18,8 @@ export function SiteFooter() {
         <nav aria-label="Footer" className="flex flex-wrap gap-9">
           <Link href="/docs/" className={link}>Docs</Link>
           <Link href="/docs/roadmap/" className={link}>Roadmap</Link>
+          <Link href="/privacy/" className={link}>Privacy Policy</Link>
+          <Link href="/terms/" className={link}>Terms of Use</Link>
           <a href={REPO} target="_blank" rel="noopener noreferrer" className={link}>GitHub <ArrowUpRight aria-hidden className="size-4" strokeWidth={1.75} /></a>
         </nav>
       </div>

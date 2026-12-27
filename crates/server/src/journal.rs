@@ -1,7 +1,11 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use axum::body::Bytes;
+use axum::extract::Request;
 use axum::http::StatusCode;
+use axum::middleware::Next;
+use axum::response::Response;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::limits::Denied;
@@ -132,9 +136,27 @@ impl Change {
     }
 }
 
+/// The request a change comes from, or nothing for the work of the server itself.
+pub type Origin = Option<u64>;
+
 pub enum Message {
-    Change(Box<Change>),
-    Flush(oneshot::Sender<bool>),
+    Change(Box<Change>, Origin),
+    Flush(oneshot::Sender<bool>, Origin),
+}
+
+static REQUESTS: AtomicU64 = AtomicU64::new(0);
+
+tokio::task_local! {
+    static REQUEST: u64;
+}
+
+fn origin() -> Origin {
+    REQUEST.try_with(|request| *request).ok()
+}
+
+/// Ties the changes of a request together, so a refused one fails only the request that made it.
+pub async fn track(request: Request, next: Next) -> Response {
+    REQUEST.scope(REQUESTS.fetch_add(1, Ordering::Relaxed), next.run(request)).await
 }
 
 /// Sends every change of the state to the database writer, in order. Does nothing when the state lives in memory.
@@ -150,18 +172,18 @@ impl Journal {
 
     pub fn record(&self, change: impl FnOnce() -> Change) {
         if let Some(send) = &self.0 {
-            let _ = send.send(Message::Change(Box::new(change())));
+            let _ = send.send(Message::Change(Box::new(change()), origin()));
         }
     }
 
-    /// Waits until every change recorded so far is in the database.
+    /// Waits until every change recorded so far is written. It fails when the database refused one of this request.
     pub async fn saved(&self) -> Result<(), Denied> {
         let Some(send) = &self.0 else {
             return Ok(());
         };
 
         let (done, wait) = oneshot::channel();
-        let _ = send.send(Message::Flush(done));
+        let _ = send.send(Message::Flush(done, origin()));
 
         match wait.await {
             Ok(true) => Ok(()),
