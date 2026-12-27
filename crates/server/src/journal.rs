@@ -9,6 +9,25 @@ use crate::limits::Denied;
 const NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "the state could not be saved");
 
 pub enum Change {
+    /// Changes saved in one transaction.
+    Together(Vec<Change>),
+    NewWorkflow {
+        cluster: String,
+        id: String,
+        spec: String,
+        progress: String,
+        created: SystemTime,
+    },
+    Workflow {
+        cluster: String,
+        id: String,
+        progress: String,
+        changed: SystemTime,
+    },
+    DropWorkflow {
+        cluster: String,
+        id: String,
+    },
     Node {
         cluster: String,
         key: String,
@@ -38,6 +57,7 @@ pub enum Change {
         id: u64,
         job: String,
         spec: String,
+        status: &'static str,
         max_attempts: u32,
         changed: SystemTime,
     },
@@ -81,6 +101,15 @@ pub enum Change {
     DropCluster {
         cluster: String,
     },
+}
+
+impl Change {
+    pub fn parts(&self) -> &[Change] {
+        match self {
+            Self::Together(changes) => changes,
+            change => std::slice::from_ref(change),
+        }
+    }
 }
 
 pub enum Message {
