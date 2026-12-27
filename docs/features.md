@@ -2,7 +2,7 @@
 
 What Synapse does today, and where each feature is described. Work that is not released is in the [Roadmap](roadmap.md).
 
-Releases up to 0.11.1 do not have these yet, which come with 0.12.0: one node per device, moving the tasks of a lost or revoked node at once, a revoked machine that stops, waiting reads of a log and the machine usage of phones.
+Release 0.12.0 adds these, so a server or a client of an earlier release does not have them: cancelling a job sent on its own, application sessions, one node per device, moving the tasks of a lost or revoked node at once, a revoked machine that stops, waiting reads of a log and the machine usage of phones.
 
 ## Run work
 
@@ -34,6 +34,7 @@ Releases up to 0.11.1 do not have these yet, which come with 0.12.0: one node pe
 | Lost machines | Leases, heartbeats and a grace window move work to another node. [Lost nodes](scheduling-and-reliability.md#lost-nodes) |
 | Retries and quarantine | A wait that doubles between attempts, and a quarantine for tasks that keep failing |
 | Result validation | Two or three nodes compare the output files, with reputation and spot checks. [Validating results](scheduling-and-reliability.md#validating-results) |
+| Cancel | `synapse cancel` stops a workflow or a job. [CLI](cli-reference.md) |
 | Drain, resume and revoke | Stop new work for a node, or shut it out |
 | Live logs | Output of shell and Docker tasks while they run |
 | Job history | Jobs, tasks and logs in pages, with filters. [API](protocol-api.md#job-history) |
@@ -57,6 +58,5 @@ WebAssembly tasks run in Wasmtime with limits of memory, fuel and time, no netwo
 
 - No scheduled (cron) jobs.
 - Files do not pass between the stages of a workflow.
-- A job sent on its own cannot be cancelled.
 - No iOS app.
 - The agent does not install itself as a system service.
