@@ -176,10 +176,26 @@ function megabytes(value: unknown) {
   return Number(match[1]) * (match[2].toLowerCase() === "g" ? 1024 : 1);
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+const record = (value: unknown) => (isRecord(value) ? value : {});
+
+function stepsOf(value: unknown, name: string): Record<string, unknown>[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+
+  if (!Array.isArray(value)) {
+    throw new Error(`Stage "${name}" has invalid steps, use a list.`);
+  }
+
+  return value.map(record);
+}
+
 const JOB_KEYS = ["steps", "needs", "runs-on", "avoid", "tolerates", "image", "shell", "memory", "cpu", "shards", "timeout-secs", "retries"];
 
 export function parseWorkflow(text: string) {
-  const jobs: Record<string, any> = parse(text)?.jobs ?? {};
+  const jobs = record(record(parse(text)).jobs);
   const names = Object.keys(jobs);
 
   if (!names.length) {
@@ -189,10 +205,11 @@ export function parseWorkflow(text: string) {
   const stages = new Map<string, Stage>();
 
   for (const name of names) {
-    const job = jobs[name] ?? {};
+    const job = record(jobs[name]);
+    const steps = stepsOf(job.steps, name);
 
     const extra = Object.keys(job).find((key) => !JOB_KEYS.includes(key));
-    const field = (job.steps ?? []).flatMap((step: object) => Object.keys(step ?? {})).find((key: string) => key !== "run");
+    const field = steps.flatMap(Object.keys).find((key) => key !== "run");
 
     if (extra || field) {
       throw new Error(`Stage "${name}" has the unknown key "${extra ?? field}".`);
@@ -202,9 +219,9 @@ export function parseWorkflow(text: string) {
       throw new Error(`Stage "${name}" has the unknown shell "${job.shell}".`);
     }
 
-    const command = (job.steps ?? [])
-      .flatMap((step: { run?: string }) => String(step.run ?? "").split("\n"))
-      .map((line: string) => line.trim())
+    const command = steps
+      .flatMap((step) => String(step.run ?? "").split("\n"))
+      .map((line) => line.trim())
       .filter(Boolean)
       .join(" && ");
 
@@ -221,6 +238,7 @@ export function parseWorkflow(text: string) {
     const shards = Number(job.shards ?? 1);
     const retries = Number(job.retries ?? 0);
     const cpus = Number(job.cpu ?? 0);
+    const timeoutSecs = Number(job["timeout-secs"] ?? 3600);
 
     if (unknown) {
       throw new Error(`Stage "${name}" depends on unknown stage "${unknown}".`);
@@ -238,6 +256,10 @@ export function parseWorkflow(text: string) {
       throw new Error(`Stage "${name}" has an invalid cpu, use a number such as 0.5 or 2.`);
     }
 
+    if (!Number.isInteger(timeoutSecs) || timeoutSecs < 1) {
+      throw new Error(`Stage "${name}" has an invalid timeout-secs, use a number of seconds.`);
+    }
+
     stages.set(name, {
       command,
       needs,
@@ -245,10 +267,10 @@ export function parseWorkflow(text: string) {
       runsOn: many(job["runs-on"]),
       avoid: many(job.avoid),
       tolerates: many(job.tolerates),
-      image: job.image ?? "",
+      image: typeof job.image === "string" ? job.image : "",
       shell: job.shell,
       memoryMb: megabytes(job.memory),
-      timeoutSecs: Number(job["timeout-secs"] ?? 3600),
+      timeoutSecs,
       retries,
       cpus,
     });
