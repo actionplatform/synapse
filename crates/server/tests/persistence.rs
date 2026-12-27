@@ -181,7 +181,7 @@ fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
         cpus: 1,
         memory_mb: 1,
         shell: false,
-        labels: Vec::new(),
+        ..Default::default()
     };
 
     assert_eq!(status(at(&server.base, &worker).register(&request)), 401);

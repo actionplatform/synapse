@@ -12,6 +12,7 @@ fn usage() -> Usage {
         disk_free_mb: Some(10),
         disk_total_mb: Some(20),
         slots: 4,
+        on_battery: None,
     }
 }
 

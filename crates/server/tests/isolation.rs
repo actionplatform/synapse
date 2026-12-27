@@ -278,7 +278,7 @@ fn counts_are_limited_per_cluster_and_in_total() {
             cpus: 1,
             memory_mb: 1,
             shell: true,
-            labels: Vec::new(),
+            ..RegisterRequest::default()
         })
     };
 

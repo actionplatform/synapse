@@ -25,6 +25,10 @@ pub const SHELLS: [&str; 2] = ["sh", "cmd"];
 /// The most retries a task may ask for.
 pub const MAX_RETRIES: u32 = 10;
 const MAX_CPUS: f64 = 4096.0;
+/// The taint, and the label to avoid, that count only while the machine runs on its battery.
+pub const ON_BATTERY: &str = "on-battery";
+/// Before the name of a node, a label that only that node has.
+pub const NODE_PREFIX: &str = "node:";
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
 const LOG_SECS: u64 = 10;
@@ -42,7 +46,7 @@ pub fn cpu_millis(cpus: f64) -> Result<u64> {
     Ok((cpus * 1000.0).round() as u64)
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct RegisterRequest {
     pub name: String,
     pub os: String,
@@ -53,6 +57,11 @@ pub struct RegisterRequest {
     pub shell: bool,
     #[serde(default)]
     pub labels: Vec<String>,
+    /// Reasons to refuse a task. Only tasks that tolerate all of them run on the node.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taints: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_battery: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -96,6 +105,12 @@ pub struct NewTask {
     /// Thousandths of a CPU reserved on the node while the task runs.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cpu_millis: u64,
+    /// Labels the node must not have.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub avoid: Vec<String>,
+    /// Taints of a node that do not matter to the task.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tolerates: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -152,6 +167,10 @@ pub struct NodeInfo {
     pub shell: bool,
     #[serde(default)]
     pub labels: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taints: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_battery: Option<bool>,
     #[serde(default)]
     pub key: String,
     #[serde(default)]
@@ -177,6 +196,9 @@ pub struct Usage {
     /// Tasks the node runs at once.
     #[serde(default)]
     pub slots: usize,
+    /// Absent when the machine cannot tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_battery: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]

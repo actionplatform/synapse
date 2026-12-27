@@ -38,7 +38,7 @@ pub fn machine(name: &str) -> RegisterRequest {
         cpus: 1,
         memory_mb: 1024,
         shell: true,
-        labels: Vec::new(),
+        ..RegisterRequest::default()
     }
 }
 

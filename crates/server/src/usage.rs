@@ -86,6 +86,7 @@ pub async fn report(
     }
 
     if let Some(agent) = cluster.agents.get_mut(&query.agent_id) {
+        agent.request.on_battery = usage.on_battery;
         agent.meter.record(bounded(usage), Instant::now());
     }
 
@@ -145,6 +146,7 @@ mod tests {
             disk_free_mb: Some(9),
             disk_total_mb: None,
             slots: 1,
+            on_battery: None,
         };
         let kept = bounded(bad);
 
