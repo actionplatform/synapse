@@ -53,8 +53,8 @@ pub fn run(
 
     command
         .current_dir(dir)
-        .envs(script.env)
         .env_remove("SYNAPSE_TOKEN")
+        .envs(script.env)
         .stdin(Stdio::null())
         .stdout(file.try_clone()?)
         .stderr(file);
@@ -119,8 +119,8 @@ fn docker(script: &Script, image: &str, dir: &Path) -> Command {
         command.arg("--memory").arg(format!("{}m", script.memory_mb));
     }
 
-    for (key, value) in script.env {
-        command.arg("-e").arg(format!("{key}={value}"));
+    for key in script.env.keys() {
+        command.arg("-e").arg(key);
     }
 
     command.args([image, "sh", "-ec", script.line]);
@@ -488,6 +488,24 @@ mod tests {
         assert!(!marker.exists());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_values_of_a_container_stay_out_of_the_process_list() {
+        let variables = BTreeMap::from([("API_KEY".to_string(), "s3cret".to_string())]);
+        let script = Script {
+            line: "true",
+            image: Some("alpine"),
+            shell: None,
+            env: &variables,
+            container: "name".into(),
+            memory_mb: 0,
+        };
+        let command = docker(&script, "alpine", Path::new("/tmp"));
+        let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy()).collect();
+
+        assert!(args.windows(2).any(|pair| pair == ["-e", "API_KEY"]));
+        assert!(!args.iter().any(|arg| arg.contains("s3cret")));
     }
 
     #[test]
