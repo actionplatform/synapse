@@ -40,7 +40,7 @@ Errors carry a short plain-text reason.
 | `413` | The request body is larger than allowed |
 | `429` | Limit of nodes, jobs or tasks reached |
 | `500` | The change could not be saved in the database |
-| `503` | Too many uploads in progress. Try again |
+| `503` | Too many uploads in progress, or [too many requests](deployment.md#limits) in the last minute. Try again |
 | `507` | Storage of the cluster or of the server is full |
 
 ## Constants

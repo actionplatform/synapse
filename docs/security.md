@@ -8,7 +8,7 @@ Synapse is an early spike that hosts isolated clusters. This page describes what
 |---|---|
 | Isolation | Each admin token is a separate cluster. Data never crosses clusters |
 | Authentication | Admin bearer token for clients. Ed25519-signed requests for agents, enrolled with a join token |
-| Quotas | Request size, storage, nodes, jobs and tasks, per cluster and in total |
+| Quotas | Requests per minute, per address and per cluster. Request size, storage, nodes, jobs and tasks, per cluster and in total |
 | Revocation | A single node key can be revoked with `synapse revoke` |
 | Transport | The server speaks plain HTTP. Agents and the CLI also reach it over HTTPS through a proxy that adds TLS |
 | Task isolation | WebAssembly sandbox (Wasmtime) |
@@ -99,7 +99,7 @@ These are real limitations of the current build.
 5. **The browser worker stores its key in `localStorage`** of the server's address.
 6. **Results are trusted by default.** Without `--validate` the server accepts what an agent reports, so a compromised agent can return wrong results. See [Wrong results](#wrong-results) for what validation leaves open.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
-8. **Few limits per person.** One public address can hold at most half of the uploads in progress and add at most 500 new node keys per day. The other quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits. There is no limit on the number of requests: add one in the proxy.
+8. **Few limits per person.** One public address can send 12000 requests per minute, hold at most half of the uploads in progress and add at most 500 new node keys per day. People who share an address share these limits. The other quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits.
 9. **State is not encrypted at rest.** With a [database](deployment.md#keeping-the-state-in-postgresql), commands, environment variables, inputs and results are stored as sent until the job is deleted. Tokens are never stored. Whoever can read the database can read the data of every cluster. Without a database, a restart loses the queue and results.
 10. **Containers and shell commands of one agent share a machine.** Isolation between clusters is on the server. A machine that joins two clusters runs the work of both.
 
@@ -119,7 +119,7 @@ Planned, in rough order:
 2. **TLS in the server itself**, without a proxy.
 3. **Signed modules.** The operator signs each module with an offline key and agents verify the signature before executing.
 4. **Encrypted task payloads** addressed to the destination device.
-5. **More limits per address**, for storage, nodes and requests.
+5. **More limits per address**, for storage and nodes.
 
 For a deeper discussion of the threat model for untrusted nodes see [Research](research.md).
 

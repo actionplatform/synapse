@@ -4,6 +4,7 @@ use axum::extract::ConnectInfo;
 use axum::http::request::Parts;
 
 const FORWARDED: &str = "x-forwarded-for";
+const VISITOR: &str = "x-synapse-visitor";
 
 fn public(address: IpAddr) -> bool {
     match address {
@@ -27,25 +28,38 @@ fn network(address: IpAddr) -> IpAddr {
     }
 }
 
-/// The public address of a client, or nothing when it cannot be told. The header is read only when the connection
-/// comes from a private address, where a proxy runs, and only its last entry, which that proxy wrote.
-fn client(peer: IpAddr, forwarded: Option<&str>) -> Option<IpAddr> {
+fn parse(address: &str) -> Option<IpAddr> {
+    Some(address.trim().parse::<IpAddr>().ok()?.to_canonical())
+}
+
+/// The public address of a client, or nothing when it cannot be told. The forwarded header is read only when the
+/// connection comes from a private address, where a proxy runs, and only its last entry, which that proxy wrote. The
+/// visitor header is read only from a dashboard: a listed address or a private one.
+fn client(peer: IpAddr, forwarded: Option<&str>, visitor: Option<&str>, dashboards: &[IpAddr]) -> Option<IpAddr> {
     let peer = peer.to_canonical();
 
-    let address = if public(peer) {
-        peer
+    let caller = match forwarded {
+        Some(forwarded) if !public(peer) => parse(forwarded.rsplit(',').next()?)?,
+        _ => peer,
+    };
+
+    let address = if public(caller) && !dashboards.contains(&caller) {
+        caller
     } else {
-        forwarded?.rsplit(',').next()?.trim().parse::<IpAddr>().ok()?.to_canonical()
+        visitor.and_then(parse).unwrap_or(caller)
     };
 
     public(address).then(|| network(address))
 }
 
-pub fn of(parts: &Parts) -> Option<IpAddr> {
-    let ConnectInfo(peer) = parts.extensions.get::<ConnectInfo<SocketAddr>>()?;
-    let forwarded = parts.headers.get_all(FORWARDED).iter().next_back().and_then(|value| value.to_str().ok());
+fn last<'a>(parts: &'a Parts, name: &str) -> Option<&'a str> {
+    parts.headers.get_all(name).iter().next_back().and_then(|value| value.to_str().ok())
+}
 
-    client(peer.ip(), forwarded)
+pub fn of(parts: &Parts, dashboards: &[IpAddr]) -> Option<IpAddr> {
+    let ConnectInfo(peer) = parts.extensions.get::<ConnectInfo<SocketAddr>>()?;
+
+    client(peer.ip(), last(parts, FORWARDED), last(parts, VISITOR), dashboards)
 }
 
 #[cfg(test)]
@@ -58,15 +72,15 @@ mod tests {
 
     #[test]
     fn only_a_proxy_can_name_the_client() {
-        assert_eq!(client(ip("8.8.8.8"), Some("1.1.1.1")), Some(ip("8.8.8.8")));
-        assert_eq!(client(ip("10.0.1.2"), Some("9.9.9.9, 1.1.1.1")), Some(ip("1.1.1.1")));
-        assert_eq!(client(ip("::ffff:10.0.1.2"), Some("1.1.1.1")), Some(ip("1.1.1.1")));
+        assert_eq!(client(ip("8.8.8.8"), Some("1.1.1.1"), None, &[]), Some(ip("8.8.8.8")));
+        assert_eq!(client(ip("10.0.1.2"), Some("9.9.9.9, 1.1.1.1"), None, &[]), Some(ip("1.1.1.1")));
+        assert_eq!(client(ip("::ffff:10.0.1.2"), Some("1.1.1.1"), None, &[]), Some(ip("1.1.1.1")));
     }
 
     #[test]
     fn a_private_or_unknown_address_is_nobody() {
         for forwarded in [None, Some(""), Some("unknown"), Some("192.168.0.4"), Some("127.0.0.1")] {
-            assert_eq!(client(ip("127.0.0.1"), forwarded), None, "{forwarded:?}");
+            assert_eq!(client(ip("127.0.0.1"), forwarded, None, &[]), None, "{forwarded:?}");
         }
     }
 
@@ -74,7 +88,21 @@ mod tests {
     fn an_ipv6_network_is_one_client() {
         let peer = ip("127.0.0.1");
 
-        assert_eq!(client(peer, Some("2600:1:2:3:aaaa::1")), client(peer, Some("2600:1:2:3:bbbb::2")));
-        assert_ne!(client(peer, Some("2600:1:2:3::1")), client(peer, Some("2600:1:2:4::1")));
+        assert_eq!(client(peer, Some("2600:1:2:3:aaaa::1"), None, &[]), client(peer, Some("2600:1:2:3:bbbb::2"), None, &[]));
+        assert_ne!(client(peer, Some("2600:1:2:3::1"), None, &[]), client(peer, Some("2600:1:2:4::1"), None, &[]));
+    }
+
+    #[test]
+    fn only_a_dashboard_can_name_its_visitor() {
+        let dashboard = ip("9.9.9.9");
+        let visitor = Some("1.1.1.1");
+
+        assert_eq!(client(ip("8.8.8.8"), None, visitor, &[dashboard]), Some(ip("8.8.8.8")));
+        assert_eq!(client(ip("10.0.1.2"), Some("8.8.8.8"), visitor, &[dashboard]), Some(ip("8.8.8.8")));
+        assert_eq!(client(ip("10.0.1.2"), Some("9.9.9.9"), visitor, &[dashboard]), Some(ip("1.1.1.1")));
+        assert_eq!(client(ip("10.0.1.2"), Some("10.0.1.9"), visitor, &[]), Some(ip("1.1.1.1")));
+        assert_eq!(client(ip("10.0.1.9"), None, visitor, &[]), Some(ip("1.1.1.1")));
+        assert_eq!(client(ip("10.0.1.9"), None, Some("unknown"), &[]), None);
+        assert_eq!(client(dashboard, None, None, &[dashboard]), Some(dashboard));
     }
 }

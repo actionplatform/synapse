@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
 
+import { visitor, VISITOR } from "@/lib/visitor";
+
 export const dynamic = "force-dynamic";
 
 const FORWARDED = ["authorization", "content-type", "content-length"];
@@ -15,6 +17,12 @@ async function proxy(request: NextRequest) {
     if (value) {
       headers.set(name, value);
     }
+  }
+
+  const address = visitor(request.headers);
+
+  if (address) {
+    headers.set(VISITOR, address);
   }
 
   const { pathname, search } = request.nextUrl;

@@ -3,6 +3,7 @@ mod workflow;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -62,6 +63,18 @@ struct ServerLimits {
     #[arg(long, env = "SYNAPSE_MAX_TOTAL_TASKS", default_value_t = 50_000)]
     max_total_tasks: usize,
 
+    /// Requests per minute of one public address. Zero for no limit
+    #[arg(long, env = "SYNAPSE_MAX_ADDRESS_REQUESTS", default_value_t = 12_000)]
+    max_address_requests: u32,
+
+    /// Requests per minute of one cluster. Zero for no limit
+    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_REQUESTS", default_value_t = 60_000)]
+    max_cluster_requests: u32,
+
+    /// Public addresses of the dashboards that may name their visitor, separated by commas
+    #[arg(long, env = "SYNAPSE_DASHBOARD_ADDRESSES", value_delimiter = ',')]
+    dashboard_addresses: Vec<IpAddr>,
+
     /// How long finished jobs and unused modules are kept
     #[arg(long, env = "SYNAPSE_RETENTION_HOURS", default_value_t = 24)]
     retention_hours: u64,
@@ -87,6 +100,9 @@ impl From<ServerLimits> for Limits {
             cluster_jobs: limits.max_cluster_jobs,
             cluster_tasks: limits.max_cluster_tasks,
             total_tasks: limits.max_total_tasks,
+            address_requests: limits.max_address_requests,
+            cluster_requests: limits.max_cluster_requests,
+            dashboards: limits.dashboard_addresses,
             retention: Duration::from_secs(limits.retention_hours * 3600),
             grace: Duration::from_secs(limits.grace_secs),
             retry_delay: Duration::from_secs(limits.retry_delay_secs),
