@@ -44,7 +44,7 @@ You need [Rust](https://rustup.rs) 1.98 or newer. The first build takes several 
 cargo install --locked --git https://github.com/synapseclouddev/synapse synapse-cli
 ```
 
-On Windows, the [agent installer](https://github.com/synapseclouddev/synapse/releases) needs no Rust. Its screens are in Portuguese for now. On macOS install with the command above: new releases have no files for it.
+On Windows, the [agent installer](https://github.com/synapseclouddev/synapse/releases) needs no Rust. Its screens are in Portuguese for now. On macOS, the [releases](https://github.com/synapseclouddev/synapse/releases) carry `synapse-macos-aarch64.tar.gz` for Apple silicon and `synapse-macos-x86_64.tar.gz` for Intel.
 
 ### 2. Start a server and create your cluster
 

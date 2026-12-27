@@ -56,96 +56,37 @@ jobs:
             runner: windows-latest
             bundles: nsis
             asset: windows-x86_64-setup
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: apps/desktop
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.release.outputs.ref || github.ref }}
-          persist-credentials: false
+    uses: ./.github/workflows/desktop-bundle.yml
+    with:
+      system: ${{ matrix.system }}
+      runner: ${{ matrix.runner }}
+      bundles: ${{ matrix.bundles }}
+      asset: ${{ matrix.asset }}
+      ref: ${{ needs.release.outputs.ref }}
+      version: ${{ needs.release.outputs.version }}
 
-      - name: Version of the dashboard
-        id: dashboard
-        shell: bash
-        run: echo "ref=$(cat dashboard.ref)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v7
-        with:
-          repository: synapseclouddev/synapse-cloud
-          ref: ${{ steps.dashboard.outputs.ref }}
-          path: synapse-cloud
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            synapse-cloud/package-lock.json
-            apps/desktop/package-lock.json
-
-      - name: System libraries
-        if: matrix.system == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
-
-      - run: npm ci
-        working-directory: synapse-cloud
-
-      - run: npm run build:desktop
-        working-directory: synapse-cloud
-        env:
-          NEXT_TELEMETRY_DISABLED: 1
-
-      - name: Lock the current workspace crates
-        run: cargo update --workspace
-
-      - run: cargo test --release --locked
-
-      - run: npm ci
-
-      - name: Version
-        shell: bash
-        env:
-          VERSION: ${{ needs.release.outputs.version }}
-        run: printf '{"version":"%s"}\n' "${VERSION:-$(cat LAST_VERSION)}" > version.conf.json
-
-      - run: npm run build -- --bundles ${{ matrix.bundles }} --config version.conf.json -- --locked
-        shell: bash
-        env:
-          NEXT_TELEMETRY_DISABLED: 1
-
-      - name: Name the installers
-        shell: bash
-        working-directory: apps/desktop/target/release/bundle
-        env:
-          ASSET: Synapse-Desktop-${{ matrix.asset }}
-        run: |
-          mkdir "$GITHUB_WORKSPACE/dist"
-          shopt -s nullglob
-
-          for file in deb/*.deb appimage/*.AppImage nsis/*.exe; do
-            cp "$file" "$GITHUB_WORKSPACE/dist/$ASSET.${file##*.}"
-          done
-
-      - name: Source of busybox
-        if: matrix.system == 'windows'
-        shell: bash
-        working-directory: dist
-        run: |
-          curl -sSfL --retry 5 -o busybox-w32-source.tar.gz \
-            https://github.com/rmyorston/busybox-w32/archive/5f09fb446adf81d005f0aad9dc47eca19ac3b74c.tar.gz
-          sha256sum -c ../packaging/windows/busybox/SHA256SUMS --ignore-missing
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: synapse-desktop-${{ matrix.system }}
-          path: dist/*
-          if-no-files-found: error
+  bundle-macos:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: macos-aarch64
+            runner: macos-26
+            bundles: dmg
+            asset: macos-aarch64
+          - system: macos-x86_64
+            runner: macos-15-intel
+            bundles: dmg
+            asset: macos-x86_64
+    uses: ./.github/workflows/desktop-bundle.yml
+    with:
+      system: ${{ matrix.system }}
+      runner: ${{ matrix.runner }}
+      bundles: ${{ matrix.bundles }}
+      asset: ${{ matrix.asset }}
+      ref: ${{ needs.release.outputs.ref }}
+      version: ${{ needs.release.outputs.version }}
 
   publish:
     needs: [release, bundle]
@@ -156,6 +97,7 @@ jobs:
       contents: write
     concurrency:
       group: release-assets-${{ needs.release.outputs.tag }}
+      queue: max
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
@@ -165,6 +107,36 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          pattern: "synapse-desktop-{linux,windows}"
+          path: dist
+          merge-multiple: true
+
+      - name: Attach to the release
+        uses: ./.github/actions/release-attach
+        with:
+          tag: ${{ needs.release.outputs.tag }}
+          directory: dist
+
+  publish-macos:
+    needs: [release, bundle-macos]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release-assets-${{ needs.release.outputs.tag }}
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: synapse-desktop-macos-*
           path: dist
           merge-multiple: true
 
