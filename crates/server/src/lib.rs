@@ -1,5 +1,6 @@
 mod account;
 mod address;
+mod applications;
 mod auth;
 mod controller;
 mod database;

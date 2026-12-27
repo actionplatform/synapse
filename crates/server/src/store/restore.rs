@@ -79,7 +79,7 @@ impl Store {
 
         let cluster = self.open(id);
 
-        cluster.jobs.add(&task.spec.job_id, task_id, millis(saved.changed));
+        cluster.jobs.add(&task.spec.job_id, task_id, millis(saved.changed), task.spec.application.as_deref());
         cluster.tasks.insert(task_id, task);
         cluster.count(task_id);
     }

@@ -51,6 +51,8 @@ pub struct Config {
     pub concurrency: Option<usize>,
     pub memory_mb: Option<u64>,
     pub wasm_only: bool,
+    /// Refuses the commands that do not run in a container.
+    pub containers_only: bool,
     pub labels: Vec<String>,
     pub taints: Vec<String>,
     pub key_file: Option<PathBuf>,
@@ -120,7 +122,7 @@ fn join_token(token: &str) -> Result<String> {
 pub fn run(config: Config) -> Result<()> {
     let token = join_token(&config.token)?;
 
-    if !config.wasm_only {
+    if !config.wasm_only && !config.containers_only {
         if let Err(error) = shell::posix("true") {
             eprintln!("{error:#}");
         }
@@ -137,6 +139,7 @@ pub fn run(config: Config) -> Result<()> {
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
         memory_mb: declared_memory(config.memory_mb, system.total_memory() / (1024 * 1024)),
         shell: !config.wasm_only,
+        containers_only: config.containers_only,
         labels: labels(&config.labels, !config.wasm_only && has_docker()),
         taints: config.taints.clone(),
         on_battery: None,
@@ -403,6 +406,7 @@ impl Agent {
             shell: assignment.shell.as_deref(),
             env: &variables,
             cache: open.map(cache::Cache::dir),
+            max_cpu_millis: assignment.max_cpu_millis,
             memory_mb: assignment.limits.memory_mb,
             container: format!("synapse-{}-{}-{}", std::process::id(), task_id, assignment.attempt_id),
         };
@@ -421,7 +425,12 @@ impl Agent {
         );
 
         let running = self.control.command();
-        let ready = cache.as_ref().map_err(|error| anyhow!("{error:#}")).and_then(|_| Ok(fs::create_dir_all(&work)?));
+        let allowed = match container || !self.request.containers_only {
+            true => Ok(()),
+            false => Err(anyhow!("this machine runs commands only in a container")),
+        };
+        let opened = allowed.and_then(|()| cache.as_ref().map(drop).map_err(|error| anyhow!("{error:#}")));
+        let ready = opened.and_then(|()| Ok(fs::create_dir_all(&work)?));
         let project = ready.and_then(|()| match &assignment.project {
             Some(sha) => self.projects.prepare(&self.client, sha, &work, &lost).map(Some),
             None => Ok(None),

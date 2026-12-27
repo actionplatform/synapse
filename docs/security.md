@@ -1,6 +1,6 @@
 # Security
 
-**Anyone with a cluster admin token, or the password of its owner, can run any command on every machine connected to that cluster with `synapse agent` or the [desktop app](desktop.md), without a sandbox.** The command has the permissions of the user that runs the agent. No option turns this off. Browser and Android nodes run only WebAssembly.
+**Anyone with a cluster admin token, or the password of its owner, can run any command on every machine connected to that cluster with `synapse agent` or the [desktop app](desktop.md), without a sandbox.** The command has the permissions of the user that runs the agent. With `synapse agent --containers-only` a machine refuses the commands that name no container image. Browser and Android nodes run only WebAssembly.
 
 Synapse is an early spike that hosts isolated clusters. This page describes what protects you today, what does not, and how the model is meant to harden.
 
@@ -29,6 +29,7 @@ One server holds any number of clusters. Anyone who reaches the server can creat
 |---|---|---|
 | Email and password | Chosen by the owner | Everything in its cluster, through sessions of 7 days |
 | Admin token | 32 random bytes, created by the client | Everything in its cluster |
+| Key of an application | 32 random bytes, created by the server | [Its own work](#keys-of-applications), within limits |
 | Join token | `HMAC-SHA256(admin token)` | Adding machines to the cluster |
 | Cluster id | SHA-256 of the join token | Nothing. The server uses it to find the data |
 
@@ -71,6 +72,15 @@ Two windows remain:
 - **Restarts.** The random values are kept in memory. A request captured less than five minutes before the server restarts can be sent once more after it.
 
 Signatures do not encrypt. Over plain HTTP the tokens can be read on the network.
+
+## Keys of applications
+
+Give a program the [key of an application](protocol-api.md#applications) instead of the admin token. The key sends work within the limits that you choose, reads only that work, and cannot manage nodes, accounts or keys. With `--containers-only` its commands run only in a container.
+
+- The project of a task is mounted in the container, and the cache of the application too. The container has the network of the machine.
+- A container keeps a careless command away from your files. It is not a wall against a hostile image on a machine that matters.
+- A key without `--containers-only` can do on each machine what the user of the agent can do, which includes reading the files of the agent. `synapse agent --containers-only` refuses such commands on one machine, whoever sends them.
+- `synapse key revoke` ends the key at once and stops its open work.
 
 ## Dashboard and MCP server
 
@@ -141,7 +151,7 @@ A task sent with `--validate` is [compared between nodes](scheduling-and-reliabi
 
 These are real limitations of the current build.
 
-1. **One admin token per cluster.** Anyone holding it can submit work, read results and revoke nodes. A cluster has one owner and no other users or roles.
+1. **One admin token per cluster.** Anyone holding it can submit work, read results and revoke nodes. A cluster has one owner and no other users. Give programs the [key of an application](#keys-of-applications).
 2. **No TLS in the server itself.** At an `http://` address, tokens and all data travel in clear text, and anyone on the network path can read or alter them. Put a proxy that adds TLS in front and use its `https://` address.
 3. **The operator of the server can read everything.** Tokens, inputs and results reach the server in clear text.
 4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. It can also run any shell command on every `synapse agent`, without a sandbox. Treat that token as full access to all the machines of the cluster.

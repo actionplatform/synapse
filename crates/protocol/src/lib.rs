@@ -1,3 +1,4 @@
+pub mod application;
 pub mod cluster;
 pub mod identity;
 mod node_limits;
@@ -13,6 +14,7 @@ use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use application::{ApplicationInfo, CreatedApplication, NewApplication, Rules};
 use identity::Identity;
 pub use node_limits::{Hours, NodeLimits};
 use project::{Digests, Missing, Project, ProjectResponse};
@@ -98,6 +100,9 @@ pub struct RegisterRequest {
     /// What the agent can do beyond the first version of the protocol.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+    /// Refuses commands that do not run in a container.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub containers_only: bool,
     /// The machine, as `identity::device` hides it. One device is one node, whatever its key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
@@ -180,6 +185,9 @@ pub struct NewTask {
     /// Names the request, so that sending it again does not run it twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_key: Option<String>,
+    /// The application that sent the task. The server fills it in, whatever the client says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -223,6 +231,9 @@ pub struct Assignment {
     /// Names a folder of the machine that stays between tasks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache: Option<String>,
+    /// Thousandths of a CPU that the command may not exceed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_cpu_millis: Option<u64>,
 }
 
 /// One run of a task by one agent.
@@ -262,6 +273,9 @@ pub struct NodeInfo {
     pub taints: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_battery: Option<bool>,
+    /// Refuses commands that do not run in a container.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub containers_only: bool,
     /// Takes no new task until it is resumed.
     #[serde(default)]
     pub drained: bool,
@@ -364,6 +378,9 @@ pub struct TaskDetail {
     pub task: TaskInfo,
     pub events: Vec<TaskEvent>,
     pub nodes: Vec<NodeLacks>,
+    /// Why the task waits although a node could run it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -402,6 +419,9 @@ pub struct ClusterInfo {
     pub max_storage_bytes: u64,
     pub max_upload_bytes: u64,
     pub retention_secs: u64,
+    /// The application that asks, with its limits and its use of today.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application: Option<ApplicationInfo>,
 }
 
 #[derive(Debug)]
@@ -641,6 +661,26 @@ impl Client {
 
     pub fn cluster(&self) -> Result<ClusterInfo> {
         Ok(self.send(self.http.get(self.url("/v1/cluster")))?.json()?)
+    }
+
+    /// Creates the key of an application, which is shown only now.
+    pub fn create_application(&self, application: &NewApplication) -> Result<CreatedApplication> {
+        Ok(self.send(self.http.post(self.url("/v1/applications")).json(application))?.json()?)
+    }
+
+    pub fn applications(&self) -> Result<Vec<ApplicationInfo>> {
+        Ok(self.send(self.http.get(self.url("/v1/applications")))?.json()?)
+    }
+
+    pub fn set_rules(&self, name: &str, rules: &Rules) -> Result<ApplicationInfo> {
+        Ok(self.send(self.http.post(self.address(&["applications", name, "rules"])?).json(rules))?.json()?)
+    }
+
+    /// Ends the key of an application and stops its work.
+    pub fn revoke_application(&self, name: &str) -> Result<()> {
+        self.send(self.http.post(self.address(&["applications", name, "revoke"])?))?;
+
+        Ok(())
     }
 
     pub fn register(&self, request: &RegisterRequest) -> Result<RegisterResponse> {

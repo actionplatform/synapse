@@ -1,3 +1,4 @@
+mod applications;
 mod body;
 mod nodes;
 mod registry;
@@ -25,11 +26,13 @@ use body::{body_limit, discard, read_timeout, receive, READ_START};
 use signature::check_signature;
 
 pub use registry::{write_private, Owner, Registry};
-pub use sessions::{SESSION_SECS, SHARE_SECS};
+pub use sessions::{digest, SESSION_SECS, SHARE_SECS};
 
 const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token");
 const NO_CLUSTER: Denied = (StatusCode::UNAUTHORIZED, "this server has no cluster with this token: create one with an email");
 const ENDED: Denied = (StatusCode::UNAUTHORIZED, "the session ended: sign in again");
+const NO_KEY: Denied = (StatusCode::UNAUTHORIZED, "this application key was revoked or never existed");
+const OWNER_ONLY: Denied = (StatusCode::FORBIDDEN, "only the owner manages the keys of applications");
 const BAD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this node is not admitted");
 const REVOKED: Denied = (StatusCode::UNAUTHORIZED, NODE_REVOKED);
 pub const BAD_LOGIN: Denied = (StatusCode::UNAUTHORIZED, "wrong email or password");
@@ -42,6 +45,8 @@ pub struct Caller {
     pub key: Option<String>,
     pub join_token: String,
     pub address: Option<IpAddr>,
+    /// The application whose key the caller sent.
+    pub application: Option<String>,
 }
 
 fn segments(path: &str) -> Vec<&str> {
@@ -72,9 +77,35 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
     text(headers, header::AUTHORIZATION.as_str())?.strip_prefix("Bearer ")
 }
 
+fn application(app: &App, parts: &Parts, key: &str) -> Result<Caller, Denied> {
+    let store = app.lock();
+    let (cluster, name) = store.application_of(&digest(key)).ok_or(NO_KEY)?;
+
+    applications::check(store.get(&cluster), &name, parts)?;
+
+    Ok(Caller {
+        cluster,
+        key: None,
+        join_token: String::new(),
+        address: None,
+        application: Some(name),
+    })
+}
+
 fn operator(app: &App, parts: &Parts) -> Result<Caller, Denied> {
-    let token =
-        bearer(&parts.headers).filter(|token| cluster::valid_admin(token) || cluster::valid_session(token)).ok_or(BAD_TOKEN)?;
+    let token = bearer(&parts.headers).ok_or(BAD_TOKEN)?;
+
+    if cluster::valid_key(token) {
+        return application(app, parts, token);
+    }
+
+    if !cluster::valid_admin(token) && !cluster::valid_session(token) {
+        return Err(BAD_TOKEN);
+    }
+
+    if cluster::valid_application_session(token) && segments(parts.uri.path()).starts_with(&["v1", "applications"]) {
+        return Err(OWNER_ONLY);
+    }
 
     if agent_only(&parts.method, parts.uri.path()) {
         return Err((StatusCode::FORBIDDEN, "only an agent can call this route"));
@@ -88,6 +119,7 @@ fn operator(app: &App, parts: &Parts) -> Result<Caller, Denied> {
             key: None,
             join_token,
             address: None,
+            application: None,
         });
     }
 
@@ -104,6 +136,7 @@ fn operator(app: &App, parts: &Parts) -> Result<Caller, Denied> {
         key: None,
         join_token,
         address: None,
+        application: None,
     })
 }
 
@@ -136,6 +169,7 @@ fn agent(app: &App, parts: &Parts) -> Result<Caller, Denied> {
         key: Some(key.to_string()),
         join_token: join_token.to_string(),
         address: None,
+        application: None,
     })
 }
 
