@@ -2,7 +2,7 @@
 
 What Synapse does today, and where each feature is described. Work that is not released is in the [Roadmap](roadmap.md).
 
-Releases up to 0.11.1 do not have these yet, which come with 0.12.0: one node per device, moving the tasks of a lost or revoked node at once, a revoked machine that stops, waiting reads of a log and the machine usage of phones.
+Releases up to 0.11.1 do not have these yet, which come with 0.12.0: one node per device, moving the tasks of a lost or revoked node at once, a revoked machine that stops, waiting reads of a log and the machine usage of phones. The device limits come with 0.13.0.
 
 ## Run work
 
@@ -25,6 +25,7 @@ Releases up to 0.11.1 do not have these yet, which come with 0.12.0: one node pe
 | Browser node | A page at `/join` runs small WebAssembly tasks while it is visible. [Browser worker](browser-worker.md) |
 | One node per device | A machine that joins again takes the place of its old entry |
 | Machine usage | Processor, memory, disk and battery of each node |
+| Device limits | Processor cores, memory and hours that the tasks may use on each machine. [Limits of a node](scheduling-and-reliability.md#limits-of-a-node) |
 
 ## Scheduling and reliability
 
