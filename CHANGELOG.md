@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.17.1 — 2026-12-27
+
+### Bug Fixes
+- **server:** answer 404 for an unknown path again (#232) (#233)
+- **agent:** skip a work directory that Windows is still deleting (#230) (#231)
+
+### Docs
+- run Android shell commands in a separate app (#227) (#228)
+
 ## v0.17.0 — 2026-12-27
 
 ### Features
