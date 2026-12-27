@@ -2,232 +2,78 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, bail, Context, Result};
-use serde::Deserialize;
-use synapse_protocol::project::valid_cache;
+use anyhow::{anyhow, bail, Result};
+use synapse_protocol::translation::Level;
 use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo};
-use synapse_protocol::{cpu_millis, Client, Rejected, TaskInfo, MAX_RETRIES, SHELLS};
+use synapse_protocol::{Client, Rejected, TaskInfo};
+use synapse_translate::{translate, Files, Options};
 
-#[derive(Deserialize, Debug)]
-#[serde(deny_unknown_fields)]
-struct Workflow {
-    jobs: BTreeMap<String, Job>,
+const READ_TIME: Duration = Duration::from_secs(60);
+
+/// What a GitHub Actions workflow or a Jenkinsfile needs beside its text.
+#[derive(clap::Args)]
+pub struct Pipeline {
+    /// Repository of a GitHub Actions workflow or a Jenkinsfile, `owner/name` or a Git URL
+    #[arg(long, default_value = "")]
+    repository: String,
+
+    /// Branch, tag or commit of the repository. The default is its main branch
+    #[arg(long = "ref", default_value = "")]
+    reference: String,
+
+    /// Value of an input or a parameter of the pipeline, as NAME=VALUE
+    #[arg(long = "input", value_parser = input)]
+    inputs: Vec<(String, String)>,
+
+    /// Run it without what is left out, and with the code of other people it downloads
+    #[arg(long)]
+    accept: bool,
 }
 
-#[derive(Deserialize, Debug)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
-struct Job {
-    #[serde(default)]
-    runs_on: Labels,
-    #[serde(default)]
-    requires: Labels,
-    #[serde(default)]
-    avoid: Labels,
-    #[serde(default)]
-    tolerates: Labels,
-    #[serde(default)]
-    needs: Labels,
-    #[serde(default = "default_timeout")]
-    timeout_secs: u64,
-    image: Option<String>,
-    shell: Option<String>,
-    memory: Option<String>,
-    #[serde(default)]
-    cpu: f64,
-    #[serde(default = "default_shards")]
-    shards: u32,
-    #[serde(default)]
-    retries: u32,
-    cache: Option<String>,
-    #[serde(default)]
-    artifacts: Labels,
-    #[serde(default)]
-    files_from: Labels,
-    steps: Vec<Step>,
+fn input(text: &str) -> std::result::Result<(String, String), String> {
+    let (name, value) = text.split_once('=').filter(|(name, _)| !name.is_empty()).ok_or("use NAME=VALUE")?;
+
+    Ok((name.to_string(), value.to_string()))
 }
 
-#[derive(Deserialize, Debug)]
-#[serde(deny_unknown_fields)]
-struct Step {
-    run: String,
-}
+/// The stages of a pipeline file, once nothing in it needs a decision.
+fn stages(text: &str, pipeline: Pipeline) -> Result<Vec<NewStage>> {
+    let files = Files::github();
+    let until = Instant::now() + READ_TIME;
 
-#[derive(Deserialize, Debug, Default)]
-#[serde(untagged)]
-enum Labels {
-    #[default]
-    None,
-    One(String),
-    Many(Vec<String>),
-}
+    let options = Options {
+        repository: pipeline.repository,
+        reference: pipeline.reference,
+        inputs: pipeline.inputs.into_iter().collect(),
+        read: &|repository, reference, path| files.read(repository, reference, path, until),
+    };
 
-impl Labels {
-    fn list(&self) -> Vec<String> {
-        match self {
-            Labels::None => Vec::new(),
-            Labels::One(label) => vec![label.clone()],
-            Labels::Many(labels) => labels.clone(),
-        }
-    }
-}
+    let translation = translate(text, &options);
 
-impl Job {
-    fn script(&self) -> String {
-        self.steps
-            .iter()
-            .flat_map(|step| step.run.lines())
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .collect::<Vec<_>>()
-            .join(" && ")
+    if let Some(problem) = translation.problem {
+        bail!("invalid workflow: {problem}");
     }
 
-    fn memory_mb(&self) -> Result<u64> {
-        let Some(text) = &self.memory else {
-            return Ok(0);
-        };
-
-        let text = text.trim().to_ascii_lowercase();
-        let (number, factor) = match text.strip_suffix('g') {
-            Some(number) => (number, 1024),
-            None => (text.strip_suffix('m').unwrap_or(&text), 1),
-        };
-
-        let value: u64 = number.parse().with_context(|| format!("bad memory {text:?}, use 512m or 8g"))?;
-
-        Ok(value * factor)
-    }
-
-    fn labels(&self) -> Vec<String> {
-        let mut labels = self.runs_on.list();
-
-        if self.image.is_some() {
-            labels.push("docker".into());
-        }
-
-        if self.shell.as_deref() == Some("cmd") {
-            labels.push("windows".into());
-        }
-
-        labels
-    }
-}
-
-fn default_timeout() -> u64 {
-    3600
-}
-
-fn default_shards() -> u32 {
-    1
-}
-
-fn parse(text: &str) -> Result<Workflow> {
-    let workflow: Workflow = serde_yaml_ng::from_str(text).context("invalid workflow")?;
-
-    if workflow.jobs.is_empty() {
-        bail!("the workflow has no jobs");
-    }
-
-    for (name, job) in &workflow.jobs {
-        if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-            bail!("job name {name:?} may only use letters, digits, '-' and '_'");
-        }
-
-        if job.shards == 0 {
-            bail!("job {name}: shards must be at least 1");
-        }
-
-        if job.retries > MAX_RETRIES {
-            bail!("job {name}: at most {MAX_RETRIES} retries");
-        }
-
-        job.memory_mb()?;
-        cpu_millis(job.cpu).with_context(|| format!("job {name}"))?;
-
-        if let Some(shell) = &job.shell {
-            if !SHELLS.contains(&shell.as_str()) {
-                bail!("job {name}: unknown shell {shell:?}, use one of {SHELLS:?}");
-            }
-
-            if job.image.is_some() {
-                bail!("job {name}: a job with image always runs in sh");
-            }
-        }
-
-        if let Some(cache) = job.cache.as_ref().filter(|cache| !valid_cache(cache)) {
-            bail!("job {name}: bad cache name {cache:?}");
-        }
-
-        if job.script().is_empty() {
-            bail!("job {name} has no steps");
-        }
-
-        if let Some(missing) = job.needs.list().iter().find(|need| !workflow.jobs.contains_key(*need)) {
-            bail!("job {name} needs unknown job {missing}");
+    for note in &translation.notes {
+        match note.level {
+            Level::Gap => eprintln!("left out: {}", note.message),
+            Level::Change => eprintln!("works differently: {}", note.message),
         }
     }
 
-    reject_cycles(&workflow)?;
-
-    Ok(workflow)
-}
-
-fn reject_cycles(workflow: &Workflow) -> Result<()> {
-    let mut resolved: BTreeSet<&str> = BTreeSet::new();
-
-    while resolved.len() < workflow.jobs.len() {
-        let next: Vec<&str> = workflow
-            .jobs
-            .iter()
-            .filter(|(name, _)| !resolved.contains(name.as_str()))
-            .filter(|(_, job)| job.needs.list().iter().all(|need| resolved.contains(need.as_str())))
-            .map(|(name, _)| name.as_str())
-            .collect();
-
-        if next.is_empty() {
-            bail!("the workflow has a dependency cycle");
-        }
-
-        resolved.extend(next);
+    for source in &translation.sources {
+        eprintln!("downloads and runs on your nodes: {source}");
     }
 
-    Ok(())
-}
+    let left_out = translation.notes.iter().any(|note| note.level == Level::Gap);
 
-fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
-    let stages = workflow
-        .jobs
-        .iter()
-        .map(|(name, job)| {
-            Ok(NewStage {
-                name: name.clone(),
-                needs: job.needs.list(),
-                shards: job.shards,
-                command: job.script(),
-                runs_on: job.labels(),
-                requires: job.requires.list(),
-                avoid: job.avoid.list(),
-                tolerates: job.tolerates.list(),
-                image: job.image.clone(),
-                shell: job.shell.clone(),
-                memory_mb: job.memory_mb()?,
-                cpu_millis: cpu_millis(job.cpu)?,
-                timeout_secs: job.timeout_secs,
-                retries: (job.retries > 0).then_some(job.retries),
-                cache: job.cache.clone(),
-                artifacts: job.artifacts.list(),
-                files_from: job.files_from.list(),
-                ..NewStage::default()
-            })
-        })
-        .collect::<Result<_>>()?;
+    if (left_out || !translation.sources.is_empty()) && !pipeline.accept {
+        bail!("pass --accept to run it without what is left out and with the code it downloads");
+    }
 
-    Ok(NewWorkflow {
-        stages,
-        ..NewWorkflow::default()
-    })
+    Ok(translation.stages)
 }
 
 fn too_old(error: anyhow::Error) -> anyhow::Error {
@@ -240,9 +86,13 @@ fn too_old(error: anyhow::Error) -> anyhow::Error {
     error
 }
 
-pub fn run(client: &Client, path: &Path, detach: bool) -> Result<()> {
-    let workflow = parse(&fs::read_to_string(path)?)?;
-    let id = client.create_workflow(&stages(&workflow)?).map_err(too_old)?.id;
+pub fn run(client: &Client, path: &Path, pipeline: Pipeline, detach: bool) -> Result<()> {
+    let workflow = NewWorkflow {
+        stages: stages(&fs::read_to_string(path)?, pipeline)?,
+        ..NewWorkflow::default()
+    };
+
+    let id = client.create_workflow(&workflow).map_err(too_old)?.id;
 
     println!("sent {id}");
 
@@ -382,81 +232,32 @@ fn report(client: &Client, name: &str, task: &TaskInfo) -> Result<()> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn joins_steps_into_one_script() {
-        let workflow =
-            parse("jobs:\n  a:\n    steps:\n      - run: echo 1\n      - run: |\n          echo 2\n          echo 3\n").unwrap();
+    fn read(text: &str, accept: bool) -> Result<Vec<NewStage>> {
+        let pipeline = Pipeline {
+            repository: String::new(),
+            reference: String::new(),
+            inputs: Vec::new(),
+            accept,
+        };
 
-        assert_eq!(workflow.jobs["a"].script(), "echo 1 && echo 2 && echo 3");
+        stages(text, pipeline)
     }
 
     #[test]
-    fn sends_cmd_jobs_to_windows() {
-        let workflow = parse("jobs:\n  a:\n    shell: cmd\n    steps:\n      - run: dir\n").unwrap();
+    fn asks_before_it_leaves_something_out() {
+        let text =
+            "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: ls\n      - uses: actions/upload-artifact@v4\n";
 
-        assert_eq!(workflow.jobs["a"].labels(), ["windows"]);
+        assert!(read(text, false).unwrap_err().to_string().contains("--accept"));
+        assert_eq!(read(text, true).unwrap().len(), 1);
+        assert_eq!(read("jobs:\n  a:\n    steps:\n      - run: ls\n", false).unwrap()[0].command, "ls");
+        assert!(read("jobs:\n  a:\n    needs: b\n    steps:\n      - run: ls\n", true).is_err());
     }
 
     #[test]
-    fn sends_every_job_as_a_stage() {
-        let text = "jobs:\n  a:\n    image: alpine\n    memory: 1g\n    shards: 3\n    steps:\n      - run: ls\n  b:\n    needs: a\n    retries: 1\n    steps:\n      - run: pwd\n";
-        let sent = stages(&parse(text).unwrap()).unwrap().stages;
-
-        assert_eq!((sent[0].name.as_str(), sent[0].shards, sent[0].memory_mb, sent[0].retries), ("a", 3, 1024, None));
-        assert_eq!(sent[0].runs_on, ["docker"]);
-        assert_eq!(
-            (sent[1].needs.as_slice(), sent[1].retries, sent[1].timeout_secs),
-            (["a".to_string()].as_slice(), Some(1), 3600)
-        );
-    }
-
-    #[test]
-    fn reads_the_files_a_job_leaves_and_takes() {
-        let text = "jobs:\n  a:\n    cache: rust\n    artifacts: dist/*\n    steps:\n      - run: ls\n  b:\n    needs: a\n    files-from: a\n    steps:\n      - run: ls\n";
-        let sent = stages(&parse(text).unwrap()).unwrap().stages;
-
-        assert_eq!((sent[0].artifacts.as_slice(), sent[0].cache.as_deref()), (["dist/*".to_string()].as_slice(), Some("rust")));
-        assert_eq!(sent[1].files_from, ["a"]);
-        assert!(parse("jobs:\n  a:\n    cache: ../x\n    steps:\n      - run: ls\n").is_err());
-    }
-
-    #[test]
-    fn rejects_a_shell_it_cannot_run() {
-        assert!(parse("jobs:\n  a:\n    shell: fish\n    steps:\n      - run: ls\n").is_err());
-        assert!(parse("jobs:\n  a:\n    shell: cmd\n    image: alpine\n    steps:\n      - run: ls\n").is_err());
-    }
-
-    #[test]
-    fn reads_the_retries_of_a_job() {
-        let workflow = parse("jobs:\n  a:\n    retries: 2\n    steps:\n      - run: ls\n").unwrap();
-
-        assert_eq!(workflow.jobs["a"].retries, 2);
-        assert!(parse("jobs:\n  a:\n    retries: 11\n    steps:\n      - run: ls\n").is_err());
-    }
-
-    #[test]
-    fn reads_the_cpus_of_a_job() {
-        let text = |cpu: &str| format!("jobs:\n  a:\n    cpu: {cpu}\n    steps:\n      - run: ls\n");
-
-        assert_eq!(stages(&parse(&text("1.5")).unwrap()).unwrap().stages[0].cpu_millis, 1500);
-        assert!(parse(&text("-1")).is_err());
-        assert!(parse(&text(".nan")).is_err());
-    }
-
-    #[test]
-    fn reads_the_tools_a_job_requires() {
-        let text = "jobs:\n  a:\n    requires: [go, git]\n    steps:\n      - run: go test\n";
-        let sent = stages(&parse(text).unwrap()).unwrap().stages;
-
-        assert_eq!(sent[0].requires, ["go", "git"]);
-    }
-
-    #[test]
-    fn reads_the_nodes_a_job_avoids_and_tolerates() {
-        let text = "jobs:\n  a:\n    avoid: [on-battery, node:old]\n    tolerates: gpu\n    steps:\n      - run: ls\n";
-        let sent = stages(&parse(text).unwrap()).unwrap().stages;
-
-        assert_eq!((sent[0].avoid.len(), sent[0].tolerates.as_slice()), (2, ["gpu".to_string()].as_slice()));
+    fn reads_the_inputs() {
+        assert_eq!(input("a=b=c"), Ok(("a".into(), "b=c".into())));
+        assert!(input("a").is_err() && input("=b").is_err());
     }
 
     #[test]
@@ -480,18 +281,5 @@ mod tests {
         let names: Vec<&str> = needs_first(&stages).iter().map(|stage| stage.name.as_str()).collect();
 
         assert_eq!(names, ["start", "shard", "after", "last"]);
-    }
-
-    #[test]
-    fn rejects_unknown_dependency() {
-        assert!(parse("jobs:\n  a:\n    needs: b\n    steps:\n      - run: echo\n").is_err());
-    }
-
-    #[test]
-    fn rejects_cycles() {
-        let text =
-            "jobs:\n  a:\n    needs: b\n    steps:\n      - run: echo\n  b:\n    needs: [a]\n    steps:\n      - run: echo\n";
-
-        assert!(parse(text).is_err());
     }
 }

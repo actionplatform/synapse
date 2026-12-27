@@ -24,6 +24,7 @@ mod rate;
 mod routes;
 mod store;
 mod tasks;
+mod translation;
 mod usage;
 mod worker;
 mod workflow;
@@ -47,6 +48,7 @@ use limits::{Denied, Uploads};
 use nonces::Nonces;
 use rate::Rates;
 use store::Store;
+use translation::Translations;
 
 pub use database::Storage;
 pub use limits::{Limits, MIB};
@@ -68,6 +70,7 @@ struct Shared {
     rates: Rates,
     nonces: Nonces,
     accounts: Accounts,
+    translations: Translations,
     hosts: Vec<String>,
     store: Mutex<Store>,
 }
@@ -178,6 +181,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         rates: Rates::new(&options.limits),
         nonces: Nonces::default(),
         accounts: Accounts::new(options.mail, local_key),
+        translations: Translations::default(),
         hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
         store: Mutex::new(store),
         limits: options.limits,

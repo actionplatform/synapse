@@ -3,7 +3,8 @@ use axum::routing::{get, post, put};
 use axum::{middleware, Json, Router};
 
 use crate::{
-    account, applications, auth, controller, files, grpc, installs, jobs, journal, leases, logs, nodes, tasks, usage, worker, App,
+    account, applications, auth, controller, files, grpc, installs, jobs, journal, leases, logs, nodes, tasks, translation,
+    usage, worker, App,
 };
 
 pub fn router(shared: App) -> Router {
@@ -52,6 +53,7 @@ pub fn router(shared: App) -> Router {
         .route("/v1/tasks/{id}/log", post(logs::append_log).get(logs::get_log))
         .route("/v1/tasks/{id}/complete", post(leases::complete))
         .route("/v1/workflows", post(controller::create).get(controller::list))
+        .route("/v1/workflows/translate", post(translation::create))
         .route("/v1/workflows/{id}", get(controller::read))
         .route("/v1/workflows/{id}/cancel", post(controller::cancel))
         .route("/v1/jobs", get(jobs::jobs))

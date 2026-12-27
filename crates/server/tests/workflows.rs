@@ -3,6 +3,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{admin, agent, database, enroll, report, start, status, submit, Server};
+use synapse_protocol::translation::{Format, NewTranslation};
 use synapse_protocol::workflow::{NewStage, NewWorkflow, When, WorkflowInfo};
 use synapse_protocol::Client;
 use synapse_server::Limits;
@@ -341,4 +342,45 @@ fn a_finished_workflow_leaves_after_the_retention_time() {
     }
 
     assert!(owner.workflows().unwrap().is_empty());
+}
+
+fn translation(text: &str) -> NewTranslation {
+    NewTranslation {
+        text: text.into(),
+        ..NewTranslation::default()
+    }
+}
+
+#[test]
+fn the_server_translates_a_pipeline_that_then_runs() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+    let github = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hello\n";
+    let found = owner.translate_workflow(&translation(github)).unwrap();
+
+    assert_eq!((found.format, found.stages.len(), found.problem), (Format::Github, 1, None));
+
+    let workflow = send(&owner, found.stages);
+
+    assert!(work(&worker, &id, true).contains("echo hello"));
+    assert_eq!(owner.workflow(&workflow).unwrap().status, "done");
+}
+
+#[test]
+fn a_file_with_a_mistake_is_an_answer_and_not_a_failure() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let deep = "[".repeat(200_000);
+
+    let unknown = owner.translate_workflow(&translation("jobs:\n  a:\n    needs: b\n    steps: [{run: ls}]\n")).unwrap();
+
+    assert_eq!(unknown.format, Format::Synapse);
+    assert_eq!(unknown.problem.unwrap().line, Some(3));
+
+    for text in [deep.clone(), format!("on: {deep}"), format!("pipeline {{ x = {} }}", "(".repeat(200_000))] {
+        assert!(owner.translate_workflow(&translation(&text)).unwrap().problem.is_some());
+    }
+
+    assert_eq!(status(Client::new(&base, "bad").unwrap().translate_workflow(&translation(""))), 401);
 }

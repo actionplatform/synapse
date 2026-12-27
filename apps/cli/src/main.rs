@@ -263,9 +263,13 @@ enum Command {
         #[arg(long)]
         device: Option<String>,
     },
+    /// Run the jobs of a Synapse, GitHub Actions or Jenkins file
     Workflow {
         #[command(flatten)]
         connection: Connection,
+
+        #[command(flatten)]
+        pipeline: workflow::Pipeline,
 
         /// Print the id of the workflow and return, without waiting for it
         #[arg(long)]
@@ -544,9 +548,10 @@ fn main() -> Result<()> {
         }
         Command::Workflow {
             connection,
+            pipeline,
             detach,
             file,
-        } => workflow::run(&Client::new(&connection.server, &connection.token)?, &file, detach),
+        } => workflow::run(&Client::new(&connection.server, &connection.token)?, &file, pipeline, detach),
         Command::Workflows { connection, id } => {
             let client = Client::new(&connection.server, &connection.token)?;
 

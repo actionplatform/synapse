@@ -20,6 +20,7 @@ serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 synapse-link = { path = "../link" }
 synapse-protocol = { path = "../protocol" }
+synapse-translate = { path = "../translate" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 tokio-postgres = "0.7"
 tonic = "0.14"
@@ -30,3 +31,4 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 anyhow = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json"] }
 synapse-agent = { path = "../agent" }
+tokio = { version = "1", features = ["test-util"] }

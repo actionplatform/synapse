@@ -4,6 +4,8 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use serde::Serialize;
+pub use synapse_protocol::translation::{Kind, Level, Note, Parameter, Problem};
+pub use synapse_protocol::workflow::When;
 
 use crate::budget::Budget;
 use crate::text::is_word;
@@ -11,15 +13,6 @@ use crate::unsupported::Failure;
 
 pattern!(LINUX, r"(?m)(?:^|[;&|(]|", space!(), r")(?:sudo|apt|apt-get|dpkg|snap|systemctl|dnf|yum)", space!());
 pattern!(DOCKER, r"(?m)(?:^|[;&|(]|", space!(), r")(?:docker|docker-compose)", space!());
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum When {
-    Success,
-    Failure,
-    Always,
-    Never,
-}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,47 +36,6 @@ pub struct Stage {
 }
 
 pub type Entry = (String, Stage);
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Problem {
-    pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub column: Option<usize>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Level {
-    Gap,
-    Change,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Note {
-    pub level: Level,
-    pub message: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    String,
-    Boolean,
-    Choice,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Parameter {
-    pub name: String,
-    pub description: String,
-    #[serde(rename = "type")]
-    pub kind: Kind,
-    pub options: Vec<String>,
-    pub value: String,
-    pub required: bool,
-}
 
 pub type Read<'a> = &'a dyn Fn(&str, &str, &str) -> Result<Option<String>, String>;
 
