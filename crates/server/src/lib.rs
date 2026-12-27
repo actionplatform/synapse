@@ -7,6 +7,7 @@ mod database;
 mod digest;
 mod excerpt;
 mod files;
+mod grpc;
 mod history;
 mod jobs;
 mod journal;

@@ -1,0 +1,321 @@
+use std::future::Future;
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, bail, ensure, Result};
+use bytes::Bytes;
+use futures_util::{stream, Stream};
+use sha2::{Digest, Sha256};
+use synapse_protocol::identity::{self, Identity};
+use synapse_protocol::{
+    cluster, matching_files, rejected, Assignment, Attempt, CONNECT_SECS, POLL_SECS, REPORT_SECS, TRANSFER_SECS,
+};
+use tokio::runtime::{self, Runtime};
+use tokio::sync::{mpsc, Mutex};
+use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
+use tonic::{Request, Status, Streaming};
+
+use crate::wire::agent_client::AgentClient;
+use crate::wire::{read_request, Answer, Files, Frame, Input, LogPart, Output, Part, ReadRequest};
+use crate::work::{Session, Watch, Watched};
+use crate::{Signer, PART_BYTES, SERVICE_PATH, STATUS_HEADER};
+
+/// A proxy may cut a call after a minute, such as Traefik does by default, so no call gets that old.
+pub(crate) const STREAM_LIFE: Duration = Duration::from_secs(30);
+const PING: Duration = Duration::from_secs(10);
+const WINDOW_BYTES: u32 = 4 << 20;
+/// The largest answer: an assignment, whose task had to fit in one request.
+const MAX_REPLY_BYTES: usize = 16 << 20;
+
+/// What a call failed with. A refusal of the server is a `Rejected`, as over HTTP; anything else is a broken way.
+pub(crate) fn failed(status: Status) -> anyhow::Error {
+    let code = status.metadata().get(STATUS_HEADER).and_then(|value| value.to_str().ok()?.parse().ok());
+
+    match code {
+        Some(code) => rejected(code, status.message()),
+        None => anyhow!("gRPC failed: {status}"),
+    }
+}
+
+pub(crate) fn accepted(answer: Answer) -> Result<()> {
+    match answer.status {
+        200 => Ok(()),
+        status => Err(rejected(u16::try_from(status).unwrap_or(500), &answer.reason)),
+    }
+}
+
+/// Signs calls as the HTTP API does, and then each of their frames.
+pub(crate) struct Caller {
+    pub service: AgentClient<Channel>,
+    host: String,
+    cluster: String,
+    identity: Identity,
+}
+
+impl Caller {
+    fn new(base: &str, token: &str, identity: Identity) -> Result<Self> {
+        let host = base.split_once("://").map(|(_, rest)| rest).unwrap_or_default().to_string();
+        ensure!(!host.is_empty() && !host.contains('/'), "gRPC needs an address without a path");
+
+        let endpoint = Endpoint::from_shared(base.to_string())?
+            .connect_timeout(Duration::from_secs(CONNECT_SECS))
+            .http2_keep_alive_interval(PING)
+            .keep_alive_timeout(PING)
+            .keep_alive_while_idle(true)
+            .initial_stream_window_size(WINDOW_BYTES)
+            .initial_connection_window_size(WINDOW_BYTES);
+
+        let endpoint = match base.starts_with("https://") {
+            true => endpoint.tls_config(ClientTlsConfig::new().with_webpki_roots())?,
+            false => endpoint,
+        };
+
+        Ok(Self {
+            service: AgentClient::new(endpoint.connect_lazy()).max_decoding_message_size(MAX_REPLY_BYTES),
+            host,
+            cluster: cluster::id(token),
+            identity,
+        })
+    }
+
+    /// The request of one call and what signs its frames.
+    pub fn call<T>(&self, method: &str, body: impl FnOnce(Signer) -> T) -> Result<Request<T>> {
+        let nonce = identity::create_nonce();
+        let time = identity::now();
+
+        let message = identity::message(&identity::Request {
+            host: &self.host,
+            cluster: &self.cluster,
+            method: "POST",
+            target: &format!("{SERVICE_PATH}{method}"),
+            time,
+            nonce: &nonce,
+            body: &[],
+        });
+
+        let mut request = Request::new(body(Signer::new(self.identity.clone(), nonce.clone())));
+        let metadata = request.metadata_mut();
+
+        metadata.insert(cluster::CLUSTER_HEADER, self.cluster.parse()?);
+        metadata.insert(identity::KEY_HEADER, self.identity.public_key().parse()?);
+        metadata.insert(identity::TIME_HEADER, time.to_string().parse()?);
+        metadata.insert(identity::NONCE_HEADER, nonce.parse()?);
+        metadata.insert(identity::SIGNATURE_HEADER, self.identity.sign(&message).parse()?);
+
+        Ok(request)
+    }
+}
+
+async fn within<T>(secs: u64, work: impl Future<Output = Result<T>>) -> Result<T> {
+    tokio::time::timeout(Duration::from_secs(secs), work).await.map_err(|_| anyhow!("gRPC gave no answer in time"))?
+}
+
+async fn collect(mut parts: Streaming<Part>) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+
+    while let Some(part) = parts.message().await.map_err(failed)? {
+        bytes.extend_from_slice(&part.data);
+    }
+
+    Ok(bytes)
+}
+
+pub(crate) fn received(frames: mpsc::Receiver<Frame>) -> impl Stream<Item = Frame> {
+    stream::unfold(frames, |mut frames| async { Some((frames.recv().await?, frames)) })
+}
+
+fn output_frames(output: Output, bytes: Bytes, mut signer: Signer) -> impl Stream<Item = Frame> {
+    let first = signer.sign(&output);
+
+    let parts = (0..bytes.len()).step_by(PART_BYTES).map(move |start| {
+        signer.sign(&Part {
+            data: bytes.slice(start..bytes.len().min(start + PART_BYTES)),
+        })
+    });
+
+    stream::iter(std::iter::once(first).chain(parts))
+}
+
+struct Logs {
+    frames: mpsc::Sender<Frame>,
+    answers: Streaming<Answer>,
+    signer: Signer,
+    opened: Instant,
+}
+
+impl Logs {
+    async fn open(caller: &Caller) -> Result<Self> {
+        let (frames, sent) = mpsc::channel(1);
+        let mut signer = None;
+
+        let request = caller.call("Log", |new| {
+            signer = Some(new);
+
+            received(sent)
+        })?;
+
+        let answers = caller.service.clone().log(request).await.map_err(failed)?.into_inner();
+
+        Ok(Self {
+            frames,
+            answers,
+            signer: signer.ok_or_else(|| anyhow!("the call was not signed"))?,
+            opened: Instant::now(),
+        })
+    }
+
+    async fn send(&mut self, part: &LogPart) -> Result<Answer> {
+        self.frames.send(self.signer.sign(part)).await.map_err(|_| anyhow!("the stream of logs ended"))?;
+
+        self.answers.message().await.map_err(failed)?.ok_or_else(|| anyhow!("the stream of logs ended"))
+    }
+}
+
+/// The way of an agent to the server over gRPC, for the threads of an agent.
+pub struct Link {
+    runtime: Runtime,
+    caller: Caller,
+    session: Mutex<Option<Session>>,
+    logs: Mutex<Option<Logs>>,
+    watched: Watched,
+}
+
+impl Link {
+    pub fn new(base: &str, token: &str, identity: Identity) -> Result<Self> {
+        let runtime = runtime::Builder::new_multi_thread().worker_threads(1).thread_name("grpc").enable_all().build()?;
+
+        let caller = {
+            let _inside = runtime.enter();
+
+            Caller::new(base, token, identity)?
+        };
+
+        Ok(Self {
+            runtime,
+            caller,
+            session: Mutex::default(),
+            logs: Mutex::default(),
+            watched: Watched::default(),
+        })
+    }
+
+    /// Tells `lost` when the server takes an attempt back, until the answer is dropped.
+    pub fn watch(&self, task_id: u64, attempt_id: u64, lost: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Watch {
+        self.watched.add((task_id, attempt_id), lost)
+    }
+
+    async fn session(&self, agent_id: &str) -> Result<Session> {
+        let mut current = self.session.lock().await;
+
+        if let Some(session) = current.as_ref().filter(|session| session.serves(agent_id)) {
+            return Ok(session.clone());
+        }
+
+        *current = None;
+
+        let session = within(CONNECT_SECS + REPORT_SECS, Session::open(&self.caller, agent_id, self.watched.clone())).await?;
+
+        *current = Some(session.clone());
+
+        Ok(session)
+    }
+
+    pub fn next(&self, agent_id: &str) -> Result<Option<Assignment>> {
+        self.runtime.block_on(async {
+            let session = self.session(agent_id).await?;
+
+            within(POLL_SECS + REPORT_SECS, session.take(POLL_SECS)).await
+        })
+    }
+
+    pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64) -> Result<()> {
+        self.runtime.block_on(async {
+            let session = self.session(agent_id).await?;
+
+            within(REPORT_SECS, session.beat(task_id, attempt_id)).await
+        })
+    }
+
+    async fn read(&self, kind: read_request::Kind) -> Result<Vec<u8>> {
+        let request = self.caller.call("Read", |mut signer| signer.sign(&ReadRequest { kind: Some(kind) }))?;
+        let answer = self.caller.service.clone().read(request).await.map_err(failed)?;
+
+        collect(answer.into_inner()).await
+    }
+
+    fn fetch(&self, kind: read_request::Kind) -> Result<Vec<u8>> {
+        self.runtime.block_on(within(TRANSFER_SECS, self.read(kind)))
+    }
+
+    pub fn get_module(&self, sha: &str) -> Result<Vec<u8>> {
+        let bytes = self.fetch(read_request::Kind::Module(sha.into()))?;
+
+        if hex::encode(Sha256::digest(&bytes)) != sha {
+            bail!("the module does not match its digest");
+        }
+
+        Ok(bytes)
+    }
+
+    pub fn get_input(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
+        self.fetch(read_request::Kind::Input(Input {
+            task_id,
+            name: name.into(),
+        }))
+    }
+
+    pub fn read_files(&self, project: &str, shas: &[String]) -> Result<Vec<Vec<u8>>> {
+        let packed = self.fetch(read_request::Kind::Files(Files {
+            project: project.into(),
+            shas: shas.to_vec(),
+        }))?;
+
+        matching_files(&packed, shas)
+    }
+
+    pub fn put_output(&self, task_id: u64, attempt: &Attempt, name: &str, bytes: Vec<u8>) -> Result<()> {
+        let output = Output {
+            agent_id: attempt.agent_id.clone(),
+            attempt: Some(crate::wire::Attempt {
+                task_id,
+                attempt_id: attempt.id,
+            }),
+            name: name.into(),
+            size: bytes.len() as u64,
+        };
+
+        self.runtime.block_on(within(TRANSFER_SECS, async {
+            let request = self.caller.call("Write", |signer| output_frames(output, bytes.into(), signer))?;
+            let answer = self.caller.service.clone().write(request).await.map_err(failed)?;
+
+            accepted(answer.into_inner())
+        }))
+    }
+
+    /// The parts of every log share one call.
+    pub fn append_log(&self, task_id: u64, agent_id: &str, attempt_id: u64, offset: u64, bytes: Vec<u8>) -> Result<()> {
+        let part = LogPart {
+            agent_id: agent_id.into(),
+            attempt: Some(crate::wire::Attempt {
+                task_id,
+                attempt_id,
+            }),
+            offset,
+            data: bytes.into(),
+        };
+
+        self.runtime.block_on(within(REPORT_SECS, async {
+            let mut current = self.logs.lock().await;
+
+            let mut logs = match current.take() {
+                Some(logs) if logs.opened.elapsed() < STREAM_LIFE => logs,
+                _ => Logs::open(&self.caller).await?,
+            };
+
+            let answer = logs.send(&part).await?;
+
+            *current = Some(logs);
+
+            accepted(answer)
+        }))
+    }
+}

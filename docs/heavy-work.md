@@ -2,7 +2,7 @@
 
 How a program that works on a project, such as an [MCP](https://github.com/synapseclouddev/synapse-mcp) client or a script, sends heavy commands to the cluster and gets the results back.
 
-Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects), phase 2 in [Sending a request again](protocol-api.md#sending-a-request-again) and the [log of a task](protocol-api.md#get-v1historyjobtasksidlog), phase 3 in [Workflows](workflows.md#cache) and phase 4 in [Applications](protocol-api.md#applications). Phase 5 is **planned**. Each section names its issue.
+Phase 1 is described in [Files and projects](protocol-api.md#files-and-projects), phase 2 in [Sending a request again](protocol-api.md#sending-a-request-again) and the [log of a task](protocol-api.md#get-v1historyjobtasksidlog), phase 3 in [Workflows](workflows.md#cache), phase 4 in [Applications](protocol-api.md#applications) and phase 5 in [gRPC](protocol-api.md#grpc). Each section names its issue.
 
 ## Rules of the design
 
@@ -74,4 +74,4 @@ The owner gives each application its own key. The server checks the limits when 
 
 ## Phase 5: gRPC
 
-[#189](https://github.com/synapseclouddev/synapse/issues/189). A second way for an agent to speak with the server, over HTTP/2, with the same rules behind it. HTTP stays the base for the dashboard, the browser worker and older agents. The needs of the proxy are written before the code.
+[#189](https://github.com/synapseclouddev/synapse/issues/189). A second way for an agent to speak with the server, over HTTP/2, with the same rules behind it: [gRPC](protocol-api.md#grpc). HTTP stays the base for the dashboard, the browser worker, older agents and proxies that do not pass gRPC. [What a proxy needs](deployment.md#grpc-through-a-proxy).

@@ -106,7 +106,7 @@ sequenceDiagram
 
 ### Server (`crates/server`)
 
-An axum HTTP server that works on state held in memory and saves it in SQLite or PostgreSQL. Each cluster has its own separate set of agents, modules, tasks and ids, found by a hash of the caller's token:
+An axum HTTP server, which also answers [gRPC](protocol-api.md#grpc) for agents. It works on state held in memory and saves it in SQLite or PostgreSQL. Each cluster has its own separate set of agents, modules, tasks and ids, found by a hash of the caller's token:
 
 - **Agents**: registered nodes with their last-seen time and completed counter.
 - **Modules**: WebAssembly binaries, keyed by their SHA-256.
@@ -124,7 +124,8 @@ The server loads the state back when it restarts, unless it was told to [keep it
 ### Agent (`crates/agent`)
 
 - Detects OS, architecture, CPU count and total memory, and registers with the server.
-- Starts `--concurrency` worker threads. Each thread long-polls for a task, runs it, and loops.
+- Starts `--concurrency` worker threads. Each thread asks for a task, runs it, and loops.
+- Uses [gRPC](protocol-api.md#grpc) for work, logs and files, and the HTTP API when gRPC does not reach the server.
 - Caches compiled modules by SHA-256, so a module is downloaded and compiled once per agent.
 - Keeps the files of [projects](protocol-api.md#files-and-projects) by SHA-256, up to 2 GiB, so the next task downloads only what changed. It checks each file before it uses it.
 - Runs a heartbeat thread for each running task.
@@ -148,6 +149,10 @@ Plain JavaScript modules embedded in the server and served at `/join` and `/work
 ### Runtime (`crates/runtime`)
 
 A thin wrapper over Wasmtime that enforces memory, fuel and wall-clock limits and exposes two directories to the guest. See [Runtime and sandbox](runtime-and-sandbox.md).
+
+### Link (`crates/link`)
+
+The gRPC service between agent and server: its `.proto` file, the signature of its frames and the client of the agent. See [gRPC](protocol-api.md#grpc).
 
 ### Protocol (`crates/protocol`)
 

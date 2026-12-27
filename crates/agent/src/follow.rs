@@ -7,7 +7,9 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::Result;
-use synapse_protocol::{Client, Rejected, LOG_TAIL_BYTES};
+use synapse_protocol::{Rejected, LOG_TAIL_BYTES};
+
+use crate::server::Server;
 
 const INTERVAL: Duration = Duration::from_secs(1);
 const STEP: Duration = Duration::from_millis(100);
@@ -22,7 +24,7 @@ pub struct Follow {
 impl Follow {
     /// Sends the new output until `stop` is set. Gives up when the server refuses it, and sets `lost` when it took
     /// the task back.
-    pub fn run(&self, client: &Client, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) {
+    pub fn run(&self, server: &Server, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) {
         let mut sent = 0;
 
         loop {
@@ -35,7 +37,7 @@ impl Follow {
 
             let last = stop.load(Ordering::Relaxed);
 
-            if let Err(error) = self.send(client, &mut sent) {
+            if let Err(error) = self.send(server, &mut sent) {
                 if refused(&error) {
                     lost.fetch_or(taken_back(&error), Ordering::Relaxed);
 
@@ -49,14 +51,14 @@ impl Follow {
         }
     }
 
-    fn send(&self, client: &Client, sent: &mut u64) -> Result<()> {
+    fn send(&self, server: &Server, sent: &mut u64) -> Result<()> {
         let Some((offset, bytes)) = self.unsent(*sent)? else {
             return Ok(());
         };
 
         let end = offset + bytes.len() as u64;
 
-        client.append_log(self.task_id, &self.agent_id, self.attempt_id, offset, bytes)?;
+        server.append_log(self.task_id, &self.agent_id, self.attempt_id, offset, bytes)?;
         *sent = end;
 
         Ok(())

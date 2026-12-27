@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
@@ -170,9 +171,13 @@ fn origin() -> Origin {
     REQUEST.try_with(|request| *request).ok()
 }
 
-/// Ties the changes of a request together, so a refused one fails only the request that made it.
+/// Ties the changes of some work together, so a refused one fails only the work that made it.
+pub async fn scoped<T>(work: impl Future<Output = T>) -> T {
+    REQUEST.scope(REQUESTS.fetch_add(1, Ordering::Relaxed), work).await
+}
+
 pub async fn track(request: Request, next: Next) -> Response {
-    REQUEST.scope(REQUESTS.fetch_add(1, Ordering::Relaxed), next.run(request)).await
+    scoped(next.run(request)).await
 }
 
 /// Sends every change of the state to the database writer, in order. Does nothing when the state lives in memory.
