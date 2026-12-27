@@ -3,7 +3,7 @@ use std::fs;
 use std::io::Write;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody};
@@ -48,6 +48,7 @@ const BAD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this node is not admitted")
 pub const BAD_LOGIN: Denied = (StatusCode::UNAUTHORIZED, "wrong email or password");
 pub const OWNED: Denied = (StatusCode::CONFLICT, "this cluster already has an owner");
 const NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "could not save the cluster");
+const KEY_NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry");
 const OLD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this agent is too old for the server: update it");
 
 #[derive(Clone)]
@@ -112,10 +113,31 @@ impl Nodes {
     }
 }
 
+struct File {
+    path: PathBuf,
+    turn: Mutex<()>,
+}
+
+impl File {
+    /// Writes what the registry holds when its turn comes, so the last file is never an older one.
+    fn write(&self, nodes: &Mutex<Nodes>) -> std::io::Result<()> {
+        let _turn = self.turn.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let bytes = serde_json::to_vec(&*nodes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))?;
+        let next = self.path.with_extension("tmp");
+
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        write_private(&next, &bytes)?;
+        fs::rename(next, &self.path)
+    }
+}
+
 pub struct Registry {
-    path: Option<PathBuf>,
+    file: Option<Arc<File>>,
     journal: Journal,
-    nodes: Mutex<Nodes>,
+    nodes: Arc<Mutex<Nodes>>,
     joins: Mutex<Daily>,
     creations: Mutex<Daily>,
     recoveries: Mutex<HashMap<String, Session>>,
@@ -149,9 +171,9 @@ impl Registry {
         nodes.adopt();
 
         Ok(Self {
-            path,
+            file: path.map(|path| Arc::new(File { path, turn: Mutex::default() })),
             journal: Journal::default(),
-            nodes: Mutex::new(nodes),
+            nodes: Arc::new(Mutex::new(nodes)),
             joins: Mutex::default(),
             creations: Mutex::default(),
             recoveries: Mutex::default(),
@@ -160,9 +182,9 @@ impl Registry {
 
     pub fn durable(journal: Journal) -> Self {
         Self {
-            path: None,
+            file: None,
             journal,
-            nodes: Mutex::default(),
+            nodes: Arc::default(),
             joins: Mutex::default(),
             creations: Mutex::default(),
             recoveries: Mutex::default(),
@@ -189,7 +211,7 @@ impl Registry {
             }
         }
 
-        *self.lock() = saved.nodes.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner());
+        *self.lock() = std::mem::take(&mut *saved.lock());
 
         Ok(())
     }
@@ -216,17 +238,15 @@ impl Registry {
     }
 
     /// Accepts a cluster that existed before the owners.
-    pub fn keep(&self, cluster: &str) -> std::io::Result<()> {
-        let mut nodes = self.lock();
-
-        if nodes.owners.contains_key(cluster) {
+    pub async fn keep(&self, cluster: &str) -> std::io::Result<()> {
+        if self.exists(cluster) {
             return Ok(());
         }
 
-        nodes.owners.insert(cluster.to_string(), None);
+        self.lock().owners.insert(cluster.to_string(), None);
         self.record_cluster(cluster, None);
 
-        self.save(&nodes)
+        self.save().await
     }
 
     fn exists(&self, cluster: &str) -> bool {
@@ -246,7 +266,13 @@ impl Registry {
     }
 
     /// Creates a cluster, or gives an owner to one that has none.
-    pub fn create(&self, cluster: &str, owner: Owner, address: Option<IpAddr>) -> Result<(), Denied> {
+    pub async fn create(&self, cluster: &str, owner: Owner, address: Option<IpAddr>) -> Result<(), Denied> {
+        self.add_owner(cluster, owner, address)?;
+
+        self.save().await.map_err(|_| NOT_SAVED)
+    }
+
+    fn add_owner(&self, cluster: &str, owner: Owner, address: Option<IpAddr>) -> Result<(), Denied> {
         let mut nodes = self.lock();
         let known = nodes.owners.get(cluster);
 
@@ -277,11 +303,19 @@ impl Registry {
         self.record_cluster(cluster, Some(&owner));
         nodes.owners.insert(cluster.to_string(), Some(owner));
 
-        self.save(&nodes).map_err(|_| NOT_SAVED)
+        Ok(())
     }
 
     /// Signs in with the password that was just checked. It fails when that password changed in the meantime.
-    pub fn open_session(&self, cluster: &str, password: &str) -> Result<String, Denied> {
+    pub async fn open_session(&self, cluster: &str, password: &str) -> Result<String, Denied> {
+        let token = self.add_session(cluster, password)?;
+
+        self.save().await.map_err(|_| NOT_SAVED)?;
+
+        Ok(token)
+    }
+
+    fn add_session(&self, cluster: &str, password: &str) -> Result<String, Denied> {
         let mut nodes = self.lock();
         let current = nodes.owners.get(cluster).and_then(Option::as_ref);
 
@@ -313,7 +347,6 @@ impl Registry {
         });
 
         nodes.sessions.insert(id, Session { cluster: cluster.to_string(), expires });
-        self.save(&nodes).map_err(|_| NOT_SAVED)?;
 
         Ok(token)
     }
@@ -327,18 +360,23 @@ impl Registry {
         Some((session.cluster.clone(), owner.join_token.clone()))
     }
 
-    pub fn end_session(&self, token: &str) -> Result<(), Denied> {
-        let mut nodes = self.lock();
+    pub async fn end_session(&self, token: &str) -> Result<(), Denied> {
         let id = digest(token);
 
-        nodes.sessions.remove(&id);
+        self.lock().sessions.remove(&id);
         self.journal.record(|| Change::DropSession { id });
 
-        self.save(&nodes).map_err(|_| NOT_SAVED)
+        self.save().await.map_err(|_| NOT_SAVED)
     }
 
     /// Changes the password and ends every session and recovery of the cluster.
-    pub fn set_password(&self, cluster: &str, password: String) -> Result<(), Denied> {
+    pub async fn set_password(&self, cluster: &str, password: String) -> Result<(), Denied> {
+        self.replace_password(cluster, password)?;
+
+        self.save().await.map_err(|_| NOT_SAVED)
+    }
+
+    fn replace_password(&self, cluster: &str, password: String) -> Result<(), Denied> {
         let mut nodes = self.lock();
         let owner = nodes.owners.get_mut(cluster).and_then(Option::as_mut).ok_or(BAD_LOGIN)?;
 
@@ -349,7 +387,7 @@ impl Registry {
         self.journal.record(|| Change::DropSessions { cluster: cluster.to_string() });
         self.recoveries().retain(|_, recovery| recovery.cluster != cluster);
 
-        self.save(&nodes).map_err(|_| NOT_SAVED)
+        Ok(())
     }
 
     fn recoveries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Session>> {
@@ -394,26 +432,31 @@ impl Registry {
         self.nodes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn save(&self, nodes: &Nodes) -> std::io::Result<()> {
-        let Some(path) = &self.path else {
+    /// Writes the file away from the threads that serve requests. The write goes on when the caller gives up.
+    async fn save(&self) -> std::io::Result<()> {
+        let Some(file) = self.file.clone() else {
             return Ok(());
         };
 
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
+        let nodes = self.nodes.clone();
 
-        let next = path.with_extension("tmp");
-
-        write_private(&next, &serde_json::to_vec(nodes)?)?;
-        fs::rename(next, path)
+        tokio::task::spawn_blocking(move || file.write(&nodes)).await?
     }
 
     fn revoked(&self, cluster: &str, key: &str) -> Option<bool> {
         self.lock().clusters.get(cluster)?.get(key).map(|node| node.revoked)
     }
 
-    fn admit(&self, cluster: &str, key: &str, joining: bool, address: Option<IpAddr>) -> Result<(), Denied> {
+    async fn admit(&self, cluster: &str, key: &str, joining: bool, address: Option<IpAddr>) -> Result<(), Denied> {
+        if !self.add_key(cluster, key, joining, address)? {
+            return Ok(());
+        }
+
+        self.save().await.map_err(|_| KEY_NOT_SAVED)
+    }
+
+    /// Answers whether the registry changed.
+    fn add_key(&self, cluster: &str, key: &str, joining: bool, address: Option<IpAddr>) -> Result<bool, Denied> {
         let mut nodes = self.lock();
         let now = identity::now();
 
@@ -423,7 +466,7 @@ impl Registry {
             }
 
             if now.saturating_sub(node.seen) < REFRESH_KEY_SECS {
-                return Ok(());
+                return Ok(false);
             }
 
             node.seen = now;
@@ -469,23 +512,30 @@ impl Registry {
 
         self.record(cluster, key, &node);
 
-        self.save(&nodes)
-            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry"))
+        Ok(true)
     }
 
     pub fn drained(&self, cluster: &str, key: &str) -> bool {
         self.lock().clusters.get(cluster).and_then(|keys| keys.get(key)).is_some_and(|node| node.drained)
     }
 
-    pub fn revoke(&self, cluster: &str, prefix: &str) -> Result<String, Denied> {
-        self.change(cluster, prefix, |node| {
+    pub async fn revoke(&self, cluster: &str, prefix: &str) -> Result<String, Denied> {
+        let key = self.change(cluster, prefix, |node| {
             node.revoked = true;
             node.seen = identity::now();
-        })
+        })?;
+
+        self.save().await.map_err(|_| KEY_NOT_SAVED)?;
+
+        Ok(key)
     }
 
-    pub fn drain(&self, cluster: &str, prefix: &str, drained: bool) -> Result<String, Denied> {
-        self.change(cluster, prefix, |node| node.drained = drained)
+    pub async fn drain(&self, cluster: &str, prefix: &str, drained: bool) -> Result<String, Denied> {
+        let key = self.change(cluster, prefix, |node| node.drained = drained)?;
+
+        self.save().await.map_err(|_| KEY_NOT_SAVED)?;
+
+        Ok(key)
     }
 
     /// Changes the only node whose key starts with `prefix`, and returns its key.
@@ -503,9 +553,6 @@ impl Registry {
 
         edit(node);
         self.record(cluster, key, node);
-
-        self.save(&nodes)
-            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry"))?;
 
         Ok(key.clone())
     }
@@ -770,7 +817,7 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
 
     if let Some(key) = &caller.key {
         check_signature(app, &parts, &caller.cluster, key, &body)?;
-        app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty(), address)?;
+        app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty(), address).await?;
     }
 
     app.rates.cluster(&caller.cluster, node)?;
@@ -823,76 +870,77 @@ mod tests {
         }
     }
 
-    #[test]
-    fn registry_keeps_revocations_per_cluster_across_restarts() {
+    #[tokio::test]
+    async fn registry_keeps_revocations_per_cluster_across_restarts() {
         let path = std::env::temp_dir().join(format!("synapse-nodes-{}.json", std::process::id()));
         let key = "ab".repeat(32);
 
         let registry = Registry::load(Some(path.clone())).unwrap();
-        registry.admit("one", &key, true, None).unwrap();
-        registry.admit("two", &key, true, None).unwrap();
-        registry.revoke("one", "abab").unwrap();
+        registry.admit("one", &key, true, None).await.unwrap();
+        registry.admit("two", &key, true, None).await.unwrap();
+        registry.revoke("one", "abab").await.unwrap();
 
         let registry = Registry::load(Some(path.clone())).unwrap();
 
-        assert!(registry.admit("one", &key, true, None).is_err());
-        assert!(registry.admit("two", &key, false, None).is_ok());
-        assert!(registry.admit("three", &key, false, None).is_err());
+        assert!(registry.admit("one", &key, true, None).await.is_err());
+        assert!(registry.admit("two", &key, false, None).await.is_ok());
+        assert!(registry.admit("three", &key, false, None).await.is_err());
 
         fs::remove_file(path).unwrap();
     }
 
-    #[test]
-    fn a_drained_node_stays_drained_across_restarts() {
+    #[tokio::test]
+    async fn a_drained_node_stays_drained_across_restarts() {
         let path = std::env::temp_dir().join(format!("synapse-drained-{}.json", std::process::id()));
         let registry = Registry::load(Some(path.clone())).unwrap();
 
-        registry.admit("one", "abc", true, None).unwrap();
-        registry.drain("one", "ab", true).unwrap();
+        registry.admit("one", "abc", true, None).await.unwrap();
+        registry.drain("one", "ab", true).await.unwrap();
 
         let registry = Registry::load(Some(path.clone())).unwrap();
 
         assert!(registry.drained("one", "abc"));
-        assert!(registry.admit("one", "abc", false, None).is_ok());
+        assert!(registry.admit("one", "abc", false, None).await.is_ok());
 
-        registry.drain("one", "ab", false).unwrap();
+        registry.drain("one", "ab", false).await.unwrap();
 
         assert!(!registry.drained("one", "abc"));
-        assert!(registry.drain("two", "ab", true).is_err());
+        assert!(registry.drain("two", "ab", true).await.is_err());
 
         fs::remove_file(path).unwrap();
     }
 
-    #[test]
-    fn registry_ignores_the_format_without_clusters() {
+    #[tokio::test]
+    async fn registry_ignores_the_format_without_clusters() {
         let path = std::env::temp_dir().join(format!("synapse-old-nodes-{}.json", std::process::id()));
         fs::write(&path, r#"{"abc":{"revoked":false}}"#).unwrap();
 
         let registry = Registry::load(Some(path.clone())).unwrap();
 
-        assert!(registry.admit("one", "abc", false, None).is_err());
+        assert!(registry.admit("one", "abc", false, None).await.is_err());
 
         fs::remove_file(path).unwrap();
     }
 
-    #[test]
-    fn one_address_cannot_fill_the_registry() {
+    #[tokio::test]
+    async fn one_address_cannot_fill_the_registry() {
         let registry = Registry::load(None).unwrap();
-        let join = |number: usize, last| {
-            registry.admit(&format!("cluster-{number}"), "key", true, Some(IpAddr::from([1, 1, 1, last])))
+        let registry = &registry;
+        let join = |number: usize, last| async move {
+            registry.admit(&format!("cluster-{number}"), "key", true, Some(IpAddr::from([1, 1, 1, last]))).await
         };
 
         for number in 0..ADDRESS_KEYS {
-            join(number, 1).unwrap();
+            join(number, 1).await.unwrap();
         }
 
-        assert!(join(ADDRESS_KEYS, 1).is_err());
-        assert!(join(0, 1).is_ok());
-        assert!(join(ADDRESS_KEYS, 2).is_ok());
+        assert!(join(ADDRESS_KEYS, 1).await.is_err());
+        assert!(join(0, 1).await.is_ok());
+        assert!(join(ADDRESS_KEYS, 2).await.is_ok());
     }
 
-    #[test]
-    fn a_registry_without_owners_keeps_its_clusters() {
+    #[tokio::test]
+    async fn a_registry_without_owners_keeps_its_clusters() {
         let path = std::env::temp_dir().join(format!("synapse-owners-{}.json", std::process::id()));
         fs::write(&path, r#"{"clusters":{"one":{"abc":{"revoked":false,"seen":1}}}}"#).unwrap();
 
@@ -901,15 +949,15 @@ mod tests {
         assert!(registry.exists("one") && !registry.exists("two"));
         assert!(registry.owner("one").is_none());
 
-        registry.create("one", owner("ana@example.com"), None).unwrap();
+        registry.create("one", owner("ana@example.com"), None).await.unwrap();
 
-        let session = registry.open_session("one", "hash").unwrap();
+        let session = registry.open_session("one", "hash").await.unwrap();
         let registry = Registry::load(Some(path.clone())).unwrap();
 
         assert_eq!(registry.owner("one").unwrap().email, "ana@example.com");
         assert_eq!(registry.session(&session).unwrap().0, "one");
-        assert!(registry.create("two", owner("ana@example.com"), None).is_err());
-        assert!(registry.create("one", owner("bia@example.com"), None).is_err());
+        assert!(registry.create("two", owner("ana@example.com"), None).await.is_err());
+        assert!(registry.create("one", owner("bia@example.com"), None).await.is_err());
 
         let saved = fs::read_to_string(&path).unwrap();
 
@@ -921,29 +969,29 @@ mod tests {
         fs::remove_file(path).unwrap();
     }
 
-    #[test]
-    fn a_new_password_ends_sessions_and_recoveries() {
+    #[tokio::test]
+    async fn a_new_password_ends_sessions_and_recoveries() {
         let registry = Registry::load(None).unwrap();
 
-        registry.create("one", owner("ana@example.com"), None).unwrap();
+        registry.create("one", owner("ana@example.com"), None).await.unwrap();
 
-        let session = registry.open_session("one", "hash").unwrap();
+        let session = registry.open_session("one", "hash").await.unwrap();
         let recovery = registry.open_recovery("one", identity::now());
 
-        registry.set_password("one", "other".into()).unwrap();
+        registry.set_password("one", "other".into()).await.unwrap();
 
         assert!(registry.session(&session).is_none());
         assert_eq!(registry.take_recovery(&recovery, identity::now()), None);
-        assert!(registry.open_session("one", "hash").is_err());
+        assert!(registry.open_session("one", "hash").await.is_err());
     }
 
-    #[test]
-    fn a_session_expires() {
+    #[tokio::test]
+    async fn a_session_expires() {
         let registry = Registry::load(None).unwrap();
 
-        registry.create("one", owner("ana@example.com"), None).unwrap();
+        registry.create("one", owner("ana@example.com"), None).await.unwrap();
 
-        let session = registry.open_session("one", "hash").unwrap();
+        let session = registry.open_session("one", "hash").await.unwrap();
 
         registry.lock().sessions.values_mut().for_each(|session| session.expires = identity::now());
 
@@ -970,21 +1018,22 @@ mod tests {
         assert!(registry.take_recovery(&last, 1000).is_some());
     }
 
-    #[test]
-    fn one_address_cannot_take_every_cluster() {
+    #[tokio::test]
+    async fn one_address_cannot_take_every_cluster() {
         let registry = Registry::load(None).unwrap();
-        let create = |number: usize, last| {
+        let registry = &registry;
+        let create = |number: usize, last| async move {
             let owner = owner(&format!("{number}@example.com"));
 
-            registry.create(&format!("cluster-{number}"), owner, Some(IpAddr::from([1, 1, 1, last])))
+            registry.create(&format!("cluster-{number}"), owner, Some(IpAddr::from([1, 1, 1, last]))).await
         };
 
         for number in 0..ADDRESS_CLUSTERS {
-            create(number, 1).unwrap();
+            create(number, 1).await.unwrap();
         }
 
-        assert!(create(ADDRESS_CLUSTERS, 1).is_err());
-        assert!(create(ADDRESS_CLUSTERS, 2).is_ok());
+        assert!(create(ADDRESS_CLUSTERS, 1).await.is_err());
+        assert!(create(ADDRESS_CLUSTERS, 2).await.is_ok());
     }
 
     #[test]

@@ -168,7 +168,7 @@ pub async fn serve_until(
     };
 
     if let Some(cluster) = &options.cluster {
-        registry.keep(cluster)?;
+        registry.keep(cluster).await?;
     }
 
     match &options.storage {
@@ -388,7 +388,7 @@ async fn revoke(
     Extension(caller): Extension<Caller>,
     Path(prefix): Path<String>,
 ) -> Result<StatusCode, Denied> {
-    let key = app.registry.revoke(&caller.cluster, &prefix)?;
+    let key = app.registry.revoke(&caller.cluster, &prefix).await?;
 
     {
         let mut store = app.lock();
@@ -419,7 +419,7 @@ async fn set_drained(
     Path(prefix): Path<String>,
     drained: bool,
 ) -> Result<StatusCode, Denied> {
-    let key = app.registry.drain(&caller.cluster, &prefix, drained)?;
+    let key = app.registry.drain(&caller.cluster, &prefix, drained).await?;
 
     {
         let mut store = app.lock();
