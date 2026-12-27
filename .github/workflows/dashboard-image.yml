@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      IMAGE: ghcr.io/dotflow-io/synapse-dashboard
+      IMAGE: ghcr.io/actionplatform/synapse-dashboard
     steps:
       - name: Version
         id: version
