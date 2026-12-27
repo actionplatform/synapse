@@ -404,10 +404,12 @@ impl Agent {
             cache.fill(&mut variables);
         }
 
+        let posix = self.control.shell();
         let script = shell::Script {
             line,
             image: assignment.image.as_deref(),
             shell: assignment.shell.as_deref(),
+            posix: &posix,
             env: &variables,
             cache: open.map(cache::Cache::dir),
             max_cpu_millis: assignment.max_cpu_millis,

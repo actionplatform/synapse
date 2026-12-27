@@ -1,6 +1,6 @@
 # Security
 
-**Anyone with a cluster admin token, or the password of its owner, can run any command on every machine connected to that cluster with `synapse agent` or the [desktop app](desktop.md), without a sandbox.** The command has the permissions of the user that runs the agent. With `synapse agent --containers-only` a machine refuses the commands that name no container image. Browser and Android nodes run only WebAssembly.
+**Anyone with a cluster admin token, or the password of its owner, can run any command on every machine connected to that cluster with `synapse agent` or the [desktop app](desktop.md), without a sandbox.** The command has the permissions of the user that runs the agent. With `synapse agent --containers-only` a machine refuses the commands that name no container image. Browser nodes and the standard Android app run only WebAssembly. The Linux version of the Android app also runs commands.
 
 Synapse is an early spike that hosts isolated clusters. This page describes what protects you today, what does not, and how the model is meant to harden.
 
@@ -91,7 +91,9 @@ Give a program the [key of an application](protocol-api.md#applications) instead
 
 ## Android nodes
 
-The app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a signing key of the project, an APK proves nothing about who built it, so download it only from the releases of [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/releases).
+The standard app follows the same rules: the join token only, its own key, revocation and no shell. The key, the join token and the settings are in the private storage of the app, outside backups. Without a signing key of the project, an APK proves nothing about who built it, so download it only from the releases of [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/releases).
+
+The [Linux version](https://github.com/synapseclouddev/synapse-mobile/blob/main/docs/linux.md) runs shell commands with the rights of the app itself: a command can read the node key and the join token of the phone. Let only people you trust send work to it.
 
 ## Browser nodes
 

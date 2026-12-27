@@ -1,6 +1,6 @@
 # Android agent
 
-An app for Android 8 or newer that runs WebAssembly tasks of your cluster, under rules about battery, temperature and network that the owner of the phone sets. It works on 64-bit ARM phones and x86_64 emulators.
+An app for Android 8 or newer that runs WebAssembly tasks of your cluster, and in its Linux version also shell commands, under rules about battery, temperature and network that the owner of the phone sets. It works on 64-bit ARM phones and x86_64 emulators.
 
 ## Installing
 
@@ -49,7 +49,7 @@ The app lets the phone sleep and wakes it every 15 minutes, or a little later, t
 
 ## Differences from the agent on a computer
 
-- It never runs shell commands or containers.
+- It runs no containers. Only the [Linux version](https://github.com/synapseclouddev/synapse-mobile/blob/main/docs/linux.md), `Synapse-Android-Linux.apk`, runs shell commands. A command can read the node key of the phone, so let only people you trust send work to it.
 - It shares 512 MB by default, not the whole memory. A cluster that has only phones refuses a larger task when it is submitted, so lower `--memory-mb` in `synapse submit`.
 - Wasmtime runs with explicit bounds checks instead of signal handlers, which share the process with the Android runtime. Tasks are somewhat slower.
 - The node key and the settings are in the private storage of the app and are left out of backups.
