@@ -18,7 +18,7 @@ The browser calls `/v1/*` on this app, which forwards the request to `SYNAPSE_AP
 
 **Workflows** runs the YAML of Synapse, a GitHub Actions workflow or a declarative Jenkinsfile, translated in the browser by `features/workflows/translate`. [Workflows](../../docs/workflows.md#github-actions-and-jenkins) lists what is supported.
 
-Workflow stages are coordinated by the open tab: closing it stops the stages that were not sent yet.
+Workflows run in the server: the page sends the whole file once, shows the stages live and can cancel a run. Closing it stops nothing. This needs a server newer than 0.6.0.
 
 ## Checks
 

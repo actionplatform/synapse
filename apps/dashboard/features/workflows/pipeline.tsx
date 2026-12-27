@@ -1,22 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import type { StageState } from "@/lib/jobs";
 
+import type { Card } from "./card";
 import { CARD_HEIGHT, layout } from "./graph";
 import { WorkflowStage } from "./stage";
-import type { Entry } from "./translate";
 
 interface Props {
-  stages: Entry[];
-  states: Record<string, StageState>;
-  stamp?: number;
+  title: ReactNode;
+  stages: Card[];
   outdated: boolean;
+  aside?: ReactNode;
 }
 
-export function WorkflowPipeline({ stages, states, stamp, outdated }: Props) {
+export function WorkflowPipeline({ title, stages, outdated, aside }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(0);
 
@@ -28,16 +27,19 @@ export function WorkflowPipeline({ stages, states, stamp, outdated }: Props) {
     return () => observer.disconnect();
   }, []);
 
-  const graph = useMemo(() => layout(stages.map(([name, stage]) => ({ name, needs: stage.needs })), available), [stages, available]);
+  const graph = useMemo(() => layout(stages, available), [stages, available]);
+
+  const done = new Set(stages.filter((stage) => stage.state === "done").map((stage) => stage.name));
 
   return (
     <Panel>
       <PanelHeader
-        title="Stages"
+        title={title}
         aside={
           <span className="flex items-center gap-3 text-sm text-secondary">
             {outdated && <span className="text-status-warn">Outdated until the file is valid</span>}
             <span className="tabular-nums">{stages.length}</span>
+            {aside}
           </span>
         }
       />
@@ -61,29 +63,16 @@ export function WorkflowPipeline({ stages, states, stamp, outdated }: Props) {
                   fill="none"
                   strokeWidth={1.5}
                   markerEnd="url(#arrow)"
-                  className={states[edge.from] === "done" ? "stroke-status-ok/60" : "stroke-border-hover"}
+                  className={done.has(edge.from) ? "stroke-status-ok/60" : "stroke-border-hover"}
                 />
               ))}
             </svg>
 
             <ol>
-              {stages.map(([name, stage]) => {
-                const state = states[name] ?? "waiting";
-                const position = graph.positions.get(name)!;
+              {stages.map((stage) => {
+                const { x, y } = graph.positions.get(stage.name)!;
 
-                return (
-                  <WorkflowStage
-                    key={name}
-                    name={name}
-                    stage={stage}
-                    state={state}
-                    job={stamp && state !== "waiting" && state !== "skipped" ? `wf-${stamp}-${name}` : undefined}
-                    x={position.x}
-                    y={position.y}
-                    width={graph.cardWidth}
-                    height={CARD_HEIGHT}
-                  />
-                );
+                return <WorkflowStage key={stage.name} stage={stage} x={x} y={y} width={graph.cardWidth} height={CARD_HEIGHT} />;
               })}
             </ol>
           </div>

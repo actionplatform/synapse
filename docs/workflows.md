@@ -143,7 +143,7 @@ Fill in **Source**: the repository, as `owner/name` or a Git URL, and the branch
 | Works differently | What runs with another behavior |
 | Downloaded and run on your nodes | The actions, tools and container images of other people. Read [Security](security.md#actions-of-other-people) |
 
-The page sends the jobs, so keep the tab open until they finish.
+The server runs the translated jobs, so you can close the page.
 
 ### What a node needs
 

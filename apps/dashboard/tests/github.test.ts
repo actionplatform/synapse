@@ -8,9 +8,8 @@ import { fileURLToPath } from "node:url";
 
 import { evaluate, template, type Contexts } from "@/features/workflows/translate/expression";
 import { matrices } from "@/features/workflows/translate/matrix";
-import { decide, facts, readReport, type Stage } from "@/lib/jobs";
 
-import { execute, fixture, gaps, plan, run } from "./support";
+import { execute, fixture, gaps, plan, readReport, run } from "./support";
 
 const steps = (body: string, job = "") => `on: push\njobs:\n  main:\n    runs-on: ubuntu-latest\n${job}    steps:\n${body}`;
 
@@ -275,37 +274,6 @@ test("translates every real workflow without a hidden error", async () => {
     assert.equal(problem, null, path);
     assert.equal(stages.length, count, path);
   }
-});
-
-const stage = (values: Partial<Stage>): Stage => ({ command: "", shards: 1, runsOn: [], image: "", memoryMb: 0, timeoutSecs: 1, needs: [], ...values });
-
-test("decides which jobs run after a failure", () => {
-  const stages = new Map<string, Stage>([
-    ["build", stage({ groups: ["BUILD"] })],
-    ["flaky", stage({ groups: ["FLAKY"], optional: true })],
-    ["deploy", stage({ needs: ["build"], groups: ["DEPLOY"] })],
-    ["after", stage({ needs: ["flaky"], groups: ["AFTER"] })],
-    ["alert", stage({ needs: ["deploy"], when: "failure", groups: ["ALERT"] })],
-    ["report", stage({ needs: ["deploy", "after"], when: "always", groups: ["REPORT"] })],
-  ]);
-
-  const states = { build: "failed", flaky: "failed", deploy: "waiting", after: "waiting", alert: "waiting", report: "waiting" } as const;
-
-  assert.equal(decide("deploy", stages, states), "skip");
-  assert.equal(decide("after", stages, states), "run");
-  assert.equal(decide("report", stages, states), "wait");
-
-  const later = { ...states, deploy: "skipped", after: "done" } as const;
-
-  assert.equal(decide("alert", stages, later), "run");
-  assert.equal(decide("report", stages, later), "run");
-  assert.deepEqual(facts("report", stages, later), {
-    SYNAPSE_NEEDS: "failure",
-    SYNAPSE_RESULT_BUILD: "failure",
-    SYNAPSE_RESULT_FLAKY: "success",
-    SYNAPSE_RESULT_DEPLOY: "skipped",
-    SYNAPSE_RESULT_AFTER: "success",
-  });
 });
 
 test("passes outputs and results between jobs", async () => {

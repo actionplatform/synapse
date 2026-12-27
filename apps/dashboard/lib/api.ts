@@ -100,6 +100,64 @@ export interface NewTask {
   image?: string | null;
   shell?: string;
   env?: Record<string, string>;
+  retries?: number;
+}
+
+export interface NewStage {
+  name: string;
+  label?: string;
+  summary?: string;
+  needs: string[];
+  when: "success" | "failure" | "always" | "never";
+  optional: boolean;
+  groups: string[];
+  reports: boolean;
+  shards: number;
+  command: string;
+  runs_on: string[];
+  image?: string;
+  shell?: string;
+  env: Record<string, string>;
+  memory_mb: number;
+  timeout_secs: number;
+  retries?: number;
+}
+
+export type StageState = "waiting" | "queued" | "running" | "done" | "failed" | "skipped" | "cancelled";
+
+export interface StageInfo {
+  name: string;
+  label: string | null;
+  summary: string;
+  needs: string[];
+  runs_on: string[];
+  image: string | null;
+  shards: number;
+  state: StageState;
+  reason: string | null;
+  job_id: string | null;
+  shards_done: number;
+  shards_failed: number;
+}
+
+export type WorkflowStatus = "running" | "done" | "failed" | "cancelled";
+
+export interface WorkflowSummary {
+  id: string;
+  status: WorkflowStatus;
+  created_ms: number;
+  finished_ms: number | null;
+  stages: number;
+  settled: number;
+}
+
+export interface WorkflowInfo {
+  id: string;
+  status: WorkflowStatus;
+  created_ms: number;
+  finished_ms: number | null;
+  now: number;
+  stages: StageInfo[];
 }
 
 export interface ClusterInfo {
@@ -165,6 +223,13 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(task),
     }),
+  createWorkflow: (workflow: { stages: NewStage[] }) =>
+    json<{ id: string }>("/v1/workflows", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(workflow),
+    }),
+  cancelWorkflow: (id: string) => request(`/v1/workflows/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   putInput: (task: number, name: string, file: Blob) =>
     request(`/v1/tasks/${task}/inputs/${encodeURIComponent(name)}`, { method: "PUT", body: file }),
   ready: (task: number) => request(`/v1/tasks/${task}/ready`, { method: "POST" }),

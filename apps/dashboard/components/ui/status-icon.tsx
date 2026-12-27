@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Clock, LoaderCircle, SkipForward } from "lucide-react";
+import { Ban, CircleCheck, CircleX, Clock, LoaderCircle, SkipForward } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -8,6 +8,7 @@ const STATUSES = {
   running: { icon: LoaderCircle, tone: "text-status-run motion-safe:animate-spin" },
   done: { icon: CircleCheck, tone: "text-status-ok" },
   failed: { icon: CircleX, tone: "text-status-bad" },
+  cancelled: { icon: Ban, tone: "text-secondary" },
   skipped: { icon: SkipForward, tone: "text-secondary" },
 };
 

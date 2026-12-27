@@ -17,7 +17,7 @@ test("tells the formats apart", () => {
 });
 
 test("names an unknown key of the Synapse format", () => {
-  assert.match(check("jobs:\n  a:\n    retries: 2\n    steps:\n      - run: echo\n").problem!.message, /unknown key "retries"/);
+  assert.match(check("jobs:\n  a:\n    colour: red\n    steps:\n      - run: echo\n").problem!.message, /unknown key "colour"/);
   assert.match(check("jobs:\n  a:\n    steps:\n      - run: echo\n        colour: red\n").problem!.message, /unknown key "colour"/);
   assert.equal(check("jobs:\n  a:\n    shell: cmd\n    steps:\n      - run: echo\n").plan.stages[0][1].shell, "cmd");
 });
