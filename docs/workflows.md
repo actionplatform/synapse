@@ -161,7 +161,7 @@ Only declarative pipelines, the ones with `pipeline { }` at the top. **Scripted 
 
 ### Limits of translated pipelines
 
-- A workflow becomes at most 256 jobs.
+- A workflow becomes at most 256 jobs, and a server keeps 100 jobs of a cluster by default. For a larger matrix raise [`--max-cluster-jobs`](deployment.md#limits).
 - Each job starts in a new directory, with its own home directory, that is deleted afterwards. Python, Node.js and uv stay in `~/.synapse/tools` on the node, so the next run does not download them.
 - A job that is killed at its time limit can leave its service containers running. Remove them with `docker rm -f`.
 - `cmd` and `bat` steps work with any version of the server.
