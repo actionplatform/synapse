@@ -60,10 +60,14 @@ impl Sampler {
 
 impl Agent {
     pub(crate) fn report_usage(&self, slots: usize) {
+        if cfg!(target_os = "android") {
+            return;
+        }
+
         let mut sampler = Sampler::new(slots);
         let mut pause = Duration::from_secs(USAGE_SECS);
 
-        loop {
+        while !self.control.signal.stopped() {
             thread::sleep(pause);
 
             let usage = sampler.sample(&self.work_dir);
