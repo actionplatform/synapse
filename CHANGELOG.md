@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.17.2 — 2026-12-27
+
+### Bug Fixes
+- **agent:** harden container variables, ignore files and application names (#240) (#243)
+- **agent:** install tools on Windows without administrator rights (#239) (#241)
+
+### Docs
+- bring the documentation up to date with 0.17.1 (#236) (#237)
+
+### Chores
+- **platform:** restore platform.toml (#223) (#244)
+
 ## v0.17.1 — 2026-12-27
 
 ### Bug Fixes
