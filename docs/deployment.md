@@ -26,7 +26,7 @@ Agents connect to the server, never the other way around. Only the server machin
 | Requirement | Detail |
 |---|---|
 | Server port | TCP `7878` by default. Change it with `--bind` |
-| Agents to server | Outbound HTTP or HTTPS to the server address |
+| Agents to server | Outbound HTTP or HTTPS to the server address, with HTTP/2 where the network passes it |
 | Server to agents | Nothing. No inbound ports on agent machines |
 
 Make sure the server machine's firewall allows the port from the other machines.
@@ -194,6 +194,39 @@ Android phones join with the app of [synapse-mobile](https://github.com/synapsec
 ## Behind a proxy
 
 The proxy must pass the `Host` header it receives, because agents sign the name they used. If it cannot, give the server that name with `--hosts` or `SYNAPSE_HOSTS`, as in `synapse.example.org` or `192.168.1.10:7878`. Separate several names with commas. With the option set, the server accepts agents only through those names.
+
+### gRPC through a proxy
+
+From release 0.17.0 agents also speak [gRPC](protocol-api.md#grpc) with the server, on the same port. A proxy that does not pass it needs no change: the agent finds out and does the same work over the HTTP API, and tries gRPC again every 10 minutes. The log of the agent says which way it uses.
+
+To pass it, the proxy must:
+
+- Accept HTTP/2 from the agents, which over TLS is the default of most proxies.
+- Speak HTTP/2 without TLS (`h2c`) to port 7878 for the paths that begin with `/synapse.v1.Agent/`. The rest stays on HTTP/1.1.
+- Keep the name that the agent asked for, as above.
+- Let a request last a minute. The agent opens new streams for work and logs after 30 seconds, and a stream ends within 25 seconds of that.
+
+In nginx:
+
+```nginx
+location /synapse.v1.Agent/ {
+    grpc_pass grpc://127.0.0.1:7878;
+    grpc_set_header Host $host;
+    grpc_read_timeout 75s;
+    grpc_send_timeout 75s;
+    client_max_body_size 0;
+}
+```
+
+In Traefik, with the labels of a container:
+
+```yaml
+labels:
+  - traefik.http.routers.synapse-grpc.rule=Host(`synapse.example.org`) && PathPrefix(`/synapse.v1.Agent/`)
+  - traefik.http.routers.synapse-grpc.service=synapse-grpc
+  - traefik.http.services.synapse-grpc.loadbalancer.server.scheme=h2c
+  - traefik.http.services.synapse-grpc.loadbalancer.server.port=7878
+```
 
 ## Machines with only a browser
 

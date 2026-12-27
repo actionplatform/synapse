@@ -178,7 +178,7 @@ One device is one node. A registration takes the place of the agent that has the
 
 `device` is the SHA-256, in lowercase hex, of three lines without a newline at the end: `synapse device v1`, the cluster id and an identifier of the machine that stays the same after a new installation. The server does not show it, and another value is ignored.
 
-Response: `{ "agent_id": "a-2" }`, with the `limits` of a node that has any, or `426` when the version of the agent is not accepted.
+Response: `{ "agent_id": "a-2", "features": ["grpc"] }`, with the `limits` of a node that has any, or `426` when the version of the agent is not accepted.
 
 ### `POST /v1/agents/leave?agent_id={id}`
 
@@ -608,6 +608,27 @@ The last lines of a log. `bytes` sets the size, up to 128 KiB (default 32 KiB). 
 `errors=true` returns only the lines that look like errors, with the lines around them, and the last lines of the log. `[...]` marks what was left out. `bytes` limits it. The first errors win when not all of them fit.
 
 To follow a running task, send the `end` of the last answer as `after` and a `wait` in seconds, up to 25. The server holds the request while the log still ends at `after`, and answers as soon as there is new output, the task stops running or the wait is over. The answer has the same format, with the last lines. It comes at once without these parameters, for a task that is not running, and when 64 requests of the cluster already wait. A server before 0.12.0 ignores both parameters, so a reader that got nothing new at once must pause before it asks again.
+
+## gRPC
+
+From release 0.17.0 an agent can ask for work, keep its leases, send logs and move files over gRPC, on the port of the HTTP API. The registration answers `"features": ["grpc"]` when the server has it. Everything else, such as the registration, the usage reports and the end of a task, stays on the HTTP API, which goes on answering all of its routes.
+
+[`agent.proto`](https://github.com/synapseclouddev/synapse/blob/master/crates/link/proto/agent.proto) describes the service `synapse.v1.Agent`:
+
+| Method | What it does | Same rules as |
+|---|---|---|
+| `Work` | One stream for an agent. It asks for tasks, gets them, and keeps their leases. The server tells within about a second when it takes a task back, such as after a cancel | `GET /v1/tasks/next`, `POST /v1/tasks/{id}/heartbeat` |
+| `Log` | One stream for the logs of all the tasks of an agent | `POST /v1/tasks/{id}/log` |
+| `Read` | Sends a module, an input or files of a project in parts of 256 KiB | `GET /v1/modules/{sha}`, `GET /v1/tasks/{id}/inputs/{name}`, `POST /v1/projects/{digest}/files` |
+| `Write` | Takes one output in parts | `PUT /v1/tasks/{id}/outputs/{name}` |
+
+- **Signature of the call.** The metadata has the headers of a [signed request](#authentication), for the method `POST`, the path of the call and an empty body.
+- **Signature of each frame.** The agent signs each message with the same key. The text is `synapse frame v1`, the nonce of the call, the number of the frame from 0 and the SHA-256 of its content, one in each line. So a frame cannot be changed, repeated, moved or used in another call.
+- **Refusals.** An answer inside a stream has the status and the reason of the HTTP API. A call that ends with an error has the status in the metadata `synapse-status`.
+- **HTTP/1.1.** The server answers `505` to a call that did not reach it over HTTP/2.
+- **Time.** The server ends a stream after 5 minutes, or after a minute in which the agent said nothing and asked for nothing.
+
+See [what a proxy needs](deployment.md#grpc-through-a-proxy).
 
 ## Applications
 
