@@ -1,6 +1,72 @@
 # Architecture
 
-Synapse has three roles that all ship in one binary, `synapse`:
+Synapse is a server, agents on your machines, and the programs that send them work. This page shows how the pieces fit, first across repositories and then inside a cluster.
+
+## The repositories
+
+| Repository | What it holds | Ships as |
+|---|---|---|
+| [synapse](https://github.com/synapseclouddev/synapse) | Server, agent, command line, desktop app, browser worker, Python SDK and this documentation | Binaries, installers and a container image |
+| [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud) | One Next.js application with the website, these pages and the dashboard | The site at [app.synapsecloud.dev](https://app.synapsecloud.dev), a container image and the screens of the desktop app |
+| [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile) | The Android app and the place of an iOS app, which is not implemented | An APK and a Google Play bundle |
+| [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp) | A Model Context Protocol server and a Python library, so that an assistant can use a cluster | The package `synapsecloud-mcp` on PyPI |
+
+```mermaid
+flowchart TB
+    subgraph clients["Send work and watch it"]
+        CLI["synapse CLI"]
+        SDK["Python SDK"]
+        WEB["Dashboard (synapse-cloud)"]
+        DESK["Desktop app"]
+        MCP["MCP server (synapse-mcp)"]
+    end
+    subgraph server["Coordinate"]
+        S["synapse server"]
+        DB[("SQLite or PostgreSQL")]
+    end
+    subgraph nodes["Run tasks"]
+        AG["synapse agent<br/>macOS, Linux, Windows"]
+        DA["Desktop app as agent"]
+        BR["Browser page at /join"]
+        AN["Android app (synapse-mobile)"]
+    end
+    CLI --> S
+    SDK --> S
+    WEB -- "/v1 through the dashboard" --> S
+    DESK --> S
+    MCP --> S
+    S --- DB
+    AG --> S
+    DA --> S
+    BR --> S
+    AN --> S
+```
+
+Every arrow is a request that starts at its tail. The server connects to no client and no node.
+
+The repositories depend on each other in three places:
+
+- The desktop app builds the dashboard of `synapse-cloud` at the commit in `apps/desktop/dashboard.ref`.
+- The mobile app builds the agent and the runtime of `synapse` at the release tag in its `Cargo.toml`.
+- The website reads `docs/` of `synapse` when its image is built, so a change here reaches the site with the next deploy of the site.
+
+A copy of the Android app is still in `apps/android` and `crates/android` of `synapse`. Its removal is [planned](https://github.com/synapseclouddev/synapse/issues/171).
+
+## The hosted service
+
+```mermaid
+flowchart LR
+    B["Browser"] -- HTTPS --> D["app.synapsecloud.dev<br/>website and dashboard"]
+    D -- "/v1" --> S["server.synapsecloud.dev<br/>synapse server"]
+    S --- P[("PostgreSQL")]
+    A["Agents, CLI, SDK,<br/>MCP server"] -- HTTPS --> S
+```
+
+The browser talks only to the address of the dashboard, which forwards `/v1` to the server with the address of the visitor. Agents and the command line go to the server itself. A server of your own needs none of this: see [Deployment](deployment.md).
+
+## Roles in a cluster
+
+The three roles ship in one binary, `synapse`:
 
 | Role | Command | Responsibility |
 |---|---|---|
@@ -64,11 +130,13 @@ The server loads the state back when it restarts, unless it was told to [keep it
 - Caches compiled modules by SHA-256, so a module is downloaded and compiled once per agent.
 - Runs a heartbeat thread for each running task.
 - Sends the new output of a shell or Docker task every second.
+- Reports the processor, memory, disk and battery use of its machine.
+- Registers with an identifier of its machine, so that one device is one node, and leaves the cluster when it is stopped from an app.
 - Re-registers automatically if the server forgets it, and retries registration with backoff (1 s up to 15 s).
 
-### Android agent (`apps/android` and `crates/android`)
+### Android agent (`synapse-mobile`)
 
-A Kotlin app around the same agent and runtime, built as a native library. A foreground service reads the battery, the network and the screen, and pauses the agent while a rule is broken. See [Android agent](android.md).
+A Kotlin app around the same agent and runtime, built as a native library. It is developed in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). A foreground service reads the battery, the network and the screen, and pauses the agent while a rule is broken. See [Android agent](android.md).
 
 ### Desktop app (`apps/desktop`)
 
@@ -88,7 +156,14 @@ Shared request and response types plus a blocking HTTP client used by the agent 
 
 ### CLI (`apps/cli`)
 
-The `synapse` binary: `server`, `token`, `join-token`, `agent`, `nodes`, `run`, `workflow`, `workflows`, `cancel`, `drain`, `resume`, `revoke`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
+The `synapse` binary: `server`, `token`, `login`, `logout`, `reset-password`, `join-token`, `agent`, `nodes`, `describe`, `run`, `workflow`, `workflows`, `cancel`, `drain`, `resume`, `revoke`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
+
+## Clients outside this repository
+
+| Client | How it connects |
+|---|---|
+| Dashboard | Signs the owner in and shows nodes, jobs and workflows, runs a command and a workflow, and manages the nodes. It translates GitHub Actions workflows and Jenkinsfiles in the browser and sends the result to the [workflow API](protocol-api.md#workflows) |
+| MCP server | Offers tools to run commands, WebAssembly tasks and workflows, read results and manage nodes. It runs on the machine of the user and calls the same HTTP API, with the admin token or a session. A hosted address for it is not live yet |
 
 ## Design principles
 

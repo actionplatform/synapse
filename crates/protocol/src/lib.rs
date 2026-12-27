@@ -751,6 +751,13 @@ impl Client {
         Ok(self.send(self.http.get(self.url(&format!("/v1/tasks/{task_id}"))))?.json()?)
     }
 
+    /// Ends the open tasks of a job. A machine that runs one of them kills it.
+    pub fn cancel_job(&self, job_id: &str) -> Result<()> {
+        self.send(self.http.post(self.address(&["jobs", job_id, "cancel"])?))?;
+
+        Ok(())
+    }
+
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {
         Ok(self.send(self.http.get(self.address(&["jobs", job_id])?))?.json()?)
     }

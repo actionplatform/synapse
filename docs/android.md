@@ -4,7 +4,7 @@ An app for Android 8 or newer that runs WebAssembly tasks of your cluster, under
 
 ## Installing
 
-The app is not in a store. From the first release that has it, download `Synapse-Android.apk` from the [releases](https://github.com/synapseclouddev/synapse/releases) and open it on the phone. Android asks for permission to install from the browser or file manager.
+The app is developed in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile) and is not in a store. Download `Synapse-Android.apk` from its [releases](https://github.com/synapseclouddev/synapse-mobile/releases) and open it on the phone. A release has the file once its build has run. Android asks for permission to install from the browser or file manager.
 
 Until a signing key is [configured](#signing-key), every build has a temporary one. Android then refuses to install a new version over the old: uninstall first. The phone gets a new node key and you have to enter the settings again.
 
@@ -45,7 +45,7 @@ While paused, the app tells the server so, and `synapse nodes` shows the phone a
 
 The app lets the phone sleep and wakes it every 15 minutes, or a little later, to look at the rules and report again. The server removes a paused phone after an hour without a report. A server of an earlier version does not know about pauses, and removes the phone from the list after 30 seconds.
 
-**Stop** ends the running tasks in the same way.
+**Stop** ends the running tasks, and their tasks go to another node. With an agent newer than release 0.11.1 it also takes the phone out of the cluster at once, without using an attempt.
 
 ## Differences from the agent on a computer
 
@@ -57,9 +57,7 @@ The app lets the phone sleep and wakes it every 15 minutes, or a little later, t
 
 ## Building
 
-The APK is built by the **Android** workflow. On a pull request the workflow builds it, runs the tests, joins a real server from an emulator and keeps the APK as an artifact of the run. Dispatched with a release version, it does the same from the release tag and attaches `Synapse-Android.apk` to that release.
-
-To build on your own machine you need the Android SDK, NDK r27 or newer, JDK 17 or newer and Gradle 9.9:
+The source, the build steps and the signing key are described in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile/blob/main/docs/android.md). The copy in `apps/android` of this repository builds the same way until it is removed:
 
 ```bash
 export ANDROID_NDK_HOME=/path/to/ndk
@@ -67,16 +65,18 @@ apps/android/build-native.sh
 cd apps/android && gradle assembleDebug
 ```
 
+It needs the Android SDK, NDK r27 or newer, JDK 17 or newer and Gradle 9.9.
+
 ### Signing key
 
-Create a key once and keep it safe. Whoever has it can sign updates of the app.
+Without a configured key, every build is signed with a temporary one. Create a key once and keep it safe: whoever has it can sign updates of the app.
 
 ```bash
 keytool -genkeypair -keystore synapse.keystore -alias synapse -keyalg RSA -keysize 4096 -validity 10000
 base64 < synapse.keystore
 ```
 
-Store the second output as the repository secret `ANDROID_KEYSTORE_BASE64` and the password as `ANDROID_KEYSTORE_PASSWORD`.
+The build workflows read the second output from the repository secret `ANDROID_KEYSTORE_BASE64` and the password from `ANDROID_KEYSTORE_PASSWORD`.
 
 ## Not verified
 

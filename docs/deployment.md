@@ -183,9 +183,13 @@ A request over the limit gets `503`, which agents, the CLI and the Python SDK tr
 
 When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
 
+## Dashboard
+
+The server has no web interface. For one, run [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud) and set `SYNAPSE_API` to the address of your server, or use the [desktop app](desktop.md). Set `--dashboard-addresses` as in [Limits](#limits) when the dashboard is outside the private network of the server.
+
 ## Phones
 
-Android phones join with an app that is also built from this repository. See [Android agent](android.md).
+Android phones join with the app of [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). See [Android agent](android.md).
 
 ## Behind a proxy
 

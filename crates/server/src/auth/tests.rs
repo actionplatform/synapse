@@ -196,3 +196,19 @@ fn a_body_has_the_time_its_size_needs() {
     assert_eq!(read_timeout(1 << 20), READ_START + Duration::from_secs(32));
     assert_eq!(read_timeout(1 << 30), READ_TIMEOUT);
 }
+
+#[tokio::test]
+async fn a_code_of_a_shared_session_ends_after_a_minute() {
+    let registry = Registry::load(None).unwrap();
+
+    registry.create("one", owner("ana@example.com"), None).await.unwrap();
+
+    let secret = digest("secret");
+    let late = registry.share_session("one", secret.clone(), 1000);
+
+    assert!(registry.claim_session(&late, "secret", 1000 + SHARE_SECS).await.is_err());
+
+    let code = registry.share_session("one", secret, 1000);
+
+    assert!(registry.claim_session(&code, "secret", 1000 + SHARE_SECS - 1).await.is_ok());
+}

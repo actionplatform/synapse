@@ -25,7 +25,7 @@ use body::{body_limit, discard, read_timeout, receive, READ_START};
 use signature::check_signature;
 
 pub use registry::{write_private, Owner, Registry};
-pub use sessions::SESSION_SECS;
+pub use sessions::{SESSION_SECS, SHARE_SECS};
 
 const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token");
 const NO_CLUSTER: Denied = (StatusCode::UNAUTHORIZED, "this server has no cluster with this token: create one with an email");
@@ -33,6 +33,7 @@ const ENDED: Denied = (StatusCode::UNAUTHORIZED, "the session ended: sign in aga
 const BAD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this node is not admitted");
 const REVOKED: Denied = (StatusCode::UNAUTHORIZED, NODE_REVOKED);
 pub const BAD_LOGIN: Denied = (StatusCode::UNAUTHORIZED, "wrong email or password");
+const BAD_CODE: Denied = (StatusCode::UNAUTHORIZED, "this code was used or is too old: start again");
 pub const OWNED: Denied = (StatusCode::CONFLICT, "this cluster already has an owner");
 
 #[derive(Clone)]

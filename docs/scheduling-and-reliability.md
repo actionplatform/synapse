@@ -208,10 +208,11 @@ An agent that was still working on the interrupted attempt gets `403` or `409` o
 
 | Scenario | What happens |
 |---|---|
+| Agent stopped from an app | The agent leaves the cluster and its tasks go back to the queue at once |
 | Agent process killed mid-task | The task is retried on another agent after the lease and the grace window, about 60 s |
 | Node revoked mid-task | The task goes to another node at once. The revoked machine stops it on its next heartbeat, within about 10 s |
 | Phone breaks a rule mid-task | The task waits, with heartbeats. After a minute the phone gives it up and the task is retried |
-| Browser page closed mid-task | Same as a killed agent. A page that is only hidden finishes its tasks and takes no new ones |
+| Browser page closed mid-task | The page leaves the cluster and the task goes to another node at once. A page that is only hidden finishes its tasks and takes no new ones |
 | Agent loses network briefly | Heartbeats fail but the task keeps running, and the native agent repeats an upload or a result that did not arrive. If the network returns before the grace window ends, nothing is lost. After that the task may run twice, and only the attempt that holds the lease can finish it |
 | Task exceeds fuel, memory or time | The sandbox stops it, the agent reports the failure, the task is retried |
 | Module that always fails, or task that takes its nodes down | After its attempts, 3 by default, or after 3 lost nodes the task is `failed`, in quarantine. The rest of the job continues |
@@ -223,4 +224,3 @@ An agent that was still working on the interrupted attempt gets `403` or `409` o
 
 - Skipping the retries of a failure that will repeat, such as an invalid module
 - A heartbeat interval that grows with the size of the cluster
-- Stopping a WebAssembly module on a native agent when its lease is lost. Commands and the browser worker stop

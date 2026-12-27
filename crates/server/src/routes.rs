@@ -7,6 +7,7 @@ use crate::{account, auth, controller, jobs, journal, leases, logs, nodes, tasks
 pub fn router(shared: App) -> Router {
     let open = Router::new()
         .route("/v1/sessions", post(account::sign_in))
+        .route("/v1/sessions/claim", post(account::claim))
         .route("/v1/password/forgot", post(account::forgot))
         .route("/v1/password/reset", post(account::reset))
         .route("/v1/password/local", post(account::reset_here))
@@ -15,6 +16,7 @@ pub fn router(shared: App) -> Router {
     Router::new()
         .route("/v1/cluster", post(account::create).get(nodes::cluster))
         .route("/v1/sessions/end", post(account::sign_out))
+        .route("/v1/sessions/share", post(account::share))
         .route("/v1/password", post(account::change))
         .route("/v1/agents/register", post(nodes::register))
         .route("/v1/agents/usage", post(usage::report))
@@ -42,6 +44,7 @@ pub fn router(shared: App) -> Router {
         .route("/v1/workflows/{id}/cancel", post(controller::cancel))
         .route("/v1/jobs", get(jobs::jobs))
         .route("/v1/jobs/{id}", get(jobs::job))
+        .route("/v1/jobs/{id}/cancel", post(jobs::cancel))
         .route("/v1/history", get(jobs::history_jobs))
         .route("/v1/history/{job}", get(jobs::history_job))
         .route("/v1/history/{job}/tasks", get(jobs::history_tasks))

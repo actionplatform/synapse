@@ -16,7 +16,7 @@ pub(super) fn body_limit(limits: &Limits, parts: &Parts) -> u64 {
     match (&parts.method, parts.uri.path()) {
         (&Method::GET, _) => 0,
         (&Method::PUT, _) => limits.upload_bytes,
-        (_, "/v1/agents/register" | "/v1/cluster" | "/v1/password") => REGISTER_BYTES,
+        (_, "/v1/agents/register" | "/v1/cluster" | "/v1/password" | "/v1/sessions/share") => REGISTER_BYTES,
         (_, "/v1/workflows") => WORKFLOW_BYTES,
         _ => JSON_BYTES,
     }

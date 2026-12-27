@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use synapse_protocol::identity;
 
+use super::sessions::Share;
 use super::OWNED;
 use crate::journal::{Change, Journal};
 use crate::limits::Denied;
@@ -100,6 +101,7 @@ pub struct Registry {
     pub(super) joins: Mutex<Daily>,
     creations: Mutex<Daily>,
     pub(super) recoveries: Mutex<HashMap<String, Session>>,
+    pub(super) shares: Mutex<HashMap<String, Share>>,
 }
 
 /// What each address added since `since`.
@@ -141,6 +143,7 @@ impl Registry {
             joins: Mutex::default(),
             creations: Mutex::default(),
             recoveries: Mutex::default(),
+            shares: Mutex::default(),
         })
     }
 
@@ -152,6 +155,7 @@ impl Registry {
             joins: Mutex::default(),
             creations: Mutex::default(),
             recoveries: Mutex::default(),
+            shares: Mutex::default(),
         }
     }
 

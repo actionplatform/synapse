@@ -62,10 +62,14 @@ Errors carry a short plain-text reason.
 | `401` | Bad token, a token without a cluster, an ended session, a wrong email or password, bad or repeated signature, an agent that is too old, or a node that is not admitted. The text `this node was revoked` marks a revoked node, whose agent stops |
 | `403` | The route is for the other kind of caller |
 | `404` | Not found in this cluster |
+| `408` | An upload arrived too slowly |
 | `409` | The email or the cluster already has an owner, the state of the task does not allow it, or the agent was replaced |
 | `413` | The request body is larger than allowed |
+| `422` | The request is not valid, or no node of the cluster can run it |
+| `426` | The protocol version of the agent is not accepted |
 | `429` | Limit of nodes, jobs, tasks, new clusters or attempts to sign in reached |
 | `500` | The change could not be saved in the database |
+| `501` | The server has no SMTP, so it sends no recovery link |
 | `503` | Too many uploads in progress, or [too many requests](deployment.md#limits) in the last minute. Try again |
 | `507` | Storage of the cluster or of the server is full |
 
@@ -83,7 +87,7 @@ Errors carry a short plain-text reason.
 | Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command. `retries` changes both |
 | Max lost nodes | 3 | Nodes a task may lose before it goes to quarantine, or 1 + `retries` if that is more |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
-| Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register`, `/v1/cluster`, `/v1/sessions` and `/v1/password` |
+| Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register`, `/v1/cluster`, `/v1/sessions`, `/v1/sessions/share`, `/v1/sessions/claim` and `/v1/password` |
 
 ## Cluster
 
@@ -125,6 +129,20 @@ Signs the owner in. No authentication.
 Response: `{ "token": "syn_session_...", "expires_secs": 604800 }`. The token works as a bearer token wherever the admin token does. `POST /v1/sessions/end` ends the session that calls it.
 
 A wrong email and a wrong password get the same `401`. In 15 minutes, one email takes 20 attempts and one public address 50.
+
+### `POST /v1/sessions/share`
+
+Offers an application a session of its own, so that it never sees the password or the token of the owner. The [MCP server](https://github.com/synapseclouddev/synapse-mcp) signs people in this way. The caller brings the admin token or a session, and the SHA-256 of a secret that only the application holds:
+
+```json
+{ "secret_sha256": "9f86d081..." }
+```
+
+Response: `{ "code": "...", "expires_secs": 60 }`. The code works once. A new one of the same cluster replaces it, and so does a new password. A session opened with a code gets `403`, so it cannot renew itself, and a cluster without an owner gets `409`.
+
+### `POST /v1/sessions/claim`
+
+Opens the session with `{ "code": "...", "secret": "..." }`. No authentication. The answer is that of `POST /v1/sessions`. A wrong secret gets `401` and spends the code.
 
 ### `POST /v1/password`
 
@@ -430,6 +448,10 @@ Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quar
 
 Returns the 10 most recent jobs in the same format.
 
+### `POST /v1/jobs/{id}/cancel`
+
+Ends the open tasks of a job. They become `failed` with the outcome `cancelled`. The machine that runs one of them kills it at its next heartbeat or log report, within about 10 seconds. Answers `404` for an unknown job and `409` for one that already ended. Cancelling the job of a workflow stage fails that stage.
+
 ## Workflows
 
 The server starts the stages of a workflow in order and saves their progress. All these routes take the admin token.
@@ -532,7 +554,7 @@ To follow a running task, send the `end` of the last answer as `after` and a `wa
 Names the service and its version. No authentication. Use it as a health check.
 
 ```json
-{ "service": "synapse-server", "version": "0.4.0" }
+{ "service": "synapse-server", "version": "0.11.1" }
 ```
 
 ## Example with curl

@@ -12,13 +12,13 @@ use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use synapse_protocol::cluster::{self, valid_password};
 use synapse_protocol::{identity, ClusterInfo, Credentials, SessionInfo};
 use tokio::sync::Semaphore;
 
-use crate::auth::{self, bearer, Caller, Owner, Visitor, BAD_LOGIN, OWNED, SESSION_SECS};
+use crate::auth::{self, bearer, Caller, Owner, Visitor, BAD_LOGIN, OWNED, SESSION_SECS, SHARE_SECS};
 use crate::limits::Denied;
 use crate::mail::Mail;
 use crate::{App, Shared};
@@ -38,6 +38,7 @@ const BAD_REQUEST: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "the request is n
 const BAD_EMAIL: Denied = (StatusCode::BAD_REQUEST, "this is not an email address");
 const BAD_PASSWORD: Denied = (StatusCode::BAD_REQUEST, "the password needs 12 to 256 characters");
 const BAD_LINK: Denied = (StatusCode::BAD_REQUEST, "this link was used or is too old: ask for another");
+const NO_OWNER: Denied = (StatusCode::CONFLICT, "this cluster has no owner");
 const NO_MAIL: Denied = (StatusCode::NOT_IMPLEMENTED, "this server sends no email: run `synapse reset-password` on its machine");
 
 static NOBODY: LazyLock<String> = LazyLock::new(|| hash("nobody").unwrap_or_default());
@@ -245,6 +246,61 @@ pub async fn sign_out(State(app): State<App>, headers: HeaderMap) -> Result<Stat
 }
 
 #[derive(Deserialize)]
+struct Offer {
+    /// The SHA-256, in lowercase hexadecimal, of a secret that only the application holds.
+    secret_sha256: String,
+}
+
+#[derive(Serialize)]
+pub struct ShareInfo {
+    code: String,
+    expires_secs: u64,
+}
+
+/// Gives an application a session of its own, without showing it the one of the owner.
+pub async fn share(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<ShareInfo>, Denied> {
+    if bearer(&headers).is_some_and(cluster::valid_application_session) {
+        return Err((StatusCode::FORBIDDEN, "an application cannot share its session"));
+    }
+
+    let request: Offer = read(&body)?;
+
+    if !cluster::lower_hex(&request.secret_sha256) {
+        return Err(BAD_REQUEST);
+    }
+
+    app.registry.owner(&caller.cluster).ok_or(NO_OWNER)?;
+
+    Ok(Json(ShareInfo {
+        code: app.registry.share_session(&caller.cluster, request.secret_sha256, identity::now()),
+        expires_secs: SHARE_SECS,
+    }))
+}
+
+#[derive(Deserialize)]
+struct Claim {
+    code: String,
+    secret: String,
+}
+
+pub async fn claim(State(app): State<App>, body: Bytes) -> Result<Json<SessionInfo>, Denied> {
+    let request: Claim = read(&body)?;
+    let token = app.registry.claim_session(&request.code, &request.secret, identity::now()).await?;
+
+    app.journal.saved().await?;
+
+    Ok(Json(SessionInfo {
+        token,
+        expires_secs: SESSION_SECS,
+    }))
+}
+
+#[derive(Deserialize)]
 struct NewPassword {
     current: String,
     password: String,
@@ -253,7 +309,7 @@ struct NewPassword {
 pub async fn change(State(app): State<App>, Extension(caller): Extension<Caller>, body: Bytes) -> Result<StatusCode, Denied> {
     let request: NewPassword = read(&body)?;
     let password = new_password(request.password)?;
-    let owner = app.registry.owner(&caller.cluster).ok_or((StatusCode::CONFLICT, "this cluster has no owner"))?;
+    let owner = app.registry.owner(&caller.cluster).ok_or(NO_OWNER)?;
 
     check(&app, &owner.email, request.current).await.map_err(|denied| match denied {
         BAD_LOGIN => (StatusCode::FORBIDDEN, "the current password is wrong"),

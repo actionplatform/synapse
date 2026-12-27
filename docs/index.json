@@ -4,6 +4,7 @@
   "groups": [
     { "title": "Start", "pages": [
       { "slug": "README", "title": "Overview", "description": "What Synapse is and where to start in the documentation." },
+      { "slug": "features", "title": "Features", "description": "Everything Synapse does today." },
       { "slug": "getting-started", "title": "Getting started", "description": "Build Synapse, run a server and two agents, and submit your first job." },
       { "slug": "architecture", "title": "Architecture", "description": "Components, data flow and the state model of a Synapse cluster." },
       { "slug": "cli-reference", "title": "CLI reference", "description": "Every synapse command and flag." }
@@ -27,6 +28,7 @@
     { "title": "Project", "pages": [
       { "slug": "development", "title": "Development", "description": "Repository layout, building, benchmarking and conventions." },
       { "slug": "roadmap", "title": "Roadmap", "description": "Phases of the project and what is done." },
+      { "slug": "heavy-work", "title": "Heavy work", "description": "The plan to send projects, split work and get files back from the cluster." },
       { "slug": "decisions", "title": "Decisions", "description": "Why the design looks the way it does." },
       { "slug": "research", "title": "Research", "description": "Projects studied and what was taken from each." }
     ]}
