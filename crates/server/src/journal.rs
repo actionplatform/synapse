@@ -115,7 +115,7 @@ impl Change {
 }
 
 pub enum Message {
-    Change(Change),
+    Change(Box<Change>),
     Flush(oneshot::Sender<bool>),
 }
 
@@ -132,7 +132,7 @@ impl Journal {
 
     pub fn record(&self, change: impl FnOnce() -> Change) {
         if let Some(send) = &self.0 {
-            let _ = send.send(Message::Change(change()));
+            let _ = send.send(Message::Change(Box::new(change())));
         }
     }
 

@@ -210,7 +210,7 @@ impl Database {
 
             for message in messages.drain(..) {
                 match message {
-                    Message::Change(change) => changes.push(change),
+                    Message::Change(change) => changes.push(*change),
                     Message::Flush(done) => waiting.push(done),
                 }
             }
