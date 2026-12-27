@@ -70,7 +70,8 @@ export async function runStep(translator: Translator, raw: Doc, id: string, titl
   };
 
   const exported = exportNamed(translator, new Map([...scope.env, ...env]), where);
-  const step: Step = { raw, id, title, where, scope, build, contexts, functions, env, exported, soft, ran, remember, wrap, settle };
+  const nest = (list: Doc[], nested: Scope) => runSteps(translator, list, nested, build);
+  const step: Step = { raw, id, title, where, scope, build, contexts, functions, env, exported, soft, ran, remember, wrap, settle, nest };
 
   if (raw.run !== undefined) {
     runScript(step);

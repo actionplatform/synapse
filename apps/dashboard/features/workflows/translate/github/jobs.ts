@@ -100,7 +100,7 @@ export async function runJob(translator: Translator, id: string, job: Doc, doc: 
     const local: Contexts = { ...contexts, matrix, strategy: { "job-index": index, "job-total": rows.length, "fail-fast": strategy["fail-fast"] !== false } };
 
     await attempt(label, () =>
-      job.uses ? reusable(translator, job, id, parts.join("-"), label, local, flow, group, needs) : buildJob(translator, job, id, parts.join("-"), label, doc, local, flow, group, needs),
+      job.uses ? reusable(translator, job, id, parts.join("-"), label, local, flow, group, needs, (called, inner) => runJobs(translator, called, inner)) : buildJob(translator, job, id, parts.join("-"), label, doc, local, flow, group, needs),
     );
   }
 

@@ -72,7 +72,7 @@ export async function runUses(translator: Translator, step: Step) {
   }
 
   if (using === "composite") {
-    await runComposite(translator, step, action, local ? path : uses);
+    await runComposite(step, action, local ? path : uses);
   } else if (/^node\d+$/.test(using)) {
     runJavascript(translator, step, action, Math.max(20, Number(using.slice(4))));
   } else if (using === "docker") {

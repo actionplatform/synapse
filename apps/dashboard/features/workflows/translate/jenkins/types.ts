@@ -1,4 +1,4 @@
-import type { Call } from "../groovy";
+import type { Call, Statement } from "../groovy";
 import type { Entry } from "../plan";
 import type { Value } from "../shell";
 
@@ -41,3 +41,5 @@ export interface Stage {
   title: string;
   sections: Map<string, Call>;
 }
+
+export type Nest = (statements: Statement[], context: Context) => void;

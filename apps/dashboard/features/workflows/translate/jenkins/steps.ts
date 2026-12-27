@@ -58,6 +58,7 @@ export function runStep(translator: Translator, item: Statement, job: Job, conte
   }
 
   const place = workspacePath(context.directory);
+  const nest = (statements: Statement[], inner: Context) => runSteps(translator, statements, job, inner);
 
   switch (name) {
     case "sh":
@@ -86,17 +87,17 @@ export function runStep(translator: Translator, item: Statement, job: Job, conte
       return git(translator, args, job, context);
 
     case "dir":
-      return inDirectory(translator, args, block, job, context);
+      return inDirectory(translator, args, block, job, context, nest);
 
     case "withEnv":
-      return withEnvironment(translator, args, block, job, context);
+      return withEnvironment(translator, args, block, job, context, nest);
 
     case "retry":
-      return retry(translator, args, block, job, context);
+      return retry(translator, args, block, job, context, nest);
 
     case "catchError":
     case "warnError":
-      return catchError(translator, name, args, block, job, context);
+      return catchError(translator, name, args, block, job, context, nest);
 
     case "writeFile":
       return writeFile(translator, args, job, context);

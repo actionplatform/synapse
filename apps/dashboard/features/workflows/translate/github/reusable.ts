@@ -4,13 +4,12 @@ import { Lookup, template, type Contexts } from "../expression";
 import { string, Unsupported, variable, type Value } from "../shell";
 import { gate } from "./condition";
 import { readFile } from "./files";
-import { runJobs } from "./jobs";
 import { MAX_DEPTH, idle, type Translator } from "./translator";
 import type { Doc, Flow, Group } from "./types";
 import { evaluated, lookup, record } from "./values";
 import { variables } from "./variables";
 
-export async function reusable(translator: Translator, job: Doc, id: string, suffix: string, label: string, contexts: Contexts, flow: Flow, group: Group, needs: string[]) {
+export async function reusable(translator: Translator, job: Doc, id: string, suffix: string, label: string, contexts: Contexts, flow: Flow, group: Group, needs: string[], nest: (doc: Doc, flow: Flow) => Promise<Map<string, Group>>) {
   const uses = string(job.uses);
   const local = uses.startsWith("./");
   const match = /^([\w.-]+\/[\w.-]+)\/(.+)@(.+)$/.exec(uses);
@@ -59,7 +58,7 @@ export async function reusable(translator: Translator, job: Doc, id: string, suf
     translator.sources.add(uses);
   }
 
-  const inner = await runJobs(translator, doc, {
+  const inner = await nest(doc, {
     source,
     inputs,
     prefix: `${flow.prefix}${id}-${suffix ? `${suffix}-` : ""}`,

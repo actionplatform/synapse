@@ -1,13 +1,11 @@
 import { Lookup, template } from "../expression";
 import { Dynamic, quote, string } from "../shell";
-import { runSteps } from "./steps";
-import type { Translator } from "./translator";
 import type { Scope, Step } from "./types";
 import type { Action } from "./uses";
 import { record, results } from "./values";
 
-export async function runComposite(translator: Translator, step: Step, action: Action, label: string) {
-  const { raw, id, scope, build, functions, env, soft, ran, remember, wrap } = step;
+export async function runComposite(step: Step, action: Action, label: string) {
+  const { raw, id, scope, build, functions, env, soft, ran, remember, wrap, nest } = step;
   const { local, source, values, runs, metadata, base, fetch, inner } = action;
 
   const nested: Scope = {
@@ -24,7 +22,7 @@ export async function runComposite(translator: Translator, step: Step, action: A
 
   const start = build.body.length;
 
-  await runSteps(translator, Array.isArray(runs.steps) ? runs.steps.map(record) : [], nested, build);
+  await nest(Array.isArray(runs.steps) ? runs.steps.map(record) : [], nested);
 
   const lines = build.body.splice(start);
   const files = !local && /action_path/i.test(JSON.stringify(runs));

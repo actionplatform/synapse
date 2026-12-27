@@ -74,4 +74,5 @@ export interface Step {
   remember: (result: Result) => void;
   wrap: (lines: string[]) => void;
   settle: (lines: string[]) => void;
+  nest: (list: Doc[], scope: Scope) => Promise<void>;
 }

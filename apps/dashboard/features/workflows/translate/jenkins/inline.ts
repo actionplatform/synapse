@@ -43,7 +43,8 @@ export function sequence(translator: Translator, stages: Stage[], job: Job, cont
     const where = stage.title;
     const start = job.body.length;
 
-    attempt(translator, 
+    attempt(
+      translator,
       where,
       () => {
         if (stage.sections.has("input")) {
