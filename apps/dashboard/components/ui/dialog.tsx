@@ -33,6 +33,7 @@ export function Dialog({
 
   useEffect(() => {
     if (!open) return;
+
     const opener = document.activeElement as HTMLElement | null;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
