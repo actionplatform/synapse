@@ -46,7 +46,7 @@ use journal::Journal;
 use limits::{Denied, Uploads};
 use nonces::Nonces;
 use rate::Rates;
-use store::{file_size, Status, Store, FORGET_PAUSED, LOG_NAME};
+use store::{file_size, Status, Store, Task, FORGET_PAUSED, LOG_NAME};
 
 pub use database::Storage;
 pub use limits::{Limits, MIB};
@@ -717,10 +717,28 @@ async fn heartbeat(
     }
 }
 
+/// The attempt that sends an output. Older agents do not name it.
+#[derive(Deserialize)]
+struct OutputQuery {
+    agent_id: Option<String>,
+    attempt_id: Option<u64>,
+}
+
+impl OutputQuery {
+    fn holds(&self, task: &Task) -> bool {
+        let Status::Leased { agent, attempt, .. } = &task.status else {
+            return false;
+        };
+
+        self.agent_id.as_ref().is_none_or(|id| id == agent) && self.attempt_id.is_none_or(|id| id == *attempt)
+    }
+}
+
 async fn put_output(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
+    Query(query): Query<OutputQuery>,
     body: Bytes,
 ) -> Result<StatusCode, Denied> {
     if !good_name(&name) {
@@ -742,7 +760,7 @@ async fn put_output(
         let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
         let task = cluster.tasks.get(&id).ok_or(NO_TASK)?;
 
-        if !cluster.leased_to(task, &key) {
+        if !cluster.leased_to(task, &key) || !query.holds(task) {
             return Err(NOT_LEASED);
         }
 

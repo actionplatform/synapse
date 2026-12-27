@@ -146,6 +146,13 @@ pub struct Assignment {
     pub env: std::collections::BTreeMap<String, String>,
 }
 
+/// One run of a task by one agent.
+#[derive(Debug, Clone)]
+pub struct Attempt {
+    pub agent_id: String,
+    pub id: u64,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Completion {
     pub agent_id: String,
@@ -640,8 +647,17 @@ impl Client {
             .to_vec())
     }
 
-    pub fn put_output(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {
-        self.transfer(self.http.put(self.file(task_id, "outputs", name)?).body(bytes))?;
+    /// With an attempt, the server refuses the output once the task went on to another one.
+    pub fn put_output(&self, task_id: u64, attempt: Option<&Attempt>, name: &str, bytes: Vec<u8>) -> Result<()> {
+        let mut url = self.file(task_id, "outputs", name)?;
+
+        if let Some(attempt) = attempt {
+            url.query_pairs_mut()
+                .append_pair("agent_id", &attempt.agent_id)
+                .append_pair("attempt_id", &attempt.id.to_string());
+        }
+
+        self.transfer(self.http.put(url).body(bytes))?;
 
         Ok(())
     }

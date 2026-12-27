@@ -324,9 +324,9 @@ Sends the new output of a running command task as the raw body. `offset` is the 
 
 Returns the log of a task to the cluster admin: `output.log` once it was uploaded, and the kept tail before that.
 
-### `PUT /v1/tasks/{id}/outputs/{name}`
+### `PUT /v1/tasks/{id}/outputs/{name}?agent_id={id}&attempt_id={n}`
 
-Uploads one output file as the raw body. Only the agent that holds the task can call it; others get `409`.
+Uploads one output file as the raw body. Only the agent and attempt that hold the task can call it; others get `409`. An agent that sends no query, as older ones do, only has to hold the task.
 
 ### `POST /v1/tasks/{id}/complete`
 

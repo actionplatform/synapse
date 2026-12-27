@@ -20,7 +20,7 @@ use anyhow::{anyhow, bail, Result};
 use synapse_protocol::cluster;
 use synapse_protocol::identity::{safe_name, Identity};
 use synapse_protocol::{
-    Assignment, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
+    Assignment, Attempt, Client, Completion, RegisterRequest, Rejected, GRACE_SECS, HEARTBEAT_SECS, LEASE_SECS,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
@@ -76,6 +76,13 @@ fn insist(mut call: impl FnMut() -> Result<()>) -> Result<()> {
         }
 
         thread::sleep(RESEND_PAUSE);
+    }
+}
+
+fn attempt(assignment: &Assignment, agent_id: &str) -> Attempt {
+    Attempt {
+        agent_id: agent_id.to_string(),
+        id: assignment.attempt_id,
     }
 }
 
@@ -417,9 +424,10 @@ impl Agent {
         let mut completed = outcome == "Completed";
 
         if log.is_file() {
-            let uploaded = fs::read(&log)
-                .map_err(Into::into)
-                .and_then(|bytes| insist(|| self.client.put_output(task_id, shell::LOG_NAME, bytes.clone())));
+            let attempt = attempt(assignment, &agent_id);
+            let uploaded = fs::read(&log).map_err(Into::into).and_then(|bytes| {
+                insist(|| self.client.put_output(task_id, Some(&attempt), shell::LOG_NAME, bytes.clone()))
+            });
 
             if let Err(error) = uploaded {
                 completed = false;
@@ -495,7 +503,7 @@ impl Agent {
         let mut outcome = outcome;
 
         if completed {
-            if let Err(error) = self.upload(task_id, output) {
+            if let Err(error) = self.upload(task_id, &attempt(assignment, &agent_id), output) {
                 completed = false;
                 outcome = format!("upload failed: {error:#}");
             }
@@ -537,11 +545,11 @@ impl Agent {
         Ok(module)
     }
 
-    fn upload(&self, task_id: u64, output: &Path) -> Result<()> {
+    fn upload(&self, task_id: u64, attempt: &Attempt, output: &Path) -> Result<()> {
         for (name, path) in files::outputs(output)? {
             let bytes = fs::read(&path)?;
 
-            insist(|| self.client.put_output(task_id, &name, bytes.clone()))?;
+            insist(|| self.client.put_output(task_id, Some(attempt), &name, bytes.clone()))?;
         }
 
         Ok(())

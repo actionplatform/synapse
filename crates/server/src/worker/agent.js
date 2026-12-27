@@ -167,7 +167,7 @@ export class Agent {
 
       try {
         for (const [name, bytes] of report.outputs) {
-          await this.client.output(taskId, name, bytes);
+          await this.client.output(taskId, agentId, attemptId, name, bytes);
         }
       } catch (error) {
         report.outcome = `upload failed: ${error.message}`;

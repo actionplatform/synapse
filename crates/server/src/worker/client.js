@@ -156,10 +156,11 @@ export class Client {
     return (await this.send("GET", path, undefined, { timeout: TRANSFER_MS })).bytes;
   }
 
-  async output(taskId, name, bytes) {
+  async output(taskId, agentId, attemptId, name, bytes) {
     const path = `/v1/tasks/${taskId}/outputs/${encodeURIComponent(name)}`;
+    const query = `agent_id=${encodeURIComponent(agentId)}&attempt_id=${attemptId}`;
 
-    await this.send("PUT", path, bytes, { timeout: TRANSFER_MS });
+    await this.send("PUT", `${path}?${query}`, bytes, { timeout: TRANSFER_MS });
   }
 
   async heartbeat(taskId, agentId, attemptId) {

@@ -36,7 +36,7 @@ fn jobs_tasks_and_logs_are_read_in_parts() {
 
     let (done, _) = submit(&owner, "done-job", b"one");
     let assignment = worker.next(&id).unwrap().unwrap();
-    worker.put_output(done, "output.log", b"first\nsecond\n".to_vec()).unwrap();
+    worker.put_output(done, None, "output.log", b"first\nsecond\n".to_vec()).unwrap();
     finish(&worker, &id, &assignment).unwrap();
 
     let first = queue(&owner, "shards");
