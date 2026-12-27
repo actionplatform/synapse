@@ -70,6 +70,17 @@ assets = ["synapse-linux-x86_64.tar.gz", "synapse-linux-aarch64.tar.gz", "synaps
 stages = ["client-production"]
 
 [[deploy.targets]]
+name = "client-desktop"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "desktop.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["Synapse_{version}_aarch64.dmg", "Synapse_{version}_amd64.deb", "Synapse_{version}_amd64.AppImage", "Synapse_{version}_x64-setup.exe"]
+stages = ["client-production"]
+
+[[deploy.targets]]
 name = "client-android"
 kind = "github-release"
 run_by = "github_actions"
