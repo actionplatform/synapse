@@ -7,27 +7,19 @@
 
 # Synapse
 
-**Turn the computers you already own into one private compute cluster.**
+**Self-hosted distributed computing on the computers you already own.**
 
-One Rust binary runs WebAssembly, shell and Docker work across macOS, Linux and Windows. No Kubernetes.
+Synapse is an open source compute cluster and job scheduler. One Rust binary runs shell, Docker and WebAssembly jobs across macOS, Linux and Windows. No Kubernetes.
 
 [![Tests](https://github.com/synapseclouddev/synapse/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/synapseclouddev/synapse/actions/workflows/tests.yml)
-[![Latest release](https://img.shields.io/github/v/release/synapseclouddev/synapse)](https://github.com/synapseclouddev/synapse/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/synapseclouddev/synapse?filter=v*)](https://github.com/synapseclouddev/synapse/releases)
 [![License](https://img.shields.io/github/license/synapseclouddev/synapse)](LICENSE)
 
-[Website](https://synapseclouddev.github.io/synapse/) · [Documentation](https://synapseclouddev.github.io/synapse/docs/) · [Pipeline examples](#pipeline-examples) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
+[Website](https://synapseclouddev.github.io/synapse/) · [Documentation](https://synapseclouddev.github.io/synapse/docs/) · [Quick start](#quick-start) · [Pipeline examples](#pipeline-examples) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
 
 </div>
 
 ---
-
-## Pipeline examples
-
-[`examples/pipelines`](examples/pipelines) has pipelines you can run as they are: sharded tests, version and operating system matrices, a web build, a Docker image and a build, test and package chain. It also shows how to call Synapse from [GitHub Actions](examples/pipelines/github-actions/synapse.yml) and [Jenkins](examples/pipelines/jenkins/Jenkinsfile).
-
-```bash
-synapse workflow examples/pipelines/sharded-tests.yml
-```
 
 ## Why Synapse
 
@@ -118,9 +110,17 @@ Use the same version for the server and the agents. The container keeps jobs and
 
 <br>
 
-A public server runs at `https://server.synapsecloud.dev`. Pass that `https://` address to `--server`. It needs a client newer than release 0.4.0, which speaks plain HTTP only: until the next release, install from the repository as above. See [Hosted server](docs/deployment.md#hosted-server).
+A public server runs at `https://server.synapsecloud.dev`. Pass that `https://` address to `--server`. It needs a client newer than release 0.4.0, which speaks plain HTTP only. See [Hosted server](docs/deployment.md#hosted-server).
 
 </details>
+
+## Pipeline examples
+
+[`examples/pipelines`](examples/pipelines) has pipelines you can run as they are: sharded tests, version and operating system matrices, a web build, a Docker image and a build, test and package chain. It also shows how to call Synapse from [GitHub Actions](examples/pipelines/github-actions/synapse.yml) and [Jenkins](examples/pipelines/jenkins/Jenkinsfile).
+
+```bash
+synapse workflow examples/pipelines/sharded-tests.yml
+```
 
 ## Use cases
 
@@ -266,6 +266,11 @@ Synapse is not made for tightly coupled work, such as distributed model training
 | [Browser worker](docs/browser-worker.md) | [HTTP API](docs/protocol-api.md) | [Security](docs/security.md) |
 | [Android agent](docs/android.md) | [Development](docs/development.md) | [Roadmap](docs/roadmap.md) |
 | [Desktop app](docs/desktop.md) | [Troubleshooting](docs/troubleshooting.md) | |
+
+## Related projects
+
+- [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud): web dashboard for Synapse clusters, with nodes, jobs, workflows and live logs in the browser.
+- [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp): Model Context Protocol (MCP) server and Python library that let an assistant run jobs on your own machines.
 
 ## Contributing
 
