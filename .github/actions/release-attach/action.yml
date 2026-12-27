@@ -1,0 +1,28 @@
+name: Release attach
+description: Attaches files to a release and adds them to its SHA256SUMS
+inputs:
+  tag:
+    description: vX.Y.Z
+    required: true
+  directory:
+    description: Folder with the files to attach
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.tag }}
+      run: |
+        sha256sum -- * > "$RUNNER_TEMP/new-sums"
+        : > "$RUNNER_TEMP/old-sums"
+        assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+
+        if grep -qx SHA256SUMS <<< "$assets"; then
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --output "$RUNNER_TEMP/old-sums" --clobber
+        fi
+
+        awk 'FILENAME == ARGV[1] { new[$2] = 1; print; next } !($2 in new)' "$RUNNER_TEMP/new-sums" "$RUNNER_TEMP/old-sums" > SHA256SUMS
+        gh release upload "$TAG" ./* --clobber --repo "$GITHUB_REPOSITORY"

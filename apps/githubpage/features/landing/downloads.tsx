@@ -8,9 +8,9 @@ import { fetchRelease, type Release, RELEASES } from "@/lib/release";
 const CACHE_KEY = "synapse:latest-release";
 
 const PLATFORMS = [
-  { system: "Windows", files: [{ name: "Synapse-Setup.exe", label: "Installer" }, { name: "synapse-windows-x86_64.zip", label: "x86_64 zip" }] },
-  { system: "macOS", files: [{ name: "synapse-macos-aarch64.tar.gz", label: "Apple silicon" }, { name: "synapse-macos-x86_64.tar.gz", label: "Intel" }] },
-  { system: "Linux", files: [{ name: "synapse-linux-x86_64.tar.gz", label: "x86_64" }, { name: "synapse-linux-aarch64.tar.gz", label: "ARM64" }] },
+  { system: "Windows", files: [{ name: "Synapse-Setup.exe", label: "Installer" }, { name: "synapse-windows-x86_64.zip", label: "x86_64 zip" }, { name: "Synapse-Desktop-windows-x86_64-setup.exe", label: "Desktop app" }] },
+  { system: "macOS", files: [{ name: "synapse-macos-aarch64.tar.gz", label: "Apple silicon" }, { name: "synapse-macos-x86_64.tar.gz", label: "Intel" }, { name: "Synapse-Desktop-macos-aarch64.dmg", label: "Desktop app, Apple silicon" }] },
+  { system: "Linux", files: [{ name: "synapse-linux-x86_64.tar.gz", label: "x86_64" }, { name: "synapse-linux-aarch64.tar.gz", label: "ARM64" }, { name: "Synapse-Desktop-linux-x86_64.deb", label: "Desktop app, deb" }, { name: "Synapse-Desktop-linux-x86_64.AppImage", label: "Desktop app, AppImage" }] },
 ];
 
 function cachedRelease(): Release | null {
