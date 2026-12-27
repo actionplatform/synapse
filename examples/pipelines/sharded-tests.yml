@@ -5,7 +5,7 @@ jobs:
     timeout-secs: 600
     steps:
       - run: |
-          git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
+          git clone --quiet --depth 1 https://github.com/dotflow-io/synapse.git src
           cd src/sdk/python
           files=$(ls tests/test_*.py | awk -v shards="$SYNAPSE_SHARDS" -v shard="$SYNAPSE_SHARD" '(NR - 1) % shards == shard - 1')
           echo "shard $SYNAPSE_SHARD of $SYNAPSE_SHARDS:" $files
