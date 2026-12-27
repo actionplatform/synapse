@@ -15,7 +15,7 @@ export function Mock({ label, caption, children, className }: { label: string; c
   );
 }
 
-export function Window({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+export function Window({ title, children, className, clip }: { title: string; children: ReactNode; className?: string; clip?: boolean }) {
   return (
     <div className={cn("overflow-hidden rounded-[10px] border border-border-hover bg-background", className)}>
       <div className="flex h-9 items-center gap-2 border-b border-border bg-surface px-3">
@@ -23,7 +23,11 @@ export function Window({ title, children, className }: { title: string; children
         <span className="min-w-0 flex-1 truncate pr-12 text-center text-xs text-secondary">{title}</span>
       </div>
 
-      {children}
+      {clip ? (
+        <div className="relative max-h-[520px] overflow-hidden after:absolute after:inset-x-0 after:top-[456px] after:h-16 after:bg-linear-to-t after:from-[#0c0c0e] after:to-transparent">
+          {children}
+        </div>
+      ) : children}
     </div>
   );
 }

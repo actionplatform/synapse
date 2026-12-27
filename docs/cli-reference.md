@@ -9,11 +9,11 @@ Commands that talk to a server share two options:
 | Option | Environment variable | Default | Description |
 |---|---|---|---|
 | `--server` | `SYNAPSE_SERVER` | `http://127.0.0.1:7878` | Server base URL |
-| `--token` | `SYNAPSE_TOKEN` | none (required) | Admin token. For `synapse agent`, the join token |
+| `--token` | `SYNAPSE_TOKEN` | none (required) | Admin token or session. For `synapse agent`, the join token |
 
 ## `synapse server`
 
-Starts the server. It needs no token: each cluster brings its own.
+Starts the server. It needs no token: each cluster brings its own. It sends [recovery emails](deployment.md#password-recovery) when the environment has an SMTP server.
 
 ```bash
 synapse server --bind 0.0.0.0:7878
@@ -22,18 +22,57 @@ synapse server --bind 0.0.0.0:7878
 | Option | Default | Description |
 |---|---|---|
 | `--bind` | `0.0.0.0:7878` | Address and port to listen on |
-| `--nodes-file` | `~/.synapse/nodes.json` | Where accepted and revoked node keys are kept. Not used with a database |
-| `--database-url` | none | PostgreSQL address that [keeps the state](deployment.md#keeping-the-state-in-postgresql). Prefer the `DATABASE_URL` environment variable, because options are visible in the process list. Without it the state lives in memory |
+| `--nodes-file` | `~/.synapse/nodes.json` | Where accepted and revoked node keys are kept with `--state memory`. A new SQLite file starts with the keys of this file. Not used with PostgreSQL |
+| `--state` | `~/.synapse/synapse.db` | SQLite file that [keeps the state](deployment.md#where-the-state-is-kept), or `memory` to lose it when the server ends. Also `SYNAPSE_STATE`. For a file called `memory`, write `./memory` |
+| `--database-url` | none | PostgreSQL address that [keeps the state](deployment.md#keeping-the-state-in-postgresql) instead of the SQLite file. It wins over `--state`. Prefer the `DATABASE_URL` environment variable, because options are visible in the process list. |
 
 The options that limit what a cluster can use are in [Deployment](deployment.md#limits).
 
 ## `synapse token`
 
-Creates a cluster: prints a random admin token and its join token. It does not contact a server. Save the admin token, because it cannot be recovered.
+Creates a cluster on a server and prints its admin token and its join token. Save the admin token, because it cannot be shown again.
+
+```bash
+synapse token --server http://192.168.1.10:7878 --email you@example.com
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--server` | see above | Server that gets the cluster |
+| `--email` | required | Email of the owner. A server accepts each email once |
+| `--token` | none | Keeps this admin token. Use it to give an owner to a cluster that has none, or to create the cluster again on a server that lost its state. `SYNAPSE_TOKEN` is not read |
+
+It asks for a password of 12 to 256 characters, or reads it from `SYNAPSE_PASSWORD`.
+
+## `synapse login`
+
+Signs the owner in with `--email` and the password, and prints a session. It works in place of the admin token for 7 days:
+
+```bash
+export SYNAPSE_TOKEN=$(synapse login --email you@example.com)
+```
+
+`synapse logout` ends the session in `--token` or `SYNAPSE_TOKEN`.
+
+## `synapse reset-password`
+
+Sets a new password for the owner with `--email`, without the old one. Run it on the machine of the server, while the server runs and as the same user:
+
+```bash
+synapse reset-password --email you@example.com
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--email` | required | Email of the owner |
+| `--server` | `http://127.0.0.1:7878` | Address of the server on this machine. `SYNAPSE_SERVER` is not read |
+| `--key-file` | `~/.synapse/server-PORT.key` | Key that the server writes each time it starts. Only its user can read it |
+
+It ends every session. In a container, run it with `docker exec -it`.
 
 ## `synapse join-token`
 
-Prints the join token of the admin token in `--token` or `SYNAPSE_TOKEN`.
+Prints the join token of the admin token or of the session in `--token` or `SYNAPSE_TOKEN`.
 
 ## `synapse agent`
 

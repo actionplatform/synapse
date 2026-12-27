@@ -184,12 +184,9 @@ fn a_stage_without_room_waits_for_it() {
 
 #[test]
 fn a_workflow_goes_on_after_a_restart() {
-    let Some(database) = database() else {
-        eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
-        return;
-    };
+    let database = database();
 
-    let server = Server::start(Some(database.clone()), Limits::default());
+    let server = Server::start(database.clone(), Limits::default());
     let owner = admin(&server.base);
     let (worker, id) = agent(&server.base, &owner);
     let build = NewStage { shards: 2, retries: Some(1), ..stage("build", &[]) };
@@ -199,7 +196,7 @@ fn a_workflow_goes_on_after_a_restart() {
     worker.next(&id).unwrap().unwrap();
     server.kill();
 
-    let server = Server::start(Some(database.clone()), Limits::default());
+    let server = Server::start(database.clone(), Limits::default());
     let owner = Client::new(&server.base, owner.token()).unwrap();
     let worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
     let id = enroll(&worker, "node");
@@ -217,7 +214,7 @@ fn a_workflow_goes_on_after_a_restart() {
     owner.cancel_workflow(&cancelled).unwrap();
     server.stop();
 
-    let server = Server::start(Some(database), Limits::default());
+    let server = Server::start(database, Limits::default());
     let owner = Client::new(&server.base, owner.token()).unwrap();
 
     assert_eq!(owner.workflow(&workflow).unwrap().status, "done");

@@ -80,11 +80,11 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Cost:** the server knows the dependencies between jobs, and a client needs a server that has these routes.
 
-## State in memory, saved in PostgreSQL when asked
+## State in memory, saved in SQLite or PostgreSQL
 
-**Chosen:** the server works on state held in memory. With `DATABASE_URL` set, it also writes every change to PostgreSQL before answering the request, and reads everything back on startup.
+**Chosen:** the server works on state held in memory. It also writes every change to a SQLite file, or to PostgreSQL with `DATABASE_URL` set, before answering the request, and reads everything back on startup. `--state memory` turns this off.
 
-**Why:** local use stays one binary with nothing to install, and both modes share the same scheduler, limits and isolation between clusters. Leases and connected agents are not saved, because they mean nothing to the next process.
+**Why:** local use stays one binary with nothing to install and survives a restart, and every mode shares the same scheduler, limits and isolation between clusters. Leases and connected agents are not saved, because they mean nothing to the next process.
 
 **Cost:** the database does not reduce the memory the server needs, and only one server can use a database at a time.
 
@@ -92,9 +92,17 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Chosen:** the client creates a random admin token. The join token is `HMAC-SHA256(admin token)` and the cluster id is a SHA-256 of the join token. The server keeps one separate structure per cluster id.
 
-**Why:** both tokens lead to the cluster by calculation, so the server needs no accounts, no sign-up and no configuration. The join token does not reveal the admin token. With separate structures and ids per cluster, a guessed task number can only reach the caller's own data.
+**Why:** both tokens lead to the cluster by calculation, so agents and scripts need no session. The join token does not reveal the admin token. With separate structures and ids per cluster, a guessed task number can only reach the caller's own data.
 
 **Cost:** a lost admin token cannot be recovered, and a join token cannot be changed without changing the cluster.
+
+## One owner per cluster
+
+**Chosen:** creating a cluster takes an email, unique on the server, and a password. The owner signs in with them and gets a session. Agents still join with the join token alone, and the admin token stays for scripts.
+
+**Why:** people lose tokens. A password can be recovered through the email, or on the machine of the server.
+
+**Cost:** the server now keeps emails, password hashes and the join tokens of clusters with an owner. It refuses a token until its cluster is created.
 
 ## Concepts borrowed, code not
 

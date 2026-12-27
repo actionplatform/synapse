@@ -16,7 +16,10 @@ export function DesktopSetupMock() {
             <p className="border-b border-border px-4 py-3 text-sm font-medium">Run a server</p>
 
             <div className="space-y-4 p-4">
-              <p className="text-sm text-secondary">Start a cluster on this machine. Jobs are kept in memory while the app is open.</p>
+              <p className="text-sm text-secondary">Start a cluster on this machine. The owner signs in to it from other machines with this email and password.</p>
+
+              <Field label="Email" placeholder="you@example.com" />
+              <Field label="Password" hint="At least 12 characters." />
 
               <p className="flex items-start gap-2 text-sm">
                 <span className="mt-1 size-3.5 shrink-0 rounded-sm border border-border-hover" />

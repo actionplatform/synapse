@@ -11,6 +11,26 @@ const NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "the state could n
 pub enum Change {
     /// Changes saved in one transaction.
     Together(Vec<Change>),
+    Cluster {
+        cluster: String,
+        email: Option<String>,
+        password: Option<String>,
+        join_token: Option<String>,
+    },
+    Session {
+        cluster: String,
+        id: String,
+        expires: u64,
+    },
+    DropSession {
+        id: String,
+    },
+    DropSessions {
+        cluster: String,
+    },
+    ForgetSessions {
+        before: u64,
+    },
     NewWorkflow {
         cluster: String,
         id: String,
@@ -100,9 +120,6 @@ pub enum Change {
     DropJob {
         cluster: String,
         job: String,
-    },
-    DropCluster {
-        cluster: String,
     },
 }
 

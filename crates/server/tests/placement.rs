@@ -141,12 +141,9 @@ fn the_memory_of_one_node_must_hold_the_task_together_with_its_labels() {
 
 #[test]
 fn a_restarted_server_waits_for_its_nodes_to_come_back() {
-    let Some(database) = database() else {
-        eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
-        return;
-    };
+    let database = database();
 
-    let server = Server::start(Some(database.clone()), Limits::default());
+    let server = Server::start(database.clone(), Limits::default());
     let owner = admin(&server.base);
     let (worker, _) = agent(&server.base, &owner);
     let heavy = sized(&owner, "job", 4096);
@@ -154,7 +151,7 @@ fn a_restarted_server_waits_for_its_nodes_to_come_back() {
     assert_eq!(status(owner.create_task(&heavy)), 422);
     server.stop();
 
-    let server = Server::start(Some(database), Limits::default());
+    let server = Server::start(database, Limits::default());
     let owner = Client::new(&server.base, owner.token()).unwrap();
     let worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
 

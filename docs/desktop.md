@@ -11,24 +11,28 @@ The app remembers the choice and starts it again when it opens. **Disconnect** i
 
 ## Run a server
 
-The app creates the admin token of the cluster and keeps it, so the same cluster comes back after a disconnection. **This machine** copies it for the command line.
+The first start asks for the email and the password of the owner, who can then sign in from other machines. The app also creates the admin token of the cluster and keeps it, so this machine asks for no password and the same cluster comes back after a disconnection. **This machine** copies it for the command line.
 
 Only this machine reaches the server unless you select **Let other machines on this network join**. The connection is not encrypted, so use it on a network you trust. **Nodes > Add a machine** shows the command for the other machines. **This machine** shows the address of each local network this machine is on. VPN and virtual interfaces are not listed.
 
-The state is in memory: closing the app loses the jobs and their results. The nodes that joined are remembered.
+The jobs, their results and the nodes that joined are kept in a SQLite file and come back when the app opens again. A task that was running when you closed the app counts as a lost attempt: see [Server restarts](scheduling-and-reliability.md#server-restarts).
 
 ## Join a cluster
 
-| Token | What you see |
+| Joined with | What you see |
 |---|---|
 | Join token | The state of the connection and the tasks this machine ran |
-| Admin token | The same, and the nodes, jobs, run and workflows screens of the cluster |
+| Admin token, or **I own this cluster** with the email and password | The same, and the nodes, jobs, run and workflows screens of the cluster |
 
 The machine gets the label `desktop` and runs WebAssembly, shell and Docker tasks, so GitHub Actions and Jenkins pipelines work on it. There is no switch to turn shell tasks off.
 
+A session lasts 7 days. When it ends the screens of the cluster close, and the machine goes on working for the cluster.
+
+To set a forgotten password of the server in the app, run `synapse reset-password --email EMAIL --key-file FOLDER/server-7878.key` with the folder below. A cluster created before owners existed keeps working, and **Account** gives it one.
+
 Pipelines of the cluster run on this computer with your user's permissions and no sandbox. Join only clusters you trust.
 
-Docker tasks need Docker to be running when the app joins, and the machine then also gets the label `docker`. On macOS and Linux the app also looks for programs in `/usr/local/bin` and `/opt/homebrew/bin`. On Windows, shell tasks need `sh.exe` (from Git for Windows) on the `PATH`, or `busybox.exe` beside the app.
+Docker tasks need Docker to be running when the app joins, and the machine then also gets the label `docker`. On macOS and Linux the app also looks for programs in `/usr/local/bin` and `/opt/homebrew/bin`. On Windows the app ships `busybox.exe`, which runs the shell tasks.
 
 ## What is stored
 
@@ -38,7 +42,9 @@ Docker tasks need Docker to be running when the app joins, and the machine then 
 | Linux | `~/.local/share/io.actionplatform.synapse` |
 | Windows | `%APPDATA%\io.actionplatform.synapse` |
 
-`settings.json` has the mode, the address and the tokens, and `node.key` is the private key of the node. On macOS and Linux only your user can read these two files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token.
+`settings.json` has the mode, the address, the email of the owner, the tokens and the open session, never the password, `node.key` is the private key of the node, and `synapse.db` is the state of the local server: node keys, jobs, commands, inputs and results. On macOS and Linux only your user can read these files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token.
+
+This `synapse.db` is not the one of `synapse server` on the command line, which is `~/.synapse/synapse.db`.
 
 The tokens are not in the system keychain and are not encrypted on the disk.
 

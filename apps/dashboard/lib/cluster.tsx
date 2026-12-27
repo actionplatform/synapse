@@ -2,7 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
-import { api, token, Unauthorized, type Node } from "@/lib/api";
+import { account, api, token, Unauthorized, type Node } from "@/lib/api";
+import { DESKTOP } from "@/lib/desktop";
+import { SESSION_PREFIX } from "@/lib/token";
 
 interface Cluster {
   ready: boolean;
@@ -37,7 +39,15 @@ export function ClusterProvider({ children, onLeave }: { children: ReactNode; on
     [onLeave],
   );
 
-  const logout = useCallback(() => end(""), [end]);
+  const logout = useCallback(() => {
+    const current = token.get();
+
+    if (!DESKTOP && current.startsWith(SESSION_PREFIX)) {
+      account.signOut(current).catch(() => {});
+    }
+
+    end("");
+  }, [end]);
 
   const login = useCallback((value: string) => {
     token.set(value);

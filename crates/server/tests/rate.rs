@@ -2,13 +2,12 @@ mod common;
 
 use common::{admin, agent, start, status};
 use reqwest::blocking::Client as Http;
-use synapse_protocol::cluster;
 use synapse_server::Limits;
 
 const DASHBOARD: &str = "9.9.9.9";
 
 fn ask(base: &str, forwarded: Option<&str>, visitor: Option<&str>) -> u16 {
-    let mut request = Http::new().get(format!("{base}/v1/cluster")).bearer_auth(cluster::create_token());
+    let mut request = Http::new().get(format!("{base}/v1/cluster")).bearer_auth(admin(base).token());
 
     if let Some(address) = forwarded {
         request = request.header("x-forwarded-for", address);

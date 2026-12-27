@@ -5,6 +5,7 @@ const TONES = {
   done: "success",
   busy: "info",
   running: "info",
+  paused: "warning",
   unknown: "warning",
   skipped: "warning",
   lost: "danger",

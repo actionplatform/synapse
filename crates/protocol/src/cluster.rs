@@ -3,18 +3,32 @@ use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 
 pub const CLUSTER_HEADER: &str = "x-synapse-cluster";
+pub const LOCAL_HEADER: &str = "x-synapse-local";
+pub const MIN_PASSWORD: usize = 12;
+pub const MAX_PASSWORD: usize = 256;
 pub const ADMIN_PREFIX: &str = "syn_admin_";
 pub const JOIN_PREFIX: &str = "syn_join_";
+pub const SESSION_PREFIX: &str = "syn_session_";
 pub const MIN_TOKEN: usize = 32;
 pub const MAX_TOKEN: usize = 256;
 
 const MIN_DISTINCT: usize = 10;
+const MAX_EMAIL: usize = 254;
+const MAX_LOCAL: usize = 64;
 
-pub fn create_token() -> String {
+pub fn random() -> String {
     let mut bytes = [0u8; 32];
     OsRng.fill_bytes(&mut bytes);
 
-    format!("{ADMIN_PREFIX}{}", hex::encode(bytes))
+    hex::encode(bytes)
+}
+
+pub fn create_token() -> String {
+    format!("{ADMIN_PREFIX}{}", random())
+}
+
+pub fn create_session() -> String {
+    format!("{SESSION_PREFIX}{}", random())
 }
 
 pub fn valid_admin(token: &str) -> bool {
@@ -26,10 +40,15 @@ pub fn valid_admin(token: &str) -> bool {
         && token.bytes().all(|byte| byte.is_ascii_graphic())
         && distinct.len() >= MIN_DISTINCT
         && !token.starts_with(JOIN_PREFIX)
+        && !token.starts_with(SESSION_PREFIX)
 }
 
 pub fn valid_join(token: &str) -> bool {
     token.strip_prefix(JOIN_PREFIX).is_some_and(lower_hex)
+}
+
+pub fn valid_session(token: &str) -> bool {
+    token.strip_prefix(SESSION_PREFIX).is_some_and(lower_hex)
 }
 
 pub fn lower_hex(text: &str) -> bool {
@@ -41,6 +60,26 @@ pub fn join_token(admin: &str) -> String {
     mac.update(b"synapse join v1");
 
     format!("{JOIN_PREFIX}{}", hex::encode(mac.finalize().into_bytes()))
+}
+
+/// The email of an owner as the server keeps it, or nothing when the text is not an email address.
+pub fn email(text: &str) -> Option<String> {
+    let email = text.trim().to_lowercase();
+    let (local, domain) = email.split_once('@')?;
+
+    let valid = !local.is_empty()
+        && local.len() <= MAX_LOCAL
+        && email.len() <= MAX_EMAIL
+        && !domain.contains('@')
+        && domain.contains('.')
+        && domain.split('.').all(|part| !part.is_empty())
+        && !email.chars().any(|letter| letter.is_whitespace() || letter.is_control());
+
+    valid.then_some(email)
+}
+
+pub fn valid_password(password: &str) -> bool {
+    password.chars().count() >= MIN_PASSWORD && password.len() <= MAX_PASSWORD
 }
 
 pub fn id(join: &str) -> String {
@@ -59,8 +98,20 @@ mod tests {
         assert!(valid_admin(&admin));
         assert!(valid_join(&join));
         assert!(!valid_admin(&join));
+        assert!(!valid_admin(&create_session()) && valid_session(&create_session()));
         assert_eq!(join, join_token(&admin));
         assert_ne!(id(&join), id(&join_token(&create_token())));
+    }
+
+    #[test]
+    fn an_email_is_kept_in_one_form() {
+        assert_eq!(email("  Ana.Lima@Example.COM \n").as_deref(), Some("ana.lima@example.com"));
+
+        for text in ["", "ana", "@example.com", "ana@", "ana@example", "ana@example.", "a@b@example.com", "a b@example.com"] {
+            assert_eq!(email(text), None, "{text:?}");
+        }
+
+        assert_eq!(email(&format!("{}@example.com", "a".repeat(65))), None);
     }
 
     #[test]

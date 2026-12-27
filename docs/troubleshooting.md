@@ -11,7 +11,9 @@ Symptom: the agent prints `register failed: ... retrying in Ns`.
 
 ## `server answered 401 Unauthorized`
 
-The token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that:
+`this server has no cluster with this token` means that the cluster was never created on this server, or that the server lost its state. Create it with `synapse token --email EMAIL`, and add `--token ADMIN_TOKEN` to keep the token you have. `the session ended` means that 7 days passed or the password changed: sign in again.
+
+Otherwise the token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that:
 
 - its key was revoked;
 - its clock is wrong by more than five minutes;
@@ -21,7 +23,7 @@ The token is missing, too weak or of the wrong kind. Clients use the admin token
 
 ## The cluster is empty
 
-Every admin token opens its own cluster, so a mistyped token shows an empty one instead of an error. Compare the join token on both sides with `synapse join-token`.
+Every admin token opens its own cluster. Compare the join token on both sides with `synapse join-token`.
 
 ## `server answered 413`, `429` or `507`
 
@@ -35,9 +37,10 @@ A [limit](deployment.md#limits) was reached: `413` is the size of one request, `
 
 ## The Android app does not work
 
-- `Paused: ...`: a rule is broken, and the text says which one. By default the phone must be charging and on Wi-Fi.
+- `Paused: ...`, or `paused` in `synapse nodes`: a rule is broken, and the text in the app says which one. By default the phone must be charging and on Wi-Fi.
 - `Joining the cluster. register failed: ...`: the message has the reason. The phone must reach the address of the server, and `localhost` is the phone itself.
 - `App not installed` when updating: the new APK has another signature. Uninstall the old one first.
+- The node disappears after 15 to 30 seconds: the phone is paused and the server is of a version that does not show pauses. Update the server, or change the rule in the app.
 - It stops after some hours: exclude the app from battery optimization. Some brands have one more setting of their own.
 
 ## A browser does not join

@@ -33,6 +33,8 @@ const MAX_EVENTS: usize = 32;
 const MAX_DETAIL: usize = 256;
 const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
+/// A paused phone sleeps, and reports about every 15 minutes.
+pub const FORGET_PAUSED: Duration = Duration::from_secs(3600);
 pub const KEEP_FINISHED: Duration = Duration::from_secs(600);
 const SETTLE: Duration = Duration::from_secs(60);
 
@@ -493,7 +495,7 @@ impl Cluster {
 
         let agent = &self.agents[agent_id];
 
-        if agent.drained {
+        if agent.drained || agent.paused {
             return None;
         }
 
@@ -882,7 +884,11 @@ impl Cluster {
         let gone: Vec<String> = self
             .agents
             .iter()
-            .filter(|(id, agent)| agent.last_seen.elapsed() >= FORGET_AGENT && self.running(id) == 0)
+            .filter(|(id, agent)| {
+                let patience = if agent.paused { FORGET_PAUSED } else { FORGET_AGENT };
+
+                agent.last_seen.elapsed() >= patience && self.running(id) == 0
+            })
             .map(|(id, _)| id.clone())
             .collect();
 
@@ -1253,6 +1259,7 @@ impl Store {
                 completed: 0,
                 meter: Meter::default(),
                 drained,
+                paused: false,
             },
         );
 
@@ -1389,13 +1396,7 @@ impl Store {
 
         self.advance_all();
 
-        self.clusters.retain(|id, cluster| {
-            if cluster.empty() {
-                self.journal.record(|| Change::DropCluster { cluster: id.clone() });
-            }
-
-            !cluster.empty()
-        });
+        self.clusters.retain(|_, cluster| !cluster.empty());
     }
 }
 

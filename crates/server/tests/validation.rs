@@ -270,12 +270,9 @@ fn a_revoked_node_loses_its_vote_and_its_record() {
 
 #[test]
 fn votes_and_reputation_survive_a_restart() {
-    let Some(database) = database() else {
-        eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
-        return;
-    };
+    let database = database();
 
-    let server = Server::start(Some(database.clone()), Limits::default());
+    let server = Server::start(database.clone(), Limits::default());
     let owner = admin(&server.base);
     let stranger = admin(&server.base);
     let nodes = trio(&server.base, &owner);
@@ -289,7 +286,7 @@ fn votes_and_reputation_survive_a_restart() {
     run(&nodes[1], b"good");
     server.stop();
 
-    let server = Server::start(Some(database), Limits::default());
+    let server = Server::start(database, Limits::default());
     let owner = Client::new(&server.base, owner.token()).unwrap();
     let stranger = Client::new(&server.base, stranger.token()).unwrap();
     let nodes = nodes.map(|(client, _)| {

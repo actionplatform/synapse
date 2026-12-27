@@ -1,3 +1,4 @@
+mod account;
 mod workflow;
 
 use std::collections::BTreeMap;
@@ -11,8 +12,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cluster, cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
-use synapse_server::{Limits, MIB};
+use synapse_protocol::{cpu_millis, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS};
+use synapse_server::{Limits, Storage, MIB};
+
+const LOCAL_SERVER: &str = "http://127.0.0.1:7878";
 
 #[derive(Parser)]
 #[command(name = "synapse", version, about = "Synapse distributed processing")]
@@ -23,7 +26,7 @@ struct Cli {
 
 #[derive(Args, Clone)]
 struct Connection {
-    #[arg(long, env = "SYNAPSE_SERVER", default_value = "http://127.0.0.1:7878")]
+    #[arg(long, env = "SYNAPSE_SERVER", default_value = LOCAL_SERVER)]
     server: String,
 
     #[arg(long, env = "SYNAPSE_TOKEN")]
@@ -119,7 +122,11 @@ enum Command {
         #[arg(long, env = "SYNAPSE_NODES_FILE")]
         nodes_file: Option<PathBuf>,
 
-        /// PostgreSQL address that keeps the state. Without it the state lives in memory
+        /// SQLite file that keeps the state, or `memory` to lose it when the server ends. The default is ~/.synapse/synapse.db
+        #[arg(long, env = "SYNAPSE_STATE")]
+        state: Option<PathBuf>,
+
+        /// PostgreSQL address that keeps the state, instead of the SQLite file
         #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
         database_url: Option<String>,
 
@@ -130,12 +137,48 @@ enum Command {
         #[command(flatten)]
         limits: ServerLimits,
     },
-    /// Create the admin token of a new cluster
-    Token,
+    /// Create a cluster on a server and show its tokens. It asks for a password, or reads SYNAPSE_PASSWORD
+    Token {
+        #[arg(long, env = "SYNAPSE_SERVER", default_value = LOCAL_SERVER)]
+        server: String,
+
+        /// Email of the owner. A server accepts each email once
+        #[arg(long)]
+        email: String,
+
+        /// Admin token to keep, to give an owner to a cluster that has none
+        #[arg(long)]
+        token: Option<String>,
+    },
+    /// Sign in as the owner and print a session, which works as SYNAPSE_TOKEN for 7 days
+    Login {
+        #[arg(long, env = "SYNAPSE_SERVER", default_value = LOCAL_SERVER)]
+        server: String,
+
+        #[arg(long)]
+        email: String,
+    },
+    /// End the session in --token
+    Logout {
+        #[command(flatten)]
+        connection: Connection,
+    },
+    /// Set the password of an owner. Run it on the machine of the server, as the same user
+    ResetPassword {
+        #[arg(long)]
+        email: String,
+
+        #[arg(long, default_value = LOCAL_SERVER)]
+        server: String,
+
+        /// Key that the server wrote when it started. The default is in ~/.synapse
+        #[arg(long)]
+        key_file: Option<PathBuf>,
+    },
     /// Show the token that agents use to join a cluster
     JoinToken {
-        #[arg(long, env = "SYNAPSE_TOKEN")]
-        token: String,
+        #[command(flatten)]
+        connection: Connection,
     },
     Agent {
         #[command(flatten)]
@@ -320,44 +363,63 @@ fn cpus(text: &str) -> Result<u64> {
     cpu_millis(text.parse()?)
 }
 
+fn storage(database_url: Option<String>, state: Option<PathBuf>, home: Option<&Path>) -> Result<Storage> {
+    if let Some(url) = database_url.filter(|url| !url.is_empty()) {
+        return Ok(Storage::Postgres(url));
+    }
+
+    match state.filter(|state| !state.as_os_str().is_empty()) {
+        Some(state) if state.as_os_str() == "memory" => Ok(Storage::Memory),
+        Some(file) => Ok(Storage::Sqlite(file)),
+        None => match home {
+            Some(home) => Ok(Storage::Sqlite(home.join("synapse.db"))),
+            None => bail!("there is no home directory: choose where to keep the state with --state"),
+        },
+    }
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Server {
             bind,
             nodes_file,
+            state,
             database_url,
             hosts,
             limits,
         } => {
-            let registry = nodes_file.or_else(|| std::env::home_dir().map(|home| home.join(".synapse").join("nodes.json")));
+            let home = std::env::home_dir().map(|home| home.join(".synapse"));
+            let storage = storage(database_url, state, home.as_deref())?;
+            let registry = nodes_file.or_else(|| home.as_ref().map(|home| home.join("nodes.json")));
+            let mail = account::mail(|name| std::env::var(name).ok())?;
             let runtime = tokio::runtime::Runtime::new()?;
             runtime.block_on(synapse_server::serve(
                 &bind,
                 synapse_server::Options {
                     registry,
-                    database: database_url.filter(|url| !url.is_empty()),
+                    storage,
                     hosts: hosts.into_iter().filter(|host| !host.is_empty()).collect(),
                     limits: limits.into(),
+                    mail,
+                    local_keys: home,
+                    cluster: None,
                 },
             ))?;
             Ok(())
         }
-        Command::Token => {
-            let token = cluster::create_token();
-
-            println!("admin token  {token}");
-            println!("join token   {}", cluster::join_token(&token));
-            eprintln!("\nSave the admin token now: it is the only key to this cluster and cannot be recovered.");
+        Command::Token { server, email, token } => account::create(&server, email, token),
+        Command::Login { server, email } => account::sign_in(&server, email),
+        Command::Logout { connection } => {
+            Client::new(&connection.server, &connection.token)?.sign_out()?;
+            println!("signed out");
             Ok(())
         }
-        Command::JoinToken { token } => {
-            if !cluster::valid_admin(&token) {
-                bail!("not an admin token: create one with `synapse token`");
-            }
-
-            println!("{}", cluster::join_token(&token));
-            Ok(())
-        }
+        Command::ResetPassword {
+            email,
+            server,
+            key_file,
+        } => account::reset(&server, email, key_file),
+        Command::JoinToken { connection } => account::join_token(&connection.server, &connection.token),
         Command::Agent {
             connection,
             name,
@@ -826,6 +888,18 @@ fn submit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_state_goes_to_a_file_unless_told_otherwise() {
+        let home = Path::new("/home/me/.synapse");
+        let choose = |url: &str, state: &str| storage(Some(url.into()), Some(state.into()), Some(home)).unwrap();
+
+        assert_eq!(choose("", ""), Storage::Sqlite(home.join("synapse.db")));
+        assert_eq!(choose("", "/data/state.db"), Storage::Sqlite("/data/state.db".into()));
+        assert_eq!(choose("", "memory"), Storage::Memory);
+        assert_eq!(choose("postgres://db", "memory"), Storage::Postgres("postgres://db".into()));
+        assert!(storage(None, None, None).is_err());
+    }
 
     #[test]
     fn agent_still_accepts_the_removed_allow_shell_argument() {

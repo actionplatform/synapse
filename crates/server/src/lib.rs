@@ -1,3 +1,4 @@
+mod account;
 mod address;
 mod auth;
 mod controller;
@@ -6,6 +7,7 @@ mod history;
 mod journal;
 mod limits;
 mod live;
+mod mail;
 mod nonces;
 mod placement;
 mod rate;
@@ -36,6 +38,7 @@ use synapse_protocol::{
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
+use account::Accounts;
 use auth::{Caller, Registry};
 use database::Database;
 use history::{ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
@@ -43,9 +46,11 @@ use journal::Journal;
 use limits::{Denied, Uploads};
 use nonces::Nonces;
 use rate::Rates;
-use store::{file_size, Status, Store, LOG_NAME};
+use store::{file_size, Status, Store, FORGET_PAUSED, LOG_NAME};
 
+pub use database::Storage;
 pub use limits::{Limits, MIB};
+pub use mail::{Mail, Smtp};
 
 const ONLINE_SECS: u64 = 15;
 const GONE_SECS: u64 = 30;
@@ -55,6 +60,7 @@ const MAX_OUTCOME: usize = 4096;
 const MAX_LABELS: usize = 100;
 
 const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
+const NO_AGENT: Denied = (StatusCode::NOT_FOUND, "no such agent");
 const NO_TASK: Denied = (StatusCode::NOT_FOUND, "no such task");
 const NOT_LEASED: Denied = (StatusCode::CONFLICT, "the task is not leased to this agent");
 const NOT_YOURS: Denied = (StatusCode::FORBIDDEN, "this agent id belongs to another node");
@@ -66,6 +72,7 @@ struct Shared {
     uploads: Uploads,
     rates: Rates,
     nonces: Nonces,
+    accounts: Accounts,
     hosts: Vec<String>,
     store: Mutex<Store>,
 }
@@ -80,11 +87,23 @@ impl Shared {
 
 #[derive(Default)]
 pub struct Options {
+    /// The file of node keys when the state is in memory. A new SQLite file starts with its keys.
     pub registry: Option<PathBuf>,
-    pub database: Option<String>,
+    pub storage: Storage,
+    /// The id of a cluster that existed before the owners, accepted even when the state does not know it.
+    pub cluster: Option<String>,
     /// The names agents reach the server by. Empty to trust the name in each request.
     pub hosts: Vec<String>,
     pub limits: Limits,
+    /// How the owners receive the link that sets a new password.
+    pub mail: Option<Mail>,
+    /// The folder for the key that lets `synapse reset-password` run on this machine.
+    pub local_keys: Option<PathBuf>,
+}
+
+/// The file with the key of the server on this port.
+pub fn local_key_file(folder: &std::path::Path, port: u16) -> PathBuf {
+    folder.join(format!("server-{port}.key"))
 }
 
 pub async fn serve(bind: &str, options: Options) -> std::io::Result<()> {
@@ -124,21 +143,23 @@ pub async fn serve_until(
     options: Options,
     stop: oneshot::Receiver<()>,
 ) -> std::io::Result<()> {
-    let (journal, registry, store, writer) = match &options.database {
-        Some(url) => {
+    let database = Database::open(&options.storage).await?;
+
+    let (journal, registry, store, writer) = match database {
+        Some(mut database) => {
             let (journal, inbox) = Journal::open();
             let registry = Registry::durable(journal.clone());
             let mut store = Store::new(options.limits.clone(), journal.clone());
 
-            let database = Database::open(url).await?;
             database.load(&registry, &mut store).await?;
-            println!("state is kept in PostgreSQL");
+
+            if let Storage::Sqlite(_) = &options.storage {
+                registry.import(options.registry)?;
+            }
 
             (journal, registry, store, Some(tokio::spawn(database.write_all(inbox))))
         }
         None => {
-            println!("state is kept in memory");
-
             let journal = Journal::default();
             let store = Store::new(options.limits.clone(), journal.clone());
 
@@ -146,12 +167,26 @@ pub async fn serve_until(
         }
     };
 
+    if let Some(cluster) = &options.cluster {
+        registry.keep(cluster)?;
+    }
+
+    match &options.storage {
+        Storage::Memory => println!("state is kept in memory"),
+        Storage::Sqlite(path) => println!("state is kept in {}", path.display()),
+        Storage::Postgres(_) => println!("state is kept in PostgreSQL"),
+    }
+
+    let port = listener.local_addr()?.port();
+    let local_key = options.local_keys.and_then(|folder| account::write_local_key(&local_key_file(&folder, port)));
+
     let shared: App = Arc::new(Shared {
         registry,
         journal: journal.clone(),
         uploads: Uploads::default(),
         rates: Rates::new(&options.limits),
         nonces: Nonces::default(),
+        accounts: Accounts::new(options.mail, local_key),
         hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
         store: Mutex::new(store),
         limits: options.limits,
@@ -171,14 +206,25 @@ pub async fn serve_until(
             tokio::time::sleep(Duration::from_secs(1)).await;
             reaper.lock().reap();
             reaper.rates.forget_full();
+            reaper.accounts.forget_old();
             reaper.nonces.forget_expired(now());
         }
     });
 
+    let open = Router::new()
+        .route("/v1/sessions", post(account::sign_in))
+        .route("/v1/password/forgot", post(account::forgot))
+        .route("/v1/password/reset", post(account::reset))
+        .route("/v1/password/local", post(account::reset_here))
+        .layer(middleware::from_fn_with_state(shared.clone(), auth::open));
+
     let app = Router::new()
-        .route("/v1/cluster", get(cluster))
+        .route("/v1/cluster", post(account::create).get(cluster))
+        .route("/v1/sessions/end", post(account::sign_out))
+        .route("/v1/password", post(account::change))
         .route("/v1/agents/register", post(register))
         .route("/v1/agents/usage", post(usage::report))
+        .route("/v1/agents/pause", post(pause))
         .route("/v1/nodes", get(nodes))
         .route("/v1/nodes/{key}/revoke", post(revoke))
         .route("/v1/nodes/{key}/drain", post(drain))
@@ -207,6 +253,7 @@ pub async fn serve_until(
         .route("/v1/history/{job}/tasks/{task}/log", get(history_log))
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
+        .merge(open)
         .route("/", get(service))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))
@@ -235,6 +282,7 @@ async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -
 
     Json(ClusterInfo {
         id: caller.cluster.chars().take(12).collect(),
+        email: app.registry.owner(&caller.cluster).map(|owner| owner.email),
         join_token: caller.join_token,
         nodes,
         max_nodes: app.limits.cluster_nodes,
@@ -285,10 +333,15 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
         .agents
         .iter()
         .map(|(id, agent)| (id, agent, agent.last_seen.elapsed().as_secs(), cluster.running(id)))
-        .filter(|(_, _, idle, running)| *idle <= GONE_SECS || *running > 0)
+        .filter(|(_, agent, idle, running)| {
+            let listed = if agent.paused { FORGET_PAUSED.as_secs() } else { GONE_SECS };
+
+            *idle <= listed || *running > 0
+        })
         .map(|(id, agent, idle, running)| {
             let (usage, history) = agent.meter.read(Instant::now());
             let state = match idle {
+                _ if agent.paused => "paused",
                 idle if idle <= ONLINE_SECS && running > 0 => "busy",
                 idle if idle <= ONLINE_SECS => "online",
                 idle if idle <= LEASE_SECS + app.limits.grace.as_secs() => "unknown",
@@ -529,6 +582,34 @@ async fn release(
 }
 
 #[derive(Deserialize)]
+struct PauseQuery {
+    agent_id: String,
+    paused: bool,
+}
+
+async fn pause(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<PauseQuery>,
+) -> Result<StatusCode, Denied> {
+    let mut store = app.lock();
+
+    let agent = store
+        .get_mut(&caller.cluster)
+        .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id))
+        .and_then(|cluster| cluster.agents.get_mut(&query.agent_id))
+        .ok_or(NO_AGENT)?;
+
+    agent.paused = query.paused;
+
+    if query.paused {
+        agent.last_seen = Instant::now();
+    }
+
+    Ok(StatusCode::OK)
+}
+
+#[derive(Deserialize)]
 struct NextQuery {
     agent_id: String,
     wait: Option<u64>,
@@ -541,9 +622,22 @@ async fn next_task(
 ) -> Response {
     let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(25).min(50));
 
-    let notify = match app.lock().get(&caller.cluster) {
-        Some(cluster) => cluster.notify.clone(),
-        None => return (StatusCode::NOT_FOUND, "no such agent").into_response(),
+    let notify = {
+        let mut store = app.lock();
+
+        let cluster = store
+            .get_mut(&caller.cluster)
+            .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
+
+        let Some(cluster) = cluster else {
+            return NO_AGENT.into_response();
+        };
+
+        if let Some(agent) = cluster.agents.get_mut(&query.agent_id) {
+            agent.paused = false;
+        }
+
+        cluster.notify.clone()
     };
 
     loop {
@@ -559,8 +653,12 @@ async fn next_task(
                 .filter(|cluster| cluster.owns(caller.key.as_deref(), &query.agent_id));
 
             let Some(cluster) = cluster else {
-                return (StatusCode::NOT_FOUND, "no such agent").into_response();
+                return NO_AGENT.into_response();
             };
+
+            if cluster.agents.get(&query.agent_id).is_some_and(|agent| agent.paused) {
+                return StatusCode::NO_CONTENT.into_response();
+            }
 
             cluster.claim(&query.agent_id)
         };

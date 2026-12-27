@@ -1,19 +1,38 @@
 #![allow(dead_code)]
 
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
-use synapse_protocol::identity::Identity;
-use synapse_protocol::{cluster, Assignment, Client, Completion, LimitsSpec, NewTask, RegisterRequest, Rejected};
-use synapse_server::{Limits, Options};
+use synapse_protocol::identity::{self, Identity};
+use synapse_protocol::{cluster, Assignment, Client, Completion, Credentials, LimitsSpec, NewTask, RegisterRequest, Rejected};
+use synapse_server::{Limits, Options, Storage};
 use tokio::sync::oneshot;
 
 static SCHEMAS: AtomicUsize = AtomicUsize::new(0);
+static FILES: AtomicUsize = AtomicUsize::new(0);
 static KEYS: AtomicUsize = AtomicUsize::new(0);
 
+pub fn email() -> String {
+    format!("owner-{}@example.com", &identity::create_nonce())
+}
+
+pub const PASSWORD: &str = "correct horse battery";
+
+pub fn credentials(email: &str) -> Credentials {
+    Credentials {
+        email: email.into(),
+        password: PASSWORD.into(),
+    }
+}
+
 pub fn admin(base: &str) -> Client {
-    Client::new(base, &cluster::create_token()).unwrap()
+    let client = Client::new(base, &cluster::create_token()).unwrap();
+
+    client.create_cluster(&credentials(&email())).unwrap();
+
+    client
 }
 
 pub fn node(base: &str, join: &str) -> Client {
@@ -107,9 +126,9 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(database: Option<String>, limits: Limits) -> Self {
+    pub fn start(storage: Storage, limits: Limits) -> Self {
         Self::with(Options {
-            database,
+            storage,
             limits,
             ..Options::default()
         })
@@ -155,7 +174,7 @@ impl Server {
     }
 }
 
-pub fn query(url: &str, sql: &str) -> Vec<Option<String>> {
+fn query_postgres(url: &str, sql: &str) -> Vec<String> {
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls).await.unwrap();
         tokio::spawn(connection);
@@ -165,26 +184,54 @@ pub fn query(url: &str, sql: &str) -> Vec<Option<String>> {
         messages
             .into_iter()
             .filter_map(|message| match message {
-                tokio_postgres::SimpleQueryMessage::Row(row) => Some(row.get(0).map(str::to_string)),
+                tokio_postgres::SimpleQueryMessage::Row(row) => row.get(0).map(str::to_string),
                 _ => None,
             })
             .collect()
     })
 }
 
+fn query_sqlite(path: &Path, sql: &str) -> Vec<String> {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    let mut statement = connection.prepare(sql).unwrap();
+    let rows = statement.query_map([], |row| row.get::<_, i64>(0)).unwrap();
+
+    rows.map(|row| row.unwrap().to_string()).collect()
+}
+
+pub fn query(storage: &Storage, sql: &str) -> Vec<String> {
+    match storage {
+        Storage::Memory => Vec::new(),
+        Storage::Sqlite(path) => query_sqlite(path, sql),
+        Storage::Postgres(url) => query_postgres(url, sql),
+    }
+}
+
 /// An empty schema in the database of `SYNAPSE_TEST_DATABASE_URL`, or nothing when it is not set.
-pub fn database() -> Option<String> {
+fn postgres() -> Option<Storage> {
     let url = std::env::var("SYNAPSE_TEST_DATABASE_URL").ok()?;
     let number = SCHEMAS.fetch_add(1, Ordering::Relaxed);
     let schema = format!("test_{}_{number}", std::process::id());
 
-    query(&url, &format!("DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}"));
+    query_postgres(&url, &format!("DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}"));
 
     let separator = if url.contains('?') { '&' } else { '?' };
 
-    Some(format!("{url}{separator}options=-c%20search_path%3D{schema}"))
+    Some(Storage::Postgres(format!("{url}{separator}options=-c%20search_path%3D{schema}")))
+}
+
+pub fn sqlite() -> Storage {
+    let number = FILES.fetch_add(1, Ordering::Relaxed);
+    let name = format!("state-{}-{number}.db", std::process::id());
+
+    Storage::Sqlite(Path::new(env!("CARGO_TARGET_TMPDIR")).join(name))
+}
+
+/// PostgreSQL when `SYNAPSE_TEST_DATABASE_URL` is set, or a SQLite file.
+pub fn database() -> Storage {
+    postgres().unwrap_or_else(sqlite)
 }
 
 pub fn start(limits: Limits) -> String {
-    Server::start(database(), limits).base.clone()
+    Server::start(postgres().unwrap_or_default(), limits).base.clone()
 }

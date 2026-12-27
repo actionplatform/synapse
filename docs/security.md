@@ -1,6 +1,6 @@
 # Security
 
-**Anyone with a cluster admin token can run any command on every machine connected to that cluster with `synapse agent` or the [desktop app](desktop.md), without a sandbox.** The command has the permissions of the user that runs the agent. No option turns this off. Browser and Android nodes run only WebAssembly.
+**Anyone with a cluster admin token, or the password of its owner, can run any command on every machine connected to that cluster with `synapse agent` or the [desktop app](desktop.md), without a sandbox.** The command has the permissions of the user that runs the agent. No option turns this off. Browser and Android nodes run only WebAssembly.
 
 Synapse is an early spike that hosts isolated clusters. This page describes what protects you today, what does not, and how the model is meant to harden.
 
@@ -9,7 +9,7 @@ Synapse is an early spike that hosts isolated clusters. This page describes what
 | Area | Today |
 |---|---|
 | Isolation | Each admin token is a separate cluster. Data never crosses clusters |
-| Authentication | Admin bearer token for clients. Ed25519-signed requests for agents, enrolled with a join token |
+| Authentication | Email and password for the owner. Admin bearer token for scripts. Ed25519-signed requests for agents, enrolled with a join token |
 | Quotas | Requests per minute, per address and per cluster. Request size, storage, nodes, jobs and tasks, per cluster and in total |
 | Revocation | A single node key can be revoked with `synapse revoke` |
 | Transport | The server speaks plain HTTP. Agents and the CLI also reach it over HTTPS through a proxy that adds TLS |
@@ -23,10 +23,11 @@ Synapse is an early spike that hosts isolated clusters. This page describes what
 
 ## Clusters and tokens
 
-One server holds any number of clusters. The server has no token, no accounts and no list of clusters.
+One server holds any number of clusters. Anyone who reaches the server can create one, with an email that has no cluster there yet. The email is not verified.
 
 | Value | How it is made | What it allows |
 |---|---|---|
+| Email and password | Chosen by the owner | Everything in its cluster, through sessions of 7 days |
 | Admin token | 32 random bytes, created by the client | Everything in its cluster |
 | Join token | `HMAC-SHA256(admin token)` | Adding machines to the cluster |
 | Cluster id | SHA-256 of the join token | Nothing. The server uses it to find the data |
@@ -35,11 +36,20 @@ The join token does not reveal the admin token. Clients send the admin token as 
 
 Agents, jobs, tasks, files, modules and revocations are stored per cluster, and task numbers start at 1 in each one. A request can only look inside the cluster of its own token, so guessing an id finds the caller's own data or nothing. An agent also needs the lease of a task to read its inputs and module or to send its outputs and result.
 
-The server refuses admin tokens shorter than 32 characters or with little variety. It cannot tell a random token from a predictable long one, so create it with `synapse token`. Whoever has the admin token owns the cluster, and nobody can recover or change it.
+The server refuses admin tokens shorter than 32 characters or with little variety. It cannot tell a random token from a predictable long one, so create it with `synapse token`. Whoever has the admin token controls the cluster, and nobody can recover or change it.
+
+## Owners and passwords
+
+- The server keeps an argon2id hash of the password, and only a SHA-256 of each session and recovery token.
+- A new password ends every session and recovery link of the cluster. It does not change the admin token or the join token.
+- Attempts to sign in are limited per email and per public address. Someone who knows the email can use up its attempts and keep the owner from signing in for 15 minutes. Open sessions and the admin token go on working.
+- A [recovery link](deployment.md#password-recovery) works once and for 30 minutes. Asking for one gives the same answer for every email. Creating a cluster does tell that an email is taken.
+- Whoever reads the mailbox of the owner can take the cluster. So can whoever can read `~/.synapse/server-PORT.key` on the machine of the server, with `synapse reset-password`.
+- Clusters created before owners existed keep working with their admin token alone. `synapse token --email EMAIL --token ADMIN_TOKEN`, or **Account** in the dashboard, gives them an owner.
 
 ## Node identity
 
-Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The server keeps the accepted keys of each cluster in `~/.synapse/nodes.json`, or in its database, and forgets a key 30 days after it was last seen or revoked.
+Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The server keeps the accepted keys of each cluster in its [SQLite file or PostgreSQL](deployment.md#where-the-state-is-kept), or in `~/.synapse/nodes.json` when the state is in memory, and forgets a key 30 days after it was last seen or revoked.
 
 ```bash
 synapse nodes --token "$ADMIN"
@@ -121,22 +131,22 @@ A task sent with `--validate` is [compared between nodes](scheduling-and-reliabi
 
 These are real limitations of the current build.
 
-1. **One admin token per cluster.** Anyone holding it can submit work, read results and revoke nodes. There are no per-user identities or roles.
+1. **One admin token per cluster.** Anyone holding it can submit work, read results and revoke nodes. A cluster has one owner and no other users or roles.
 2. **No TLS in the server itself.** At an `http://` address, tokens and all data travel in clear text, and anyone on the network path can read or alter them. Put a proxy that adds TLS in front and use its `https://` address.
 3. **The operator of the server can read everything.** Tokens, inputs and results reach the server in clear text.
 4. **Unsigned modules.** A client with the admin token can run arbitrary WebAssembly on every agent. It can also run any shell command on every `synapse agent`, without a sandbox. Treat that token as full access to all the machines of the cluster.
 5. **The browser worker stores its key in `localStorage`** of the server's address.
 6. **Results are trusted by default.** Without `--validate` the server accepts what an agent reports, so a compromised agent can return wrong results. See [Wrong results](#wrong-results) for what validation leaves open.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
-8. **Few limits per person.** One public address can send 12000 requests per minute, hold at most half of the uploads in progress and add at most 500 new node keys per day. People who share an address share these limits. The other quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits.
-9. **State is not encrypted at rest.** With a [database](deployment.md#keeping-the-state-in-postgresql), commands, environment variables, inputs and results are stored as sent until the job is deleted. Tokens are never stored. Whoever can read the database can read the data of every cluster. Without a database, a restart loses the queue and results.
+8. **Few limits per person.** One public address can send 12000 requests per minute, hold at most half of the uploads in progress add at most 500 new node keys and create at most 100 clusters per day. People who share an address share these limits. The other quotas stop one cluster from using the whole server, but anyone can create many clusters with invented emails, and with enough of them fill the total limits.
+9. **State is not encrypted at rest.** In the [SQLite file or in PostgreSQL](deployment.md#where-the-state-is-kept), commands, environment variables, inputs and results are stored as sent until the job is deleted. The admin token and the password are never stored. The join token of a cluster with an owner is, because the owner sees it after signing in. Whoever can read the database can read the data of every cluster. On macOS and Linux only the user of the server can read the SQLite file. With `--state memory` nothing but the node keys, owners and sessions is written.
 10. **Containers and shell commands of one agent share a machine.** Isolation between clusters is on the server. A machine that joins two clusters runs the work of both.
 
 ## Recommendations for now
 
 - Run your own server, on a private network or behind a VPN or a TLS proxy, for anything that matters.
 - On a public server, send nothing sensitive and do not connect agents on machines you care about: whoever captures the admin token, or controls the server, can run any command on them.
-- Create tokens with `synapse token` and keep the admin token in a password manager.
+- Create clusters with `synapse token` and keep the admin token and the password in a password manager.
 - Run agents under a dedicated low-privilege user.
 - Do not send sensitive data to machines you do not own.
 

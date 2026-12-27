@@ -2,9 +2,9 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{admin, agent, database, enroll, finish, node, query, spec, status, submit, Server};
+use common::{admin, agent, credentials, database, enroll, finish, machine, node, query, spec, sqlite, status, submit, Server, PASSWORD};
 use synapse_protocol::{cluster, Client, NewTask};
-use synapse_server::Limits;
+use synapse_server::{Limits, Options, Storage};
 
 fn at(base: &str, client: &Client) -> Client {
     let moved = Client::new(base, client.token()).unwrap();
@@ -15,8 +15,8 @@ fn at(base: &str, client: &Client) -> Client {
     }
 }
 
-fn start(database: &str) -> Server {
-    Server::start(Some(database.to_string()), Limits::default())
+fn start(database: &Storage) -> Server {
+    Server::start(database.clone(), Limits::default())
 }
 
 fn command(job: &str) -> NewTask {
@@ -27,21 +27,9 @@ fn command(job: &str) -> NewTask {
     }
 }
 
-macro_rules! database_or_skip {
-    () => {
-        match database() {
-            Some(database) => database,
-            None => {
-                eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
-                return;
-            }
-        }
-    };
-}
-
 #[test]
 fn results_and_queued_work_survive_a_crash() {
-    let database = database_or_skip!();
+    let database = database();
     let server = start(&database);
     let owner = admin(&server.base);
     let (worker, id) = agent(&server.base, &owner);
@@ -90,7 +78,7 @@ fn results_and_queued_work_survive_a_crash() {
 
 #[test]
 fn running_tasks_go_back_to_the_queue_after_a_restart() {
-    let database = database_or_skip!();
+    let database = database();
     let mut server = start(&database);
     let owner = admin(&server.base);
     let (worker, _) = agent(&server.base, &owner);
@@ -130,7 +118,7 @@ fn running_tasks_go_back_to_the_queue_after_a_restart() {
 
 #[test]
 fn an_interrupted_command_does_not_run_twice() {
-    let database = database_or_skip!();
+    let database = database();
     let server = start(&database);
     let owner = admin(&server.base);
     let (worker, id) = agent(&server.base, &owner);
@@ -149,7 +137,7 @@ fn an_interrupted_command_does_not_run_twice() {
 
 #[test]
 fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
-    let database = database_or_skip!();
+    let database = database();
     let server = start(&database);
     let one = admin(&server.base);
     let two = admin(&server.base);
@@ -192,35 +180,41 @@ fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
 }
 
 #[test]
-fn no_token_is_stored() {
-    let database = database_or_skip!();
+fn neither_the_admin_token_nor_the_password_is_stored() {
+    let database = database();
     let server = start(&database);
     let owner = admin(&server.base);
+
+    let session = owner.sign_in(&credentials(&owner.cluster().unwrap().email.unwrap())).unwrap().token;
 
     agent(&server.base, &owner);
     submit(&owner, "job", b"payload");
     server.stop();
 
-    let dump = query(
-        &database,
-        "SELECT to_json(c)::text FROM clusters c UNION ALL SELECT to_json(n)::text FROM nodes n \
-         UNION ALL SELECT to_json(t)::text FROM tasks t UNION ALL SELECT to_json(j)::text FROM jobs j",
-    );
-    let dump: Vec<String> = dump.into_iter().flatten().collect();
+    let dump = match &database {
+        Storage::Sqlite(path) => vec![String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned()],
+        _ => query(
+            &database,
+            "SELECT to_json(c)::text FROM clusters c UNION ALL SELECT to_json(n)::text FROM nodes n \
+             UNION ALL SELECT to_json(t)::text FROM tasks t UNION ALL SELECT to_json(j)::text FROM jobs j \
+             UNION ALL SELECT to_json(s)::text FROM sessions s",
+        ),
+    };
 
-    assert_eq!(dump.len(), 4);
+    assert!(dump.iter().any(|row| row.contains("in.txt")));
 
     for row in dump {
-        assert!(!row.contains("syn_admin_") && !row.contains("syn_join_"), "{row}");
+        assert!(!row.contains("syn_admin_") && !row.contains(PASSWORD), "{row}");
+        assert!(!row.contains(&session[12..]), "{row}");
         assert!(!row.contains(&owner.token()[10..]), "{row}");
     }
 }
 
 #[test]
 fn expired_state_leaves_the_database() {
-    let database = database_or_skip!();
+    let database = database();
     let server = Server::start(
-        Some(database.clone()),
+        database.clone(),
         Limits {
             retention: Duration::from_secs(1),
             ..Limits::default()
@@ -232,14 +226,20 @@ fn expired_state_leaves_the_database() {
     std::thread::sleep(Duration::from_secs(5));
     server.stop();
 
-    for table in ["clusters", "modules", "jobs", "tasks", "blobs"] {
-        assert_eq!(query(&database, &format!("SELECT count(*) FROM {table}")), [Some("0".into())], "{table}");
+    for (table, count) in [("clusters", "1"), ("modules", "0"), ("jobs", "0"), ("tasks", "0"), ("blobs", "0")] {
+        assert_eq!(query(&database, &format!("SELECT count(*) FROM {table}")), [count], "{table}");
     }
 }
 
 #[test]
 fn a_lost_connection_is_recovered_without_losing_changes() {
-    let database = database_or_skip!();
+    let database = database();
+
+    if !matches!(database, Storage::Postgres(_)) {
+        eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
+        return;
+    }
+
     let server = start(&database);
     let owner = admin(&server.base);
 
@@ -249,7 +249,7 @@ fn a_lost_connection_is_recovered_without_losing_changes() {
         "SELECT pg_terminate_backend(pid) FROM pg_locks \
          WHERE locktype = 'advisory' AND objid::bigint = hashtext('synapse ' || current_schema())::bigint & 4294967295",
     );
-    assert_eq!(ended, [Some("t".into())]);
+    assert_eq!(ended, ["t"]);
 
     owner.create_task(&command("after")).unwrap();
     server.kill();
@@ -264,7 +264,7 @@ fn a_lost_connection_is_recovered_without_losing_changes() {
 
 #[test]
 fn a_second_server_waits_for_the_first_one() {
-    let database = database_or_skip!();
+    let database = database();
     let first = start(&database);
     let owner = admin(&first.base);
 
@@ -286,7 +286,7 @@ fn a_second_server_waits_for_the_first_one() {
 
 #[test]
 fn text_with_a_null_character_does_not_stop_the_server() {
-    let database = database_or_skip!();
+    let database = database();
     let server = start(&database);
     let owner = admin(&server.base);
 
@@ -318,7 +318,120 @@ fn text_with_a_null_character_does_not_stop_the_server() {
 
 #[test]
 fn an_unreachable_database_address_is_an_error() {
-    let server = Server::start(Some("not an address".into()), Limits::default());
+    let server = Server::start(Storage::Postgres("not an address".into()), Limits::default());
 
     assert!(server.wait().is_err());
+}
+
+#[test]
+fn a_sqlite_file_is_private_and_belongs_to_one_server() {
+    let database = sqlite();
+    let Storage::Sqlite(path) = &database else { unreachable!() };
+    let first = start(&database);
+
+    admin(&first.base).nodes().unwrap();
+
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(path).unwrap().permissions()) & 0o777, 0o600);
+
+    let refused = start(&database).wait().unwrap_err().to_string();
+
+    assert!(refused.contains("another server is using it") && refused.contains(path.to_str().unwrap()), "{refused}");
+    first.stop();
+}
+
+#[test]
+fn a_new_sqlite_file_keeps_the_revoked_nodes_of_the_registry() {
+    let database = sqlite();
+    let Storage::Sqlite(path) = &database else { unreachable!() };
+    let registry = path.with_extension("json");
+    let options = |storage: &Storage| Options {
+        registry: Some(registry.clone()),
+        storage: storage.clone(),
+        ..Options::default()
+    };
+
+    let server = Server::with(options(&Storage::Memory));
+    let owner = admin(&server.base);
+    let (worker, _) = agent(&server.base, &owner);
+
+    owner.revoke(&worker.identity().unwrap().public_key()).unwrap();
+    server.stop();
+
+    for _ in 0..2 {
+        let server = Server::with(options(&database));
+
+        assert_eq!(status(at(&server.base, &worker).register(&machine("node"))), 401);
+        agent(&server.base, &at(&server.base, &owner));
+        server.stop();
+
+        let _ = std::fs::remove_file(&registry);
+    }
+}
+
+/// A state written before clusters had owners, with the cluster of `client`.
+fn old_state(client: &Client) -> Storage {
+    let database = database();
+    let id = cluster::id(&cluster::join_token(client.token()));
+
+    match &database {
+        Storage::Sqlite(path) => {
+            let connection = rusqlite::Connection::open(path).unwrap();
+
+            connection.execute_batch(include_str!("../src/database/sqlite.sql")).unwrap();
+            connection.execute("INSERT INTO clusters (id, next_task) VALUES (?1, 7)", [id]).unwrap();
+        }
+        _ => {
+            query(
+                &database,
+                &format!(
+                    "CREATE TABLE clusters (id TEXT PRIMARY KEY, next_task BIGINT NOT NULL DEFAULT 0, \
+                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()); \
+                     INSERT INTO clusters (id, next_task) VALUES ('{id}', 7)"
+                ),
+            );
+        }
+    }
+
+    database
+}
+
+#[test]
+fn a_cluster_from_before_the_owners_keeps_working_and_can_get_one() {
+    let old = Client::new("", &cluster::create_token()).unwrap();
+    let database = old_state(&old);
+
+    for _ in 0..2 {
+        let server = start(&database);
+        let owner = at(&server.base, &old);
+
+        assert_eq!(owner.cluster().unwrap().email, None);
+        agent(&server.base, &owner);
+        assert!(owner.create_task(&command("job")).unwrap().task_id > 7);
+        server.stop();
+    }
+
+    let server = start(&database);
+    let owner = at(&server.base, &old);
+    let account = credentials("old@example.com");
+
+    owner.create_cluster(&account).unwrap();
+    server.stop();
+
+    let server = start(&database);
+    let owner = at(&server.base, &old);
+
+    assert_eq!(owner.cluster().unwrap().email.as_deref(), Some("old@example.com"));
+    assert_eq!(status(admin(&server.base).create_cluster(&account)), 409);
+
+    let session = owner.sign_in(&account).unwrap().token;
+
+    server.stop();
+
+    let server = start(&database);
+    let signed_in = Client::new(&server.base, &session).unwrap();
+
+    assert_eq!(signed_in.cluster().unwrap().join_token, cluster::join_token(old.token()));
+    assert_eq!(signed_in.nodes().unwrap().len(), 0);
+    server.stop();
 }

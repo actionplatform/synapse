@@ -35,7 +35,7 @@ Your laptop is at 100% while a desktop, a mini PC and an old notebook sit idle i
 
 Synapse is the middle ground:
 
-- **Start one server, then one command per machine.** No control plane to assemble and no account to create.
+- **Start one server, then one command per machine.** No control plane to assemble. Your account lives on your own server.
 - **Machines come and go.** Agents only make outbound connections, so they work behind NAT, and work from a lost machine is handed to another one.
 - **Portable, sandboxed tasks.** Compile once to WebAssembly and run the same file on every operating system, with no network and no access to the machine's files.
 
@@ -60,16 +60,17 @@ On Windows, the [agent installer](https://github.com/actionplatform/synapse/rele
 synapse server --bind 0.0.0.0:7878
 ```
 
-In another terminal:
+In another terminal, create the cluster with your email. The command asks for a password:
 
 ```bash
-synapse token
+synapse token --email you@example.com
 ```
 
-| Token | Use |
+| Credential | Use |
 |---|---|
-| **Admin** `syn_admin_...` | Sends work and reads results. It is the only key to the cluster and cannot be recovered, so save it |
-| **Join** `syn_join_...` | Only adds machines |
+| **Email and password** | Sign the owner in to the dashboard, the desktop app and `synapse login`. A server accepts each email once |
+| **Admin** `syn_admin_...` | The same access for scripts and the command line. It is shown once, so save it |
+| **Join** `syn_join_...` | Only adds machines. Agents need nothing else |
 
 ### 3. Add machines
 
@@ -108,7 +109,7 @@ docker run -d -p 7878:7878 \
   ghcr.io/actionplatform/synapse:0.4.0
 ```
 
-Use the same version for the server and the agents. To keep jobs and results across restarts, [add PostgreSQL](docs/deployment.md#keeping-the-state-in-postgresql).
+Use the same version for the server and the agents. The container keeps jobs and results in memory. To keep them across restarts, [choose a file or PostgreSQL](docs/deployment.md#where-the-state-is-kept).
 
 </details>
 
@@ -202,7 +203,7 @@ for future in job.as_completed(timeout=600):
 | **Desktop app** | Run a server or join a cluster from an app for macOS, Linux and Windows. See [Desktop app](docs/desktop.md) |
 | **Isolated clusters** | One server holds many clusters. Each admin token sees only its own |
 | **Live logs** | Read the output of shell and Docker tasks while they run, through the [HTTP API](docs/protocol-api.md) |
-| **Optional PostgreSQL** | Keep jobs, inputs and results across server restarts |
+| **State that survives restarts** | Jobs, inputs and results are kept in a SQLite file, with nothing to install, or in [PostgreSQL](docs/deployment.md#where-the-state-is-kept) |
 
 ## How it works
 
@@ -237,7 +238,7 @@ The server never connects to an agent. Details are in [Architecture](docs/archit
 **What you should know**
 
 - **The server has no TLS of its own.** At an `http://` address, tokens and data can be read on the network. Use a trusted network or a VPN.
-- **The admin token can run code on your machines.** On every machine running `synapse agent`, commands run outside the sandbox with the permissions of the agent's user. There is no option to turn this off.
+- **The admin token and the password of the owner can run code on your machines.** On every machine running `synapse agent`, commands run outside the sandbox with the permissions of the agent's user. There is no option to turn this off.
 - **The operator of a server can read the data it holds.** Run your own for anything sensitive.
 - **Modules are not signed, and results are verified only with `--validate`.** Two machines that lie together still pass. Enroll only machines you trust.
 - **A revoked machine that still has the join token can enroll again** with a new key. To shut it out for good, move to a new cluster.
@@ -246,7 +247,7 @@ Read the full [security model and known gaps](docs/security.md).
 
 ## Current limits
 
-- Without PostgreSQL, a server restart loses the queue and the results.
+- The container keeps its state in memory by default, so a restart loses the queue and the results. [Both can be kept](docs/deployment.md#where-the-state-is-kept).
 - The server is storage for work in progress, not an archive: finished jobs are deleted after 24 hours by default, and files are limited to 64 MB each. [Both can be changed](docs/deployment.md#limits).
 - Files do not pass between workflow jobs, and failed shell or Docker jobs are retried only when they ask for it.
 - There is no cron scheduling. A workflow can be cancelled, a job sent on its own cannot.

@@ -7,7 +7,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use reqwest::Url;
 use serde::Serialize;
 use synapse_agent::{Config, Control};
-use synapse_protocol::cluster;
+use synapse_protocol::cluster::{self, valid_password};
+use synapse_protocol::{Client, Credentials, Rejected};
 use tokio::sync::oneshot;
 
 use crate::network;
@@ -46,8 +47,16 @@ pub struct AgentState {
 }
 
 #[derive(Serialize)]
+pub struct ClusterState {
+    email: Option<String>,
+}
+
+#[derive(Serialize)]
 pub struct State {
     mode: Option<Mode>,
+    /// The cluster this machine already created, if any.
+    cluster: Option<ClusterState>,
+    signed_in: bool,
     addresses: Vec<String>,
     shared: bool,
     token: Option<String>,
@@ -72,6 +81,16 @@ fn server_address(text: &str) -> Result<String> {
     }
 
     Ok(text.to_string())
+}
+
+fn checked(owner: Credentials) -> Result<Credentials> {
+    let email = cluster::email(&owner.email).ok_or_else(|| anyhow!("this is not an email address"))?;
+
+    if !valid_password(&owner.password) {
+        bail!("the password needs 12 to 256 characters");
+    }
+
+    Ok(Credentials { email, ..owner })
 }
 
 impl Session {
@@ -100,7 +119,7 @@ impl Session {
 
     fn resume(&mut self) -> Result<()> {
         match (self.settings.mode, &self.settings.server, &self.settings.agent) {
-            (Some(Mode::Server), Some(server), _) => self.active = self.launch_server(server.shared)?,
+            (Some(Mode::Server), Some(server), _) => self.active = self.launch_server(server.shared, Some(&server.token))?,
             (Some(Mode::Agent), _, Some(agent)) => self.active = self.launch_agent(agent.clone()),
             _ => {}
         }
@@ -108,18 +127,95 @@ impl Session {
         Ok(())
     }
 
-    pub fn start_server(&mut self, shared: bool) -> Result<()> {
+    /// The first start creates the cluster and needs an owner. Later ones may add an owner that is missing.
+    pub fn start_server(&mut self, shared: bool, owner: Option<Credentials>) -> Result<()> {
+        let owner = owner.map(checked).transpose()?;
+        let previous = self.settings.server.clone();
+
+        if previous.is_none() && owner.is_none() {
+            bail!("choose the email and the password of the owner");
+        }
+
         self.close();
 
-        let token = match self.settings.server.take() {
-            Some(server) => server.token,
-            None => cluster::create_token(),
+        let mut server = Server {
+            token: previous.as_ref().map_or_else(cluster::create_token, |server| server.token.clone()),
+            shared,
+            email: previous.as_ref().and_then(|server| server.email.clone()),
         };
 
-        self.settings.server = Some(Server { token, shared });
+        self.settings.server = Some(server.clone());
         self.settings.save(&self.dir)?;
-        self.active = self.launch_server(shared)?;
+
+        let created = self.launch(&server, previous.is_some(), owner.as_ref());
+
+        if let Err(error) = created {
+            self.close();
+            self.settings.server = previous;
+            self.settings.save(&self.dir)?;
+
+            return Err(error);
+        }
+
+        server.email = owner.map(|owner| owner.email).or(server.email);
+
+        self.settings.server = Some(server);
         self.settings.mode = Some(Mode::Server);
+
+        self.settings.save(&self.dir)
+    }
+
+    fn launch(&mut self, server: &Server, known: bool, owner: Option<&Credentials>) -> Result<()> {
+        self.active = self.launch_server(server.shared, known.then_some(server.token.as_str()))?;
+
+        let (Some(owner), Some(address)) = (owner, self.upstream()) else {
+            return Ok(());
+        };
+
+        let created = Client::new(&address, &server.token)?.create_cluster(owner);
+
+        created.map(drop).map_err(|error| {
+            let stopped = self.failure();
+
+            match error.downcast::<Rejected>() {
+                Ok(rejected) => anyhow!(rejected.reason),
+                Err(_) if !stopped.is_empty() => anyhow!(stopped),
+                Err(error) => error,
+            }
+        })
+    }
+
+    fn failure(&self) -> String {
+        self.failure.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    /// Joins as a machine and opens the screens of the cluster for its owner.
+    pub fn sign_in(&mut self, address: &str, owner: &Credentials) -> Result<()> {
+        let address = server_address(address)?;
+
+        let signed_in = Client::new(&address, "")?.sign_in(owner).and_then(|session| {
+            let cluster = Client::new(&address, &session.token)?.cluster()?;
+
+            Ok((session.token, cluster.join_token))
+        });
+
+        let (session, token) = signed_in.map_err(|error| match error.downcast::<Rejected>() {
+            Ok(rejected) => anyhow!(rejected.reason),
+            Err(error) => error,
+        })?;
+
+        self.start_agent(Agent {
+            address,
+            token,
+            session: Some(session),
+        })
+    }
+
+    /// Closes the screens of the cluster. The machine keeps working for it.
+    pub fn sign_out(&mut self) -> Result<()> {
+        if let Some(agent) = &mut self.settings.agent {
+            agent.session = None;
+        }
 
         self.settings.save(&self.dir)
     }
@@ -132,9 +228,15 @@ impl Session {
             bail!("this is not a cluster token");
         }
 
-        self.close();
+        self.start_agent(Agent {
+            address,
+            token,
+            session: None,
+        })
+    }
 
-        let agent = Agent { address, token };
+    fn start_agent(&mut self, agent: Agent) -> Result<()> {
+        self.close();
 
         self.settings.agent = Some(agent.clone());
         self.settings.mode = Some(Mode::Agent);
@@ -166,7 +268,8 @@ impl Session {
         }
     }
 
-    fn launch_server(&self, shared: bool) -> Result<Active> {
+    /// `known` is the token of a cluster that already exists, which may have no owner.
+    fn launch_server(&self, shared: bool, known: Option<&str>) -> Result<Active> {
         let host = if shared {
             Ipv4Addr::UNSPECIFIED
         } else {
@@ -182,7 +285,10 @@ impl Session {
         let (stop, stopped) = oneshot::channel();
         let failure = self.failure.clone();
         let options = synapse_server::Options {
+            storage: synapse_server::Storage::Sqlite(self.dir.join("synapse.db")),
             registry: Some(self.dir.join("nodes.json")),
+            cluster: known.map(|token| cluster::id(&cluster::join_token(token))),
+            local_keys: Some(self.dir.clone()),
             ..Default::default()
         };
 
@@ -260,11 +366,12 @@ impl Session {
             ),
             Active::Agent(control) => {
                 let status = control.status();
-                let token = self.settings.agent.as_ref().map(|agent| agent.token.clone());
+                let agent = self.settings.agent.as_ref();
+                let token = agent.map(|agent| agent.token.clone()).filter(|token| cluster::valid_admin(token));
 
                 (
                     Some(Mode::Agent),
-                    token.filter(|token| cluster::valid_admin(token)),
+                    token.or_else(|| agent.and_then(|agent| agent.session.clone())),
                     Some(AgentState {
                         joined: status.joined,
                         running: status.running,
@@ -278,14 +385,14 @@ impl Session {
 
         State {
             mode,
+            cluster: self.settings.server.as_ref().map(|server| ClusterState {
+                email: server.email.clone(),
+            }),
+            signed_in: token.as_deref().is_some_and(cluster::valid_session),
             addresses: self.addresses(),
             shared: mode == Some(Mode::Server) && self.settings.server.as_ref().is_some_and(|server| server.shared),
             token,
-            error: self
-                .failure
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .clone(),
+            error: self.failure(),
             agent,
         }
     }

@@ -20,12 +20,12 @@ const SAMPLE = "Illustration of the interface, with sample data.";
 const SAVINGS = [
   { title: "Hardware you already paid for", text: "The desktop, mini PC and old notebook sitting idle become capacity for your builds, test shards and batch jobs." },
   { title: "Glue scripts", text: "No SSH loops that break when a machine sleeps. Agents ask for work, and a lost machine's task goes to another one." },
-  { title: "Cluster upkeep", text: "One binary for server, agent and command line. No Kubernetes, no control plane to assemble, no account." },
+  { title: "Cluster upkeep", text: "One binary for server, agent and command line. No Kubernetes, no control plane to assemble." },
 ];
 
 const STEPS = [
   { n: "01", title: "Start your server", art: <StepServer />, text: "Run synapse server on a machine your agents can reach. State stays in memory, or in PostgreSQL to survive restarts." },
-  { n: "02", title: "Join your machines", art: <StepMachines />, text: "Create a token, then start one agent per machine with the server address and the join token." },
+  { n: "02", title: "Join your machines", art: <StepMachines />, text: "Create a cluster with your email, then start one agent per machine with the server address and the join token." },
   { n: "03", title: "Send work", art: <StepFiles />, text: "Run a command, a workflow or a WebAssembly job from the CLI, the dashboard or Python, and get the results back." },
 ];
 
@@ -62,7 +62,7 @@ const USES = [
 
 const QUICKSTART = [
   { title: "1. Install (Rust 1.98 or newer)", text: "$ cargo install --locked --git https://github.com/actionplatform/synapse synapse-cli" },
-  { title: "2. Start your server and create your tokens", text: "$ synapse server --bind 0.0.0.0:7878\n# in another terminal\n$ synapse token" },
+  { title: "2. Start your server and create your tokens", text: "$ synapse server --bind 0.0.0.0:7878\n# in another terminal\n$ synapse token --email you@example.com" },
   { title: "3. Join each machine", text: "$ synapse agent --server http://SERVER_IP:7878 --token syn_join_..." },
   { title: "4. Send work", text: "$ export SYNAPSE_SERVER=http://SERVER_IP:7878\n$ export SYNAPSE_TOKEN=syn_admin_...\n$ synapse nodes\n$ synapse run uname -a" },
 ];
@@ -77,7 +77,7 @@ const LIMITS = [
 ];
 
 const FAQ = [
-  ["Is it a hosted service?", "Synapse is software you run. You start your own server and create your own tokens. There is no sign-up."],
+  ["Is it a hosted service?", "Synapse is software you run. You start your own server and create your own cluster on it, with your email and a password."],
   ["What does it cost?", "The software is open source under the Apache License 2.0. You supply the machines and pay their power and network."],
   ["Which systems can work?", "Agents run on macOS, Linux and Windows. Android has its own app, and a browser page can join for small tasks. Android and browser nodes run WebAssembly only."],
   ["Is it safe to run commands on my machines?", "Shell commands run outside the sandbox, with the permissions of the agent's user. Whoever holds the admin token can run them on your machines, so keep it secret and join only machines you trust. WebAssembly tasks stay sandboxed."],
@@ -131,7 +131,7 @@ export default async function Home() {
     label,
     panel: (
       <Mock label={`${label} page of the Synapse web dashboard`} caption={SAMPLE}>
-        <Window title={`${label} · synapse`}>{mock}</Window>
+        <Window title={`${label} · synapse`} clip>{mock}</Window>
       </Mock>
     ),
   }));
@@ -178,10 +178,10 @@ export default async function Home() {
           <Heading eyebrow="Desktop app · in review, not released yet" title="A server or a worker, without a terminal">Choose to run a server or join a cluster. The desktop app runs WebAssembly tasks only, and its server keeps jobs in memory while the app is open.</Heading>
           <div className="mt-10 grid grid-cols-1 items-start gap-8 xl:grid-cols-2">
             <Mock label="Desktop app first screen: run a server or join a cluster" caption="Illustration of the first screen.">
-              <Window title="Synapse"><DesktopSetupMock /></Window>
+              <Window title="Synapse" clip><DesktopSetupMock /></Window>
             </Mock>
             <Mock label="Desktop app running a server" caption={SAMPLE}>
-              <Window title="Synapse"><DesktopServerMock /></Window>
+              <Window title="Synapse" clip><DesktopServerMock /></Window>
             </Mock>
           </div>
         </Section>
@@ -193,8 +193,10 @@ export default async function Home() {
               <p className="mt-4 max-w-[62ch] text-secondary">It is built from source for now, tested on an emulator and not yet on physical phones.</p>
               <Link href="/docs/android/" className={cn(button({ variant: "outline", size: "xl" }), "mt-8")}>Android guide</Link>
             </div>
-            <Mock label="Android app of Synapse, with its status and working rules" caption={SAMPLE}>
-              <AndroidMock />
+            <Mock label="Android app of Synapse, with its status and working rules" caption={SAMPLE} className="text-center">
+              <div className="text-left">
+                <AndroidMock />
+              </div>
             </Mock>
           </div>
         </Section>

@@ -1,7 +1,11 @@
+import type { Owner } from "@/lib/api";
+
 export const DESKTOP = process.env.NEXT_PUBLIC_DESKTOP === "1";
 
 export interface Machine {
   mode: "server" | "agent" | null;
+  cluster: { email: string | null } | null;
+  signed_in: boolean;
   addresses: string[];
   shared: boolean;
   token: string | null;
@@ -33,7 +37,9 @@ async function call(path: string, body?: object): Promise<Machine> {
 
 export const desktop = {
   state: () => call("state"),
-  server: (shared: boolean) => call("server", { shared }),
+  server: (shared: boolean, owner: Owner | null) => call("server", { shared, owner }),
+  signIn: (address: string, owner: Owner) => call("sign-in", { address, owner }),
+  signOut: () => call("sign-out", {}),
   join: (address: string, token: string) => call("join", { address, token }),
   leave: () => call("leave", {}),
 };

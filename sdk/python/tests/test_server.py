@@ -50,6 +50,11 @@ def free_port():
         return probe.getsockname()[1]
 
 
+def listening(port):
+    with socket.socket() as probe:
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
 def until(check, seconds=30):
     deadline = time.monotonic() + seconds
 
@@ -75,10 +80,8 @@ class ServerTest(unittest.TestCase):
         cls.processes = []
         cls.addClassCleanup(cls.stop)
         cls.url = f"http://127.0.0.1:{free_port()}"
-        shown = subprocess.check_output([BINARY, "token"], text=True, stderr=subprocess.STDOUT)
-        cls.token = re.search(r"syn_admin_[0-9a-f]+", shown)[0]
-
         cls.start("server", "--bind", cls.url.split("//")[1])
+        cls.token = cls.create_cluster()
         cls.agent("main")
 
     @classmethod
@@ -90,8 +93,21 @@ class ServerTest(unittest.TestCase):
         cls.directory.cleanup()
 
     @classmethod
+    def create_cluster(cls):
+        until(lambda: listening(int(cls.url.rsplit(":")[-1])))
+
+        shown = subprocess.check_output(
+            [BINARY, "token", "--server", cls.url, "--email", "sdk@example.com"],
+            env={**os.environ, "SYNAPSE_PASSWORD": "a password for tests"},
+            text=True,
+        )
+
+        return re.search(r"syn_admin_[0-9a-f]+", shown)[0]
+
+    @classmethod
     def start(cls, *args):
         environment = {name: value for name, value in os.environ.items() if name != "DATABASE_URL"}
+        environment["SYNAPSE_STATE"] = "memory"
         process = subprocess.Popen(
             [BINARY, *args], env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )

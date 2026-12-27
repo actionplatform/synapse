@@ -2,6 +2,7 @@ mod battery;
 mod control;
 mod files;
 mod follow;
+mod pause;
 mod shell;
 mod usage;
 
@@ -106,7 +107,10 @@ fn labels(config: &Config) -> Vec<String> {
 }
 
 fn has_docker() -> bool {
-    Command::new("docker")
+    let mut command = Command::new("docker");
+    shell::hide(&mut command);
+
+    command
         .arg("version")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -176,6 +180,10 @@ pub fn run(config: Config) -> Result<()> {
     let reporter = agent.clone();
 
     thread::spawn(move || reporter.report_usage(slots));
+
+    let pauses = agent.clone();
+
+    thread::spawn(move || pauses.report_pause());
 
     let workers: Vec<_> = (0..slots)
         .map(|_| {
