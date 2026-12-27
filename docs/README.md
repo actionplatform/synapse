@@ -19,6 +19,7 @@ Documentation reflects the current code (early spike). Anything not implemented 
 |---|---|
 | [Deployment](deployment.md) | Multi-machine setup, firewall, Windows, cross-compiling |
 | [Android agent](android.md) | Run tasks on a phone under battery, heat and network rules |
+| [Desktop app](desktop.md) | Run a server or join a cluster from an app |
 | [Browser worker](browser-worker.md) | Join a cluster from a web page |
 | [Writing tasks](writing-tasks.md) | The task contract and how to build a WebAssembly task |
 | [Python SDK](python-sdk.md) | Submit tasks from Python and read the results as futures |

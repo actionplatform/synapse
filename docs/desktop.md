@@ -1,0 +1,55 @@
+# Desktop app
+
+An app for macOS, Linux and Windows that shows the web dashboard and does one of two jobs, chosen on the first screen:
+
+| Mode | What it does |
+|---|---|
+| **Run a server** | Starts a Synapse server on port 7878 of this machine and opens the dashboard on its cluster |
+| **Join a cluster** | Connects this machine to a server as an agent, with the address and a token |
+
+The app remembers the choice and starts it again when it opens. **Disconnect** in the menu, or the button on **This machine**, stops it and shows the first screen. Closing the window also stops the server or the agent.
+
+## Run a server
+
+The app creates the admin token of the cluster and keeps it, so the same cluster comes back after a disconnection. **This machine** copies it for the command line.
+
+Only this machine reaches the server unless you select **Let other machines on this network join**. The connection is not encrypted, so use it on a network you trust. **Nodes > Add a machine** shows the command for the other machines.
+
+The state is in memory: closing the app loses the jobs and their results. The nodes that joined are remembered.
+
+## Join a cluster
+
+| Token | What you see |
+|---|---|
+| Join token | The state of the connection and the tasks this machine ran |
+| Admin token | The same, and the nodes, jobs, run and workflows screens of the cluster |
+
+The machine gets the label `desktop` and runs WebAssembly tasks only. For shell and Docker tasks, use `synapse agent --allow-shell`.
+
+## What is stored
+
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/io.dotflow.synapse` |
+| Linux | `~/.local/share/io.dotflow.synapse` |
+| Windows | `%APPDATA%\io.dotflow.synapse` |
+
+`settings.json` has the mode, the address and the tokens, and `node.key` is the private key of the node. On macOS and Linux only your user can read these two files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token.
+
+The tokens are not in the system keychain and are not encrypted on the disk.
+
+## How it works
+
+The window loads the dashboard from a server inside the app that listens on a random port of `127.0.0.1`. That server forwards `/v1` to the cluster. The calls that start, stop or read the session need a key that is new each time the app opens and that only the window has.
+
+## Building
+
+It needs Rust, Node.js 22 and the [system libraries of Tauri](https://tauri.app/start/prerequisites/).
+
+```sh
+cd apps/dashboard && npm ci && npm run build:desktop
+cd ../desktop && cargo test
+npm ci && npm run build
+```
+
+The installers are in `apps/desktop/target/release/bundle`. The **Desktop** workflow builds them for the three systems and keeps them as artifacts. They are not signed, so macOS and Windows show a warning when you open them.

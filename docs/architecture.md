@@ -70,6 +70,10 @@ Without a database, state is lost when the server restarts. With one, the server
 
 A Kotlin app around the same agent and runtime, built as a native library. A foreground service reads the battery, the network and the screen, and pauses the agent while a rule is broken. See [Android agent](android.md).
 
+### Desktop app (`apps/desktop`)
+
+A Tauri window around the dashboard, built as static files. The same process runs the server or the agent, and forwards the calls of the window to the cluster. See [Desktop app](desktop.md).
+
 ### Browser worker (`crates/server/src/worker`)
 
 Plain JavaScript modules embedded in the server and served at `/join` and `/worker/`. The page takes tasks with the same requests as the agent and runs each one in its own Web Worker. See [Browser worker](browser-worker.md).
