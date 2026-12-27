@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
 use image::{ImageBuffer, Rgb};
-use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, GRACE_SECS, SHELLS};
+use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, GRACE_SECS, MAX_RETRIES, SHELLS};
 use synapse_server::{Limits, MIB};
 
 #[derive(Parser)]
@@ -173,6 +173,10 @@ enum Command {
         #[arg(long, value_parser = SHELLS)]
         shell: Option<String>,
 
+        /// Attempts after a failed one, or after one lost with its node
+        #[arg(long, value_parser = retries())]
+        retries: Option<u32>,
+
         #[arg(required = true, trailing_var_arg = true)]
         line: Vec<String>,
     },
@@ -232,9 +236,17 @@ enum Command {
         #[arg(long)]
         validate: bool,
 
+        /// Attempts of each task after the first one. The default is 2
+        #[arg(long, value_parser = retries())]
+        retries: Option<u32>,
+
         #[arg(long, default_value_t = 300)]
         timeout_secs: u64,
     },
+}
+
+fn retries() -> clap::builder::RangedI64ValueParser<u32> {
+    clap::value_parser!(u32).range(0..=i64::from(MAX_RETRIES))
 }
 
 fn main() -> Result<()> {
@@ -310,8 +322,9 @@ fn main() -> Result<()> {
             connection,
             timeout_secs,
             shell,
+            retries,
             line,
-        } => run_command(&connection, &line.join(" "), shell, timeout_secs),
+        } => run_command(&connection, &line.join(" "), shell, retries, timeout_secs),
         Command::Nodes { connection } => nodes(&connection),
         Command::GenImages {
             out,
@@ -328,6 +341,7 @@ fn main() -> Result<()> {
             args,
             memory_mb,
             validate,
+            retries,
             timeout_secs,
         } => submit(
             &connection,
@@ -338,6 +352,7 @@ fn main() -> Result<()> {
             &args,
             memory_mb,
             validate,
+            retries,
             timeout_secs,
         ),
     }
@@ -408,7 +423,7 @@ fn is_hidden(path: &Path) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_command(connection: &Connection, line: &str, shell: Option<String>, timeout_secs: u64) -> Result<()> {
+fn run_command(connection: &Connection, line: &str, shell: Option<String>, retries: Option<u32>, timeout_secs: u64) -> Result<()> {
     let client = Client::new(&connection.server, &connection.token)?;
 
     let runs_on: Vec<String> = match shell.as_deref() {
@@ -448,6 +463,7 @@ fn run_command(connection: &Connection, line: &str, shell: Option<String>, timeo
         env: Default::default(),
         wait_for_node: false,
         validate: false,
+        retries,
     })?;
 
     client.ready(task.task_id)?;
@@ -489,6 +505,7 @@ fn submit(
     args: &str,
     memory_mb: u64,
     validate: bool,
+    retries: Option<u32>,
     timeout_secs: u64,
 ) -> Result<()> {
     if batch == 0 {
@@ -542,6 +559,7 @@ fn submit(
             env: Default::default(),
             wait_for_node: false,
             validate,
+            retries,
             limits: LimitsSpec {
                 memory_mb,
                 fuel: u64::MAX / 2,

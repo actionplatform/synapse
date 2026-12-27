@@ -20,6 +20,8 @@ pub const USAGE_SECS: u64 = 5;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
 /// Shells a command may ask for. Without one the agent uses `sh`.
 pub const SHELLS: [&str; 2] = ["sh", "cmd"];
+/// The most retries a task may ask for.
+pub const MAX_RETRIES: u32 = 10;
 const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
 const LOG_SECS: u64 = 10;
@@ -72,6 +74,9 @@ pub struct NewTask {
     /// Runs the task on more nodes until two of them return the same result.
     #[serde(default)]
     pub validate: bool,
+    /// Attempts after the first one. Without it a module gets 2 and a command none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retries: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

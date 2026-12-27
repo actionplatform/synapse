@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
-use synapse_protocol::{Client, LimitsSpec, NewTask, NodeInfo, TaskInfo, SHELLS};
+use synapse_protocol::{Client, LimitsSpec, NewTask, NodeInfo, TaskInfo, MAX_RETRIES, SHELLS};
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +28,8 @@ struct Job {
     memory: Option<String>,
     #[serde(default = "default_shards")]
     shards: u32,
+    #[serde(default)]
+    retries: u32,
     steps: Vec<Step>,
 }
 
@@ -120,6 +122,10 @@ fn parse(text: &str) -> Result<Workflow> {
 
         if job.shards == 0 {
             bail!("job {name}: shards must be at least 1");
+        }
+
+        if job.retries > MAX_RETRIES {
+            bail!("job {name}: at most {MAX_RETRIES} retries");
         }
 
         job.memory_mb()?;
@@ -280,6 +286,7 @@ fn submit(client: &Client, job_id: &str, job: &Job) -> Result<()> {
             env,
             wait_for_node: false,
             validate: false,
+            retries: (job.retries > 0).then_some(job.retries),
         })?;
 
         client.ready(task.task_id)?;
@@ -326,6 +333,14 @@ mod tests {
     fn rejects_a_shell_it_cannot_run() {
         assert!(parse("jobs:\n  a:\n    shell: fish\n    steps:\n      - run: ls\n").is_err());
         assert!(parse("jobs:\n  a:\n    shell: cmd\n    image: alpine\n    steps:\n      - run: ls\n").is_err());
+    }
+
+    #[test]
+    fn reads_the_retries_of_a_job() {
+        let workflow = parse("jobs:\n  a:\n    retries: 2\n    steps:\n      - run: ls\n").unwrap();
+
+        assert_eq!(workflow.jobs["a"].retries, 2);
+        assert!(parse("jobs:\n  a:\n    retries: 11\n    steps:\n      - run: ls\n").is_err());
     }
 
     #[test]

@@ -67,6 +67,7 @@ pub fn spec(job: &str, module_sha: &str) -> NewTask {
         env: Default::default(),
         wait_for_node: false,
         validate: false,
+        retries: None,
     }
 }
 

@@ -2,8 +2,8 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{admin, agent, database, enroll, finish, report, start, status, submit, Server};
-use synapse_protocol::Client;
+use common::{admin, agent, database, enroll, finish, report, spec, start, status, submit, Server};
+use synapse_protocol::{Client, NewTask};
 use synapse_server::Limits;
 
 fn limits(retry_delay: u64) -> Limits {
@@ -83,6 +83,78 @@ fn a_quarantined_task_runs_again_only_when_its_admin_releases_it() {
     assert_eq!(job.done, 1);
     assert!(!job.tasks[0].quarantined);
     assert_eq!(status(owner.release(task)), 409);
+}
+
+fn command(retries: Option<u32>) -> NewTask {
+    NewTask {
+        command: Some("true".into()),
+        input_names: Vec::new(),
+        retries,
+        ..spec("job", "")
+    }
+}
+
+#[test]
+fn a_command_runs_again_only_when_it_asks_for_retries() {
+    let base = start(limits(0));
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+
+    assert_eq!(status(owner.create_task(&command(Some(11)))), 422);
+
+    let once = owner.create_task(&command(None)).unwrap().task_id;
+    owner.ready(once).unwrap();
+
+    report(&worker, &id, &worker.next(&id).unwrap().unwrap(), false).unwrap();
+
+    let info = owner.job("job").unwrap().tasks.remove(0);
+
+    assert_eq!((info.status.as_str(), info.attempts, info.quarantined), ("failed", 1, false));
+
+    let twice = owner.create_task(&command(Some(1))).unwrap().task_id;
+    owner.ready(twice).unwrap();
+
+    for attempt in 1..=2 {
+        let assignment = worker.next(&id).unwrap().unwrap();
+
+        assert_eq!((assignment.task_id, assignment.attempt_id), (twice, attempt));
+
+        report(&worker, &id, &assignment, false).unwrap();
+    }
+
+    let info = owner.job("job").unwrap().tasks.remove(1);
+
+    assert_eq!((info.status.as_str(), info.attempts, info.quarantined), ("failed", 2, true));
+}
+
+#[test]
+fn the_retries_of_a_command_survive_a_restart() {
+    let Some(database) = database() else {
+        eprintln!("skipped: SYNAPSE_TEST_DATABASE_URL is not set");
+        return;
+    };
+
+    let server = Server::start(Some(database.clone()), limits(0));
+    let owner = admin(&server.base);
+    let (worker, id) = agent(&server.base, &owner);
+    let task = owner.create_task(&command(Some(1))).unwrap().task_id;
+
+    owner.ready(task).unwrap();
+    worker.next(&id).unwrap().unwrap();
+    server.kill();
+
+    let server = Server::start(Some(database), limits(0));
+    let owner = Client::new(&server.base, owner.token()).unwrap();
+    let worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
+    let id = enroll(&worker, "node");
+    let assignment = worker.next(&id).unwrap().unwrap();
+
+    assert_eq!((assignment.task_id, assignment.attempt_id), (task, 2));
+
+    report(&worker, &id, &assignment, false).unwrap();
+
+    assert!(owner.job("job").unwrap().tasks[0].quarantined);
+    server.stop();
 }
 
 #[test]

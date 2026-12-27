@@ -352,6 +352,7 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             id,
             job,
             spec,
+            max_attempts,
             changed,
         } => {
             transaction
@@ -371,9 +372,9 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
 
             transaction
                 .execute(
-                    "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at) \
-                     VALUES ($1, $2, $3, $4::text::json, 'staging', $5) ON CONFLICT DO NOTHING",
-                    &[cluster, &number(*id), job, spec, changed],
+                    "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at, max_attempts) \
+                     VALUES ($1, $2, $3, $4::text::json, 'staging', $5, $6) ON CONFLICT DO NOTHING",
+                    &[cluster, &number(*id), job, spec, changed, &(*max_attempts as i32)],
                 )
                 .await?;
         }

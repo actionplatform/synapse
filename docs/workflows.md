@@ -39,6 +39,7 @@ synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 | `memory` | none | Memory the job needs, `512m` or `8g`. Only agents with that much free run it; with `image` it is also the container limit |
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
+| `retries` | `0` | Times each shard runs again after a failure or a lost node, at most 10. See [Retries](#retries) |
 
 ## Containers and shards
 
@@ -53,6 +54,20 @@ jobs:
 ```
 
 With `image` a job uses the same tools on Windows, macOS and Linux.
+
+## Retries
+
+```yaml
+jobs:
+  deploy:
+    retries: 2
+    steps:
+      - run: ./deploy.sh
+```
+
+Without `retries` a job runs once, so nothing is repeated unless you ask. With it, a shard that fails, times out or is lost with its node runs again, on any node that can take it, after a [wait](scheduling-and-reliability.md#wait-between-attempts) that grows. The jobs that need it start only when it succeeds. Ask for retries only when the steps can safely run twice.
+
+The server must be newer than 0.6.0: an older one drops the field, and the job runs once.
 
 ## One workflow on every system
 
@@ -96,4 +111,4 @@ Every agent has its operating system as a label (`windows`, `linux`, `macos`). A
 - The CLI drives the workflow. If you stop it, queued jobs stay on the server and later jobs are not sent.
 - Each job starts in an empty temporary directory that is deleted afterwards. Files do not pass between jobs.
 - The CLI prints logs when a job finishes. While a task runs, its output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
-- A failed job is not retried, and jobs that need it are skipped.
+- A failed job is not retried without `retries`, and jobs that need it are skipped.

@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, Reputation, TaskInfo, LEASE_SECS};
+use synapse_protocol::{Assignment, JobInfo, NewTask, RegisterRequest, Reputation, TaskInfo, LEASE_SECS, MAX_RETRIES};
 use tokio::sync::Notify;
 
 use crate::history::{self, millis, Jobs, TaskPage, TaskQuery};
@@ -16,7 +16,7 @@ use crate::limits::{Denied, Limits};
 use crate::live::LiveLog;
 use crate::usage::Meter;
 
-pub const MAX_ATTEMPTS: u32 = 3;
+const MODULE_RETRIES: u32 = 2;
 pub const QUORUM: usize = 2;
 pub const MAX_RESULTS: usize = 3;
 pub const TRUSTED: u64 = 10;
@@ -119,6 +119,11 @@ fn spec_size(spec: &NewTask, sent: u64) -> u64 {
     sent + TEXT_BYTES * texts as u64
 }
 
+/// The attempts a task gets when it is sent, and again each time it is released.
+fn budget(spec: &NewTask) -> u32 {
+    1 + spec.retries.unwrap_or(if spec.command.is_some() { 0 } else { MODULE_RETRIES })
+}
+
 pub struct SavedTask {
     pub spec: String,
     pub status: String,
@@ -159,7 +164,7 @@ impl Task {
     fn new(spec: NewTask, sent: u64) -> Self {
         Self {
             spec_bytes: spec_size(&spec, sent),
-            max_attempts: if spec.command.is_some() { 1 } else { MAX_ATTEMPTS },
+            max_attempts: budget(&spec),
             retry_at: None,
             quarantined: false,
             votes: Vec::new(),
@@ -207,13 +212,13 @@ impl Task {
     /// Ends an attempt without a result. The task waits for the next one, or is set aside after the last.
     pub fn fail(&mut self, delay: Duration) {
         if self.last_attempt() {
-            self.quarantined = self.spec.command.is_none();
+            self.quarantined = self.spec.command.is_none() || self.max_attempts > 1;
             self.set(Status::Failed);
 
             return;
         }
 
-        let failures = (self.attempts + MAX_ATTEMPTS).saturating_sub(self.max_attempts);
+        let failures = (self.attempts + budget(&self.spec)).saturating_sub(self.max_attempts);
 
         self.requeue(backoff(delay, failures));
     }
@@ -571,8 +576,8 @@ impl Cluster {
         Ok(())
     }
 
-    /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and fails the tasks it holds.
-    pub fn expel(&mut self, key: &str) {
+    /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and ends the attempts it holds.
+    pub fn expel(&mut self, key: &str, delay: Duration) {
         let gone: Vec<String> = self
             .agents
             .iter()
@@ -585,7 +590,13 @@ impl Cluster {
         for (id, task) in &mut self.tasks {
             if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
                 task.outcome = Some("node revoked".into());
-                task.set(Status::Failed);
+
+                if task.spec.retries.is_some() {
+                    task.fail(delay);
+                } else {
+                    task.set(Status::Failed);
+                }
+
                 changed.push(*id);
             } else if !task.finished() && task.voted(key) {
                 task.votes.retain(|vote| vote.node != key);
@@ -685,7 +696,7 @@ impl Cluster {
 
         task.quarantined = false;
         task.votes = Vec::new();
-        task.max_attempts = task.attempts + MAX_ATTEMPTS;
+        task.max_attempts = task.attempts + budget(&task.spec);
         task.requeue(Duration::ZERO);
 
         self.record_task(id);
@@ -914,7 +925,10 @@ impl Store {
         };
 
         task.attempts = saved.attempts;
-        task.max_attempts = if task.spec.command.is_some() { 1 } else { saved.max_attempts };
+        task.max_attempts = match (&task.spec.command, task.spec.retries) {
+            (Some(_), None) => 1,
+            _ => saved.max_attempts,
+        };
         task.retry_at = saved.retry_at;
         task.quarantined = saved.quarantined;
         task.votes = serde_json::from_str(&saved.votes).unwrap_or_default();
@@ -1087,6 +1101,10 @@ impl Store {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, "only WebAssembly tasks can be validated"));
         }
 
+        if spec.retries.is_some_and(|retries| retries > MAX_RETRIES) {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, "a task can have at most 10 retries"));
+        }
+
         if spec.command.is_none() && !self.get_mut(id).is_some_and(|cluster| cluster.use_module(&spec.module_sha)) {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, "the module was not uploaded"));
         }
@@ -1131,6 +1149,7 @@ impl Store {
             id: task_id,
             job: task.spec.job_id.clone(),
             spec: serde_json::to_string(&task.spec).unwrap_or_default(),
+            max_attempts: task.max_attempts,
             changed: task.changed,
         });
 
@@ -1205,6 +1224,7 @@ mod tests {
             env: Default::default(),
             wait_for_node: false,
             validate: false,
+            retries: None,
         };
         let id = store.create_task("c", spec, 0).unwrap();
         let task = task(store, id);
@@ -1296,7 +1316,7 @@ mod tests {
         let node = join(&mut store, NODE);
         let id = queue(&mut store, None);
 
-        for _ in 0..MAX_ATTEMPTS {
+        for _ in 0..=MODULE_RETRIES {
             skip_wait(&mut store, id);
             claim(&mut store, &node).unwrap();
             silence(&mut store, id, Duration::from_secs(31));
@@ -1335,6 +1355,32 @@ mod tests {
     }
 
     #[test]
+    fn a_command_with_retries_moves_to_another_node_and_ends_in_quarantine() {
+        let mut store = store();
+        let node = join(&mut store, NODE);
+        let other = join(&mut store, "other");
+        let id = queue(&mut store, Some("true"));
+
+        task(&mut store, id).spec.retries = Some(1);
+        task(&mut store, id).max_attempts = 2;
+
+        claim(&mut store, &node).unwrap();
+        silence(&mut store, id, Duration::from_secs(31));
+
+        assert!(matches!(task(&mut store, id).status, Status::Pending));
+
+        skip_wait(&mut store, id);
+
+        assert_eq!(claim(&mut store, &other).unwrap().attempt_id, 2);
+
+        store.get_mut("c").unwrap().expel("other", Duration::ZERO);
+
+        assert!(task(&mut store, id).quarantined);
+        assert!(store.get_mut("c").unwrap().free(id));
+        assert_eq!(task(&mut store, id).max_attempts, 4);
+    }
+
+    #[test]
     fn a_trusted_node_is_checked_less_often_as_its_record_grows() {
         let checks = |valid| (0..5000).filter(|_| !spared(valid)).count();
 
@@ -1367,7 +1413,7 @@ mod tests {
 
         assert!(matches!(task(&mut store, id).status, Status::Pending));
 
-        store.get_mut("c").unwrap().expel("third");
+        store.get_mut("c").unwrap().expel("third", Duration::ZERO);
         store.reap();
 
         assert!(task(&mut store, id).quarantined);
