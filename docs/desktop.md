@@ -11,7 +11,7 @@ The app remembers the choice and starts it again when it opens. **Disconnect** i
 
 ## Install
 
-The [releases](https://github.com/synapseclouddev/synapse/releases) tagged `client/vX.Y.Z` carry the app. Linux and Windows files are published. The macOS files are built by the workflow but are not in a release up to `client/v0.11.1`:
+The [releases](https://github.com/synapseclouddev/synapse/releases) tagged `client/vX.Y.Z` carry the app. Linux and Windows files are published. The macOS files are built apart, so a release may not have them, such as `client/v0.17.1`:
 
 | System | File |
 |---|---|

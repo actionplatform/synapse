@@ -294,11 +294,11 @@ The server runs the translated jobs, so you can close the page.
 | `container` and `services` | The image and `env` of a container; the image, `env`, `ports`, `volumes` and `options` of services. Not both in one job |
 | `actions/checkout` | Yes, with submodules, `ref`, `path`, `repository` and `fetch-depth` |
 | `actions/setup-python`, `actions/setup-node` | Yes, without the caches and registries |
-| `actions/cache` | Does nothing: no cache is kept between runs |
+| `actions/cache` | Does nothing: translated pipelines do not use the [cache](#cache) |
 | Other JavaScript, composite and Docker actions | They run for real, at the ref written in the file, with their inputs, state and `post` steps |
 | Actions and reusable workflows of the repository (`./`) | Yes, when the repository is public on GitHub |
 | `workflow_dispatch` inputs | Yes, as fields under the editor, in **inputs** |
-| `actions/upload-artifact`, `actions/download-artifact` | No: files do not pass between jobs |
+| `actions/upload-artifact`, `actions/download-artifact` | No: the translation does not use the [files between jobs](#files-between-jobs) |
 | CodeQL, Pages, attestations, dependency review | No: they need services of GitHub |
 
 `secrets`, `vars` and `github.token` are empty, `github.event_name` is `workflow_dispatch`, and other fields of `github.event` are empty. An action that needs a token of GitHub fails. `permissions`, `concurrency` and the rules of an `environment` have no effect.
@@ -330,6 +330,6 @@ Only declarative pipelines, the ones with `pipeline { }` at the top. **Scripted 
 ## Limits
 
 - A workflow has at most as many jobs as the server keeps for a cluster, 100 by default. See [`--max-cluster-jobs`](deployment.md#limits).
-- Each job starts in an empty temporary directory that is deleted afterwards. Files do not pass between jobs.
+- Each job starts in an empty temporary directory that is deleted afterwards. Only [`artifacts` and `files-from`](#files-between-jobs) pass files between jobs, and only [`cache`](#cache) keeps a folder.
 - The CLI prints logs when a job finishes. While a task runs, its output is available from [`GET /v1/tasks/{id}/log`](protocol-api.md#get-v1tasksidlog).
 - A failed job is not retried without `retries`, and jobs that need it are skipped.

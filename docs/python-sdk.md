@@ -100,9 +100,9 @@ The server also retries on its own: a WebAssembly task runs up to three attempts
 
 ## Failing at submission
 
-Before sending, the SDK asks for the nodes and raises `Unschedulable` when none has the memory, the cores, the labels and the shell permission the task needs, or when a file is larger than the server accepts. Pass `check=False` to queue work for nodes that will join later.
+Before sending, the SDK asks for the nodes and raises `Unschedulable` when none has the memory, the cores, the labels, the tools and the shell permission the task needs, or when a file is larger than the server accepts. Pass `check=False` to queue work for nodes that will join later.
 
-The server repeats the check for memory, labels and the shell permission, see [Placement](scheduling-and-reliability.md#placement). With `check=False` the task carries `wait_for_node` and the server queues it.
+The server repeats the check for memory, labels, tools and the shell permission, see [Placement](scheduling-and-reliability.md#placement). With `check=False` the task carries `wait_for_node` and the server queues it.
 
 ## Limits of this version
 

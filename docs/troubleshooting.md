@@ -62,6 +62,7 @@ Each task reserves its memory limit, so a node with 4 GB runs at most eight task
 
 The task was refused with `422` because no node could ever run it. The message says what is missing:
 
+- `the tool ... is missing`: [install it](cli-reference.md#synapse-install-key-tool) on a node, or change `requires`.
 - `has the memory this task asks for`: lower the memory limit of the task or add a larger machine.
 - `the label ... is missing`: add the label to a node with `--label`, or change `runs_on`.
 - `the task avoids the label ...`: every node has a label the task avoids.

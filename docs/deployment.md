@@ -285,7 +285,7 @@ cargo build --release --target x86_64-pc-windows-gnullvm -p synapse-cli
 
 The result is `target/x86_64-pc-windows-gnullvm/release/synapse.exe`. Copy it to the Windows machine.
 
-The Windows build is cross-compiled from macOS and has not yet been run on a physical Windows machine. Report anything that behaves differently.
+The Windows files of a release are built on Windows. A build cross-compiled this way has not been run on a physical Windows machine. Report anything that behaves differently.
 
 ### Linux and Raspberry Pi
 
@@ -293,7 +293,7 @@ Build on the device, or use a cross toolchain for `aarch64-unknown-linux-gnu`. O
 
 ## Upgrading
 
-Stop the server, replace the binary and start it again. Only the running attempts are interrupted. With the state in memory, queued work and results are discarded, so wait for jobs to finish first. Agents reconnect on their own. Use the same version across the cluster since the API is not yet versioned for compatibility.
+Stop the server, replace the binary and start it again. Only the running attempts are interrupted. With the state in memory, queued work and results are discarded, so wait for jobs to finish first. Agents reconnect on their own. Server and agents have a [protocol version](protocol-api.md#versions), and the server refuses an agent of a newer one, so upgrade the server first.
 
 Clusters that the server knows from before owners existed keep working with their admin token. Give them an owner with `synapse token --email EMAIL --token ADMIN_TOKEN`. A token the server never saw needs that command too.
 
