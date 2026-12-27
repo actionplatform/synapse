@@ -189,6 +189,16 @@ Takes the agent out of the cluster. Its tasks go back to the queue. The key stay
 
 A server of an earlier version answers `403`, and the node leaves the list by itself.
 
+### `POST /v1/agents/labels?agent_id={id}`
+
+Changes the labels of an agent that is registered. The new list takes the place of the old one, and the node keeps its id and its tasks. Only the agent itself can call it. The agent uses it when Docker starts or stops.
+
+```json
+{ "labels": ["docker", "linux"] }
+```
+
+A server of an earlier version answers `404`, and the labels stay as they were at the registration.
+
 ### `POST /v1/agents/usage?agent_id={id}`
 
 Reports the current use of the machine of an agent. The server keeps the last 60 reports of a node in memory only.

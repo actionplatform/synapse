@@ -21,6 +21,7 @@ pub fn router(shared: App) -> Router {
         .route("/v1/agents/register", post(nodes::register))
         .route("/v1/agents/usage", post(usage::report))
         .route("/v1/agents/pause", post(nodes::pause))
+        .route("/v1/agents/labels", post(nodes::relabel))
         .route("/v1/agents/leave", post(nodes::leave))
         .route("/v1/nodes", get(nodes::nodes))
         .route("/v1/nodes/{key}/revoke", post(nodes::revoke))

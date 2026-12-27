@@ -101,6 +101,12 @@ pub struct RegisterRequest {
     pub device: Option<String>,
 }
 
+/// The labels of a node that changed after it registered. They take the place of all it had.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct NodeLabels {
+    pub labels: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct RegisterResponse {
     pub agent_id: String,
@@ -719,6 +725,17 @@ impl Client {
         let url = self.url(&format!("/v1/agents/usage?agent_id={agent_id}"));
 
         self.send(self.http.post(url).json(usage).timeout(Duration::from_secs(REPORT_SECS)))?;
+
+        Ok(())
+    }
+
+    pub fn set_labels(&self, agent_id: &str, labels: &[String]) -> Result<()> {
+        let url = self.url(&format!("/v1/agents/labels?agent_id={agent_id}"));
+        let body = NodeLabels {
+            labels: labels.to_vec(),
+        };
+
+        self.send(self.http.post(url).json(&body).timeout(Duration::from_secs(REPORT_SECS)))?;
 
         Ok(())
     }

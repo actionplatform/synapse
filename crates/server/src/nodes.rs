@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
 use synapse_protocol::identity::valid_device;
-use synapse_protocol::{incompatible, ClusterInfo, NodeInfo, RegisterRequest, RegisterResponse, LEASE_SECS};
+use synapse_protocol::{incompatible, ClusterInfo, NodeInfo, NodeLabels, RegisterRequest, RegisterResponse, LEASE_SECS};
 
 use crate::auth::Caller;
 use crate::limits::Denied;
@@ -15,6 +15,7 @@ use crate::{App, MAX_NAME, NO_AGENT};
 
 const GONE_SECS: u64 = 30;
 const MAX_LABELS: usize = 100;
+const TOO_LONG: Denied = (StatusCode::BAD_REQUEST, "the name or the labels of the node are too long");
 
 pub async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<ClusterInfo> {
     let store = app.lock();
@@ -47,7 +48,7 @@ pub async fn register(
     let names = request.labels.iter().chain(&request.taints);
 
     if names.clone().count() > MAX_LABELS || texts.into_iter().chain(names).any(|text| text.len() > MAX_NAME) {
-        return Err((StatusCode::BAD_REQUEST, "the name or the labels of the node are too long"));
+        return Err(TOO_LONG);
     }
 
     let key = caller.key.unwrap_or_default();
@@ -173,6 +174,43 @@ async fn set_drained(
         if let Some(cluster) = store.get_mut(&caller.cluster) {
             cluster.drain(&key, drained);
         }
+    }
+
+    app.journal.saved().await?;
+
+    Ok(StatusCode::OK)
+}
+
+#[derive(Deserialize)]
+pub struct LabelsQuery {
+    agent_id: String,
+}
+
+/// Changes the labels of a node in place, so that it keeps its id and its tasks.
+pub async fn relabel(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(query): Query<LabelsQuery>,
+    Json(update): Json<NodeLabels>,
+) -> Result<StatusCode, Denied> {
+    {
+        let mut store = app.lock();
+        let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
+
+        if !cluster.owns(caller.key.as_deref(), &query.agent_id) {
+            return Err(cluster.missing(&query.agent_id));
+        }
+
+        let agent = cluster.agents.get_mut(&query.agent_id).ok_or(NO_AGENT)?;
+        let count = update.labels.len() + agent.request.taints.len();
+
+        if count > MAX_LABELS || update.labels.iter().any(|label| label.len() > MAX_NAME) {
+            return Err(TOO_LONG);
+        }
+
+        agent.request.labels = update.labels;
+        cluster.notify.notify_waiters();
+        store.advance(&caller.cluster);
     }
 
     app.journal.saved().await?;

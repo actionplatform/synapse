@@ -2,9 +2,11 @@ mod artifacts;
 mod battery;
 mod control;
 mod device;
+mod docker;
 mod files;
 mod follow;
 mod heartbeat;
+mod labels;
 mod modules;
 mod pause;
 mod project;
@@ -13,9 +15,8 @@ mod usage;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -30,10 +31,12 @@ use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
 
 use heartbeat::Heartbeat;
+use labels::{has_docker, labels, Labels};
 use modules::Modules;
 use project::Projects;
 
 pub use control::{Control, Status};
+pub use docker::{desktop_dir as docker_desktop_dir, state as docker_state, Docker};
 
 const RESEND_PAUSE: Duration = Duration::from_secs(3);
 const LOOK: Duration = Duration::from_millis(100);
@@ -57,6 +60,7 @@ struct Agent {
     request: RegisterRequest,
     agent_id: Mutex<String>,
     registrations: Mutex<u64>,
+    labels: Mutex<Labels>,
     runtime: Runtime,
     modules: Modules<Module>,
     projects: Projects,
@@ -108,27 +112,6 @@ fn join_token(token: &str) -> Result<String> {
     bail!("not a cluster token: use the join token shown by `synapse join-token` or by the web interface")
 }
 
-fn labels(config: &Config) -> Vec<String> {
-    let mut labels = config.labels.clone();
-    labels.push(std::env::consts::OS.into());
-
-    if !config.wasm_only && has_docker() {
-        labels.push("docker".into());
-    }
-
-    labels.sort();
-    labels.dedup();
-
-    labels
-}
-
-fn has_docker() -> bool {
-    let mut command = Command::new("docker");
-    shell::hide(&mut command);
-
-    command.arg("version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success())
-}
-
 /// Works until the control of `config` stops it.
 pub fn run(config: Config) -> Result<()> {
     let token = join_token(&config.token)?;
@@ -150,7 +133,7 @@ pub fn run(config: Config) -> Result<()> {
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
         memory_mb: declared_memory(config.memory_mb, system.total_memory() / (1024 * 1024)),
         shell: !config.wasm_only,
-        labels: labels(&config),
+        labels: labels(&config.labels, !config.wasm_only && has_docker()),
         taints: config.taints.clone(),
         on_battery: None,
         features: vec![FILES_FEATURE.into()],
@@ -174,6 +157,7 @@ pub fn run(config: Config) -> Result<()> {
 
     let agent = Arc::new(Agent {
         client: Client::new(&config.server, &token)?.with_identity(identity),
+        labels: Mutex::new(Labels::new(request.labels.clone())),
         request,
         agent_id: Mutex::new(String::new()),
         registrations: Mutex::new(0),
@@ -197,6 +181,13 @@ pub fn run(config: Config) -> Result<()> {
     let pauses = agent.clone();
 
     thread::spawn(move || pauses.report_pause());
+
+    if !config.wasm_only && !cfg!(target_os = "android") {
+        let watcher = agent.clone();
+        let given = config.labels.clone();
+
+        thread::spawn(move || watcher.watch_labels(given));
+    }
 
     let workers: Vec<_> = (0..slots)
         .map(|_| {
@@ -228,12 +219,17 @@ impl Agent {
         self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
+    fn labels(&self) -> MutexGuard<'_, Labels> {
+        self.labels.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn register(&self) {
         let mut delay = Duration::from_secs(1);
 
         while !self.control.signal.stopped() {
             let request = RegisterRequest {
                 on_battery: self.control.on_battery(),
+                labels: self.labels().register(),
                 ..self.request.clone()
             };
 
@@ -245,6 +241,7 @@ impl Agent {
                     );
 
                     *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
+                    self.labels().told(request.labels);
 
                     self.control.set_present(true);
                     self.control.update(|status| {
