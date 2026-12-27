@@ -199,15 +199,15 @@ pub async fn serve_until(
         }
     };
 
-    let reaper = shared.clone();
+    let cleaned = shared.clone();
 
-    tokio::spawn(async move {
+    let mut reaper = tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            reaper.lock().reap();
-            reaper.rates.forget_full();
-            reaper.accounts.forget_old();
-            reaper.nonces.forget_expired(now());
+            cleaned.lock().reap();
+            cleaned.rates.forget_full();
+            cleaned.accounts.forget_old();
+            cleaned.nonces.forget_expired(now());
         }
     });
 
@@ -259,15 +259,20 @@ pub async fn serve_until(
         .route("/worker/{*path}", get(worker::file))
         .with_state(shared);
 
-    tokio::select! {
+    let ended = tokio::select! {
         served = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()) => served,
         written = writing => written,
+        reaped = &mut reaper => reaped.map_err(std::io::Error::other),
         Ok(()) = stop => {
             let _ = journal.saved().await;
 
             Ok(())
         }
-    }
+    };
+
+    reaper.abort();
+
+    ended
 }
 
 async fn service() -> Json<serde_json::Value> {
