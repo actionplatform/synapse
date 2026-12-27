@@ -4,7 +4,7 @@ Real pipelines for `synapse workflow`. They build and test this repository, so t
 
 ## Run
 
-Start a server, create a cluster and add an agent that accepts shell commands:
+Start a server, create a cluster and add an agent:
 
 ```bash
 synapse server --bind 127.0.0.1:7878
@@ -13,7 +13,7 @@ synapse server --bind 127.0.0.1:7878
 ```bash
 synapse token
 export SYNAPSE_TOKEN=syn_admin_...
-synapse agent --token "$SYNAPSE_TOKEN" --name builder --allow-shell --concurrency 3
+synapse agent --token "$SYNAPSE_TOKEN" --name builder --concurrency 3
 ```
 
 In another terminal, with the same `SYNAPSE_TOKEN`:

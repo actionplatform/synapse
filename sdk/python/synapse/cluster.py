@@ -110,7 +110,7 @@ class Cluster:
         pure=False,
         check=True,
     ):
-        """Sends one shell or Docker command to a node started with --allow-shell."""
+        """Sends one shell or Docker command to a node that runs commands."""
         spec = self._command(command, image, env, cpu, memory, timeout, runs_on)
 
         if check:

@@ -33,7 +33,7 @@ pub struct Config {
     pub name: Option<String>,
     pub concurrency: Option<usize>,
     pub memory_mb: Option<u64>,
-    pub allow_shell: bool,
+    pub wasm_only: bool,
     pub labels: Vec<String>,
     pub taints: Vec<String>,
     pub key_file: Option<PathBuf>,
@@ -95,7 +95,7 @@ fn labels(config: &Config) -> Vec<String> {
     let mut labels = config.labels.clone();
     labels.push(std::env::consts::OS.into());
 
-    if config.allow_shell && has_docker() {
+    if !config.wasm_only && has_docker() {
         labels.push("docker".into());
     }
 
@@ -118,7 +118,7 @@ fn has_docker() -> bool {
 pub fn run(config: Config) -> Result<()> {
     let token = join_token(&config.token)?;
 
-    if config.allow_shell {
+    if !config.wasm_only {
         if let Err(error) = shell::posix("true") {
             eprintln!("{error:#}");
         }
@@ -137,7 +137,7 @@ pub fn run(config: Config) -> Result<()> {
         arch: std::env::consts::ARCH.into(),
         cpus: thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
         memory_mb: declared_memory(config.memory_mb, system.total_memory() / (1024 * 1024)),
-        shell: config.allow_shell,
+        shell: !config.wasm_only,
         labels: labels(&config),
         taints: config.taints.clone(),
         on_battery: None,
@@ -348,7 +348,7 @@ impl Agent {
 
     fn run_command(&self, assignment: &Assignment, line: &str, output: &Path) -> Result<bool> {
         if !self.request.shell {
-            bail!("shell task refused: agent started without --allow-shell");
+            bail!("shell task refused: this agent runs only WebAssembly");
         }
 
         let agent_id = self.agent_id();

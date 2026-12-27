@@ -36,7 +36,7 @@ An input is a path, a `(name, bytes)` pair, a dict of names to bytes or paths, o
 
 ## Shell and Docker tasks
 
-They run on nodes started with `--allow-shell`. The log is the only output.
+They run on any `synapse agent`, not on browser or Android nodes. The log is the only output.
 
 ```python
 print(cluster.run("uname -a").result(timeout=60).log)

@@ -49,7 +49,6 @@ synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --
 | `--server` | see above | Server URL |
 | `--token` | required | Join token, used to register. Given an admin token, the agent derives the join token and sends only that |
 | `--name` | hostname | Name shown in the node list |
-| `--allow-shell` | off | Accept `synapse run` commands. |
 | `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
 | `--label` | none | Extra label for `runs-on`, repeatable |
 | `--taint` | none | Refuse the jobs that do not [tolerate](workflows.md#nodes-that-refuse-jobs) this name, repeatable. `on-battery` counts only while the machine is not plugged in |
@@ -72,7 +71,7 @@ Columns: `ID`, `KEY`, `NAME`, `OS`, `ARCH`, `CPU`, `RAM(MB)`, `STATE`, `RUN` (ta
 
 ## `synapse run`
 
-Runs a shell command on one agent started with `--allow-shell` and prints its combined output when it finishes.
+Runs a shell command on one agent and prints its combined output when it finishes.
 
 ```bash
 synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
@@ -92,7 +91,7 @@ The command runs through `sh -c` on every system, in a temporary directory that 
 
 ## `synapse workflow <file>`
 
-Sends the jobs of a YAML file to the server, which runs them on agents started with `--allow-shell`, and follows them until the last one ends. See [Workflows](workflows.md).
+Sends the jobs of a YAML file to the server, which runs them on your agents, and follows them until the last one ends. See [Workflows](workflows.md).
 
 | Option | Description |
 |---|---|

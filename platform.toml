@@ -45,7 +45,7 @@ stages = ["web-production"]
 image = "ghcr.io/dotflow-io/synapse-dashboard"
 port = 3000
 health = "/nodes"
-env = "{'SYNAPSE_API': 'https://synapse-server.actionplatform.io'}"
+env = { SYNAPSE_API = "http://synapse-server-production-fqsruu-d9ffda-177-7-40-226.sslip.io" }
 
 [[deploy.targets]]
 name = "dashboard-image"

@@ -76,10 +76,10 @@ synapse token
 Run this on each one, including the server if you want it to work too:
 
 ```bash
-synapse agent --server http://SERVER_IP:7878 --token syn_join_... --allow-shell
+synapse agent --server http://SERVER_IP:7878 --token syn_join_...
 ```
 
-`--allow-shell` lets whoever holds the admin token run commands on that machine. Leave it out to accept only sandboxed WebAssembly tasks.
+**Every agent runs shell commands.** Whoever holds the admin token can run any command on that machine, without a sandbox.
 
 ### 4. Send work
 
@@ -160,7 +160,7 @@ jobs:
 synapse workflow ci.yml
 ```
 
-Jobs with `image` run in Docker, on agents that have it and were started with `--allow-shell`. Use `runs-on: windows`, `macos`, `linux` or a label of your own to choose the machine. See [Workflows](docs/workflows.md).
+Jobs with `image` run in Docker, on agents that have it. Use `runs-on: windows`, `macos`, `linux` or a label of your own to choose the machine. See [Workflows](docs/workflows.md).
 
 ### Send work from Python
 
@@ -232,12 +232,12 @@ The server never connects to an agent. Details are in [Architecture](docs/archit
 
 - WebAssembly tasks have no network and see only their own `/in` (read only) and `/out`.
 - Each agent signs its requests with its own Ed25519 key, and `synapse revoke` shuts a machine out.
-- Agents need only the join token, and shell commands are off until you pass `--allow-shell`.
+- Agents need only the join token.
 
 **What you should know**
 
 - **The server has no TLS of its own.** At an `http://` address, tokens and data can be read on the network. Use a trusted network or a VPN.
-- **The admin token can run code on your machines.** On agents with `--allow-shell`, commands run outside the sandbox with the permissions of the agent's user.
+- **The admin token can run code on your machines.** On every machine running `synapse agent`, commands run outside the sandbox with the permissions of the agent's user. There is no option to turn this off.
 - **The operator of a server can read the data it holds.** Run your own for anything sensitive.
 - **Modules are not signed, and results are verified only with `--validate`.** Two machines that lie together still pass. Enroll only machines you trust.
 - **A revoked machine that still has the join token can enroll again** with a new key. To shut it out for good, move to a new cluster.

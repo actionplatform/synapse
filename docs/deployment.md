@@ -201,7 +201,7 @@ The tasks (`.wasm` files) need no rebuilding. They run unchanged on every platfo
 An agent up to 0.5.0 runs commands with `cmd`; the POSIX shell came with 0.5.1. Agents do not update themselves. To move one to a newer version:
 
 1. Close the Synapse Agent window. Windows does not replace a program that is running.
-2. Run the new [installer](https://github.com/dotflow-io/synapse/releases/latest/download/Synapse-Setup.exe) over the old one. Enter the join token again, and tick the box that allows remote commands.
+2. Run the new [installer](https://github.com/dotflow-io/synapse/releases/latest/download/Synapse-Setup.exe) over the old one. Enter the join token again. The agent then runs shell commands, even if the old installation did not allow them.
 3. Start the agent. The node keeps its key and its name in the cluster.
 
 From the Windows archive instead, replace `synapse.exe` and keep `busybox.exe` in the same directory. When you build Synapse yourself, copy `packaging/windows/busybox/busybox.exe` beside `synapse.exe`.

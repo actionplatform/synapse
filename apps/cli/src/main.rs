@@ -155,8 +155,8 @@ enum Command {
         #[arg(long)]
         memory_mb: Option<u64>,
 
-        #[arg(long)]
-        allow_shell: bool,
+        #[arg(long = "allow-shell", hide = true)]
+        _allow_shell: bool,
 
         #[arg(long = "label")]
         labels: Vec<String>,
@@ -385,7 +385,7 @@ fn main() -> Result<()> {
             name,
             concurrency,
             memory_mb,
-            allow_shell,
+            _allow_shell: _,
             labels,
             taints,
             key_file,
@@ -395,7 +395,7 @@ fn main() -> Result<()> {
             name,
             concurrency,
             memory_mb,
-            allow_shell,
+            wasm_only: false,
             labels,
             taints,
             key_file,
@@ -639,7 +639,7 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
         });
 
     if !available {
-        bail!("no online agent with --allow-shell and labels {runs_on:?}");
+        bail!("no online agent that runs commands has the labels {runs_on:?}");
     }
 
     let job_id = format!(
@@ -859,5 +859,21 @@ mod tests {
         assert_eq!(choose("", "memory"), Storage::Memory);
         assert_eq!(choose("postgres://db", "memory"), Storage::Postgres("postgres://db".into()));
         assert!(storage(None, None, None).is_err());
+    }
+
+    #[test]
+    fn agent_still_accepts_the_removed_allow_shell_argument() {
+        let line = ["synapse", "agent", "--server", "http://127.0.0.1:7878", "--token", "t"];
+
+        assert!(Cli::try_parse_from(line).is_ok());
+        assert!(Cli::try_parse_from(line.iter().chain(&["--allow-shell"])).is_ok());
+    }
+
+    #[test]
+    fn allow_shell_is_hidden_from_the_help() {
+        let mut command = <Cli as clap::CommandFactory>::command();
+        let help = command.find_subcommand_mut("agent").unwrap().render_long_help().to_string();
+
+        assert!(!help.contains("allow-shell"));
     }
 }
