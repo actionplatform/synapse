@@ -8,6 +8,7 @@ use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use ignore::WalkBuilder;
 use similar::TextDiff;
 use synapse_protocol::project::{Project, ProjectFile};
+use walkdir::WalkDir;
 
 const MAX_FILES: usize = 1000;
 const MAX_TEXT: u64 = 4 << 20;
@@ -48,6 +49,23 @@ fn walk(dir: &Path, ignored: bool) -> Result<Vec<(String, PathBuf)>> {
     files.sort();
 
     Ok(files)
+}
+
+/// Refuses an ignore file that the walk would wait for or hold whole in memory, such as a pipe or a link to a device.
+fn check_ignore_files(dir: &Path) -> Result<()> {
+    for entry in WalkDir::new(dir).into_iter().filter_entry(|entry| entry.file_name() != ".git") {
+        let entry = entry?;
+
+        if entry.file_name() != ".gitignore" || entry.file_type().is_dir() {
+            continue;
+        }
+
+        let readable = entry.file_type().is_file() && entry.metadata()?.len() <= MAX_TEXT;
+
+        ensure!(readable, "{} is not a file that Git can read", entry.path().strip_prefix(dir)?.display());
+    }
+
+    Ok(())
 }
 
 /// The files that match a pattern, also those that Git ignores.
@@ -178,6 +196,8 @@ pub fn patch(
         }
     }
 
+    check_ignore_files(dir)?;
+
     let added: Vec<_> = walk(dir, false)?
         .into_iter()
         .filter(|(name, _)| !known.contains_key(name.as_str()) && !returned.is_match(name))
@@ -281,6 +301,32 @@ mod tests {
         assert!(!text.contains("secret"), "{text}");
 
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_patch_never_waits_for_an_ignore_file() {
+        let dir = private_dir(&std::env::temp_dir()).unwrap();
+        let none = patterns(&[]).unwrap();
+        let refused = || patch(&dir, &Project::default(), &none, |_| Ok(Vec::new())).is_err();
+
+        write(&dir, "deep/a", "a");
+
+        assert!(Command::new("mkfifo").arg(dir.join("deep/.gitignore")).status().unwrap().success());
+        assert!(refused());
+
+        fs::remove_file(dir.join("deep/.gitignore")).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", dir.join(".gitignore")).unwrap();
+        assert!(refused());
+
+        fs::remove_file(dir.join(".gitignore")).unwrap();
+        fs::File::create(dir.join(".gitignore")).unwrap().set_len(MAX_TEXT + 1).unwrap();
+        assert!(refused());
+
+        fs::remove_file(dir.join(".gitignore")).unwrap();
+        assert!(!refused());
+
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
