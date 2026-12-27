@@ -2,6 +2,7 @@ mod battery;
 mod control;
 mod files;
 mod follow;
+mod heartbeat;
 mod pause;
 mod shell;
 mod usage;
@@ -23,6 +24,8 @@ use synapse_protocol::{
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
 use sysinfo::System;
+
+use heartbeat::Heartbeat;
 
 pub use control::{Control, Status};
 
@@ -365,9 +368,8 @@ impl Agent {
 
         println!("task {task_id}: running command: {line}");
 
-        let stop = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicBool::new(false));
-        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone(), lost.clone());
+        let beat = self.heartbeat(assignment, &agent_id, lost.clone())?;
 
         let started = Instant::now();
         let timeout = Duration::from_secs(assignment.limits.timeout_secs);
@@ -380,8 +382,6 @@ impl Agent {
             container: format!("synapse-{}-{}-{}", std::process::id(), task_id, assignment.attempt_id),
         };
         let work = output.with_file_name("work");
-
-        fs::create_dir_all(&work)?;
 
         let ran = Arc::new(AtomicBool::new(false));
         let following = self.follow(
@@ -396,7 +396,9 @@ impl Agent {
         );
 
         let running = self.control.command();
-        let result = shell::run(&script, &work, &log, timeout, &lost, &self.control.signal);
+        let result = fs::create_dir_all(&work)
+            .map_err(Into::into)
+            .and_then(|()| shell::run(&script, &work, &log, timeout, &lost, &self.control.signal));
 
         drop(running);
 
@@ -406,9 +408,6 @@ impl Agent {
         let _ = following.join();
 
         if lost.load(Ordering::Relaxed) {
-            stop.store(true, Ordering::Relaxed);
-            let _ = beat.join();
-
             println!("task {task_id}: the server took it back after {elapsed_ms} ms");
 
             return Ok(false);
@@ -428,8 +427,7 @@ impl Agent {
             }
         }
 
-        stop.store(true, Ordering::Relaxed);
-        let _ = beat.join();
+        drop(beat);
 
         println!("task {task_id}: {outcome} in {elapsed_ms} ms");
 
@@ -455,8 +453,7 @@ impl Agent {
         let agent_id = self.agent_id();
         let task_id = assignment.task_id;
 
-        let stop = Arc::new(AtomicBool::new(false));
-        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone(), Arc::default());
+        let beat = self.heartbeat(assignment, &agent_id, Arc::default())?;
 
         let prepared = match self.control.signal.hold() {
             true => self.prepare(assignment, input),
@@ -504,8 +501,7 @@ impl Agent {
             }
         }
 
-        stop.store(true, Ordering::Relaxed);
-        let _ = beat.join();
+        drop(beat);
 
         println!(
             "task {task_id} attempt {}: {} in {} ms",
@@ -551,38 +547,14 @@ impl Agent {
         Ok(())
     }
 
-    fn heartbeat(
-        &self,
-        task_id: u64,
-        agent_id: &str,
-        attempt_id: u64,
-        stop: Arc<AtomicBool>,
-        lost: Arc<AtomicBool>,
-    ) -> thread::JoinHandle<()> {
-        let client = self.side_client();
+    fn heartbeat(&self, assignment: &Assignment, agent_id: &str, lost: Arc<AtomicBool>) -> Result<Heartbeat> {
+        let client = self.side_client()?;
         let agent_id = agent_id.to_string();
+        let (task_id, attempt_id) = (assignment.task_id, assignment.attempt_id);
 
-        thread::spawn(move || {
-            let Ok(client) = client else {
-                return;
-            };
-
-            let mut waited = Duration::ZERO;
-
-            while !stop.load(Ordering::Relaxed) {
-                thread::sleep(Duration::from_millis(250));
-                waited += Duration::from_millis(250);
-
-                if waited >= Duration::from_secs(HEARTBEAT_SECS) {
-                    waited = Duration::ZERO;
-
-                    if let Err(error) = client.heartbeat(task_id, &agent_id, attempt_id) {
-                        eprintln!("task {task_id}: heartbeat failed: {error:#}");
-                        lost.fetch_or(follow::taken_back(&error), Ordering::Relaxed);
-                    }
-                }
-            }
-        })
+        Ok(Heartbeat::start(task_id, Duration::from_secs(HEARTBEAT_SECS), lost, move || {
+            client.heartbeat(task_id, &agent_id, attempt_id)
+        }))
     }
 
     fn follow(&self, follow: follow::Follow, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) -> thread::JoinHandle<()> {
