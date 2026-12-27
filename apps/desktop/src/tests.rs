@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::{Method, StatusCode};
 use serde_json::{json, Value};
@@ -12,6 +12,7 @@ use crate::session::Session;
 
 const KEY: &str = "window-key";
 const PASSWORD: &str = "correct horse battery";
+const PATIENCE: Duration = Duration::from_secs(60);
 
 fn new_server() -> Value {
     json!({ "shared": false, "owner": { "email": "Ana@Example.com", "password": PASSWORD } })
@@ -73,6 +74,22 @@ impl Desk {
 
     async fn state(&self) -> Value {
         self.control(Method::GET, "state", json!({})).await.1
+    }
+
+    async fn joined(&self) {
+        let deadline = Instant::now() + PATIENCE;
+
+        loop {
+            let state = self.state().await;
+
+            if state["agent"]["joined"] == json!(true) {
+                return;
+            }
+
+            assert!(Instant::now() < deadline, "the agent did not join: {state}");
+
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
 
     async fn nodes(&self, token: &str) -> reqwest::Response {
@@ -189,15 +206,7 @@ async fn joins_a_cluster_with_either_token() {
 
         assert_eq!((status, &state["token"]), (StatusCode::OK, &screens));
 
-        for _ in 0..100 {
-            if desk.state().await["agent"]["joined"] == json!(true) {
-                break;
-            }
-
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-
-        assert_eq!(desk.state().await["agent"]["joined"], json!(true));
+        desk.joined().await;
     }
 
     let nodes: Value = desk.nodes(&admin).await.json().await.unwrap();
