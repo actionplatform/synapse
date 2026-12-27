@@ -1,7 +1,7 @@
 mod common;
 
 use common::{admin, agent, database, enroll, finish, machine, node, spec, start, status, Server};
-use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, RegisterRequest};
+use synapse_protocol::{cluster, Client, LimitsSpec, NewTask, RegisterRequest, Usage};
 use synapse_server::Limits;
 
 fn joined(base: &str, owner: &Client, machine: &RegisterRequest) -> (Client, String) {
@@ -162,4 +162,78 @@ fn a_restarted_server_waits_for_its_nodes_to_come_back() {
 
     assert_eq!(status(owner.create_task(&heavy)), 200);
     server.stop();
+}
+
+fn cpus(owner: &Client, job: &str, cpu_millis: u64) -> NewTask {
+    NewTask {
+        cpu_millis,
+        ..sized(owner, job, 1)
+    }
+}
+
+fn usage(cpu_percent: f32, memory_used_mb: u64) -> Usage {
+    Usage {
+        cpu_percent,
+        memory_used_mb,
+        memory_total_mb: 1024,
+        slots: 2,
+        ..Usage::default()
+    }
+}
+
+#[test]
+fn running_tasks_reserve_the_cpus_of_their_node() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let double = RegisterRequest {
+        cpus: 2,
+        ..machine("double")
+    };
+    let (worker, id) = joined(&base, &owner, &double);
+
+    let first = queue(&owner, &cpus(&owner, "job", 1500));
+    let second = queue(&owner, &cpus(&owner, "job", 1000));
+    let third = queue(&owner, &cpus(&owner, "job", 500));
+
+    let running = worker.next(&id).unwrap().unwrap();
+
+    assert_eq!(running.task_id, first);
+    assert_eq!(worker.next(&id).unwrap().unwrap().task_id, third);
+
+    finish(&worker, &id, &running).unwrap();
+
+    assert_eq!(worker.next(&id).unwrap().unwrap().task_id, second);
+    assert!(reason(owner.create_task(&cpus(&owner, "job", 2001))).contains("CPUs"));
+}
+
+#[test]
+fn a_busy_machine_leaves_the_task_to_one_with_room() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let (busy, busy_id) = agent(&base, &owner);
+    let (calm, calm_id) = agent(&base, &owner);
+
+    busy.report_usage(&busy_id, &usage(10.0, 1000)).unwrap();
+    calm.report_usage(&calm_id, &usage(10.0, 100)).unwrap();
+
+    let heavy = queue(&owner, &sized(&owner, "job", 512));
+    let light = queue(&owner, &sized(&owner, "job", 0));
+
+    assert_eq!(busy.next(&busy_id).unwrap().unwrap().task_id, light);
+    assert_eq!(calm.next(&calm_id).unwrap().unwrap().task_id, heavy);
+}
+
+#[test]
+fn a_busy_machine_takes_the_task_when_no_other_has_room() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+    let (other, other_id) = agent(&base, &owner);
+
+    worker.report_usage(&id, &usage(100.0, 1000)).unwrap();
+    other.report_usage(&other_id, &usage(100.0, 1000)).unwrap();
+
+    let task = queue(&owner, &cpus(&owner, "job", 500));
+
+    assert_eq!(worker.next(&id).unwrap().unwrap().task_id, task);
 }

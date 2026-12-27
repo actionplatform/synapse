@@ -7,6 +7,7 @@ mod journal;
 mod limits;
 mod live;
 mod nonces;
+mod placement;
 mod rate;
 mod store;
 mod usage;

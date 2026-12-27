@@ -14,6 +14,7 @@ use crate::history::{self, millis, Jobs, TaskPage, TaskQuery};
 use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits};
 use crate::live::LiveLog;
+use crate::placement::{yields, Agent, Load, NO_CPU, NO_MEMORY, NO_NODE, NO_PAIR};
 use crate::usage::Meter;
 use crate::workflow::Workflow;
 
@@ -30,19 +31,6 @@ const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
 pub const KEEP_FINISHED: Duration = Duration::from_secs(600);
 const SETTLE: Duration = Duration::from_secs(60);
-
-const NO_NODE: Denied = (
-    StatusCode::UNPROCESSABLE_ENTITY,
-    "no node of this cluster accepts this task: check its labels and --allow-shell",
-);
-const NO_PAIR: Denied = (
-    StatusCode::UNPROCESSABLE_ENTITY,
-    "no two nodes of this cluster can run this task, and validation compares the results of two",
-);
-const NO_MEMORY: Denied = (
-    StatusCode::UNPROCESSABLE_ENTITY,
-    "no node of this cluster has the memory this task asks for",
-);
 
 pub fn idle(since: SystemTime) -> Duration {
     since.elapsed().unwrap_or_default()
@@ -257,6 +245,11 @@ impl Task {
         self.retry_at?.duration_since(SystemTime::now()).ok()
     }
 
+    /// How long the task has been ready for a node.
+    fn waited(&self) -> Duration {
+        idle(self.retry_at.unwrap_or(self.changed))
+    }
+
     fn claimable(&self) -> bool {
         matches!(self.status, Status::Pending) && self.waiting().is_none()
     }
@@ -275,25 +268,6 @@ impl Task {
 
 pub fn file_size(name: &str, bytes: &Bytes) -> u64 {
     ITEM_BYTES + name.len() as u64 + bytes.len() as u64
-}
-
-pub struct Agent {
-    pub request: RegisterRequest,
-    pub last_seen: Instant,
-    pub completed: u64,
-    pub key: String,
-    pub meter: Meter,
-}
-
-impl Agent {
-    fn accepts(&self, spec: &NewTask) -> bool {
-        (self.request.shell || spec.command.is_none())
-            && spec.runs_on.iter().all(|label| self.request.labels.contains(label))
-    }
-
-    fn holds(&self, spec: &NewTask, reserved: u64) -> bool {
-        reserved.saturating_add(spec.limits.memory_mb) <= self.request.memory_mb
-    }
 }
 
 struct Module {
@@ -458,19 +432,32 @@ impl Cluster {
         self.modules.get(sha).filter(|_| allowed).map(|module| module.bytes.clone())
     }
 
+    fn loads(&self) -> HashMap<String, Load> {
+        let mut loads: HashMap<String, Load> = HashMap::new();
+
+        for task in self.tasks.values() {
+            if let Status::Leased { agent, .. } = &task.status {
+                loads.entry(agent.clone()).or_default().add(&task.spec);
+            }
+        }
+
+        loads
+    }
+
     pub fn claim(&mut self, agent_id: &str) -> Option<Assignment> {
         self.agents.get_mut(agent_id)?.last_seen = Instant::now();
 
         let agent = &self.agents[agent_id];
 
-        let reserved = self
-            .tasks
-            .values()
-            .filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id))
-            .fold(0u64, |sum, task| sum.saturating_add(task.spec.limits.memory_mb));
+        let loads = self.loads();
+        let load = loads.get(agent_id).copied().unwrap_or_default();
 
         let (id, task) = self.tasks.iter_mut().find(|(_, task)| {
-            task.claimable() && !task.voted(&agent.key) && agent.accepts(&task.spec) && agent.holds(&task.spec, reserved)
+            task.claimable()
+                && !task.voted(&agent.key)
+                && agent.accepts(&task.spec)
+                && agent.holds(&task.spec, load)
+                && !yields(&self.agents, &loads, agent_id, &task.spec, task.waited())
         })?;
 
         task.attempts += 1;
@@ -606,10 +593,17 @@ impl Cluster {
             return Err(NO_NODE);
         }
 
-        let able: HashSet<&str> = accepting.filter(|agent| agent.holds(spec, 0)).map(|agent| agent.key.as_str()).collect();
+        let empty = Load::default();
+        let mut roomy = accepting.filter(|agent| agent.has_memory(spec, empty)).peekable();
+
+        if roomy.peek().is_none() {
+            return Err(NO_MEMORY);
+        }
+
+        let able: HashSet<&str> = roomy.filter(|agent| agent.holds(spec, empty)).map(|agent| agent.key.as_str()).collect();
 
         if able.is_empty() {
-            return Err(NO_MEMORY);
+            return Err(NO_CPU);
         }
 
         if spec.validate && able.len() < QUORUM {
@@ -796,7 +790,7 @@ impl Cluster {
                         && task.votes.len() >= QUORUM
                         && idle(task.changed) >= patience
                         && !self.agents.values().any(|agent| {
-                            !task.voted(&agent.key) && agent.accepts(&task.spec) && agent.holds(&task.spec, 0)
+                            !task.voted(&agent.key) && agent.accepts(&task.spec) && agent.holds(&task.spec, Load::default())
                         }) =>
                 {
                     task.outcome = Some("two nodes returned different results and no third node can decide".into());
@@ -1329,13 +1323,7 @@ mod tests {
                 timeout_secs: 1,
             },
             command: command.map(String::from),
-            runs_on: Vec::new(),
-            image: None,
-            shell: None,
-            env: Default::default(),
-            wait_for_node: false,
-            validate: false,
-            retries: None,
+            ..NewTask::default()
         };
         let id = store.create_task("c", spec, 0).unwrap();
         let task = task(store, id);

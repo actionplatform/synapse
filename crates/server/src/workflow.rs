@@ -445,6 +445,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         wait_for_node: stage.wait_for_node,
         validate: false,
         retries: stage.retries,
+        cpu_millis: stage.cpu_millis,
     }
 }
 
