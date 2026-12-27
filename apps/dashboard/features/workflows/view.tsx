@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { LazyCodeEditor } from "@/components/ui/lazy-code-editor";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { StatusIcon } from "@/components/ui/status-icon";
@@ -14,11 +15,11 @@ import { api, type WorkflowInfo, type WorkflowSummary } from "@/lib/api";
 import { runWorkflow } from "@/lib/jobs";
 import { usePoll } from "@/lib/use-poll";
 
-import { drafted, started } from "./card";
+import { drafted, joinSource, splitSource, started } from "./card";
 import { WorkflowNotes } from "./notes";
 import { WorkflowPipeline } from "./pipeline";
 import { RecentWorkflows } from "./recent";
-import { WorkflowSource } from "./source";
+import { WorkflowInputs } from "./inputs";
 import { detect, type Entry, type Format } from "./translate";
 import { forget, readGithub } from "./translate/read";
 import { check, describe, inspect } from "./validate";
@@ -48,12 +49,11 @@ const EXAMPLE = `jobs:
 
 interface Draft {
   text: string;
-  repository: string;
-  ref: string;
+  source: string;
   inputs: Record<string, string>;
 }
 
-const INITIAL: Draft = { text: EXAMPLE, repository: "", ref: "", inputs: {} };
+const INITIAL: Draft = { text: EXAMPLE, source: "", inputs: {} };
 
 function restore(): Draft {
   const text = localStorage.getItem(STORAGE) ?? EXAMPLE;
@@ -61,7 +61,7 @@ function restore(): Draft {
   try {
     const { repository = "", ref = "" } = JSON.parse(localStorage.getItem(SOURCE_STORAGE) ?? "{}");
 
-    return { text, repository: String(repository), ref: String(ref), inputs: {} };
+    return { text, source: joinSource(String(repository), String(ref)), inputs: {} };
   } catch {
     return { ...INITIAL, text };
   }
@@ -105,7 +105,7 @@ export function WorkflowView() {
     let stale = false;
 
     const timer = setTimeout(async () => {
-      const next = await inspect(draft.text, { ...draft, read: readGithub });
+      const next = await inspect(draft.text, { ...splitSource(draft.source), inputs: draft.inputs, read: readGithub });
 
       if (stale) {
         return;
@@ -128,8 +128,10 @@ export function WorkflowView() {
   const text = draft?.text;
   const format = useMemo(() => detect(text ?? EXAMPLE), [text]);
   const current = parsed.draft === draft;
-  const gaps = plan.notes.filter((note) => note.level === "gap").map((note) => note.message).join("\n");
-  const agreed = !gaps || accepted === gaps;
+  const foreign = format !== "synapse";
+  const gaps = plan.notes.filter((note) => note.level === "gap").map((note) => note.message);
+  const risks = foreign ? [...gaps, ...plan.sources].join("\n") : "";
+  const agreed = !risks || accepted === risks;
   const executed = shown ? run.data : null;
   const cards = useMemo(() => (executed ? started(executed) : drafted(valid)), [executed, valid]);
 
@@ -144,7 +146,7 @@ export function WorkflowView() {
     }
 
     localStorage.setItem(STORAGE, next.text);
-    localStorage.setItem(SOURCE_STORAGE, JSON.stringify({ repository: next.repository, ref: next.ref }));
+    localStorage.setItem(SOURCE_STORAGE, JSON.stringify(splitSource(next.source)));
   };
 
   const open = async (file: File | undefined) => {
@@ -192,9 +194,25 @@ export function WorkflowView() {
       <PageHeader
         title="Workflows"
         actions={
-          <Button loading={busy} disabled={!current || !!problem || !agreed} onClick={submit}>
-            <Play /> Run workflow
-          </Button>
+          <>
+            <RecentWorkflows workflows={recent} shown={shown} onShow={show} />
+
+            {draft && foreign && plan.checkout && (
+              <Input
+                aria-label="Repository and ref"
+                title="Nodes clone it with their own Git access"
+                value={draft.source}
+                placeholder="owner/name#branch"
+                spellCheck={false}
+                onChange={(event) => change({ source: event.target.value })}
+                className="w-64 font-mono"
+              />
+            )}
+
+            <Button loading={busy} disabled={!current || !!problem || !agreed} onClick={submit}>
+              <Play /> Run workflow
+            </Button>
+          </>
         }
       />
 
@@ -205,49 +223,6 @@ export function WorkflowView() {
           </p>
         )}
 
-        {draft && format !== "synapse" && (
-          <WorkflowSource
-            repository={draft.repository}
-            branch={draft.ref}
-            parameters={plan.parameters}
-            inputs={draft.inputs}
-            onRepository={(repository) => change({ repository })}
-            onBranch={(ref) => change({ ref })}
-            onInput={(name, value) => change({ inputs: { ...draft.inputs, [name]: value } })}
-          />
-        )}
-
-        <WorkflowPipeline
-          title={
-            executed ? (
-              <>
-                <StatusIcon status={executed.status} /> <span className="font-mono">{executed.id}</span>
-              </>
-            ) : (
-              "Stages"
-            )
-          }
-          stages={cards}
-          outdated={!executed && !!problem}
-          aside={
-            executed && (
-              <>
-                {executed.status === "running" && (
-                  <Button variant="secondary" size="sm" onClick={() => setCancelling(executed.id)}>
-                    Cancel run
-                  </Button>
-                )}
-
-                <Button variant="ghost" size="sm" onClick={() => show("")}>
-                  Show the file
-                </Button>
-              </>
-            )
-          }
-        />
-
-        {format !== "synapse" && !problem && <WorkflowNotes notes={plan.notes} sources={plan.sources} accepted={agreed} onAccept={(value) => setAccepted(value ? gaps : "")} />}
-
         <Panel>
           <PanelHeader
             title={
@@ -256,7 +231,6 @@ export function WorkflowView() {
                 <Badge>{FORMATS[format].name}</Badge>
               </>
             }
-            description="Paste a Synapse workflow, a GitHub Actions workflow or a declarative Jenkinsfile. Scripted Jenkinsfiles are not supported."
             aside={
               <>
                 <Button variant="secondary" size="sm" onClick={() => picker.current?.click()}>
@@ -277,7 +251,7 @@ export function WorkflowView() {
             }
           />
 
-          <div className="h-[clamp(280px,48vh,720px)] resize-y overflow-hidden">
+          <div className="h-[clamp(240px,40vh,720px)] resize-y overflow-hidden">
             {draft && <LazyCodeEditor language="yaml" label="Workflow" value={draft.text} onChange={(value) => change({ text: value })} errorLine={current ? problem?.line : undefined} />}
           </div>
 
@@ -288,7 +262,40 @@ export function WorkflowView() {
           )}
         </Panel>
 
-        <RecentWorkflows workflows={recent} shown={shown} onShow={show} />
+        {draft && foreign && !problem && <WorkflowNotes notes={plan.notes} sources={plan.sources} accepted={agreed} onAccept={(value) => setAccepted(value ? risks : "")} />}
+
+        {draft && foreign && (
+          <WorkflowInputs parameters={plan.parameters} inputs={draft.inputs} onInput={(name, value) => change({ inputs: { ...draft.inputs, [name]: value } })} />
+        )}
+
+        {cards.length > 0 && (
+          <WorkflowPipeline
+            title={
+              executed && (
+                <>
+                  <StatusIcon status={executed.status} /> <span className="font-mono">{executed.id}</span>
+                </>
+              )
+            }
+            stages={cards}
+            outdated={!executed && !!problem}
+            aside={
+              executed && (
+                <>
+                  {executed.status === "running" && (
+                    <Button variant="secondary" size="sm" onClick={() => setCancelling(executed.id)}>
+                      Cancel run
+                    </Button>
+                  )}
+
+                  <Button variant="ghost" size="sm" onClick={() => show("")}>
+                    Show the file
+                  </Button>
+                </>
+              )
+            }
+          />
+        )}
       </div>
 
       <ConfirmDialog

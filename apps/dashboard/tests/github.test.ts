@@ -251,7 +251,7 @@ test("translates reusable workflows and typed inputs", async () => {
   assert.deepEqual(parameters.map(({ name, type }) => [name, type]), [["version", "string"], ["registry", "choice"]]);
   assert.equal(stage("deploy")!.needs.length, 8);
   assert.equal(stage("deploy")!.label, "Deploy to testpypi");
-  assert.equal(stage("test-test-3-10")!.label, "test / Run Tests");
+  assert.equal(stage("test-test-3-10")!.label, "test / Run Tests (3.10)");
 });
 
 test("translates every real workflow without a hidden error", async () => {

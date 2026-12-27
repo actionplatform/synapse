@@ -5,11 +5,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 
 import type { Card } from "./card";
+import { StageDetail } from "./detail";
 import { CARD_HEIGHT, layout } from "./graph";
 import { WorkflowStage } from "./stage";
 
 interface Props {
-  title: ReactNode;
+  title?: ReactNode;
   stages: Card[];
   outdated: boolean;
   aside?: ReactNode;
@@ -18,6 +19,7 @@ interface Props {
 export function WorkflowPipeline({ title, stages, outdated, aside }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(0);
+  const [opened, setOpened] = useState("");
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setAvailable(entry.contentRect.width));
@@ -33,22 +35,21 @@ export function WorkflowPipeline({ title, stages, outdated, aside }: Props) {
 
   return (
     <Panel>
-      <PanelHeader
-        title={title}
-        aside={
-          <span className="flex items-center gap-3 text-sm text-secondary">
-            {outdated && <span className="text-status-warn">Outdated until the file is valid</span>}
-            <span className="tabular-nums">{stages.length}</span>
-            {aside}
-          </span>
-        }
-      />
+      {(title || outdated) && (
+        <PanelHeader
+          title={title}
+          aside={
+            <span className="flex items-center gap-3 text-sm text-secondary">
+              {outdated && <span className="text-status-warn">Outdated until the file is valid</span>}
+              {aside}
+            </span>
+          }
+        />
+      )}
 
-      <div className="max-h-[420px] overflow-auto p-4">
+      <div className="max-h-[560px] overflow-auto p-4">
         <div ref={viewport} className="min-w-0">
-          {!stages.length && <p className="py-6 text-center text-sm text-secondary">Fix the file to see the stages.</p>}
-
-          <div className="relative" style={{ width: graph.width, height: graph.height }}>
+          <div className="relative mx-auto" style={{ width: graph.width, height: graph.height }}>
             <svg width={graph.width} height={graph.height} className="absolute inset-0 overflow-visible" aria-hidden>
               <defs>
                 <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
@@ -72,12 +73,14 @@ export function WorkflowPipeline({ title, stages, outdated, aside }: Props) {
               {stages.map((stage) => {
                 const { x, y } = graph.positions.get(stage.name)!;
 
-                return <WorkflowStage key={stage.name} stage={stage} x={x} y={y} width={graph.cardWidth} height={CARD_HEIGHT} />;
+                return <WorkflowStage key={stage.name} stage={stage} x={x} y={y} width={graph.cardWidth} height={CARD_HEIGHT} onOpen={setOpened} />;
               })}
             </ol>
           </div>
         </div>
       </div>
+
+      <StageDetail stage={stages.find((stage) => stage.name === opened) ?? null} onClose={() => setOpened("")} />
     </Panel>
   );
 }

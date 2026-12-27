@@ -11,11 +11,11 @@
 
 One Rust binary runs WebAssembly, shell and Docker work across macOS, Linux and Windows. No Kubernetes.
 
-[![Tests](https://github.com/dotflow-io/synapse/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/dotflow-io/synapse/actions/workflows/tests.yml)
-[![Latest release](https://img.shields.io/github/v/release/dotflow-io/synapse)](https://github.com/dotflow-io/synapse/releases/latest)
-[![License](https://img.shields.io/github/license/dotflow-io/synapse)](LICENSE)
+[![Tests](https://github.com/actionplatform/synapse/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/actionplatform/synapse/actions/workflows/tests.yml)
+[![Latest release](https://img.shields.io/github/v/release/actionplatform/synapse)](https://github.com/actionplatform/synapse/releases/latest)
+[![License](https://img.shields.io/github/license/actionplatform/synapse)](LICENSE)
 
-[Website](https://dotflow-io.github.io/synapse/) · [Documentation](https://dotflow-io.github.io/synapse/docs/) · [Pipeline examples](#pipeline-examples) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
+[Website](https://actionplatform.github.io/synapse/) · [Documentation](https://actionplatform.github.io/synapse/docs/) · [Pipeline examples](#pipeline-examples) · [Quick start](#quick-start) · [Use cases](#use-cases) · [Security](#security) · [Roadmap](docs/roadmap.md)
 
 </div>
 
@@ -49,10 +49,10 @@ Synapse is the middle ground:
 You need [Rust](https://rustup.rs) 1.98 or newer. The first build takes several minutes.
 
 ```bash
-cargo install --locked --git https://github.com/dotflow-io/synapse synapse-cli
+cargo install --locked --git https://github.com/actionplatform/synapse synapse-cli
 ```
 
-On Windows, the [agent installer](https://github.com/dotflow-io/synapse/releases/latest/download/Synapse-Setup.exe) needs no Rust. Its screens are in Portuguese for now.
+On Windows, the [agent installer](https://github.com/actionplatform/synapse/releases/latest/download/Synapse-Setup.exe) needs no Rust. Its screens are in Portuguese for now.
 
 ### 2. Start a server and create your cluster
 
@@ -105,7 +105,7 @@ Each release publishes an image for `linux/amd64`:
 ```bash
 docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse \
-  ghcr.io/dotflow-io/synapse:0.4.0
+  ghcr.io/actionplatform/synapse:0.4.0
 ```
 
 Use the same version for the server and the agents. To keep jobs and results across restarts, [add PostgreSQL](docs/deployment.md#keeping-the-state-in-postgresql).
@@ -165,7 +165,7 @@ Jobs with `image` run in Docker, on agents that have it. Use `runs-on: windows`,
 ### Send work from Python
 
 ```bash
-pip install "git+https://github.com/dotflow-io/synapse#subdirectory=sdk/python"
+pip install "git+https://github.com/actionplatform/synapse#subdirectory=sdk/python"
 ```
 
 ```python
@@ -268,7 +268,7 @@ Synapse is not made for tightly coupled work, such as distributed model training
 
 ## Contributing
 
-Bug reports, questions and ideas are welcome in [issues](https://github.com/dotflow-io/synapse/issues). To build and test the project, see [Development](docs/development.md).
+Bug reports, questions and ideas are welcome in [issues](https://github.com/actionplatform/synapse/issues). To build and test the project, see [Development](docs/development.md).
 
 If Synapse gives your idle machines something to do, a star helps other people find it.
 

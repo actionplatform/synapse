@@ -3,7 +3,7 @@ jobs:
     image: python:3.9
     steps: &test
       - run: |
-          git clone --quiet --depth 1 https://github.com/dotflow-io/synapse.git src
+          git clone --quiet --depth 1 https://github.com/actionplatform/synapse.git src
           cd src/sdk/python
           python --version
           python -m unittest discover -s tests -t .
