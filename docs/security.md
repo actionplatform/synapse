@@ -122,7 +122,7 @@ The owner of a cluster can ask a machine to install a tool, from the dashboard, 
 - Only the owner asks: the admin token, a session of the owner, or an application the owner signed in. A key of an application is refused.
 - Only a name of a fixed catalog is sent, never a command. The agent builds the `winget` or `apt-get` call itself, so a server cannot run anything else through this.
 - The agent refuses the order when the setting is off, whatever the server says.
-- It runs with the rights of the agent and never asks for more: it fails when it lacks administrator rights or `sudo` needs a password.
+- It runs with the rights of the agent and never asks for more. On Windows without administrator rights it downloads the official build of the tool, refuses it unless its SHA-256 is the one kept in the agent, and unpacks it in the folder of the user. On Linux it fails when it is not root and `sudo` needs a password.
 - The server records who asked, when, the result and the end of the log.
 
 A package manager installs what its repository holds, so trust it as much as the machine already does. Machines that were already in a cluster accept installations once their agent is updated.

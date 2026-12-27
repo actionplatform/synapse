@@ -58,7 +58,7 @@ Nothing is installed or started before you confirm. On Linux, a user who is not 
 
 The app reports the programs it finds, such as Go, Python and Node.js, and the owner of the cluster can send work only to the machines that have one. See [Tools](workflows.md#tools).
 
-The owner can also ask this machine to install a missing tool. **Remote installation is allowed by default.** Turn it off on the join screen, or later on **This machine**, and the choice stays. It works on Windows and Linux with the limits of [`synapse install`](cli-reference.md#synapse-install-key-tool): the app usually runs without administrator rights, so on Windows only `python` and `cargo` can be installed.
+The owner can also ask this machine to install a missing tool. **Remote installation is allowed by default.** Turn it off on the join screen, or later on **This machine**, and the choice stays. It works on Windows and Linux with the limits of [`synapse install`](cli-reference.md#synapse-install-key-tool): on Windows the app does not need administrator rights, because without them it installs into the folder of the user.
 
 ## What is stored
 

@@ -11,6 +11,7 @@ mod install;
 mod labels;
 mod modules;
 mod pause;
+mod portable;
 mod project;
 mod server;
 mod shell;
