@@ -300,6 +300,8 @@ pub struct TaskPage {
 pub struct ChunkQuery {
     pub before: Option<u64>,
     pub bytes: Option<usize>,
+    pub after: Option<u64>,
+    pub wait: Option<u64>,
 }
 
 /// A part of a log. Positions are counted from the start of the whole output.
@@ -460,6 +462,7 @@ mod tests {
             &ChunkQuery {
                 before: None,
                 bytes: Some(8),
+                ..ChunkQuery::default()
             },
         );
 
@@ -471,6 +474,7 @@ mod tests {
             &ChunkQuery {
                 before: Some(last.start),
                 bytes: Some(64),
+                ..ChunkQuery::default()
             },
         );
 

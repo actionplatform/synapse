@@ -109,7 +109,7 @@ A task may still run more than once, so write tasks as idempotent.
 
 ## Live logs
 
-While a shell or Docker task runs, its agent sends the new output every second, and the server keeps the last 64 KiB of it in memory. The full `output.log` replaces that tail when the task ends.
+While a shell or Docker task runs, its agent sends the new output every second, and the server keeps the last 64 KiB of it in memory. The full `output.log` replaces that tail when the task ends. A reader can [wait for new output](protocol-api.md#get-v1historyjobtasksidlog) in place of asking again and again.
 
 - Only the agent and attempt that hold the lease can add to the log.
 - A retried task starts an empty log.

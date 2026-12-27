@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use axum::body::Bytes;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
@@ -7,8 +9,11 @@ use serde::Deserialize;
 use crate::auth::Caller;
 use crate::history::{self, ChunkQuery, LogChunk};
 use crate::limits::Denied;
-use crate::store::{Status, LOG_NAME};
+use crate::store::{Status, Task, LOG_NAME};
 use crate::{App, NOT_LEASED, NOT_YOURS, NO_TASK};
+
+const MAX_WAIT_SECS: u64 = 25;
+const RECHECK: Duration = Duration::from_secs(1);
 
 #[derive(Deserialize)]
 pub struct LogQuery {
@@ -51,6 +56,7 @@ pub async fn append_log(
 
     task.live.append(query.offset, &body);
     cluster.recount();
+    cluster.readers.wake.notify_waiters();
 
     Ok(StatusCode::OK)
 }
@@ -65,21 +71,47 @@ pub async fn get_log(State(app): State<App>, Extension(caller): Extension<Caller
     })
 }
 
+fn tail(task: &Task) -> (&[u8], u64) {
+    match task.outputs.get(LOG_NAME) {
+        Some(log) => (log, 0),
+        None => (task.live.bytes(), task.live.start()),
+    }
+}
+
 pub async fn history_log(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     Path((job, id)): Path<(String, u64)>,
     Query(query): Query<ChunkQuery>,
 ) -> Result<Json<LogChunk>, Denied> {
-    let store = app.lock();
-    let task = store
-        .get(&caller.cluster)
-        .and_then(|cluster| cluster.tasks.get(&id))
-        .filter(|task| task.spec.job_id == job)
-        .ok_or(NO_TASK)?;
+    let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(0).min(MAX_WAIT_SECS));
+    let readers = app.lock().get(&caller.cluster).ok_or(NO_TASK)?.readers.clone();
+    let seat = readers.seats.try_acquire();
 
-    Ok(Json(match task.outputs.get(LOG_NAME) {
-        Some(log) => history::chunk(log, 0, &query),
-        None => history::chunk(task.live.bytes(), task.live.start(), &query),
-    }))
+    loop {
+        let woken = readers.wake.notified();
+        tokio::pin!(woken);
+        woken.as_mut().enable();
+
+        let remaining = deadline.saturating_duration_since(Instant::now());
+
+        {
+            let store = app.lock();
+            let task = store
+                .get(&caller.cluster)
+                .and_then(|cluster| cluster.tasks.get(&id))
+                .filter(|task| task.spec.job_id == job)
+                .ok_or(NO_TASK)?;
+
+            let (data, first) = tail(task);
+            let seen = query.before.is_none() && query.after == Some(first + data.len() as u64);
+            let running = matches!(task.status, Status::Leased { .. });
+
+            if !seen || !running || remaining.is_zero() || seat.is_err() {
+                return Ok(Json(history::chunk(data, first, &query)));
+            }
+        }
+
+        let _ = tokio::time::timeout(remaining.min(RECHECK), woken).await;
+    }
 }

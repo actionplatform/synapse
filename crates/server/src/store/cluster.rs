@@ -12,6 +12,7 @@ use super::ITEM_BYTES;
 use crate::history::{millis, Jobs};
 use crate::journal::{Change, Journal};
 use crate::limits::{refused, Denied, Refused};
+use crate::live::Readers;
 use crate::placement::{no_node, yields, Agent, Load, NO_CPU, NO_MEMORY, NO_PAIR};
 use crate::workflow::Workflow;
 use crate::{NO_AGENT, REPLACED};
@@ -35,6 +36,7 @@ pub struct Cluster {
     pub(super) settles: Option<Instant>,
     pub bytes: u64,
     pub notify: Arc<Notify>,
+    pub readers: Arc<Readers>,
     pub jobs: Jobs,
     pub workflows: HashMap<String, Workflow>,
 }

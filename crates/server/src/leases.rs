@@ -180,6 +180,7 @@ pub async fn put_output(
 
         task.keep(name, body, digest);
         cluster.recount();
+        cluster.readers.wake.notify_waiters();
     }
 
     app.journal.saved().await?;
@@ -235,6 +236,7 @@ pub async fn complete(
         cluster.record_task(id);
         cluster.recount();
         cluster.notify.notify_waiters();
+        cluster.readers.wake.notify_waiters();
         store.advance(&caller.cluster);
     }
 
