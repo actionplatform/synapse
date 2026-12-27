@@ -8,6 +8,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${SITE}/` },
     { url: `${SITE}/docs/` },
+    { url: `${SITE}/privacy/` },
+    { url: `${SITE}/terms/` },
     ...pagesOf(loadIndex()).map((p) => ({ url: `${SITE}/docs/${p.slug}/` })),
   ];
 }
