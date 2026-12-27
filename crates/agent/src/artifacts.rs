@@ -329,7 +329,11 @@ mod tests {
 
         write(&root, "changes.patch", &text);
 
-        let applied = Command::new("git").args(["apply", "-v", "../changes.patch"]).current_dir(&before).output().unwrap();
+        let applied = Command::new("git")
+            .args(["-c", "core.autocrlf=false", "apply", "-v", "../changes.patch"])
+            .current_dir(&before)
+            .output()
+            .unwrap();
 
         assert!(applied.status.success(), "{}\n{text}", String::from_utf8_lossy(&applied.stderr));
 
