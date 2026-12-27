@@ -67,12 +67,24 @@ jobs:
           ref: ${{ needs.release.outputs.ref || github.ref }}
           persist-credentials: false
 
+      - name: Version of the dashboard
+        id: dashboard
+        shell: bash
+        run: echo "ref=$(cat dashboard.ref)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: synapseclouddev/synapse-cloud
+          ref: ${{ steps.dashboard.outputs.ref }}
+          path: synapse-cloud
+          persist-credentials: false
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            apps/dashboard/package-lock.json
+            synapse-cloud/apps/dashboard/package-lock.json
             apps/desktop/package-lock.json
 
       - name: System libraries
@@ -82,10 +94,10 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
 
       - run: npm ci
-        working-directory: apps/dashboard
+        working-directory: synapse-cloud/apps/dashboard
 
       - run: npm run build:desktop
-        working-directory: apps/dashboard
+        working-directory: synapse-cloud/apps/dashboard
         env:
           NEXT_TELEMETRY_DISABLED: 1
 

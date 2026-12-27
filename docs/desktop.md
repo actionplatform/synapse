@@ -71,9 +71,15 @@ The window loads the dashboard from a server inside the app that listens on a ra
 
 It needs Rust, Node.js 22 and the [system libraries of Tauri](https://tauri.app/start/prerequisites/).
 
+The window shows the dashboard of [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), at the commit in `apps/desktop/dashboard.ref`. Clone it into `synapse-cloud`, at the root of this repository:
+
 ```sh
-cd apps/dashboard && npm ci && npm run build:desktop
-cd ../desktop && cargo test
+git clone https://github.com/synapseclouddev/synapse-cloud
+git -C synapse-cloud checkout "$(cat apps/desktop/dashboard.ref)"
+(cd synapse-cloud/apps/dashboard && npm ci && npm run build:desktop)
+
+cd apps/desktop
+cargo test
 npm ci && npm run build
 ```
 
