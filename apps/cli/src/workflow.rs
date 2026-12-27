@@ -39,6 +39,10 @@ struct Job {
     #[serde(default)]
     retries: u32,
     cache: Option<String>,
+    #[serde(default)]
+    artifacts: Labels,
+    #[serde(default)]
+    files_from: Labels,
     steps: Vec<Step>,
 }
 
@@ -210,6 +214,8 @@ fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
                 timeout_secs: job.timeout_secs,
                 retries: (job.retries > 0).then_some(job.retries),
                 cache: job.cache.clone(),
+                artifacts: job.artifacts.list(),
+                files_from: job.files_from.list(),
                 ..NewStage::default()
             })
         })
@@ -399,6 +405,16 @@ mod tests {
             (sent[1].needs.as_slice(), sent[1].retries, sent[1].timeout_secs),
             (["a".to_string()].as_slice(), Some(1), 3600)
         );
+    }
+
+    #[test]
+    fn reads_the_files_a_job_leaves_and_takes() {
+        let text = "jobs:\n  a:\n    cache: rust\n    artifacts: dist/*\n    steps:\n      - run: ls\n  b:\n    needs: a\n    files-from: a\n    steps:\n      - run: ls\n";
+        let sent = stages(&parse(text).unwrap()).unwrap().stages;
+
+        assert_eq!((sent[0].artifacts.as_slice(), sent[0].cache.as_deref()), (["dist/*".to_string()].as_slice(), Some("rust")));
+        assert_eq!(sent[1].files_from, ["a"]);
+        assert!(parse("jobs:\n  a:\n    cache: ../x\n    steps:\n      - run: ls\n").is_err());
     }
 
     #[test]

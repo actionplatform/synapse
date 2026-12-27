@@ -48,6 +48,8 @@ The **Workflows** page of the dashboard also runs [GitHub Actions workflows and 
 | `timeout-secs` | `3600` | The job is killed after this time |
 | `retries` | `0` | Times each shard runs again after a failure, at most 10. See [Retries](#retries) |
 | `cache` | none | Name of a folder that stays on the machine between jobs. See [Cache](#cache) |
+| `artifacts` | none | Pattern or list of patterns of the files the job leaves, such as `dist/*`. See [Files between jobs](#files-between-jobs) |
+| `files-from` | none | Name or list of names of jobs in `needs` whose files this job reads |
 
 ## The server runs the workflow
 
@@ -87,6 +89,30 @@ jobs:
 - Two jobs with the same cache can run at once on one machine. Package managers allow that. Other files need a lock of your own.
 - Above 20 GiB the agent deletes the caches used longest ago, at most once an hour. On Linux, a container that runs as root leaves files that an agent without root cannot delete.
 - The folder is `cache`, beside the [key file](security.md) of the agent. It can be deleted when no job runs.
+
+## Files between jobs
+
+A job leaves the files that match its `artifacts`. A later job names it in `files-from` and finds them in `needs/<job>/<shard>/`, on whatever machine it runs:
+
+```yaml
+jobs:
+  test:
+    shards: 4
+    artifacts: report.xml
+    steps:
+      - run: ./run-tests.sh --part "$SYNAPSE_SHARD/$SYNAPSE_SHARDS" --report report.xml
+  report:
+    needs: test
+    files-from: test
+    steps:
+      - run: ls needs/test/1/report.xml needs/test/4/report.xml
+```
+
+- The shards count from 1, and a job without `shards` leaves its files in `needs/<job>/1/`.
+- The files also stay as outputs of the task until the retention time ends, so they can be downloaded.
+- The server keeps the files of a job for as long as a job that has not started will read them. They count in the [storage of the cluster](deployment.md#limits).
+- A program loses its executable bit on the way. Run `chmod +x` first.
+- A skipped job leaves nothing. A failed one leaves the files it made.
 
 ## Containers and shards
 

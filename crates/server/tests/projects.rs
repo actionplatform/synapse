@@ -1,12 +1,12 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::machine::{ended, send, shell, wait, Machine};
-use common::{admin, agent, database, spec, start, status, Server};
+use common::{admin, agent, database, report, spec, start, status, Server};
 use synapse_protocol::project::{Project, ProjectFile, FILES_FEATURE, PATCH_NAME};
-use synapse_protocol::workflow::{NewStage, NewWorkflow};
+use synapse_protocol::workflow::{NewStage, NewWorkflow, When, WorkflowInfo};
 use synapse_protocol::{Client, NewTask};
 use synapse_server::Limits;
 
@@ -29,6 +29,15 @@ fn upload(owner: &Client, files: &[(&str, &str)]) -> (String, Vec<String>) {
             .unwrap(),
         shas,
     )
+}
+
+fn enroll_with_files(worker: &Client) -> String {
+    let request = synapse_protocol::RegisterRequest {
+        features: vec![FILES_FEATURE.into()],
+        ..common::machine("new")
+    };
+
+    worker.register(&request).unwrap().agent_id
 }
 
 fn on_project(job: &str, line: &str, project: &str) -> NewTask {
@@ -123,7 +132,7 @@ fn a_cache_stays_on_the_machine_and_needs_an_agent_that_knows_it() {
     let _agent = agent(&base, &old);
     let refused = old.create_task(&cached("job", "true", "deps")).unwrap_err().to_string();
 
-    assert!(refused.contains("update the agent"), "{refused}");
+    assert!(refused.contains("too old"), "{refused}");
 }
 
 #[test]
@@ -185,13 +194,7 @@ fn an_agent_reads_only_the_project_of_its_task() {
     assert!(refused.contains("too old"), "{refused}");
 
     let worker = common::node(&base, &synapse_protocol::cluster::join_token(owner.token()));
-    let id = worker
-        .register(&synapse_protocol::RegisterRequest {
-            features: vec![FILES_FEATURE.into()],
-            ..common::machine("new")
-        })
-        .unwrap()
-        .agent_id;
+    let id = enroll_with_files(&worker);
 
     send(&owner, &on_project("job", "true", &project));
 
@@ -289,4 +292,135 @@ fn a_project_stays_while_a_task_needs_it_and_leaves_after() {
     assert_eq!(owner.missing_files(&shas).unwrap(), shas);
 
     server.stop();
+}
+
+fn step(name: &str, needs: &[&str], command: &str) -> NewStage {
+    NewStage {
+        name: name.into(),
+        needs: needs.iter().map(|need| need.to_string()).collect(),
+        command: command.into(),
+        shards: 1,
+        timeout_secs: 120,
+        ..NewStage::default()
+    }
+}
+
+fn run(owner: &Client, stages: Vec<NewStage>) -> anyhow::Result<String> {
+    let workflow = NewWorkflow {
+        stages,
+        ..NewWorkflow::default()
+    };
+
+    Ok(owner.create_workflow(&workflow)?.id)
+}
+
+fn settled(owner: &Client, id: &str) -> WorkflowInfo {
+    let deadline = Instant::now() + Duration::from_secs(60);
+
+    loop {
+        let info = owner.workflow(id).unwrap();
+
+        if info.status != "running" {
+            return info;
+        }
+
+        assert!(Instant::now() < deadline, "{info:?}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn a_stage_finds_the_files_of_every_shard_before_it() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let _machine = Machine::start(&base, &owner);
+    let (project, _) = upload(&owner, &[("list.txt", "base\n")]);
+
+    let test = NewStage {
+        shards: 2,
+        artifacts: vec!["out/*.txt".into()],
+        ..step("test", &[], "mkdir out && echo part $SYNAPSE_SHARD > out/a.txt && exit $((SYNAPSE_SHARD - 1))")
+    };
+    let merge = NewStage {
+        when: When::Always,
+        project: Some(project),
+        files_from: vec!["test".into(), "skipped".into()],
+        patch: true,
+        ..step(
+            "merge",
+            &["test", "skipped"],
+            "cat list.txt needs/test/1/out/a.txt needs/test/2/out/a.txt && find needs -type f | wc -l | tr -d ' '",
+        )
+    };
+    let skipped = NewStage {
+        artifacts: vec!["*".into()],
+        ..step("skipped", &["test"], "true")
+    };
+
+    let id = run(&owner, vec![test, skipped, merge]).unwrap();
+    let info = settled(&owner, &id);
+    let merged = owner.job(&format!("{id}-merge")).unwrap();
+
+    assert_eq!(info.stages[2].state, "done", "{info:?}");
+    assert_eq!(owner.get_log(merged.tasks[0].task_id).unwrap(), b"base\npart 1\npart 2\n2\n");
+    assert_eq!(merged.tasks[0].outputs, ["output.log"]);
+}
+
+#[test]
+fn the_files_of_a_stage_survive_a_restart() {
+    let database = database();
+    let server = Server::start(database.clone(), Limits::default());
+    let owner = admin(&server.base);
+    let worker = common::node(&server.base, &synapse_protocol::cluster::join_token(owner.token()));
+    let id = enroll_with_files(&worker);
+    let build = NewStage {
+        artifacts: vec!["a".into()],
+        ..step("build", &[], "true")
+    };
+    let next = NewStage {
+        files_from: vec!["build".into()],
+        ..step("next", &["build", "slow"], "true")
+    };
+    let workflow = run(&owner, vec![build, step("slow", &[], "true"), next]).unwrap();
+
+    let first = worker.next(&id).unwrap().unwrap();
+
+    worker.put_output(first.task_id, None, "a", b"left".to_vec()).unwrap();
+    report(&worker, &id, &first, true).unwrap();
+    server.kill();
+
+    let server = Server::start(database, Limits::default());
+    let owner = Client::new(&server.base, owner.token()).unwrap();
+    let worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
+    let id = enroll_with_files(&worker);
+    let slow = worker.next(&id).unwrap().unwrap();
+
+    report(&worker, &id, &slow, true).unwrap();
+
+    let next = worker.next(&id).unwrap().unwrap();
+    let sha = next.project.unwrap();
+    let project: Project = serde_json::from_slice(&worker.get_module(&sha).unwrap()).unwrap();
+
+    assert_eq!(project.files[0].path, "needs/build/1/a");
+    assert_eq!(worker.read_files(&sha, &[project.files[0].sha.clone()]).unwrap(), [b"left"]);
+    assert_eq!(owner.workflow(&workflow).unwrap().stages[2].state, "running");
+    server.stop();
+}
+
+#[test]
+fn files_come_only_from_a_stage_that_leaves_them() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let taking = |needs: &[&str]| NewStage {
+        files_from: vec!["build".into()],
+        ..step("next", needs, "true")
+    };
+    let build = NewStage {
+        artifacts: vec!["a".into()],
+        ..step("build", &[], "true")
+    };
+
+    assert_eq!(status(run(&owner, vec![build.clone(), taking(&[])])), 422);
+    assert_eq!(status(run(&owner, vec![step("build", &[], "true"), taking(&["build"])])), 422);
+    assert!(run(&owner, vec![build, taking(&["build"])]).is_ok());
 }

@@ -137,7 +137,12 @@ impl Workflow {
             .stages
             .iter()
             .map(|stage| {
-                8 + stage.needs.len() + stage.runs_on.len() + stage.artifacts.len() + stage.groups.len() + 2 * stage.env.len()
+                8 + stage.needs.len()
+                    + stage.runs_on.len()
+                    + stage.artifacts.len()
+                    + stage.files_from.len()
+                    + stage.groups.len()
+                    + 2 * stage.env.len()
             })
             .sum();
 
@@ -424,6 +429,8 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
     runs_on.sort();
     runs_on.dedup();
 
+    let awaited = || (!stage.files_from.is_empty()).then(String::new);
+
     NewTask {
         job_id: job_id.to_string(),
         module_sha: String::new(),
@@ -445,7 +452,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         cpu_millis: stage.cpu_millis,
         avoid: stage.avoid.clone(),
         tolerates: stage.tolerates.clone(),
-        project: stage.project.clone(),
+        project: stage.project.clone().or_else(awaited),
         artifacts: stage.artifacts.clone(),
         patch: stage.patch,
         cache: stage.cache.clone(),
@@ -482,6 +489,10 @@ fn check_stage(stage: &NewStage) -> Result<(), String> {
         return Err(format!("stage {name}: the label or the summary is too long"));
     }
 
+    if let Some(need) = stage.files_from.iter().find(|need| !stage.needs.contains(need)) {
+        return Err(format!("stage {name} takes files from {need}, which is not in its needs"));
+    }
+
     if let Err(error) = task(stage, "").check_files() {
         return Err(format!("stage {name}: {error}"));
     }
@@ -511,6 +522,12 @@ pub fn check(workflow: &NewWorkflow) -> Result<(), String> {
     for stage in &workflow.stages {
         if let Some(need) = stage.needs.iter().find(|need| !open.contains_key(need.as_str())) {
             return Err(format!("stage {} needs unknown stage {need}", stage.name));
+        }
+
+        let silent = |need: &&NewStage| need.artifacts.is_empty() && !need.patch;
+
+        if let Some(need) = workflow.stages.iter().filter(|need| stage.files_from.contains(&need.name)).find(silent) {
+            return Err(format!("stage {} takes files from {}, which has no artifacts and no patch", stage.name, need.name));
         }
     }
 

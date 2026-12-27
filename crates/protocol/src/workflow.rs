@@ -82,6 +82,9 @@ pub struct NewStage {
     /// Names a folder of the machine that stays between tasks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache: Option<String>,
+    /// Stages among `needs` whose files the command finds in `needs/<stage>/<shard>/`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files_from: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]

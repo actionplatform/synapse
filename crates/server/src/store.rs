@@ -1,6 +1,7 @@
 mod cleanup;
 mod cluster;
 mod files;
+mod handover;
 mod request;
 mod restore;
 mod task;

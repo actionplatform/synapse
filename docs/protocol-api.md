@@ -488,6 +488,7 @@ Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment
 | `optional` | `false` | A failure counts as a success for the workflow and for later stages |
 | `shards` | `1` | Tasks of the stage. Each gets `SYNAPSE_SHARD` and `SYNAPSE_SHARDS` |
 | `runs_on`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries`, `project`, `artifacts`, `patch`, `cache` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
+| `files_from` | `[]` | Stages among `needs` whose `artifacts` and patch the command finds in `needs/<stage>/<shard>/`, the first shard being 1. See [files between jobs](workflows.md#files-between-jobs) |
 | `memory_mb`, `cpu_millis`, `timeout_secs` | `0`, `0`, `3600` | Resources and time limit of each task |
 | `label`, `summary` | none | Text for people in place of the name and the command |
 | `groups`, `reports` | `[]`, `false` | Pass results and small outputs of a stage to later ones, in environment variables |
