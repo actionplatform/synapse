@@ -66,7 +66,7 @@ The task was refused with `422` because no node could ever run it. The message s
 - `the label ... is missing`: add the label to a node with `--label`, or change `runs_on`.
 - `the task avoids the label ...`: every node has a label the task avoids.
 - `the task does not tolerate the taint ...`: add the taint to `tolerates`.
-- `shell commands are refused`: browser nodes and the standard Android app run only WebAssembly, and agents from older versions refuse commands until upgraded.
+- `shell commands are refused`: browser nodes run only WebAssembly, and so does the Android app without Synapse Linux, and agents from older versions refuse commands until upgraded.
 
 ## Tasks stay `running` then return to `pending`
 
