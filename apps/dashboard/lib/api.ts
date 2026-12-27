@@ -1,3 +1,5 @@
+import { DESKTOP } from "@/lib/desktop";
+
 export interface Usage {
   cpu_percent: number;
   memory_used_mb: number;
@@ -204,11 +206,25 @@ export class Failed extends Error {
 
 const STORAGE = "synapse-token";
 
-export const token = {
+let held = "";
+
+const memory = {
+  get: () => held,
+  set: (value: string) => {
+    held = value;
+  },
+  clear: () => {
+    held = "";
+  },
+};
+
+const storage = {
   get: () => localStorage.getItem(STORAGE) ?? "",
   set: (value: string) => localStorage.setItem(STORAGE, value),
   clear: () => localStorage.removeItem(STORAGE),
 };
+
+export const token = DESKTOP ? memory : storage;
 
 async function request(path: string, init: RequestInit = {}) {
   const response = await fetch(path, { ...init, headers: { ...init.headers, Authorization: "Bearer " + token.get() } });
