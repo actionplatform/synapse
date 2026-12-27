@@ -14,6 +14,7 @@ use crate::history::{self, millis, Jobs, TaskPage, TaskQuery};
 use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits};
 use crate::live::LiveLog;
+use crate::usage::Meter;
 
 pub const MAX_ATTEMPTS: u32 = 3;
 pub const QUORUM: usize = 2;
@@ -271,6 +272,7 @@ pub struct Agent {
     pub last_seen: Instant,
     pub completed: u64,
     pub key: String,
+    pub meter: Meter,
 }
 
 impl Agent {
@@ -1044,6 +1046,7 @@ impl Store {
                 key: key.to_string(),
                 last_seen: Instant::now(),
                 completed: 0,
+                meter: Meter::default(),
             },
         );
 

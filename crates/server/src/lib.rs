@@ -7,6 +7,7 @@ mod limits;
 mod live;
 mod rate;
 mod store;
+mod usage;
 mod worker;
 
 use std::net::SocketAddr;
@@ -165,6 +166,7 @@ pub async fn serve_until(
     let app = Router::new()
         .route("/v1/cluster", get(cluster))
         .route("/v1/agents/register", post(register))
+        .route("/v1/agents/usage", post(usage::report))
         .route("/v1/nodes", get(nodes))
         .route("/v1/nodes/{key}/revoke", post(revoke))
         .route("/v1/modules", put(put_module))
@@ -259,6 +261,7 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
         .map(|(id, agent)| (id, agent, agent.last_seen.elapsed().as_secs(), cluster.running(id)))
         .filter(|(_, _, idle, running)| *idle <= GONE_SECS || *running > 0)
         .map(|(id, agent, idle, running)| {
+            let (usage, history) = agent.meter.read(Instant::now());
             let state = match idle {
                 idle if idle <= ONLINE_SECS && running > 0 => "busy",
                 idle if idle <= ONLINE_SECS => "online",
@@ -281,6 +284,8 @@ async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> 
                 key: agent.key.chars().take(12).collect(),
                 labels: agent.request.labels.clone(),
                 reputation: cluster.reputation(&agent.key),
+                usage,
+                history,
             }
         })
         .collect();
