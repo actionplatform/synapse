@@ -164,6 +164,7 @@ fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
     assert_eq!(first, second);
 
     one.revoke(&identity.public_key()).unwrap();
+    two.drain(&identity.public_key()).unwrap();
     server.stop();
 
     let server = start(&database);
@@ -186,6 +187,7 @@ fn clusters_stay_apart_and_revocations_hold_after_a_restart() {
 
     assert_eq!(status(at(&server.base, &worker).register(&request)), 401);
     assert_eq!(status(at(&server.base, &elsewhere).register(&request)), 200);
+    assert!(two.nodes().unwrap()[0].drained);
     server.stop();
 }
 

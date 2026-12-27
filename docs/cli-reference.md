@@ -104,6 +104,17 @@ Lists the 50 most recent workflows. With an id, shows the jobs of that workflow,
 
 Stops a workflow: the commands that are running are killed and the other jobs never start.
 
+## `synapse drain <key>`
+
+Gives no new task to a node and lets it finish the ones it has. Use it before you update, restart or take a machine away. `synapse nodes` shows `draining` while tasks are running and `drained` after the last one.
+
+```bash
+synapse drain --token "$ADMIN" 3f9a1c2b
+synapse resume --token "$ADMIN" 3f9a1c2b
+```
+
+The node stays drained after it or the server restarts, until `synapse resume <key>`. The **Nodes** page has the same buttons.
+
 ## `synapse revoke <key>`
 
 Refuses a node from now on. `<key>` is the start of the value in the `KEY` column of `synapse nodes`.

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { online } from "@/lib/api";
+import { available } from "@/lib/api";
 import { useCluster } from "@/lib/cluster";
 import { cn } from "@/lib/utils";
 
@@ -13,13 +13,13 @@ const PAGE = 50;
 export function AvailableNodes() {
   const { nodes } = useCluster();
   const [limit, setLimit] = useState(PAGE);
-  const active = nodes.filter(online);
+  const active = nodes.filter(available);
 
   return (
     <Panel>
       <PanelHeader title="Available nodes" aside={<span className="text-sm tabular-nums text-secondary">{active.length}</span>} />
 
-      {!active.length && <EmptyState icon={Monitor} title="No node online" className="py-6" />}
+      {!active.length && <EmptyState icon={Monitor} title="No node available" className="py-6" />}
 
       <ul className="max-h-80 divide-y divide-border-subtle overflow-auto">
         {active.slice(0, limit).map((node) => {

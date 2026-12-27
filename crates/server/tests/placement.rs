@@ -318,3 +318,37 @@ fn a_node_on_battery_waits_for_power() {
 
     assert_eq!(worker.next(&id).unwrap().unwrap().task_id, waiting);
 }
+
+#[test]
+fn a_drained_node_finishes_its_tasks_and_takes_no_new_one() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+    let key = worker.identity().unwrap().public_key();
+
+    let first = queue(&owner, &sized(&owner, "job", 1));
+    let running = worker.next(&id).unwrap().unwrap();
+
+    owner.drain(&key[..12]).unwrap();
+
+    let second = queue(&owner, &sized(&owner, "job", 1));
+
+    finish(&worker, &id, &running).unwrap();
+
+    let waiting = owner.task(second).unwrap();
+
+    assert_eq!(waiting.nodes[0].lacks, ["a resume: the node is drained"]);
+    assert!(owner.nodes().unwrap()[0].drained);
+    assert_eq!(owner.job("job").unwrap().done, 1);
+    assert_eq!(running.task_id, first);
+
+    let again = worker.register(&machine("again")).unwrap().agent_id;
+
+    assert!(owner.nodes().unwrap().iter().all(|node| node.drained));
+    assert_eq!(status(worker.drain(&key)), 403);
+    assert_eq!(status(admin(&base).drain(&key)), 404);
+
+    owner.resume(&key[..12]).unwrap();
+
+    assert_eq!(worker.next(&again).unwrap().unwrap().task_id, second);
+}

@@ -182,6 +182,8 @@ synapse agent --token "$JOIN" --taint on-battery  # no new job while on battery
 
 The server and the agent must be newer than 0.6.0: an earlier server ignores these fields.
 
+To take a machine away for a while, [drain it](cli-reference.md#synapse-drain-key): it finishes its jobs and gets no new one.
+
 ## GitHub Actions and Jenkins
 
 The **Workflows** page of the dashboard reads a GitHub Actions workflow or a declarative Jenkinsfile and runs it on your nodes. Paste it or press **Open file**: the page recognizes the format. `synapse workflow` in the CLI reads only the format above.

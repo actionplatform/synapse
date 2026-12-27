@@ -1,6 +1,6 @@
 import { parse } from "yaml";
 
-import { api, Failed, online, type NewStage, type Node } from "@/lib/api";
+import { api, available, Failed, type NewStage, type Node } from "@/lib/api";
 
 export interface Command {
   command: string;
@@ -66,7 +66,7 @@ function assertRunnable(nodes: Node[], command: Command, name: string) {
   const fits = nodes.some(
     (node) =>
       node.shell &&
-      online(node) &&
+      available(node) &&
       node.memory_mb >= command.memoryMb &&
       node.cpus >= (command.cpus ?? 0) &&
       labels(command).every((label) => has(node, label)) &&

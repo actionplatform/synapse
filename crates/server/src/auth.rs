@@ -45,6 +45,8 @@ pub struct Caller {
 #[derive(Serialize, Deserialize, Clone)]
 struct Node {
     revoked: bool,
+    #[serde(default)]
+    drained: bool,
     seen: u64,
 }
 
@@ -113,16 +115,17 @@ impl Registry {
         }
     }
 
-    pub fn restore(&self, cluster: String, key: String, revoked: bool, seen: u64) {
-        self.lock().clusters.entry(cluster).or_default().insert(key, Node { revoked, seen });
+    pub fn restore(&self, cluster: String, key: String, revoked: bool, drained: bool, seen: u64) {
+        self.lock().clusters.entry(cluster).or_default().insert(key, Node { revoked, drained, seen });
     }
 
-    fn record(&self, cluster: &str, key: &str, revoked: bool, seen: u64) {
+    fn record(&self, cluster: &str, key: &str, node: &Node) {
         self.journal.record(|| Change::Node {
             cluster: cluster.to_string(),
             key: key.to_string(),
-            revoked,
-            seen,
+            revoked: node.revoked,
+            drained: node.drained,
+            seen: node.seen,
         });
     }
 
@@ -153,7 +156,7 @@ impl Registry {
         let mut nodes = self.lock();
         let now = identity::now();
 
-        if let Some(node) = nodes.clusters.get_mut(cluster).and_then(|keys| keys.get_mut(key)) {
+        let node = if let Some(node) = nodes.clusters.get_mut(cluster).and_then(|keys| keys.get_mut(key)) {
             if node.revoked {
                 return Err(BAD_NODE);
             }
@@ -163,6 +166,8 @@ impl Registry {
             }
 
             node.seen = now;
+
+            node.clone()
         } else {
             if !joining {
                 return Err(BAD_NODE);
@@ -190,20 +195,40 @@ impl Registry {
                 *joins.counts.entry(address).or_default() += 1;
             }
 
-            nodes
-                .clusters
-                .entry(cluster.to_string())
-                .or_default()
-                .insert(key.to_string(), Node { revoked: false, seen: now });
-        }
+            let node = Node {
+                revoked: false,
+                drained: false,
+                seen: now,
+            };
 
-        self.record(cluster, key, false, now);
+            nodes.clusters.entry(cluster.to_string()).or_default().insert(key.to_string(), node.clone());
+
+            node
+        };
+
+        self.record(cluster, key, &node);
 
         self.save(&nodes)
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry"))
     }
 
+    pub fn drained(&self, cluster: &str, key: &str) -> bool {
+        self.lock().clusters.get(cluster).and_then(|keys| keys.get(key)).is_some_and(|node| node.drained)
+    }
+
     pub fn revoke(&self, cluster: &str, prefix: &str) -> Result<String, Denied> {
+        self.change(cluster, prefix, |node| {
+            node.revoked = true;
+            node.seen = identity::now();
+        })
+    }
+
+    pub fn drain(&self, cluster: &str, prefix: &str, drained: bool) -> Result<String, Denied> {
+        self.change(cluster, prefix, |node| node.drained = drained)
+    }
+
+    /// Changes the only node whose key starts with `prefix`, and returns its key.
+    fn change(&self, cluster: &str, prefix: &str, edit: impl FnOnce(&mut Node)) -> Result<String, Denied> {
         let mut nodes = self.lock();
         let missing: Denied = (StatusCode::NOT_FOUND, "no single node has this key");
         let keys = nodes.clusters.get_mut(cluster).ok_or(missing)?;
@@ -213,10 +238,10 @@ impl Registry {
             return Err(missing);
         };
 
-        let seen = identity::now();
+        let node = keys.get_mut(key).ok_or(missing)?;
 
-        keys.insert(key.clone(), Node { revoked: true, seen });
-        self.record(cluster, key, true, seen);
+        edit(node);
+        self.record(cluster, key, node);
 
         self.save(&nodes)
             .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "could not save the node registry"))?;
@@ -480,6 +505,27 @@ mod tests {
         assert!(registry.admit("one", &key, true, None).is_err());
         assert!(registry.admit("two", &key, false, None).is_ok());
         assert!(registry.admit("three", &key, false, None).is_err());
+
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_drained_node_stays_drained_across_restarts() {
+        let path = std::env::temp_dir().join(format!("synapse-drained-{}.json", std::process::id()));
+        let registry = Registry::load(Some(path.clone())).unwrap();
+
+        registry.admit("one", "abc", true, None).unwrap();
+        registry.drain("one", "ab", true).unwrap();
+
+        let registry = Registry::load(Some(path.clone())).unwrap();
+
+        assert!(registry.drained("one", "abc"));
+        assert!(registry.admit("one", "abc", false, None).is_ok());
+
+        registry.drain("one", "ab", false).unwrap();
+
+        assert!(!registry.drained("one", "abc"));
+        assert!(registry.drain("two", "ab", true).is_err());
 
         fs::remove_file(path).unwrap();
     }

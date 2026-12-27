@@ -145,6 +145,12 @@ Lists registered agents.
 
 `state` is one of `online`, `busy`, `unknown`, `lost`. See [Scheduling and reliability](scheduling-and-reliability.md#node-states).
 
+`drained` is true for a node that takes no new task.
+
+### `POST /v1/nodes/{key}/drain` and `POST /v1/nodes/{key}/resume`
+
+`drain` stops new tasks for the node whose key starts with `{key}`. The tasks it is running go on. `resume` undoes it. Both answer `200`, or `404` when no single node has this key.
+
 ## Modules
 
 ### `PUT /v1/modules`

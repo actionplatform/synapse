@@ -32,6 +32,7 @@ pub enum Change {
         cluster: String,
         key: String,
         revoked: bool,
+        drained: bool,
         seen: u64,
     },
     ForgetNodes {

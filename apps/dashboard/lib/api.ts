@@ -29,6 +29,7 @@ export interface Node {
   labels: string[];
   taints?: string[];
   on_battery?: boolean;
+  drained?: boolean;
   key: string;
 }
 
@@ -235,6 +236,7 @@ export const api = {
   nodes: () => json<Node[]>("/v1/nodes"),
   read: <T,>(path: string, signal: AbortSignal) => json<T>(path, { signal }),
   job: (id: string) => json<Job>(`/v1/jobs/${encodeURIComponent(id)}`),
+  drain: (key: string, drained: boolean) => request(`/v1/nodes/${encodeURIComponent(key)}/${drained ? "drain" : "resume"}`, { method: "POST" }),
   revoke: (key: string) => request(`/v1/nodes/${encodeURIComponent(key)}/revoke`, { method: "POST" }),
   putModule: (file: Blob) => json<{ sha: string }>("/v1/modules", { method: "PUT", body: file }),
   createTask: (task: NewTask) =>
@@ -267,5 +269,6 @@ export const api = {
 };
 
 export const online = (node: Node) => node.state === "online" || node.state === "busy";
+export const available = (node: Node) => online(node) && !node.drained;
 
 export const finished = (job: Job) => job.done + job.failed === job.total;

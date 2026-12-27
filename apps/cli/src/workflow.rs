@@ -245,7 +245,7 @@ fn follow(client: &Client, id: &str) -> Result<()> {
     let info = loop {
         let info = client.workflow(id)?;
 
-        for stage in &info.stages {
+        for stage in needs_first(&info.stages) {
             let now = (stage.state.clone(), stage.reason.clone());
 
             if stage.state == "waiting" && stage.reason.is_none() || seen.get(&stage.name) == Some(&now) {
@@ -281,6 +281,29 @@ fn follow(client: &Client, id: &str) -> Result<()> {
     println!("workflow succeeded: {} jobs", info.stages.len());
 
     Ok(())
+}
+
+fn needs_first(stages: &[StageInfo]) -> Vec<&StageInfo> {
+    fn place<'a>(stage: &'a StageInfo, stages: &'a [StageInfo], placed: &mut BTreeSet<&'a str>, ordered: &mut Vec<&'a StageInfo>) {
+        if !placed.insert(&stage.name) {
+            return;
+        }
+
+        for need in stages.iter().filter(|other| stage.needs.contains(&other.name)) {
+            place(need, stages, placed, ordered);
+        }
+
+        ordered.push(stage);
+    }
+
+    let mut placed = BTreeSet::new();
+    let mut ordered = Vec::new();
+
+    for stage in stages {
+        place(stage, stages, &mut placed, &mut ordered);
+    }
+
+    ordered
 }
 
 fn reason(stage: &StageInfo) -> String {
@@ -390,6 +413,28 @@ mod tests {
         let sent = stages(&parse(text).unwrap()).unwrap().stages;
 
         assert_eq!((sent[0].avoid.len(), sent[0].tolerates.as_slice()), (2, ["gpu".to_string()].as_slice()));
+    }
+
+    #[test]
+    fn prints_a_job_after_the_jobs_it_needs() {
+        let stage = |name: &str, needs: &[&str]| StageInfo {
+            name: name.into(),
+            needs: needs.iter().map(|need| need.to_string()).collect(),
+            label: None,
+            summary: String::new(),
+            runs_on: Vec::new(),
+            image: None,
+            shards: 1,
+            state: "done".into(),
+            reason: None,
+            job_id: None,
+            shards_done: 1,
+            shards_failed: 0,
+        };
+        let stages = [stage("after", &["shard"]), stage("last", &["after", "shard"]), stage("shard", &["start"]), stage("start", &[])];
+        let names: Vec<&str> = needs_first(&stages).iter().map(|stage| stage.name.as_str()).collect();
+
+        assert_eq!(names, ["start", "shard", "after", "last"]);
     }
 
     #[test]
