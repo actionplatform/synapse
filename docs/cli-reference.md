@@ -142,7 +142,7 @@ Lists the 50 most recent workflows. With an id, shows the jobs of that workflow,
 
 ## `synapse cancel <id>`
 
-Stops a workflow: the commands that are running are killed and the other jobs never start.
+Stops a workflow: the commands that are running are killed and the other jobs never start. With the id of a job, it stops that job alone.
 
 ## `synapse drain <key>`
 
