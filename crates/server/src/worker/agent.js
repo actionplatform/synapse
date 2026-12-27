@@ -167,20 +167,26 @@ export class Agent {
 
       try {
         for (const [name, bytes] of report.outputs) {
-          await this.client.output(taskId, name, bytes);
+          await this.client.output(taskId, name, bytes, cancel.signal);
         }
       } catch (error) {
+        if (cancel.signal.aborted) {
+          throw new Error("the task was cancelled");
+        }
+
         report.outcome = `upload failed: ${error.message}`;
       }
 
-      await this.client.complete(taskId, {
+      const completion = {
         agent_id: agentId,
         attempt_id: attemptId,
         outcome: report.outcome,
         completed: report.outcome === "Completed",
         fuel_used: 0,
         elapsed_ms: elapsed,
-      });
+      };
+
+      await this.client.complete(taskId, completion, cancel.signal);
     } finally {
       clearInterval(beat);
     }
