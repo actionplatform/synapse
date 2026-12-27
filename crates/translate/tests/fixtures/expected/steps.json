@@ -1,0 +1,354 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "main",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'app'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Steps '\"$(printf '\\303\\251')\"' \"quoted\"'\nexport GITHUB_JOB='main'\nexport GITHUB_REPOSITORY='acme/app'\nexport GITHUB_REPOSITORY_OWNER='acme'\nexport GITHUB_REF='refs/heads/main'\nexport GITHUB_REF_NAME='main'\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{\"2\":\"\",\"10\":\"ten\",\"version\":\"1.2.3 $x\",\"level\":\"low\",\"dry\":true,\"off\":false,\"number\":\"3.1\"},\"repository\":{\"name\":\"app\",\"full_name\":\"acme/app\",\"owner\":{\"login\":\"acme\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport NAME='it'\\''s 1.2.3 $x'\nexport EMPTY=''\nexport NUMBER='10'\nexport FLOAT='1.5'\nexport HEX='31'\nexport YES='yes'\nexport BIG='1.2345678901234568e+22'\nexport TINY='1e-7'\nexport SHA='1200000'\nsy_names='NAME EMPTY NUMBER FLOAT HEX YES BIG TINY SHA'\nif sy_ok; then\nsy_begin 'echo first'\nsy_rc=0\nprintf '%s\\n' 'echo first' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo first' ''\nfi\nif sy_ok; then\nsy_begin 'Named 1.2.3 $x '\"$(printf '\\342\\234\\205')\"\nsy_rc=0\nprintf '%s\\n' 'echo \"a-b=1\" >> \"$GITHUB_OUTPUT\"\necho '\\''NAME=x'\\'' >> $GITHUB_ENV\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" 'one' 0\nelse\nsy_skip 'Named 1.2.3 $x '\"$(printf '\\342\\234\\205')\" 'one'\nfi\nsy_skip 'echo ${{ env.NAME }} ${{ env.name }} ${{ env.EMPTY }} ${{ env.nope }}: not supported' ''\nif sy_ok; then\nsy_begin 'print(1)'\nsy_rc=0\nprintf '%s\\n' 'print(1)' > \"$RUNNER_TEMP/step.py\"\n(\ncd '/tmp/x' && exec python \"$RUNNER_TEMP/step.py\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'print(1)' ''\nfi\nif sy_ok; then\nsy_begin 'print(1)'\nsy_rc=0\nprintf '%s\\n' 'print(1)' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"${GITHUB_WORKSPACE-}\" && perl \"$RUNNER_TEMP/step.sh\" --x \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'print(1)' ''\nfi\nsy_skip 'print(1): not supported' ''\nsy_skip 'x: not supported' ''\nif sy_ok; then\nsy_begin 'Write-Host '\"$(printf '\\303\\251')\"\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\nWrite-Host '\"$(printf '\\303\\251')\"'\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Write-Host '\"$(printf '\\303\\251')\" ''\nfi\nif sy_ok; then\nsy_begin 'echo ${{ github.sha }}'\nsy_rc=0\nprintf '%s\\n' '$ErrorActionPreference = '\\''stop'\\''\n''echo '\"${GITHUB_SHA-}\"'\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo ${{ github.sha }}' ''\nfi\nif sy_ok; then\nsy_begin 'dir'\nsy_rc=0\nprintf '%s\\n' '@echo off\ndir' > \"$RUNNER_TEMP/step\"\n(\ncd 'C:\\x' && sy_cmd \"$RUNNER_TEMP/step\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'dir' ''\nfi\nif sy_ok; then\nsy_begin '5'\nsy_rc=0\nprintf '%s\\n' '5' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && exec sh -e \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip '5' ''\nfi\nif sy_ok; then\nsy_begin '${{ 5 }}'\nsy_rc=0\nprintf '%s\\n' '5' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip '${{ 5 }}' ''\nfi\nif sy_ok; then\nsy_begin 'step 13'\nsy_rc=0\nprintf '%s\\n' '' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'step 13' ''\nfi\nsy_skip 'nothing: not supported' ''\nsy_skip 'step 15: not supported' ''\nsy_skip 'step 16: not supported' ''\nsy_skip 'never' 'never'\nif { ! sy_ok; }; then\nsy_begin 'echo ${{ steps.never.outcome }} ${{ steps.never.outputs.x }} ${{ steps.none.outputs.x }}'\nsy_rc=0\nprintf '%s\\n' 'echo skipped  ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo ${{ steps.never.outcome }} ${{ steps.never.outputs.x }} ${{ steps.none.outputs.x }}' ''\nfi\nif [ -n \"${GITHUB_SHA-}\" ]; then\nsy_begin 'echo always'\nsy_rc=0\nprintf '%s\\n' 'echo always' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo always' ''\nfi\nif { { ! sy_same \"${GITHUB_SHA-}\" 'x'; } || false; }; then\nsy_begin 'echo or'\nsy_rc=0\nprintf '%s\\n' 'echo or' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo or' ''\nfi\nif { ! sy_ok; }; then\nsy_begin 'echo not'\nsy_rc=0\nprintf '%s\\n' 'echo not' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo not' ''\nfi\nif sy_ok && sy_match contains \"$(sy_get 'one' 'a-b')\" 'B'; then\nsy_begin 'echo contains'\nsy_rc=0\nprintf '%s\\n' 'echo contains' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo contains' ''\nfi\nif sy_ok; then\nsy_begin 'echo empty'\nsy_rc=0\nprintf '%s\\n' 'echo empty' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo empty' ''\nfi\nsy_skip 'echo number: not supported' ''\nsy_skip 'echo unknown: not supported' ''\nsy_skip 'echo whole: not supported' ''\nif sy_ok; then\nsy_begin 'echo ${{ secrets.A }} ${{ vars.B }} ${{ github.token }} ${{ github.ref }} ${{ github.ref_name }} ${{ github.event.inputs.version }} ${{ github.event.repository.owner.login }} ${{ github.event.issue.number }} ${{ github.nothing }}'\nsy_rc=0\nprintf '%s\\n' 'echo    refs/heads/main main 1.2.3 $x acme  ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo ${{ secrets.A }} ${{ vars.B }} ${{ github.token }} ${{ github.ref }} ${{ github.ref_name }} ${{ github.event.inputs.version }} ${{ github.event.repository.owner.login }} ${{ github.event.issue.number }} ${{ github.nothing }}' ''\nfi\nif sy_ok; then\nsy_begin 'echo ${{ runner.os }} ${{ runner.arch }} ${{ runner.temp }} ${{ runner.tool_cache }} ${{ runner.name }} ${{ runner.environment }} ${{ runner.debug }} ${{ job.status }} ${{ strategy.job-index }} ${{ strategy.fail-fast }} ${{ matrix.x }}'\nsy_rc=0\nprintf '%s\\n' 'echo '\"${RUNNER_OS-}\"' '\"${RUNNER_ARCH-}\"' '\"${RUNNER_TEMP-}\"' '\"${RUNNER_TOOL_CACHE-}\"' synapse self-hosted  '\"$(sy_ok && echo success || echo failure)\"' 0 true ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo ${{ runner.os }} ${{ runner.arch }} ${{ runner.temp }} ${{ runner.tool_cache }} ${{ runner.name }} ${{ runner.environment }} ${{ runner.debug }} ${{ job.status }} ${{ strategy.job-index }} ${{ strategy.fail-fast }} ${{ matrix.x }}' ''\nfi\nsy_skip 'echo ${{ job.container.id }}: not supported' ''\nsy_skip 'echo ${{ toJSON(github.event.inputs) }} ${{ format('\\''{0} {1} {{x}} {9}'\\'', github.sha, '\\''b'\\'') }} ${{ hashFiles('\\''**/a.lock'\\'', '\\''b/**'\\'') }}: not supported' ''\nsy_skip 'echo a very long title that goes on and on and on, far past the eighty characters allowed '\"$(printf '\\342\\234\\205\\342\\234\\205\\342\\234\\205')\"': not supported' ''\nif sy_ok; then\nsy_begin 'sudo apt-get install x'\nsy_rc=0\nprintf '%s\\n' 'sudo apt-get install x\ndocker build .' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'sudo apt-get install x' ''\nfi\nif sy_ok; then\nsy_begin 'docker://alpine:3'\nsy_rc=0\nif [ \"$sy_rc\" = 0 ]; then\n( sy_docker -e CI -e GITHUB_ACTIONS -e GITHUB_REPOSITORY -e GITHUB_REPOSITORY_OWNER -e GITHUB_REF -e GITHUB_REF_NAME -e GITHUB_SHA -e GITHUB_EVENT_NAME -e GITHUB_SERVER_URL -e GITHUB_API_URL -e GITHUB_RUN_ID -e GITHUB_JOB -e GITHUB_WORKFLOW -e GITHUB_WORKSPACE=/github/workspace -e GITHUB_STEP_SUMMARY=/github/file_commands/summary -e GITHUB_EVENT_PATH=/github/file_commands/event -e RUNNER_TEMP=/github/runner_temp -e RUNNER_OS=Linux -e GITHUB_ENV=/github/file_commands/env -e GITHUB_PATH=/github/file_commands/path -e GITHUB_OUTPUT=/github/file_commands/output -e GITHUB_STATE=/github/file_commands/state -e 'Z=''1' --entrypoint '/bin/sh' 'alpine:3' 'sh' '-c' 'echo \"hi\" '\\''x'\\''' 'a bc' ) || sy_rc=$?\nfi\nsy_end \"$sy_rc\" '7' 0\nelse\nsy_skip 'docker://alpine:3' '7'\nfi\nsy_skip 'docker://alpine:3: not supported' ''\nsy_skip 'bad action: not supported' ''\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nsy_publish SOME_VALUE \"$(sy_get 'one' 'a-b')\"\nsy_publish _N_ 'constant'\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "linux",
+            "docker"
+          ],
+          "image": "",
+          "timeoutSecs": 150,
+          "when": "success",
+          "optional": true,
+          "label": "Main low",
+          "summary": "35 steps",
+          "groups": [
+            "MAIN"
+          ],
+          "reports": true,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_get sy_paths sy_prepend sy_same sy_match sy_bash sy_powershell sy_cmd sy_git sy_docker sy_publish",
+          "sha256": "cc13b5302bff46d6dbee2d2a1331b8652393870829f97ad77450e35a21ea1c86"
+        }
+      ],
+      [
+        "text",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'app'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Steps '\"$(printf '\\303\\251')\"' \"quoted\"'\nexport GITHUB_JOB='text'\nexport GITHUB_REPOSITORY='acme/app'\nexport GITHUB_REPOSITORY_OWNER='acme'\nexport GITHUB_REF='refs/heads/main'\nexport GITHUB_REF_NAME='main'\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{\"2\":\"\",\"10\":\"ten\",\"version\":\"1.2.3 $x\",\"level\":\"low\",\"dry\":true,\"off\":false,\"number\":\"3.1\"},\"repository\":{\"name\":\"app\",\"full_name\":\"acme/app\",\"owner\":{\"login\":\"acme\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport NAME='it'\\''s 1.2.3 $x'\nexport EMPTY=''\nexport NUMBER='10'\nexport FLOAT='1.5'\nexport HEX='31'\nexport YES='yes'\nexport BIG='1.2345678901234568e+22'\nexport TINY='1e-7'\nexport SHA='1200000'\nexport A='1'\nexport B=''\nsy_names='NAME EMPTY NUMBER FLOAT HEX YES BIG TINY SHA A B'\nif sy_ok; then\nsy_begin 'echo ${{ env.A }}'\nsy_rc=0\nprintf '%s\\n' 'echo 1' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'echo ${{ env.A }}' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "GPU",
+            "linux",
+            "windows",
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "text",
+          "summary": "1 step",
+          "groups": [
+            "TEXT"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_git",
+          "sha256": "1796c3f938c2a668df435d10639116f0b53899ddd1caf3a9a1da4a296c1c378a"
+        }
+      ],
+      [
+        "object",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'app'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Steps '\"$(printf '\\303\\251')\"' \"quoted\"'\nexport GITHUB_JOB='object'\nexport GITHUB_REPOSITORY='acme/app'\nexport GITHUB_REPOSITORY_OWNER='acme'\nexport GITHUB_REF='refs/heads/main'\nexport GITHUB_REF_NAME='main'\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{\"2\":\"\",\"10\":\"ten\",\"version\":\"1.2.3 $x\",\"level\":\"low\",\"dry\":true,\"off\":false,\"number\":\"3.1\"},\"repository\":{\"name\":\"app\",\"full_name\":\"acme/app\",\"owner\":{\"login\":\"acme\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport NAME='it'\\''s 1.2.3 $x'\nexport EMPTY=''\nexport NUMBER='10'\nexport FLOAT='1.5'\nexport HEX='31'\nexport YES='yes'\nexport BIG='1.2345678901234568e+22'\nexport TINY='1e-7'\nexport SHA='1200000'\nsy_names='NAME EMPTY NUMBER FLOAT HEX YES BIG TINY SHA'\nif sy_ok; then\nsy_begin 'x'\nsy_rc=0\nprintf '%s\\n' 'x' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'x' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "one",
+            "two"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "object",
+          "summary": "1 step",
+          "groups": [
+            "OBJECT"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_git",
+          "sha256": "15c86fc78e21da179f1a876c3b0c8f9693de867ddd10d6b8a5f2e56ffdd202aa"
+        }
+      ],
+      [
+        "norunner",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'app'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Steps '\"$(printf '\\303\\251')\"' \"quoted\"'\nexport GITHUB_JOB='norunner'\nexport GITHUB_REPOSITORY='acme/app'\nexport GITHUB_REPOSITORY_OWNER='acme'\nexport GITHUB_REF='refs/heads/main'\nexport GITHUB_REF_NAME='main'\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{\"2\":\"\",\"10\":\"ten\",\"version\":\"1.2.3 $x\",\"level\":\"low\",\"dry\":true,\"off\":false,\"number\":\"3.1\"},\"repository\":{\"name\":\"app\",\"full_name\":\"acme/app\",\"owner\":{\"login\":\"acme\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport NAME='it'\\''s 1.2.3 $x'\nexport EMPTY=''\nexport NUMBER='10'\nexport FLOAT='1.5'\nexport HEX='31'\nexport YES='yes'\nexport BIG='1.2345678901234568e+22'\nexport TINY='1e-7'\nexport SHA='1200000'\nsy_names='NAME EMPTY NUMBER FLOAT HEX YES BIG TINY SHA'\nif sy_ok; then\nsy_begin 'x'\nsy_rc=0\nprintf '%s\\n' 'x' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\"/'src' && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'x' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "norunner",
+          "summary": "1 step",
+          "groups": [
+            "NORUNNER"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_git",
+          "sha256": "db721d5785b8dab34196b908147a70a681bcc1fe3b9843e2bfa386e55a9fe0d8"
+        }
+      ],
+      [
+        "empty-2",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "true",
+          "needs": [
+            "main"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 60,
+          "when": "never",
+          "label": "empty",
+          "summary": "Not supported",
+          "groups": [
+            "EMPTY"
+          ]
+        }
+      ],
+      [
+        "hidden",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "true",
+          "needs": [
+            "main"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 60,
+          "when": "never",
+          "label": "hidden",
+          "summary": "Its condition is false",
+          "groups": [
+            "HIDDEN"
+          ]
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"echo ${{ env.NAME }} ${{ env.name }} ${{ env.EMPTY }} ${{ env.nope }}\": continue-on-error depends on a value that is known only while the job runs"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"print(1)\": the shell \"fish\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"x\": the shell depends on a value that is known only while the job runs"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"nothing\": it has neither \"run\" nor \"uses\""
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"step 15\": it has neither \"run\" nor \"uses\""
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"step 16\": it has neither \"run\" nor \"uses\""
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"echo number\": a comparison with a number of a value that is known only while the job runs"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"echo unknown\": \"unknown\" is not available here"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"echo whole\": a whole context cannot be used as a value"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"echo ${{ job.container.id }}\": \"job.container\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"echo ${{ toJSON(github.event.inputs) }} ${{ format('{0} {1} {{x}} {9}', github.s\": a whole context cannot be used as a value"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"echo a very long title that goes on and on and on, far past the eighty character\": the shell \"nope\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"docker://alpine:3\": args depends on a value that is known only while the job runs"
+      },
+      {
+        "level": "gap",
+        "message": "Job \"main\", step \"bad action\": cannot read the action \"bad action\""
+      },
+      {
+        "level": "gap",
+        "message": "Job \"empty\": it has no steps"
+      },
+      {
+        "level": "change",
+        "message": "\"permissions\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "\"run-name\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "The workflow: the key \"extra\" is not supported and has no effect"
+      },
+      {
+        "level": "change",
+        "message": "Job \"main\": the rules and secrets of its environment are not applied"
+      },
+      {
+        "level": "change",
+        "message": "\"concurrency\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu-latest\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      },
+      {
+        "level": "change",
+        "message": "Job \"main\": the variable \"1BAD\" is left out, a shell cannot hold this name"
+      },
+      {
+        "level": "change",
+        "message": "The time limit of a single step has no effect, the one of the job does"
+      },
+      {
+        "level": "change",
+        "message": "\"secrets.A\" is empty: Synapse keeps no secrets"
+      },
+      {
+        "level": "change",
+        "message": "\"vars.B\" is empty: variables of the repository are not read"
+      },
+      {
+        "level": "change",
+        "message": "\"github.token\" is empty: Synapse gives no token, so calls to the GitHub API are anonymous"
+      },
+      {
+        "level": "change",
+        "message": "\"github.event.issue\" is empty: a run from this page has no event of GitHub"
+      },
+      {
+        "level": "change",
+        "message": "\"github.nothing\" is empty: a run from this page has no event of GitHub"
+      },
+      {
+        "level": "change",
+        "message": "Job \"main\", step \"echo a very long title that goes on and on and on, far past the eighty character\": the key \"colour\" is not supported and has no effect"
+      },
+      {
+        "level": "change",
+        "message": "Job \"main\" runs only on Linux nodes: it uses sudo or a package manager of Linux"
+      },
+      {
+        "level": "change",
+        "message": "Job \"text\": the processor \"X64\" is not checked, any processor is accepted"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      },
+      {
+        "level": "change",
+        "message": "Job \"text\": the variable \"1BAD\" is left out, a shell cannot hold this name"
+      },
+      {
+        "level": "change",
+        "message": "Job \"object\": the variable \"1BAD\" is left out, a shell cannot hold this name"
+      },
+      {
+        "level": "change",
+        "message": "Job \"norunner\": the variable \"1BAD\" is left out, a shell cannot hold this name"
+      }
+    ],
+    "parameters": [
+      {
+        "name": "2",
+        "description": "",
+        "type": "string",
+        "options": [],
+        "value": "",
+        "required": false
+      },
+      {
+        "name": "10",
+        "description": "",
+        "type": "string",
+        "options": [],
+        "value": "ten",
+        "required": false
+      },
+      {
+        "name": "version",
+        "description": "The version",
+        "type": "string",
+        "options": [],
+        "value": "",
+        "required": true
+      },
+      {
+        "name": "level",
+        "description": "",
+        "type": "choice",
+        "options": [
+          "low",
+          "2",
+          "true"
+        ],
+        "value": "low",
+        "required": false
+      },
+      {
+        "name": "dry",
+        "description": "",
+        "type": "boolean",
+        "options": [],
+        "value": "true",
+        "required": false
+      },
+      {
+        "name": "off",
+        "description": "",
+        "type": "boolean",
+        "options": [],
+        "value": "false",
+        "required": false
+      },
+      {
+        "name": "number",
+        "description": "",
+        "type": "string",
+        "options": [],
+        "value": "3.1",
+        "required": false
+      }
+    ],
+    "sources": [
+      "the container image alpine:3"
+    ],
+    "checkout": true
+  },
+  "problem": null
+}

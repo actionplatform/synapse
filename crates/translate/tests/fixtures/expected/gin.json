@@ -1,0 +1,583 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "lint",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='lint'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nsy_names=''\nif sy_ok; then\nsy_begin 'Checkout'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '0' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout' ''\nfi\nif sy_ok; then\nsy_begin 'Set up Go'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go' ''\nfi\nif sy_ok; then\nsy_begin 'Setup golangci-lint'\nsy_rc=0\n{ sy_action 'golangci/golangci-lint-action' 'v9' 'golangci-golangci-lint-action-v9' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'golangci-golangci-lint-action-v9'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'golangci-golangci-lint-action-v9'/'dist/index.js' 'INPUT_ARGS=''--verbose'\n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Setup golangci-lint' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "lint",
+          "summary": "3 steps",
+          "groups": [
+            "LINT"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "a3dd539ece190338cdd951507337080f4c58d67c72a9bdce922f10fb64885cd5"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-26--cache-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS=''\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.26 ",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "945534ba0e6b598a71295d2a9f45c3027585893f48ea9fcd4350c0dc2a444de5"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-26--tags-nomsgpack--cache-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-tags nomsgpack'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.26 -tags nomsgpack",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "cde6e1b7e81f83636e2cb613a74f207dfbe3bf666d6a43384540fc39fa738757"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-26---ldflags--checklinkname-0--tags-son",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='--ldflags=\"-checklinkname=0\" -tags sonic'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.26 --ldflags=\"-checklinkname=0\" -tags sonic",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "d15498ae6476b1214c434abebf866ad7612fe9b8a7c273cf4c87a1a12449348d"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-26--tags-go_json--cache-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-tags go_json'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.26 -tags go_json",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3e8fd34c255ff7fa3b14979105e75d77daf17caa2746d79bf292a86585f48bc1"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-26--race--cache-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-race'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.26 -race",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "03518d24d61c9f6a98620fa669b5791b56e43e25ec31e647b99e0bf3036c92b5"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-27--cache-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS=''\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.27 ",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "5828a8f21d693fb2b44b635b78ad136a3a744edd387ca45ecaa7cd7710f63644"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-27--tags-nomsgpack--cache-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-tags nomsgpack'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.27 -tags nomsgpack",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "ec868b9098cbb908160e15818282bf44181be2a412d7e3b085a55fcf500304c9"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-27---ldflags--checklinkname-0--tags-son",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='--ldflags=\"-checklinkname=0\" -tags sonic'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.27 --ldflags=\"-checklinkname=0\" -tags sonic",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "d1d708a7ed3aa4028f554ea88a401ceecd564b9aba0b397dc688cc075fed7ae4"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-27--tags-go_json--cache-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-tags go_json'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.27 -tags go_json",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "5623bc176ed08eee7e1667c6858837499f9ecde461514402cea4b120e9d64cbb"
+        }
+      ],
+      [
+        "test-ubuntu-latest-1-27--race--cache-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-race'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu-latest @ Go 1.27 -race",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "5a113753b7eb3c6b2988c21a30586d6bd72f975703fd242fb056494b47c65495"
+        }
+      ],
+      [
+        "test-macos-latest-1-26--Library-Caches-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS=''\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.26 ",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "945534ba0e6b598a71295d2a9f45c3027585893f48ea9fcd4350c0dc2a444de5"
+        }
+      ],
+      [
+        "test-macos-latest-1-26--tags-nomsgpack--Library-Caches-go-bu",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-tags nomsgpack'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.26 -tags nomsgpack",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "cde6e1b7e81f83636e2cb613a74f207dfbe3bf666d6a43384540fc39fa738757"
+        }
+      ],
+      [
+        "test-macos-latest-1-26---ldflags--checklinkname-0--tags-soni",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='--ldflags=\"-checklinkname=0\" -tags sonic'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.26 --ldflags=\"-checklinkname=0\" -tags sonic",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "d15498ae6476b1214c434abebf866ad7612fe9b8a7c273cf4c87a1a12449348d"
+        }
+      ],
+      [
+        "test-macos-latest-1-26--tags-go_json--Library-Caches-go-buil",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-tags go_json'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.26 -tags go_json",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3e8fd34c255ff7fa3b14979105e75d77daf17caa2746d79bf292a86585f48bc1"
+        }
+      ],
+      [
+        "test-macos-latest-1-26--race--Library-Caches-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-race'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.26'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.26' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.26 -race",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "03518d24d61c9f6a98620fa669b5791b56e43e25ec31e647b99e0bf3036c92b5"
+        }
+      ],
+      [
+        "test-macos-latest-1-27--Library-Caches-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS=''\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.27 ",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "5828a8f21d693fb2b44b635b78ad136a3a744edd387ca45ecaa7cd7710f63644"
+        }
+      ],
+      [
+        "test-macos-latest-1-27--tags-nomsgpack--Library-Caches-go-bu",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-tags nomsgpack'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.27 -tags nomsgpack",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "ec868b9098cbb908160e15818282bf44181be2a412d7e3b085a55fcf500304c9"
+        }
+      ],
+      [
+        "test-macos-latest-1-27---ldflags--checklinkname-0--tags-soni",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='--ldflags=\"-checklinkname=0\" -tags sonic'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.27 --ldflags=\"-checklinkname=0\" -tags sonic",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "d1d708a7ed3aa4028f554ea88a401ceecd564b9aba0b397dc688cc075fed7ae4"
+        }
+      ],
+      [
+        "test-macos-latest-1-27--tags-go_json--Library-Caches-go-buil",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-tags go_json'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.27 -tags go_json",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "5623bc176ed08eee7e1667c6858837499f9ecde461514402cea4b120e9d64cbb"
+        }
+      ],
+      [
+        "test-macos-latest-1-27--race--Library-Caches-go-build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'gin'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Run Tests'\nexport GITHUB_JOB='test'\nexport GITHUB_REPOSITORY='gin-gonic/gin'\nexport GITHUB_REPOSITORY_OWNER='gin-gonic'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"gin\",\"full_name\":\"gin-gonic/gin\",\"owner\":{\"login\":\"gin-gonic\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport TESTTAGS='-race'\nexport GOPROXY='https://proxy.golang.org'\nsy_names='GO111MODULE TESTTAGS GOPROXY'\nif sy_ok; then\nsy_begin 'Set up Go 1.27'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v7' 'actions-setup-go-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Set up Go 1.27' ''\nfi\nif sy_ok; then\nsy_begin 'Checkout Code'\nsy_rc=0\nsy_checkout 'https://github.com/gin-gonic/gin.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Checkout Code' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v6'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v6' ''\nfi\nif sy_ok; then\nsy_begin 'Run Tests'\nsy_rc=0\nprintf '%s\\n' 'make test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Run Tests' ''\nfi\nif sy_ok; then\nsy_begin 'Upload coverage to Codecov'\nsy_rc=0\n{ sy_action 'codecov/codecov-action' 'v7' 'codecov-codecov-action-v7' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'codecov-codecov-action-v7'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'codecov-codecov-action-v7'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'Upload coverage to Codecov' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [
+            "lint"
+          ],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macos-latest @ Go 1.27 -race",
+          "summary": "5 steps",
+          "groups": [
+            "TEST"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "5a113753b7eb3c6b2988c21a30586d6bd72f975703fd242fb056494b47c65495"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "change",
+        "message": "\"permissions\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu-latest\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      },
+      {
+        "level": "change",
+        "message": "Job \"lint\", step \"Set up Go\": the action has no input \"go-version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"lint\", step \"Setup golangci-lint\": the action has no input \"version\""
+      },
+      {
+        "level": "change",
+        "message": "When one job of a matrix fails, the others keep running"
+      },
+      {
+        "level": "change",
+        "message": "Job \"test\", step \"Set up Go ${{ matrix.go }}\": the action has no input \"go-version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"test\", step \"Set up Go ${{ matrix.go }}\": the action has no input \"cache\""
+      },
+      {
+        "level": "change",
+        "message": "\"github.ref\" is empty: fill in the branch to give it a value"
+      },
+      {
+        "level": "change",
+        "message": "Caches are not kept between runs: cache steps do nothing"
+      },
+      {
+        "level": "change",
+        "message": "Job \"test\", step \"Upload coverage to Codecov\": the action has no input \"use_oidc\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"test\", step \"Upload coverage to Codecov\": the action has no input \"flags\""
+      }
+    ],
+    "parameters": [],
+    "sources": [
+      "Node.js 24, from nodejs.org",
+      "actions/setup-go@v7",
+      "codecov/codecov-action@v7",
+      "golangci/golangci-lint-action@v9"
+    ],
+    "checkout": true
+  },
+  "problem": null
+}

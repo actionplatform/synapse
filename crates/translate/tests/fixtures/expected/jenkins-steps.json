@@ -1,0 +1,95 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "Steps",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME='v1'\nexport GIT_BRANCH='v1'\nexport GIT_URL='https://git.example.com/acme/app'\nexport GIT_COMMIT=''\nexport BASE='/opt/base'\nsy_begin 'Checkout'\nsy_checkout 'https://git.example.com/acme/app' 'v1' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Steps'\nexport STAGE_NAME='Steps'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'plain' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'named' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' '#!/bin/bash\n          echo \"quoted $HOME /opt/base\"             joined\n        ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' '#!/usr/bin/env python3\nprint(\"it'\\''s\")\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec python3 \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' '#!/bin/bash -e\n          echo bash\n        ' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_skip 'sh: not supported' ''\nsy_skip 'sh: not supported' ''\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'dir' > \"$RUNNER_TEMP/step\"\n(\ncd \"$WORKSPACE\" && sy_cmd \"$RUNNER_TEMP/step\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'Get-Item' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'Get-Item /opt/base' > \"$RUNNER_TEMP/step.ps1\"\n(\ncd \"$WORKSPACE\" && sy_powershell \"$RUNNER_TEMP/step.ps1\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_ok && printf '%s\\n' 'tab\tnew\nline u0041 '\\''quoted'\\'' '\"$(printf '\\303\\251')\"' '\"$(printf '\\360\\237\\230\\200')\"\nsy_ok && { printf '%s\\n' 'stop'; sy_code=1; }\nsy_ok && { printf '%s\\n' 'stop '\"${BUILD_ID-}\"; sy_code=1; }\nsy_ok && sleep 5\nsy_ok && sleep 120\nsy_ok && sleep 2\nsy_ok && sleep NaN\nif sy_ok; then\nsy_rc=0\nsy_checkout 'https://git.example.com/acme/app' 'v1' \"$WORKSPACE\" 0 true 1 || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_skip 'checkout: not supported' ''\nif sy_ok; then\nsy_rc=0\nsy_checkout 'https://github.com/acme/other.git' '' \"$WORKSPACE\" 0 true 0 || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nsy_checkout 'https://github.com/acme/other.git' 'dev' \"$WORKSPACE\" 0 true 0 || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nmkdir -p \"$WORKSPACE\"/'a b'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'inside' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\"/'a b' && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nmkdir -p '/abs'\n(cd '/abs' && rm -rf ./* ./.[!.]*)\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nmkdir -p \"$WORKSPACE\"/'a b/c'\nif sy_ok; then\nsy_rc=0\nprintf '%s' 'x /opt/base' > \"$WORKSPACE\"/'a b/c/f' || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'echo $A' > \"$RUNNER_TEMP/step.sh\"\n(\nexport A='1'\nexport B='12'\nexport C='/opt/base:'\"${PATH-}\"\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_ok && printf '%s\\n' '1 12 ''/opt/base:'\"${PATH-}\"\nsy_skip 'withEnv: not supported' ''\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'without' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_try1=3\nwhile :; do\nsy_code=0\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'again' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_try2=2\nwhile :; do\nsy_code=0\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'twice' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_try2=$((sy_try2 - 1))\nif sy_ok || [ \"$sy_try2\" -le 0 ]; then break; fi\necho 'Trying again'\ndone\nfi\nsy_try1=$((sy_try1 - 1))\nif sy_ok || [ \"$sy_try1\" -le 0 ]; then break; fi\necho 'Trying again'\ndone\nfi\nsy_skip 'retry: not supported' ''\nif sy_ok; then\nsy_enter\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'a' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_leave '' 0\nfi\nif sy_ok; then\nsy_enter\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'b' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_leave '' 1\nfi\nif sy_ok; then\nsy_enter\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'c' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_leave '' 1\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'wrapped' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif sy_ok; then\nsy_rc=0\nprintf '%s' 'y' > '/etc/x' || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nsy_skip 'junit: not supported' ''\nsy_skip 'archiveArtifacts: not supported' ''\nsy_skip 'withCredentials: not supported' ''\n(cd \"$WORKSPACE\" && rm -rf ./* ./.[!.]*)\nexport EXPORTED='x3'\nexport DYNAMIC=\"${BUILD_ID-}\"\nsy_ok && printf '%s\\n' 'yes value12'\nif [ \"${EXPORTED-}\" = 'x3' ]; then\n:\nsy_ok && printf '%s\\n' 'one'\nelse\n:\nif { ! [ -n \"${OTHER-}\" ]; }; then\n:\nsy_ok && printf '%s\\n' 'two'\nelse\n:\nsy_ok && printf '%s\\n' 'three'\nfi\nfi\nsy_ok && printf '%s\\n' 'VALUE'\nsy_ok && printf '%s\\n' \"$(if [ -n \"${CI-}\" ]; then printf %s 'ci'; else printf %s 'local value'; fi)\"' '\"$(if [ -n \"${CI-}\" ]; then printf %s \"${CI-}\"; else printf %s 'none'; fi)\"' 1'\nsy_skip 'echo: not supported' ''\nsy_skip 'echo: not supported' ''\nsy_skip 'x.each: not supported' ''\nsy_skip 'script: not supported' ''\nsy_skip 'script: not supported' ''\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'last' > \"$RUNNER_TEMP/step.sh\"\n(\nexport EXPORTED=\"${EXPORTED-}\"\nexport DYNAMIC=\"${DYNAMIC-}\"\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Steps' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Steps",
+          "summary": "1 stage",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_powershell sy_cmd sy_need sy_git sy_clone sy_checkout",
+          "sha256": "9628016bd2bd9baefcdbcc9f4a254ce0c8a8abad5bb006e05dfd33be678e34d2"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 20: \"sh\" that returns a value is scripted code, which is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 21: \"sh\" has no script"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 33: only \"checkout scm\" is supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 38: withEnv takes a list of 'NAME=value'"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 41: the number of tries is known only while the job runs"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 47: the step \"junit\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 48: the step \"archiveArtifacts\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 49: the step \"withCredentials\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 65: length() is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 67: \"number\" is scripted code, which is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 68: the step \"x.each\" is not supported"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 70: scripted code is not supported (line 70: \"for\" is scripted code, which is not supported)"
+      },
+      {
+        "level": "gap",
+        "message": "Stage \"Steps\", line 71: scripted code is not supported (line 72: \"try\" is scripted code, which is not supported)"
+      },
+      {
+        "level": "change",
+        "message": "Stage \"Steps\": the credentials of \"git\" are not used, the node uses its own"
+      },
+      {
+        "level": "change",
+        "message": "The step \"timeout\" has no effect, its content runs"
+      },
+      {
+        "level": "change",
+        "message": "The step \"lock\" has no effect, its content runs"
+      }
+    ],
+    "parameters": [],
+    "sources": [],
+    "checkout": true
+  },
+  "problem": null
+}

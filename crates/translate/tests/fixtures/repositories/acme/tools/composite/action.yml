@@ -1,0 +1,28 @@
+name: composite
+inputs:
+  Who-To:
+    default: ${{ github.actor }}
+  loud:
+    default: true
+  count:
+    default: 3
+  empty:
+outputs:
+  Greeting:
+    value: ${{ steps.say.outputs.text }} from ${{ inputs.who-to }}
+  env-name:
+    value: ${{ env.NAME }}
+  constant:
+    value: fixed
+runs:
+  using: composite
+  steps:
+    - id: say
+      shell: bash
+      run: echo "text=${{ inputs.who-to }}" >> $GITHUB_OUTPUT; "$GITHUB_ACTION_PATH/run.sh" ${{ github.action_path }}
+    - if: inputs.loud == 'true' && steps.say.outcome == 'success'
+      shell: sh
+      run: echo ${{ inputs.count }} ${{ github.action_ref }} ${{ github.action_repository }}
+    - uses: acme/tools/nested/deep@main
+      with: {value: "${{ steps.say.outputs.text }}"}
+    - uses: actions/upload-artifact@v4

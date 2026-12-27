@@ -1,0 +1,101 @@
+#!/usr/bin/env groovy
+/* A comment
+   of two lines */
+def version = '1.2'
+image = "app:${version}"
+answer = 40 + 2
+nothing = null
+println 'before'
+
+pipeline {
+  agent { label '(Linux) && !slow && fast' }
+  options {
+    timeout(time: 90, unit: 'SECONDS')
+    buildDiscarder(logRotator(numToKeepStr: '5'))
+    skipDefaultCheckout(false)
+  }
+  triggers { cron('H * * * *') }
+  libraries { lib('shared') }
+  tools { maven 'M3'; jdk 'JDK 17'; maven 'M4' }
+  parameters {
+    choice(name: 'TARGET', choices: ['prod', 'test'], description: 'Where')
+    choice(name: 'LEVEL', choices: 'low\nhigh\n')
+    booleanParam(name: 'DRY', defaultValue: false, description: "Only ${version}")
+    booleanParam(name: 'WET')
+    string(name: 'TAG', defaultValue: 'v1')
+    text(name: 'NOTES')
+    password(name: 'SECRET', defaultValue: 'x')
+    string(name: 'not-a-name', defaultValue: 'y')
+  }
+  environment {
+    NAME = 'app'
+    FULL = "${NAME}-${params.TARGET}-$version"
+    BROKEN = credentials('token')
+    AFTER = "[${BROKEN}] é"
+    RUN = "$BUILD_NUMBER/${env.HOME}"
+  }
+  stages {
+    stage('Build') {
+      environment { LOCAL = "${env.FULL}!" }
+      tools { nodejs 'N' }
+      options { retry(2) }
+      steps {
+        echo "building $image $answer ${LOCAL} ${params.MISSING}"
+        sh 'sudo apt-get install -y make && docker build .'
+      }
+      post {
+        always { echo 'always' }
+        changed { echo 'changed' }
+        failure { echo 'failure' }
+        success { echo 'success' }
+        cleanup { deleteDir() }
+        unsuccessful { echo 'unsuccessful' }
+      }
+    }
+    stage('Branch') { when { branch 'ma*' } steps { echo 'main' } }
+    stage('Conditions') {
+      when {
+        beforeAgent true
+        allOf {
+          anyOf { environment name: 'NAME', value: 'app'; branch 'never' }
+          not { equals expected: 'prod', actual: params.TARGET }
+        }
+        expression { return env.CHANGE_ID == null || params.DRY }
+      }
+      steps { echo 'conditions' }
+    }
+    stage('Skipped') { when { expression { params.TARGET == 'nowhere' } } steps { echo 'never' } }
+    stage('Unknown condition') { when { changeset '**/*.js' } steps { echo 'never' } }
+    stage('Input') { input { message 'Go?' } steps { echo 'never' } }
+    stage('Together') {
+      failFast true
+      parallel {
+        stage('One') { steps { echo 'one' } }
+        stage('Two') { input { message 'x' } steps { echo 'two' } }
+        stage('Three') {
+          environment { INNER = 'three' }
+          stages {
+            stage('Three A') { when { expression { INNER == 'three' } } steps { echo INNER } }
+            stage('Three B') { steps { sh 'false' } post { failure { echo 'b' } } }
+          }
+        }
+      }
+    }
+    stage('Cells') {
+      matrix {
+        axes {
+          axis { name 'OS'; values 'linux', 'mac' }
+          axis { name 'DB'; values 'pg', 'my' }
+        }
+        excludes {
+          exclude { axis { name 'OS'; values 'mac' } axis { name 'DB'; notValues 'pg' } }
+        }
+        environment { PAIR = "${OS}-${DB}" }
+        stages { stage('Cell') { steps { echo "$PAIR" } } }
+      }
+    }
+  }
+  post { always { echo "done ${currentBuild.result}"; echo 'done' } regression { echo 'no' } }
+}
+
+echo 'after'

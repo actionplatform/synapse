@@ -1,0 +1,286 @@
+[
+  [
+    "",
+    "synapse"
+  ],
+  [
+    "   ",
+    "synapse"
+  ],
+  [
+    "a",
+    "synapse"
+  ],
+  [
+    "5",
+    "synapse"
+  ],
+  [
+    "[]",
+    "synapse"
+  ],
+  [
+    "null",
+    "synapse"
+  ],
+  [
+    "jobs:",
+    "synapse"
+  ],
+  [
+    "jobs: 5",
+    "synapse"
+  ],
+  [
+    "jobs: []",
+    "synapse"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: docker\n    steps:\n      - run: echo\n",
+    "synapse"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: ubuntu-latest\n",
+    "github"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: [self-hosted, macos-14]\n",
+    "github"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: [[x, windows-1], [ubuntu-1]]\n",
+    "github"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: ubuntu-latest\n    image: x\n",
+    "synapse"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: Ubuntu-latest\n",
+    "synapse"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: ubuntu\n",
+    "synapse"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: ${{ matrix.os }}\n",
+    "github"
+  ],
+  [
+    "jobs:\n  a:\n    runs-on: \n      group: x\n",
+    "synapse"
+  ],
+  [
+    "jobs:\n  a:\n    steps:\n      - uses: x\n",
+    "github"
+  ],
+  [
+    "jobs:\n  a:\n    steps:\n      - run: x\n        name: y\n",
+    "github"
+  ],
+  [
+    "jobs:\n  a:\n    steps: [x, null, {run: y}]\n",
+    "synapse"
+  ],
+  [
+    "jobs:\n  a:\n    strategy: {}\n",
+    "github"
+  ],
+  [
+    "jobs:\n  - runs-on: windows-2022\n",
+    "github"
+  ],
+  [
+    "jobs:\n  a: text\n  b: null\n",
+    "synapse"
+  ],
+  [
+    "on: push\njobs: {}\n",
+    "github"
+  ],
+  [
+    "name: x\n",
+    "github"
+  ],
+  [
+    "env: {}\n",
+    "github"
+  ],
+  [
+    "'on': x\n",
+    "github"
+  ],
+  [
+    "jobs: {a: [\n",
+    "synapse"
+  ],
+  [
+    "  - uses: x\n [",
+    "github"
+  ],
+  [
+    "uses: x\n [",
+    "synapse"
+  ],
+  [
+    "xuses: x\n [",
+    "synapse"
+  ],
+  [
+    "on: [",
+    "github"
+  ],
+  [
+    "  on: [",
+    "synapse"
+  ],
+  [
+    "a: ${{ [",
+    "synapse"
+  ],
+  [
+    "a: 1\n---\nb: 2\n",
+    "synapse"
+  ],
+  [
+    "a: 1\n---\non: 2\n",
+    "github"
+  ],
+  [
+    "pipeline {\n}",
+    "jenkins"
+  ],
+  [
+    "  pipeline\n\n{",
+    "jenkins"
+  ],
+  [
+    "\tpipeline{",
+    "jenkins"
+  ],
+  [
+    "x pipeline {",
+    "synapse"
+  ],
+  [
+    "pipelines {",
+    "synapse"
+  ],
+  [
+    "pipeline: {}",
+    "synapse"
+  ],
+  [
+    "// pipeline {\n",
+    "synapse"
+  ],
+  [
+    "/* pipeline { */",
+    "synapse"
+  ],
+  [
+    "/* x */ pipeline {",
+    "jenkins"
+  ],
+  [
+    "/* x\n pipeline {",
+    "jenkins"
+  ],
+  [
+    "a\rpipeline {",
+    "jenkins"
+  ],
+  [
+    "a pipeline {",
+    "jenkins"
+  ],
+  [
+    "#!/usr/bin/env groovy\npipeline {",
+    "jenkins"
+  ],
+  [
+    "a\n\n  // x\npipeline {",
+    "jenkins"
+  ],
+  [
+    "// a // b\n#! c\nnode {",
+    "jenkins"
+  ],
+  [
+    "node {",
+    "jenkins"
+  ],
+  [
+    "node('x') {",
+    "jenkins"
+  ],
+  [
+    "node('a:b') {",
+    "synapse"
+  ],
+  [
+    "node: {",
+    "synapse"
+  ],
+  [
+    "node_x {",
+    "synapse"
+  ],
+  [
+    "nodes {",
+    "synapse"
+  ],
+  [
+    "node\n{",
+    "synapse"
+  ],
+  [
+    "node('x')\n{",
+    "synapse"
+  ],
+  [
+    "@Library('x') _",
+    "jenkins"
+  ],
+  [
+    "  @Library",
+    "jenkins"
+  ],
+  [
+    "@Libraryx",
+    "synapse"
+  ],
+  [
+    "x @Library",
+    "synapse"
+  ],
+  [
+    "jobs:\n  node: {}\n",
+    "synapse"
+  ],
+  [
+    "jobs:\n  a:\n    steps:\n      - run: |\n          node -e '{}'\n",
+    "jenkins"
+  ],
+  [
+    "jobs:\n  a:\n    steps:\n      - run: |\n          pipeline {\n",
+    "jenkins"
+  ],
+  [
+    "﻿pipeline {",
+    "jenkins"
+  ],
+  [
+    "pipeline {",
+    "synapse"
+  ],
+  [
+    "https://x\npipeline {",
+    "jenkins"
+  ],
+  [
+    "'*/' /* node { */ x",
+    "synapse"
+  ]
+]

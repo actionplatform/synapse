@@ -1,0 +1,41 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "Build",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'work'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport WORKSPACE=$GITHUB_WORKSPACE BUILD_NUMBER=${SYNAPSE_RUN-0} BUILD_ID=${SYNAPSE_RUN-0} BUILD_TAG=synapse-${SYNAPSE_RUN-0}\nexport CI='true'\nexport JENKINS_URL=''\nexport JOB_NAME='synapse'\nexport NODE_NAME='synapse'\nexport BRANCH_NAME=''\nexport GIT_BRANCH=''\nexport GIT_URL='https://github.com/jenkins-docs/simple-java-maven-app.git'\nexport GIT_COMMIT=''\nsy_begin 'Checkout'\nsy_checkout 'https://github.com/jenkins-docs/simple-java-maven-app.git' '' \"$WORKSPACE\" 0 true 1 || sy_code=1\nif sy_ok && true; then\nsy_begin 'Stage Build'\nexport STAGE_NAME='Build'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'mvn -B -DskipTests clean package' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Build' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Test'\nexport STAGE_NAME='Test'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' 'mvn test' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nif true; then\nsy_enter\nsy_skip 'junit: not supported' ''\nsy_leave '' 0\nfi\nelse\nsy_skip 'Stage Test' ''\nfi\nif sy_ok && true; then\nsy_begin 'Stage Deliver'\nexport STAGE_NAME='Deliver'\nif sy_ok; then\nsy_rc=0\nprintf '%s\\n' './jenkins/scripts/deliver.sh' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$WORKSPACE\" && exec sh -xe \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" \"\" 0\nfi\nelse\nsy_skip 'Stage Deliver' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 86400,
+          "when": "success",
+          "label": "Build",
+          "summary": "3 stages",
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_enter sy_leave sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_git sy_clone sy_checkout",
+          "sha256": "e1068b5f5f91e85551b7099d4bc8475a33f1544ab6638b907d99e02139d0606c"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "gap",
+        "message": "Stage \"Test\", \"always\", line 20: the step \"junit\" is not supported"
+      },
+      {
+        "level": "change",
+        "message": "The option \"skipStagesAfterUnstable\" has no effect"
+      },
+      {
+        "level": "change",
+        "message": "The pipeline: the label \"!windows\" has no effect, any node is accepted"
+      }
+    ],
+    "parameters": [],
+    "sources": [],
+    "checkout": true
+  },
+  "problem": null
+}

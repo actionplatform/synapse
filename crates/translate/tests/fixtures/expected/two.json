@@ -1,0 +1,14 @@
+{
+  "plan": {
+    "stages": [],
+    "notes": [],
+    "parameters": [],
+    "sources": [],
+    "checkout": false
+  },
+  "problem": {
+    "message": "Source contains multiple documents; please use YAML.parseAllDocuments()",
+    "line": 2,
+    "column": 1
+  }
+}

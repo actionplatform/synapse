@@ -1,0 +1,12 @@
+{
+  "plan": {
+    "stages": [],
+    "notes": [],
+    "parameters": [],
+    "sources": [],
+    "checkout": false
+  },
+  "problem": {
+    "message": "GitHub answered 500"
+  }
+}

@@ -1,0 +1,6 @@
+on: workflow_call
+jobs:
+  last:
+    name: Last of ${{ github.repository }}
+    runs-on: windows-latest
+    steps: [{run: dir}, {run: dir, shell: cmd}, {uses: ./tool}]

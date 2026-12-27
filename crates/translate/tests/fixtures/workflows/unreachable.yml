@@ -1,0 +1,2 @@
+on: push
+jobs: {a: {steps: [{uses: acme/fails@v1}]}}

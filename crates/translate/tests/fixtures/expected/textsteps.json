@@ -1,0 +1,12 @@
+{
+  "plan": {
+    "stages": [],
+    "notes": [],
+    "parameters": [],
+    "sources": [],
+    "checkout": false
+  },
+  "problem": {
+    "message": "list.entries is not a function or its return value is not iterable"
+  }
+}

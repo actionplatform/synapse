@@ -1,0 +1,78 @@
+pipeline {
+  agent any
+  environment { BASE = '/opt/base' }
+  stages {
+    stage('Steps') {
+      steps {
+        sh 'plain'
+        sh(script: 'named', label: 'x')
+        sh script: """#!/bin/bash
+          echo "quoted \$HOME ${env.BASE}" \
+            joined
+        """
+        sh '''#!/usr/bin/env python3
+print("it's")
+'''
+        sh """
+          #!/bin/bash -e
+          echo bash
+        """
+        sh(returnStdout: true, script: 'x')
+        sh label: 'nothing'
+        bat 'dir'
+        powershell 'Get-Item'
+        pwsh "Get-Item ${BASE}"
+        echo 'tab\tnew\nline \u0041 \'quoted\' é 😀'
+        error 'stop'
+        error("stop ${BUILD_ID}")
+        sleep 5
+        sleep(time: 2, unit: 'MINUTES')
+        sleep time: 1.5, unit: 'FORTNIGHT'
+        sleep 'long'
+        checkout scm
+        checkout([$class: 'GitSCM', branches: [[name: '*/main']]])
+        git 'https://github.com/acme/other.git'
+        git url: 'acme/other', branch: 'dev', credentialsId: 'x'
+        dir('a b') { sh 'inside'; dir('/abs') { deleteDir(); cleanWs() } dir('c') { writeFile file: 'f', text: "x ${BASE}" } }
+        withEnv(['A=1', "B=${A}2", "C=$BASE:${env.PATH}"]) { sh 'echo $A'; echo "$A $B $C" }
+        withEnv(["${BASE}=1"]) { sh 'never' }
+        withEnv('A=1') { sh 'without' }
+        retry(3) { sh 'again'; retry(count: 2) { sh 'twice' } }
+        retry(BUILD_ID) { sh 'never' }
+        catchError { sh 'a' }
+        catchError(buildResult: 'SUCCESS', stageResult: 'FAILURE') { sh 'b' }
+        warnError('oops') { sh 'c' }
+        timestamps { ansiColor('xterm') { timeout(time: 1, unit: 'HOURS') { lock('x') { sh 'wrapped' } } } }
+        writeFile file: '/etc/x', text: 'y'
+        junit '**/*.xml'
+        archiveArtifacts artifacts: 'x', fingerprint: true
+        withCredentials([string(credentialsId: 'a', variable: 'B')]) { sh 'secret' }
+        deleteDir()
+        script {
+          def name = 'value'
+          String other = name + 1 + 2
+          number = 1 + 2
+          env.EXPORTED = "x${number}"
+          env.DYNAMIC = "$BUILD_ID"
+          list = ['a', name, 3]
+          if (list.contains('value') && name != 'x') { echo "yes $other" } else { echo 'no' }
+          if (env.EXPORTED == 'x3') echo 'one' else if (!env.OTHER) echo 'two' else { echo 'three' }
+          if (name.startsWith('v') || env.X) { echo name.toUpperCase() }
+          chosen = env.CI ? 'ci' : "local ${name}"
+          fallback = env.CI ?: 'none'
+          fixed = name == 'value' ? 1 : 2
+          echo "$chosen $fallback $fixed"
+          echo "${name.trim().toLowerCase()} ${' pad '.trim()} ${name.endsWith('e')} ${name.equals('value')} ${name.length()}"
+          currentBuild.result = 'SUCCESS'
+          echo "${currentBuild.number} ${number * 2}"
+          x.each { println it }
+        }
+        script { for (int i = 0; i < 3; i++) { echo i } }
+        script {
+          try { sh 'x' } catch (e) { echo '}' }
+        }
+        sh 'last'
+      }
+    }
+  }
+}

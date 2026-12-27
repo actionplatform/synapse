@@ -1,0 +1,90 @@
+name: Steps é "quoted"
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: The version, required: true}
+      level: {type: choice, options: [low, 2, true]}
+      dry: {type: boolean, default: true}
+      off: {type: boolean}
+      number: {type: number, default: 3.10}
+      "10": {default: ten}
+      "2": {default: null}
+permissions: read-all
+run-name: x
+extra: 1
+env: {NAME: "it's ${{ inputs.version }}", EMPTY: , 1BAD: x, NUMBER: 010, FLOAT: 1.50, HEX: 0x1F, YES: yes, BIG: 12345678901234567890123, TINY: 0.0000001, SHA: 12e5}
+defaults: {run: {shell: bash, working-directory: src}}
+jobs:
+  main:
+    name: Main ${{ inputs.level }}
+    runs-on: ${{ inputs.dry && 'ubuntu-latest' || 'macos-14' }}
+    timeout-minutes: 2.5
+    continue-on-error: ${{ inputs.dry }}
+    environment: production
+    concurrency: x
+    permissions: {}
+    outputs:
+      some-value: ${{ steps.one.outputs.a-b }}
+      ünï: constant
+    steps:
+      - run: echo first
+      - id: one
+        name: Named ${{ inputs.version }} ✅
+        run: |
+          echo "a-b=1" >> "$GITHUB_OUTPUT"
+          echo 'NAME=x' >> $GITHUB_ENV
+        timeout-minutes: 3
+      - run: echo ${{ env.NAME }} ${{ env.name }} ${{ env.EMPTY }} ${{ env.nope }}
+        env: {NAME: own, LOCAL: "${{ github.sha }}", bad-name: x}
+        continue-on-error: ${{ env.EMPTY == '' }}
+      - {run: "print(1)", shell: python, working-directory: /tmp/x}
+      - {run: "print(1)", shell: "perl {0} --x {0}", working-directory: "${{ github.workspace }}"}
+      - {run: "print(1)", shell: fish}
+      - {run: "x", shell: "${{ github.sha }}"}
+      - {run: "Write-Host é", shell: pwsh}
+      - {run: "echo ${{ github.sha }}", shell: powershell, working-directory: ""}
+      - {run: dir, shell: cmd, working-directory: "C:\\x"}
+      - {run: 5, shell: sh}
+      - {run: "${{ 5 }}"}
+      - run:
+      - {name: nothing}
+      - {}
+      - text
+      - {if: false, run: never, id: never}
+      - {if: "${{ failure() }}", run: "echo ${{ steps.never.outcome }} ${{ steps.never.outputs.x }} ${{ steps.none.outputs.x }}"}
+      - {if: "always() && github.sha", run: echo always}
+      - {if: "github.sha != 'x' || cancelled()", run: echo or}
+      - {if: "! success()", run: echo not}
+      - {if: "contains(steps.one.outputs.a-b, 'B')", run: echo contains}
+      - {if: "", run: echo empty}
+      - {if: "steps.one.outputs.a-b > 3", run: echo number}
+      - {if: "unknown.x", run: echo unknown}
+      - {if: "github", run: echo whole}
+      - run: echo ${{ secrets.A }} ${{ vars.B }} ${{ github.token }} ${{ github.ref }} ${{ github.ref_name }} ${{ github.event.inputs.version }} ${{ github.event.repository.owner.login }} ${{ github.event.issue.number }} ${{ github.nothing }}
+      - run: echo ${{ runner.os }} ${{ runner.arch }} ${{ runner.temp }} ${{ runner.tool_cache }} ${{ runner.name }} ${{ runner.environment }} ${{ runner.debug }} ${{ job.status }} ${{ strategy.job-index }} ${{ strategy.fail-fast }} ${{ matrix.x }}
+      - run: echo ${{ job.container.id }}
+      - run: echo ${{ toJSON(github.event.inputs) }} ${{ format('{0} {1} {{x}} {9}', github.sha, 'b') }} ${{ hashFiles('**/a.lock', 'b/**') }}
+      - {run: "echo a very long title that goes on and on and on, far past the eighty characters allowed ✅✅✅", colour: red, shell: nope}
+      - {run: "sudo apt-get install x\ndocker build ."}
+      - {id: 7, uses: "docker://alpine:3", with: {args: "sh -c \"echo \\\"hi\\\" 'x'\" 'a b'c", entrypoint: /bin/sh}, env: {Z: 1}}
+      - {uses: "docker://alpine:3", with: {args: "${{ github.sha }}"}}
+      - {uses: bad action}
+  empty:
+    needs: main
+    runs-on: ubuntu-latest
+    steps: []
+  hidden:
+    if: ${{ false }}
+    needs: [main]
+    runs-on: ubuntu-latest
+    steps: [{run: x}]
+  text:
+    runs-on: [self-hosted, X64, GPU, linux, ubuntu, "Windows", macos-14-arm64]
+    env: ${{ fromJSON('{"A":"1","B":null}') }}
+    steps: [{run: "echo ${{ env.A }}", if: "runner.os == 'Linux'"}]
+  object:
+    runs-on: {group: big, labels: [one, two]}
+    steps: [{run: x}]
+  norunner:
+    timeout-minutes: 0
+    steps: [{run: "x"}]

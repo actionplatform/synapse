@@ -1,0 +1,31 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "a",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "true",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 60,
+          "when": "never",
+          "label": "a",
+          "summary": "Its condition is false",
+          "groups": [
+            "A"
+          ]
+        }
+      ]
+    ],
+    "notes": [],
+    "parameters": [],
+    "sources": [],
+    "checkout": false
+  },
+  "problem": {
+    "message": "Nothing here can run on the cluster"
+  }
+}

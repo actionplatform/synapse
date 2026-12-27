@@ -1,0 +1,36 @@
+on: [push]
+jobs:
+  main:
+    runs-on: ubuntu-latest
+    env: {NAME: job, PLACE: here}
+    steps:
+      - uses: actions/checkout@v4
+      - {uses: Actions/Checkout@v4, with: {repository: acme/other, ref: 12, path: "a b", submodules: True, fetch-depth: 0, lfs: true}}
+      - {uses: actions/checkout@v4, with: {repository: "${{ github.sha }}", ref: "${{ github.sha }}"}}
+      - {uses: actions/checkout@v4, with: {path: "${{ github.sha }}"}}
+      - {uses: actions/setup-python@v5, with: {python-version: 3.10}}
+      - {uses: actions/setup-python@v5, with: {python-version-file: sub/pyproject.toml}}
+      - {uses: actions/setup-python@v5, with: {python-version-file: setup.cfg}}
+      - {uses: actions/setup-python@v5}
+      - {uses: actions/setup-node@v4, with: {node-version-file: .nvmrc, registry-url: "https://x"}}
+      - {uses: actions/setup-node@v4, with: {node-version: "${{ github.sha }}"}}
+      - {uses: actions/cache/restore@v4, with: {path: x}}
+      - {uses: actions/deploy-pages@v4}
+      - id: made
+        uses: acme/tools/composite@v1
+        with: {WHO-TO: Ada, unknown: 1, args: x}
+        env: {STEP: "1"}
+      - run: echo ${{ steps.made.outputs.greeting }} ${{ steps.made.outputs.env-name }} ${{ steps.made.outputs.constant }} ${{ steps.made.outputs.none }} ${{ steps.made.outcome }}
+      - {uses: acme/tools/composite@v1, continue-on-error: true, if: failure()}
+      - {uses: acme/tools/docker@v1, with: {FILE NAME: "${{ github.sha }}"}, env: {E: x}}
+      - {uses: acme/tools/docker@v1, with: {args: "a 'b c'", entrypoint: sh}}
+      - {uses: acme/tools/docker-remote@v1.2, with: {args: free}}
+      - {uses: acme/tools/strange@v1}
+      - {id: js, uses: acme/tools/script@feature/x, with: {args: raw}}
+      - {name: Second, uses: acme/tools/script@v1, env: {bad-name: 1, OK: 2}}
+      - {uses: acme/tools/loop@v1}
+      - {uses: acme/missing@v1}
+      - {uses: acme/missing/sub/path@v1}
+      - {uses: ./.github/actions/local/}
+      - {uses: ./missing}
+      - run: echo ${{ steps.js.outputs.x }} ${{ env.NAME }}

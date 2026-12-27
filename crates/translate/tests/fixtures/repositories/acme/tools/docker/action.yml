@@ -1,0 +1,9 @@
+inputs:
+  file name: {default: a b}
+  args: {default: none}
+runs:
+  using: docker
+  image: ./images/Dockerfile
+  entrypoint: /run.sh
+  env: {INSIDE: "${{ inputs.args }}"}
+  args: ["--file", "${{ inputs['file name'] }}", 3, "${{ env.NAME }}"]

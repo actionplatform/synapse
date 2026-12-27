@@ -1,0 +1,503 @@
+{
+  "plan": {
+    "stages": [
+      [
+        "lic-headers",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='lic-headers'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nsy_names='GO111MODULE'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'docker run -v $(pwd):/wrk -w /wrk ghcr.io/google/addlicense -c '\\''The Cobra Authors'\\'' -y '\\''2013-2023'\\'' -l apache -ignore '\\''.github/**'\\'' -check .'\nsy_rc=0\nprintf '%s\\n' 'docker run -v $(pwd):/wrk -w /wrk ghcr.io/google/addlicense -c '\\''The Cobra Authors'\\'' -y '\\''2013-2023'\\'' -l apache -ignore '\\''.github/**'\\'' -check .' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'docker run -v $(pwd):/wrk -w /wrk ghcr.io/google/addlicense -c '\\''The Cobra Authors'\\'' -y '\\''2013-2023'\\'' -l apache -ignore '\\''.github/**'\\'' -check .' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "docker"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "lic-headers",
+          "summary": "2 steps",
+          "groups": [
+            "LIC_HEADERS"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_git sy_clone sy_checkout",
+          "sha256": "31e68cfae7cc84f3c6ab2a0c8d3b073ffb68c7cac7cb3a405ab78a61a8d0b02e"
+        }
+      ],
+      [
+        "golangci-lint",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='golangci-lint'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nsy_names='GO111MODULE'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'golangci/golangci-lint-action@v8.0.0'\nsy_rc=0\n{ sy_action 'golangci/golangci-lint-action' 'v8.0.0' 'golangci-golangci-lint-action-v8.0.0' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'golangci-golangci-lint-action-v8.0.0'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 2 \"$sy_root\"/a/'golangci-golangci-lint-action-v8.0.0'/'dist/index.js' 'INPUT_ARGS=''--verbose'\n)\nsy_rc=$?\nsy_state 2\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'golangci/golangci-lint-action@v8.0.0' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "golangci-lint",
+          "summary": "3 steps",
+          "groups": [
+            "GOLANGCI_LINT"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "2c34a1aad566173387339f858270d281d8369375dedbba3b342c7c0a22a29364"
+        }
+      ],
+      [
+        "test-unix-ubuntu-17",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu | 1.17.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-unix-ubuntu-18",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu | 1.18.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-unix-ubuntu-19",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu | 1.19.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-unix-ubuntu-20",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu | 1.20.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-unix-ubuntu-21",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu | 1.21.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-unix-ubuntu-22",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu | 1.22.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-unix-ubuntu-23",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu | 1.23.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-unix-ubuntu-24",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "ubuntu | 1.24.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-unix-macOS-17",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS='-ldflags=-linkmode=external'\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macOS | 1.17.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3953c5163ddda7d7d2d19895cdf86305d1a3b75e7b40dd2ede38450f5c174a9d"
+        }
+      ],
+      [
+        "test-unix-macOS-18",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS='-ldflags=-linkmode=external'\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macOS | 1.18.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3953c5163ddda7d7d2d19895cdf86305d1a3b75e7b40dd2ede38450f5c174a9d"
+        }
+      ],
+      [
+        "test-unix-macOS-19",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS='-ldflags=-linkmode=external'\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macOS | 1.19.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3953c5163ddda7d7d2d19895cdf86305d1a3b75e7b40dd2ede38450f5c174a9d"
+        }
+      ],
+      [
+        "test-unix-macOS-20",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS='-ldflags=-linkmode=external'\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macOS | 1.20.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3953c5163ddda7d7d2d19895cdf86305d1a3b75e7b40dd2ede38450f5c174a9d"
+        }
+      ],
+      [
+        "test-unix-macOS-21",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS='-ldflags=-linkmode=external'\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macOS | 1.21.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3953c5163ddda7d7d2d19895cdf86305d1a3b75e7b40dd2ede38450f5c174a9d"
+        }
+      ],
+      [
+        "test-unix-macOS-22",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS='-ldflags=-linkmode=external'\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macOS | 1.22.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3953c5163ddda7d7d2d19895cdf86305d1a3b75e7b40dd2ede38450f5c174a9d"
+        }
+      ],
+      [
+        "test-unix-macOS-23",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS='-ldflags=-linkmode=external'\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macOS | 1.23.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "3953c5163ddda7d7d2d19895cdf86305d1a3b75e7b40dd2ede38450f5c174a9d"
+        }
+      ],
+      [
+        "test-unix-macOS-24",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-unix'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nexport GO_TEST_FLAGS=''\nsy_names='GO111MODULE GO_TEST_FLAGS'\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/setup-go@v6'\nsy_rc=0\n{ sy_action 'actions/setup-go' 'v6' 'actions-setup-go-v6' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'actions-setup-go-v6'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'actions-setup-go-v6'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/setup-go@v6' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" plain\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin/:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "macos"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "macOS | 1.24.x",
+          "summary": "4 steps",
+          "groups": [
+            "TEST_UNIX"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "1bc13ef7db70da9fe7af7fd748efdf7594bf8b1025af40c1d0ccb871d09b9c76"
+        }
+      ],
+      [
+        "test-win",
+        {
+          "shards": 1,
+          "memoryMb": 0,
+          "command": "trap 'chmod -R u+w \"$sy_root/h\" 2>/dev/null' EXIT\nset +e\nsy_root=$PWD sy_code=0 sy_stack= sy_names=\nsy_image=0\nsy_cr=$(printf '\\r')\nsy_nl='\n'\nsy_home=${HOME:-$sy_root/h} sy_run=synapse-$$-$(date +%s)\nsy_tools=${SYNAPSE_TOOLS:-$sy_home/.synapse/tools}\ncase $(uname -s) in Linux) RUNNER_OS=Linux ;; Darwin) RUNNER_OS=macOS ;; *) RUNNER_OS=Windows ;; esac\ncase $(uname -m) in aarch64 | arm64) RUNNER_ARCH=ARM64 ;; i?86) RUNNER_ARCH=X86 ;; *) RUNNER_ARCH=X64 ;; esac\nGITHUB_WORKSPACE=$sy_root/'cobra'\nRUNNER_TEMP=$sy_root/t RUNNER_TOOL_CACHE=$sy_root/c\nmkdir -p \"$GITHUB_WORKSPACE\" t c f s p d h/r h/l\nGITHUB_ENV=$sy_root/f/env GITHUB_PATH=$sy_root/f/path GITHUB_OUTPUT=$sy_root/f/output GITHUB_STATE=$sy_root/f/state GITHUB_STEP_SUMMARY=$sy_root/f/summary\n: > \"$GITHUB_STEP_SUMMARY\"\nsy_files\nexport RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY\n[ -d \"$sy_home/.docker\" ] && export DOCKER_CONFIG=\"${DOCKER_CONFIG:-$sy_home/.docker}\"\n[ -d \"$sy_home/.rustup\" ] && export RUSTUP_HOME=\"${RUSTUP_HOME:-$sy_home/.rustup}\"\nexport HOME=$sy_root/h\n[ \"$RUNNER_OS\" = Windows ] && export USERPROFILE=\"$HOME\" APPDATA=\"$HOME/r\" LOCALAPPDATA=\"$HOME/l\"\n[ -f \"$HOME/.gitconfig\" ] || printf '[core]\\n\\tautocrlf = false\\n\\tlongpaths = true\\n[safe]\\n\\tdirectory = *\\n' > \"$HOME/.gitconfig\"\nexport CI='true'\nexport GITHUB_ACTIONS='true'\nexport GITHUB_WORKFLOW='Test'\nexport GITHUB_JOB='test-win'\nexport GITHUB_REPOSITORY='spf13/cobra'\nexport GITHUB_REPOSITORY_OWNER='spf13'\nexport GITHUB_REF=''\nexport GITHUB_REF_NAME=''\nexport GITHUB_REF_TYPE='branch'\nexport GITHUB_EVENT_NAME='workflow_dispatch'\nexport GITHUB_ACTOR='synapse'\nexport GITHUB_RUN_ATTEMPT='1'\nexport GITHUB_SERVER_URL='https://github.com'\nexport GITHUB_API_URL='https://api.github.com'\nexport GITHUB_GRAPHQL_URL='https://api.github.com/graphql'\nexport GITHUB_SHA=''\nexport RUNNER_NAME='synapse'\nexport RUNNER_ENVIRONMENT='self-hosted'\nexport GITHUB_RUN_ID=${SYNAPSE_RUN-0} GITHUB_RUN_NUMBER=${SYNAPSE_RUN-0} GITHUB_EVENT_PATH=$sy_root/f/event\nprintf '%s\\n' '{\"inputs\":{},\"repository\":{\"name\":\"cobra\",\"full_name\":\"spf13/cobra\",\"owner\":{\"login\":\"spf13\"}}}' > \"$GITHUB_EVENT_PATH\"\nexport GO111MODULE='on'\nsy_names='GO111MODULE'\nif sy_ok; then\nsy_begin 'git config --global core.autocrlf input'\nsy_rc=0\nprintf '%s\\n' 'git config --global core.autocrlf input' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && sy_bash \"$RUNNER_TEMP/step.sh\" strict\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'git config --global core.autocrlf input' ''\nfi\nif sy_ok; then\nsy_begin 'msys2/setup-msys2@v2'\nsy_rc=0\n{ sy_action 'msys2/setup-msys2' 'v2' 'msys2-setup-msys2-v2' && sy_runtime 24; } || sy_rc=$?\nif [ \"$sy_rc\" = 0 ]; then\n(\nexport GITHUB_ACTION_PATH=\"$sy_root\"/a/'msys2-setup-msys2-v2'\ncd \"$GITHUB_WORKSPACE\" && sy_javascript 1 \"$sy_root\"/a/'msys2-setup-msys2-v2'/'dist/index.js' \n)\nsy_rc=$?\nsy_state 1\nfi\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'msys2/setup-msys2@v2' ''\nfi\nif sy_ok; then\nsy_begin 'actions/checkout@v4'\nsy_rc=0\nsy_checkout 'https://github.com/spf13/cobra.git' '' \"$GITHUB_WORKSPACE\" '1' 'false' 1 || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/checkout@v4' ''\nfi\nif sy_ok; then\nsy_begin 'actions/cache@v4'\nsy_rc=0\necho 'Synapse keeps no cache' || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'actions/cache@v4' ''\nfi\nif sy_ok; then\nsy_begin 'export GOBIN=$HOME/go/bin'\nsy_rc=0\nprintf '%s\\n' 'export GOBIN=$HOME/go/bin\ngo install github.com/kyoh86/richgo@latest\ngo install github.com/mitchellh/gox@latest\n' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && msys2 \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'export GOBIN=$HOME/go/bin' ''\nfi\nif sy_ok; then\nsy_begin 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin:$PATH make richtest'\nsy_rc=0\nprintf '%s\\n' 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin:$PATH make richtest' > \"$RUNNER_TEMP/step.sh\"\n(\ncd \"$GITHUB_WORKSPACE\" && msys2 \"$RUNNER_TEMP/step.sh\"\n) || sy_rc=$?\nsy_end \"$sy_rc\" '' 0\nelse\nsy_skip 'RICHGO_FORCE_COLOR=1 PATH=$HOME/go/bin:$PATH make richtest' ''\nfi\n[ -s \"$GITHUB_STEP_SUMMARY\" ] && { sy_begin Summary; cat \"$GITHUB_STEP_SUMMARY\"; }\nexit \"$sy_code\"",
+          "needs": [],
+          "runsOn": [
+            "windows"
+          ],
+          "image": "",
+          "timeoutSecs": 21600,
+          "when": "success",
+          "optional": false,
+          "label": "MINGW64",
+          "summary": "6 steps",
+          "groups": [
+            "TEST_WIN"
+          ],
+          "reports": false,
+          "functions": "sy_ok sy_begin sy_files sy_mark sy_skip sy_end sy_load sy_put_env sy_put_output sy_paths sy_prepend sy_bash sy_need sy_download sy_verify sy_unpack sy_keep sy_musl sy_git sy_clone sy_checkout sy_action sy_node_find sy_node sy_runtime sy_javascript sy_put_state sy_state",
+          "sha256": "e6a00bfe2594b8d0dfbd617226cdeb0d7145a4ca2f284c2fc244708600a42fb3"
+        }
+      ]
+    ],
+    "notes": [
+      {
+        "level": "change",
+        "message": "\"permissions\" has no effect here"
+      },
+      {
+        "level": "change",
+        "message": "\"ubuntu-latest\" is any node that runs commands. The tools preinstalled on GitHub are not there: a step uses what the node has"
+      },
+      {
+        "level": "change",
+        "message": "Job \"golangci-lint\", step \"actions/setup-go@v6\": the action has no input \"go-version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"golangci-lint\", step \"actions/setup-go@v6\": the action has no input \"check-latest\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"golangci-lint\", step \"actions/setup-go@v6\": the action has no input \"cache\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"golangci-lint\", step \"golangci/golangci-lint-action@v8.0.0\": the action has no input \"version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"test-unix\", step \"actions/setup-go@v6\": the action has no input \"go-version\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"test-unix\", step \"actions/setup-go@v6\": the action has no input \"cache\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"test-win\", step \"msys2/setup-msys2@v2\": the action has no input \"msystem\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"test-win\", step \"msys2/setup-msys2@v2\": the action has no input \"update\""
+      },
+      {
+        "level": "change",
+        "message": "Job \"test-win\", step \"msys2/setup-msys2@v2\": the action has no input \"install\""
+      },
+      {
+        "level": "change",
+        "message": "Caches are not kept between runs: cache steps do nothing"
+      }
+    ],
+    "parameters": [],
+    "sources": [
+      "Node.js 24, from nodejs.org",
+      "actions/setup-go@v6",
+      "golangci/golangci-lint-action@v8.0.0",
+      "msys2/setup-msys2@v2"
+    ],
+    "checkout": true
+  },
+  "problem": null
+}
