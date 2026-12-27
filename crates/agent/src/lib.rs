@@ -349,7 +349,8 @@ impl Agent {
         println!("task {task_id}: running command: {line}");
 
         let stop = Arc::new(AtomicBool::new(false));
-        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone());
+        let lost = Arc::new(AtomicBool::new(false));
+        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone(), lost.clone());
 
         let started = Instant::now();
         let timeout = Duration::from_secs(assignment.limits.timeout_secs);
@@ -374,13 +375,23 @@ impl Agent {
                 attempt_id: assignment.attempt_id,
             },
             ran.clone(),
+            lost.clone(),
         );
 
-        let result = shell::run(&script, &work, &log, timeout);
+        let result = shell::run(&script, &work, &log, timeout, &lost);
         let elapsed_ms = started.elapsed().as_millis() as u64;
 
         ran.store(true, Ordering::Relaxed);
         let _ = following.join();
+
+        if lost.load(Ordering::Relaxed) {
+            stop.store(true, Ordering::Relaxed);
+            let _ = beat.join();
+
+            println!("task {task_id}: the server took it back after {elapsed_ms} ms");
+
+            return Ok(false);
+        }
 
         let mut outcome = result.unwrap_or_else(|error| format!("could not start: {error:#}"));
         let mut completed = outcome == "Completed";
@@ -424,7 +435,7 @@ impl Agent {
         let task_id = assignment.task_id;
 
         let stop = Arc::new(AtomicBool::new(false));
-        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone());
+        let beat = self.heartbeat(task_id, &agent_id, assignment.attempt_id, stop.clone(), Arc::default());
 
         let prepared = match self.control.signal.hold() {
             true => self.prepare(assignment, input),
@@ -525,6 +536,7 @@ impl Agent {
         agent_id: &str,
         attempt_id: u64,
         stop: Arc<AtomicBool>,
+        lost: Arc<AtomicBool>,
     ) -> thread::JoinHandle<()> {
         let client = self.side_client();
         let agent_id = agent_id.to_string();
@@ -545,18 +557,19 @@ impl Agent {
 
                     if let Err(error) = client.heartbeat(task_id, &agent_id, attempt_id) {
                         eprintln!("task {task_id}: heartbeat failed: {error:#}");
+                        lost.fetch_or(follow::taken_back(&error), Ordering::Relaxed);
                     }
                 }
             }
         })
     }
 
-    fn follow(&self, follow: follow::Follow, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
+    fn follow(&self, follow: follow::Follow, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) -> thread::JoinHandle<()> {
         let client = self.side_client();
 
         thread::spawn(move || {
             if let Ok(client) = client {
-                follow.run(&client, stop);
+                follow.run(&client, stop, lost);
             }
         })
     }

@@ -1,5 +1,6 @@
 pub mod cluster;
 pub mod identity;
+pub mod workflow;
 
 use std::thread;
 use std::time::Duration;
@@ -11,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use identity::Identity;
+use workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
 pub const LEASE_SECS: u64 = 30;
 pub const GRACE_SECS: u64 = 30;
@@ -497,6 +499,27 @@ impl Client {
             )?
             .bytes()?
             .to_vec())
+    }
+
+    pub fn create_workflow(&self, workflow: &NewWorkflow) -> Result<NewWorkflowResponse> {
+        Ok(self
+            .send(self.http.post(self.url("/v1/workflows")).json(workflow))?
+            .json()?)
+    }
+
+    pub fn workflows(&self) -> Result<Vec<WorkflowSummary>> {
+        Ok(self.send(self.http.get(self.url("/v1/workflows")))?.json()?)
+    }
+
+    pub fn workflow(&self, id: &str) -> Result<WorkflowInfo> {
+        Ok(self
+            .send(self.http.get(self.url(&format!("/v1/workflows/{id}"))))?
+            .json()?)
+    }
+
+    pub fn cancel_workflow(&self, id: &str) -> Result<()> {
+        self.send(self.http.post(self.url(&format!("/v1/workflows/{id}/cancel"))))?;
+        Ok(())
     }
 
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {

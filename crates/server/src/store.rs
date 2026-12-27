@@ -15,6 +15,7 @@ use crate::journal::{Change, Journal};
 use crate::limits::{Denied, Limits};
 use crate::live::LiveLog;
 use crate::usage::Meter;
+use crate::workflow::Workflow;
 
 const MODULE_RETRIES: u32 = 2;
 pub const QUORUM: usize = 2;
@@ -27,7 +28,7 @@ const ITEM_BYTES: u64 = 1024;
 const TEXT_BYTES: u64 = 64;
 const REPLACE_SECS: u64 = 3;
 const FORGET_AGENT: Duration = Duration::from_secs(600);
-const KEEP_FINISHED: Duration = Duration::from_secs(600);
+pub const KEEP_FINISHED: Duration = Duration::from_secs(600);
 const SETTLE: Duration = Duration::from_secs(60);
 
 const NO_NODE: Denied = (
@@ -43,7 +44,7 @@ const NO_MEMORY: Denied = (
     "no node of this cluster has the memory this task asks for",
 );
 
-fn idle(since: SystemTime) -> Duration {
+pub fn idle(since: SystemTime) -> Duration {
     since.elapsed().unwrap_or_default()
 }
 
@@ -188,6 +189,10 @@ impl Task {
         matches!(self.status, Status::Done | Status::Failed)
     }
 
+    pub fn failed(&self) -> bool {
+        matches!(self.status, Status::Failed)
+    }
+
     pub fn set(&mut self, status: Status) {
         self.status = status;
         self.changed = SystemTime::now();
@@ -298,8 +303,8 @@ struct Module {
 
 #[derive(Default)]
 pub struct Cluster {
-    id: String,
-    journal: Journal,
+    pub id: String,
+    pub journal: Journal,
     next_task: u64,
     next_agent: u64,
     pub tasks: BTreeMap<u64, Task>,
@@ -310,6 +315,7 @@ pub struct Cluster {
     pub bytes: u64,
     pub notify: Arc<Notify>,
     pub jobs: Jobs,
+    pub workflows: HashMap<String, Workflow>,
 }
 
 impl Cluster {
@@ -336,11 +342,13 @@ impl Cluster {
     pub fn record_task(&mut self, id: u64) {
         self.count(id);
 
-        let Some(task) = self.tasks.get(&id) else {
-            return;
-        };
+        if self.tasks.contains_key(&id) {
+            self.journal.record(|| Change::Together(self.task_change(id).into_iter().collect()));
+        }
+    }
 
-        self.journal.record(|| Change::Task {
+    pub fn task_change(&self, id: u64) -> Option<Change> {
+        self.tasks.get(&id).map(|task| Change::Task {
             cluster: self.id.clone(),
             id,
             status: task.status.label(),
@@ -354,7 +362,40 @@ impl Cluster {
             outcome: task.outcome.clone(),
             changed: task.changed,
             started: task.started,
-        });
+        })
+    }
+
+    pub fn new_task_change(&self, id: u64) -> Option<Change> {
+        self.tasks.get(&id).map(|task| Change::NewTask {
+            cluster: self.id.clone(),
+            id,
+            job: task.spec.job_id.clone(),
+            spec: serde_json::to_string(&task.spec).unwrap_or_default(),
+            status: task.status.label(),
+            max_attempts: task.max_attempts,
+            changed: task.changed,
+        })
+    }
+
+    /// Ends the open tasks of a job. An agent that still runs one loses its lease.
+    pub fn cancel_job(&mut self, job: &str) -> Vec<u64> {
+        let ids: Vec<u64> = self.jobs.get(job).map_or_else(Vec::new, |stat| stat.tasks.iter().copied().collect());
+        let mut cancelled = Vec::new();
+
+        for id in ids {
+            let Some(task) = self.tasks.get_mut(&id).filter(|task| !task.finished()) else {
+                continue;
+            };
+
+            task.outcome = Some("cancelled".into());
+            task.retry_at = None;
+            task.set(Status::Failed);
+
+            self.count(id);
+            cancelled.push(id);
+        }
+
+        cancelled
     }
 
     pub fn record_file(&self, task: u64, direction: &'static str, name: &str, bytes: &Bytes) {
@@ -387,7 +428,9 @@ impl Cluster {
     pub fn recount(&mut self) {
         let modules: u64 = self.modules.values().map(|module| ITEM_BYTES + module.bytes.len() as u64).sum();
 
-        self.bytes = modules + self.tasks.values().map(Task::size).sum::<u64>();
+        let workflows: u64 = self.workflows.values().map(|workflow| ITEM_BYTES + workflow.size()).sum();
+
+        self.bytes = modules + workflows + self.tasks.values().map(Task::size).sum::<u64>();
     }
 
     pub fn running(&self, agent_id: &str) -> usize {
@@ -552,7 +595,7 @@ impl Cluster {
 
     /// Refuses a task that no known node can run. A cluster without nodes accepts any task, and so does one
     /// restored a moment ago, because its nodes are still coming back.
-    fn place(&self, spec: &NewTask) -> Result<(), Denied> {
+    pub fn place(&self, spec: &NewTask) -> Result<(), Denied> {
         if spec.wait_for_node || self.settling() || self.agents.is_empty() {
             return Ok(());
         }
@@ -653,6 +696,29 @@ impl Cluster {
         true
     }
 
+    pub fn drop_finished_workflow(&mut self, age: Duration) -> bool {
+        let oldest = self
+            .workflows
+            .iter()
+            .filter(|(_, workflow)| workflow.finished() && idle(workflow.changed) >= age)
+            .min_by_key(|(_, workflow)| workflow.changed)
+            .map(|(id, _)| id.clone());
+
+        let Some(id) = oldest else {
+            return false;
+        };
+
+        self.workflows.remove(&id);
+        self.recount();
+
+        self.journal.record(|| Change::DropWorkflow {
+            cluster: self.id.clone(),
+            id,
+        });
+
+        true
+    }
+
     fn drop_unused_module(&mut self, age: Duration) -> bool {
         let used: HashSet<&str> = self
             .tasks
@@ -685,7 +751,7 @@ impl Cluster {
     }
 
     fn release(&mut self, age: Duration) -> bool {
-        self.drop_finished_job(age) || self.drop_unused_module(age)
+        self.drop_finished_job(age) || self.drop_finished_workflow(age) || self.drop_unused_module(age)
     }
 
     /// Queues a quarantined task again, with a new set of attempts.
@@ -768,7 +834,7 @@ impl Cluster {
     }
 
     fn empty(&self) -> bool {
-        self.tasks.is_empty() && self.agents.is_empty() && self.modules.is_empty()
+        self.tasks.is_empty() && self.agents.is_empty() && self.modules.is_empty() && self.workflows.is_empty()
     }
 
     pub fn job_info(&self, id: &str) -> JobInfo {
@@ -883,7 +949,7 @@ impl Store {
         }
     }
 
-    fn open(&mut self, id: &str) -> &mut Cluster {
+    pub fn open(&mut self, id: &str) -> &mut Cluster {
         self.clusters
             .entry(id.to_string())
             .or_insert_with(|| Cluster::new(id, &self.journal))
@@ -987,6 +1053,21 @@ impl Store {
             }
 
             cluster.recount();
+        }
+
+        self.advance_all();
+    }
+
+    fn advance_all(&mut self) {
+        let open: Vec<String> = self
+            .clusters
+            .iter()
+            .filter(|(_, cluster)| cluster.workflows.values().any(|workflow| !workflow.finished()))
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        for id in open {
+            self.advance(&id);
         }
     }
 
@@ -1113,58 +1194,88 @@ impl Store {
             cluster.place(&spec)?;
         }
 
+        self.make_place(id, &spec.job_id, 1)?;
+        self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes))?;
+
+        let task_id = self.insert_task(id, Task::new(spec, spec_bytes));
+        let cluster = self.open(id);
+
+        cluster.journal.record(|| Change::Together(cluster.new_task_change(task_id).into_iter().collect()));
+        cluster.recount();
+
+        Ok(task_id)
+    }
+
+    /// Queues tasks of one job that need no input: all of them, or none. The caller records them.
+    pub fn queue_all(&mut self, id: &str, specs: Vec<NewTask>, bytes: u64) -> Result<Vec<u64>, Denied> {
+        let Some(first) = specs.first() else {
+            return Ok(Vec::new());
+        };
+
+        self.make_place(id, &first.job_id, specs.len())?;
+        self.make_room(id, (ITEM_BYTES + spec_size(first, bytes)).saturating_mul(specs.len() as u64))?;
+
+        let ids = specs
+            .into_iter()
+            .map(|spec| {
+                let mut task = Task::new(spec, bytes);
+
+                task.set(Status::Pending);
+
+                self.insert_task(id, task)
+            })
+            .collect();
+
+        self.open(id).recount();
+
+        Ok(ids)
+    }
+
+    fn insert_task(&mut self, id: &str, task: Task) -> u64 {
+        let cluster = self.open(id);
+
+        cluster.next_task += 1;
+
+        let task_id = cluster.next_task;
+
+        cluster.jobs.add(&task.spec.job_id, task_id, millis(task.changed));
+        cluster.tasks.insert(task_id, task);
+        cluster.count(task_id);
+
+        task_id
+    }
+
+    /// Deletes old jobs until `count` more tasks of `job` stay within the limits.
+    fn make_place(&mut self, id: &str, job: &str, count: usize) -> Result<(), Denied> {
         loop {
             let (jobs, tasks) = self.get(id).map_or((0, 0), |cluster| {
-                let jobs = &cluster.jobs;
-                let new = !jobs.contains(&spec.job_id);
+                let new = !cluster.jobs.contains(job);
 
-                (jobs.len() + usize::from(new), cluster.tasks.len() + 1)
+                (cluster.jobs.len() + usize::from(new), cluster.tasks.len() + count)
             });
 
             let full = if jobs > self.limits.cluster_jobs {
                 "this cluster has reached its job limit"
             } else if tasks > self.limits.cluster_tasks {
                 "this cluster has reached its task limit"
-            } else if self.total(|cluster| cluster.tasks.len()) >= self.limits.total_tasks {
+            } else if self.total(|cluster| cluster.tasks.len()) + count > self.limits.total_tasks {
                 "this server has reached its task limit, try again later"
             } else {
-                break;
+                return Ok(());
             };
 
             if !self.get_mut(id).is_some_and(|cluster| cluster.drop_finished_job(KEEP_FINISHED)) {
                 return Err((StatusCode::TOO_MANY_REQUESTS, full));
             }
         }
-
-        self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes))?;
-
-        let cluster = self.open(id);
-        cluster.next_task += 1;
-
-        let task_id = cluster.next_task;
-        let task = Task::new(spec, spec_bytes);
-
-        cluster.journal.record(|| Change::NewTask {
-            cluster: id.to_string(),
-            id: task_id,
-            job: task.spec.job_id.clone(),
-            spec: serde_json::to_string(&task.spec).unwrap_or_default(),
-            max_attempts: task.max_attempts,
-            changed: task.changed,
-        });
-
-        cluster.jobs.add(&task.spec.job_id, task_id, millis(task.changed));
-        cluster.tasks.insert(task_id, task);
-        cluster.count(task_id);
-        cluster.recount();
-
-        Ok(task_id)
     }
 
     pub fn reap(&mut self) {
         for cluster in self.clusters.values_mut() {
             cluster.reap(&self.limits);
         }
+
+        self.advance_all();
 
         self.clusters.retain(|id, cluster| {
             if cluster.empty() {

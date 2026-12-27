@@ -72,6 +72,14 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Cost:** one validated task takes at least twice as long. A job of many tasks loses only the extra work, because the nodes stay busy with other tasks.
 
+## The server drives workflows
+
+**Chosen:** a client sends the whole workflow once. The server starts the stages, applies failures and skips, and saves the progress with the rest of its state.
+
+**Why:** a client that drives the stages stops them when a tab closes or a laptop sleeps. In the server, a finished task and the stages it starts are one change, so a restart cannot lose or repeat a stage.
+
+**Cost:** the server knows the dependencies between jobs, and a client needs a server that has these routes.
+
 ## State in memory, saved in PostgreSQL when asked
 
 **Chosen:** the server works on state held in memory. With `DATABASE_URL` set, it also writes every change to PostgreSQL before answering the request, and reads everything back on startup.

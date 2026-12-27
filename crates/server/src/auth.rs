@@ -17,7 +17,7 @@ use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, SIGNATURE_HEADER, TIME_HEADER};
 
 use crate::journal::{Change, Journal};
-use crate::limits::{Denied, Limits, JSON_BYTES, REGISTER_BYTES};
+use crate::limits::{Denied, Limits, JSON_BYTES, REGISTER_BYTES, WORKFLOW_BYTES};
 use crate::{address, App};
 
 const CLUSTER_KEYS: usize = 500;
@@ -312,6 +312,7 @@ fn body_limit(limits: &Limits, parts: &Parts) -> u64 {
         (&Method::GET, _) => 0,
         (&Method::PUT, _) => limits.upload_bytes,
         (_, "/v1/agents/register") => REGISTER_BYTES,
+        (_, "/v1/workflows") => WORKFLOW_BYTES,
         _ => JSON_BYTES,
     }
 }

@@ -159,7 +159,7 @@ Agents get `404` on their next poll, register again and continue. What happens t
 - If that was the last attempt, it is `failed`, in quarantine.
 - A command without `retries` gets a single attempt, so an interrupted one is `failed` and never runs twice.
 
-Quarantined tasks, the waits of tasks that failed, results that wait for confirmation and the reputation of nodes continue as they were.
+Workflows continue from the stage where they were. Quarantined tasks, the waits of tasks that failed, results that wait for confirmation and the reputation of nodes continue as they were.
 
 An agent that was still working on the interrupted attempt gets `403` or `409` and drops its result.
 
@@ -181,4 +181,4 @@ An agent that was still working on the interrupted attempt gets `403` or `409` a
 
 - Skipping the retries of a failure that will repeat, such as an invalid module
 - A heartbeat interval that grows with the size of the cluster
-- Automatic cancellation of a running task when its lease is lost (the browser worker does it, the native agent does not)
+- Stopping a WebAssembly module on a native agent when its lease is lost. Commands and the browser worker stop

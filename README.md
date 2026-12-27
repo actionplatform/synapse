@@ -247,8 +247,8 @@ Read the full [security model and known gaps](docs/security.md).
 
 - Without PostgreSQL, a server restart loses the queue and the results.
 - The server is storage for work in progress, not an archive: finished jobs are deleted after 24 hours by default, and files are limited to 64 MB each. [Both can be changed](docs/deployment.md#limits).
-- Files do not pass between workflow jobs, and failed shell or Docker jobs are not retried.
-- There is no cron scheduling and no way to cancel a job.
+- Files do not pass between workflow jobs, and failed shell or Docker jobs are retried only when they ask for it.
+- There is no cron scheduling. A workflow can be cancelled, a job sent on its own cannot.
 - Agents do not install themselves as system services.
 - The speed-up across several physical machines has not been measured yet, so there are no benchmark numbers here.
 

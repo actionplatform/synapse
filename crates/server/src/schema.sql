@@ -55,6 +55,16 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS tasks_job ON tasks (cluster_id, job_id);
 
+CREATE TABLE IF NOT EXISTS workflows (
+    cluster_id TEXT NOT NULL REFERENCES clusters (id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    spec JSON NOT NULL,
+    progress JSON NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    changed_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (cluster_id, id)
+);
+
 CREATE TABLE IF NOT EXISTS blobs (
     cluster_id TEXT NOT NULL,
     task_id BIGINT NOT NULL,

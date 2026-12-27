@@ -10,6 +10,7 @@ pub type Denied = (StatusCode, &'static str);
 
 pub const MIB: u64 = 1 << 20;
 pub const JSON_BYTES: u64 = MIB;
+pub const WORKFLOW_BYTES: u64 = 8 * MIB;
 pub const REGISTER_BYTES: u64 = 16 << 10;
 
 #[derive(Clone, Debug)]

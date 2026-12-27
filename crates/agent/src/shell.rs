@@ -4,6 +4,7 @@ use std::path::Path;
 #[cfg(any(windows, test))]
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,7 +21,8 @@ pub struct Script<'a> {
     pub memory_mb: u64,
 }
 
-pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration) -> Result<String> {
+/// Runs until the script ends, the time is over or `lost` is set, because the server took the task back.
+pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &AtomicBool) -> Result<String> {
     if let Some(image) = script.image.filter(|image| image.starts_with('-')) {
         bail!("{image:?} is not an image name");
     }
@@ -58,7 +60,9 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration) -> Result
             return Ok(outcome);
         }
 
-        if started.elapsed() >= timeout {
+        let lost = lost.load(Ordering::Relaxed);
+
+        if lost || started.elapsed() >= timeout {
             tree.kill(&mut child);
 
             if script.image.is_some() {
@@ -69,7 +73,7 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration) -> Result
                     .status();
             }
 
-            return Ok("TimedOut".to_string());
+            return Ok(if lost { "Cancelled" } else { "TimedOut" }.to_string());
         }
 
         thread::sleep(Duration::from_millis(100));
@@ -270,7 +274,7 @@ mod tests {
             memory_mb: 0,
         };
 
-        let outcome = run(&script, &dir, &log, Duration::from_secs(timeout_secs)).unwrap();
+        let outcome = run(&script, &dir, &log, Duration::from_secs(timeout_secs), &AtomicBool::new(false)).unwrap();
         let text = String::from_utf8_lossy(&std::fs::read(&log).unwrap()).replace("\r\n", "\n");
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -364,6 +368,38 @@ mod tests {
 
         thread::sleep(Duration::from_secs(8));
         assert!(!marker.exists());
+    }
+
+    #[test]
+    fn stops_when_the_task_is_taken_back() {
+        let dir = work("lost");
+        let log = dir.with_extension("log");
+        let variables = BTreeMap::new();
+        let lost = AtomicBool::new(false);
+        let started = Instant::now();
+        let script = Script {
+            line: "sleep 60",
+            image: None,
+            shell: None,
+            env: &variables,
+            container: String::new(),
+            memory_mb: 0,
+        };
+
+        let outcome = thread::scope(|scope| {
+            let running = scope.spawn(|| run(&script, &dir, &log, Duration::from_secs(60), &lost).unwrap());
+
+            thread::sleep(Duration::from_millis(500));
+            lost.store(true, Ordering::Relaxed);
+
+            running.join().unwrap()
+        });
+
+        assert_eq!(outcome, "Cancelled");
+        assert!(started.elapsed() < Duration::from_secs(30));
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&log);
     }
 
     #[test]

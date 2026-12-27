@@ -1,6 +1,6 @@
 # CLI reference
 
-The `synapse` binary has eleven subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
+The `synapse` binary has these subcommands. Run `synapse --help` or `synapse <command> --help` for the generated help.
 
 ## Common options
 
@@ -86,7 +86,19 @@ The command runs through `sh -c` on every system, in a temporary directory that 
 
 ## `synapse workflow <file>`
 
-Runs the jobs of a YAML file on agents started with `--allow-shell`. See [Workflows](workflows.md).
+Sends the jobs of a YAML file to the server, which runs them on agents started with `--allow-shell`, and follows them until the last one ends. See [Workflows](workflows.md).
+
+| Option | Description |
+|---|---|
+| `--detach` | Print the id of the workflow and return |
+
+## `synapse workflows [id]`
+
+Lists the 50 most recent workflows. With an id, shows the jobs of that workflow, their state and why they wait or failed.
+
+## `synapse cancel <id>`
+
+Stops a workflow: the commands that are running are killed and the other jobs never start.
 
 ## `synapse revoke <key>`
 

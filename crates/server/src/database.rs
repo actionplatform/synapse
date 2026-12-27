@@ -171,6 +171,15 @@ impl Database {
             store.restore_job(row.get(0), row.get(1), row.get(2));
         }
 
+        let workflows = self
+            .client
+            .query("SELECT cluster_id, id, spec::text, progress::text, created_at, changed_at FROM workflows", &[])
+            .await?;
+
+        for row in workflows {
+            store.restore_workflow(row.get(0), row.get(1), [row.get(2), row.get(3)], row.get(4), row.get(5));
+        }
+
         let files = self
             .client
             .query_raw("SELECT cluster_id, task_id, direction = 'out', name, data FROM blobs", no_values())
@@ -270,7 +279,7 @@ impl Database {
     async fn write(&mut self, changes: &[Change]) -> Result<(), Error> {
         let transaction = self.client.transaction().await?;
 
-        for change in changes {
+        for change in changes.iter().flat_map(Change::parts) {
             apply(&transaction, change).await?;
         }
 
@@ -291,6 +300,40 @@ async fn ensure_cluster(transaction: &Transaction<'_>, cluster: &str) -> Result<
 
 async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Error> {
     match change {
+        Change::Together(_) => {}
+        Change::NewWorkflow {
+            cluster,
+            id,
+            spec,
+            progress,
+            created,
+        } => {
+            ensure_cluster(transaction, cluster).await?;
+
+            transaction
+                .execute(
+                    "INSERT INTO workflows (cluster_id, id, spec, progress, created_at, changed_at) \
+                     VALUES ($1, $2, $3::text::json, $4::text::json, $5, $5) ON CONFLICT DO NOTHING",
+                    &[cluster, id, spec, progress, created],
+                )
+                .await?;
+        }
+        Change::Workflow {
+            cluster,
+            id,
+            progress,
+            changed,
+        } => {
+            transaction
+                .execute(
+                    "UPDATE workflows SET progress = $3::text::json, changed_at = $4 WHERE cluster_id = $1 AND id = $2",
+                    &[cluster, id, progress, changed],
+                )
+                .await?;
+        }
+        Change::DropWorkflow { cluster, id } => {
+            transaction.execute("DELETE FROM workflows WHERE cluster_id = $1 AND id = $2", &[cluster, id]).await?;
+        }
         Change::Node {
             cluster,
             key,
@@ -315,7 +358,8 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
                     "DELETE FROM clusters \
                      WHERE NOT EXISTS (SELECT 1 FROM nodes WHERE cluster_id = clusters.id) \
                      AND NOT EXISTS (SELECT 1 FROM modules WHERE cluster_id = clusters.id) \
-                     AND NOT EXISTS (SELECT 1 FROM jobs WHERE cluster_id = clusters.id)",
+                     AND NOT EXISTS (SELECT 1 FROM jobs WHERE cluster_id = clusters.id) \
+                     AND NOT EXISTS (SELECT 1 FROM workflows WHERE cluster_id = clusters.id)",
                     &[],
                 )
                 .await?;
@@ -352,6 +396,7 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             id,
             job,
             spec,
+            status,
             max_attempts,
             changed,
         } => {
@@ -373,8 +418,8 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
             transaction
                 .execute(
                     "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at, max_attempts) \
-                     VALUES ($1, $2, $3, $4::text::json, 'staging', $5, $6) ON CONFLICT DO NOTHING",
-                    &[cluster, &number(*id), job, spec, changed, &(*max_attempts as i32)],
+                     VALUES ($1, $2, $3, $4::text::json, $7, $5, $6) ON CONFLICT DO NOTHING",
+                    &[cluster, &number(*id), job, spec, changed, &(*max_attempts as i32), status],
                 )
                 .await?;
         }
@@ -475,7 +520,8 @@ async fn apply(transaction: &Transaction<'_>, change: &Change) -> Result<(), Err
                     "DELETE FROM clusters WHERE id = $1 \
                      AND NOT EXISTS (SELECT 1 FROM nodes WHERE cluster_id = $1) \
                      AND NOT EXISTS (SELECT 1 FROM modules WHERE cluster_id = $1) \
-                     AND NOT EXISTS (SELECT 1 FROM jobs WHERE cluster_id = $1)",
+                     AND NOT EXISTS (SELECT 1 FROM jobs WHERE cluster_id = $1) \
+                     AND NOT EXISTS (SELECT 1 FROM workflows WHERE cluster_id = $1)",
                     &[cluster],
                 )
                 .await?;
