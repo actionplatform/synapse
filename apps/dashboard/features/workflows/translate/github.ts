@@ -121,6 +121,7 @@ class Translator {
   readonly names = new Names();
   readonly stages: Entry[] = [];
   readonly sources = new Set<string>();
+  checkout = false;
   readonly options: Options;
   readonly root: Source;
   readonly workflow: string;
@@ -380,6 +381,8 @@ class Translator {
     }
 
     const builtin = !local && BUILTINS[`${match![1]}${match![2]}`.toLowerCase()];
+
+    this.checkout ||= local || (uses.startsWith("actions/checkout@") && [undefined, "", null, this.root.repository].includes(given.get("repository") as string));
 
     if (builtin) {
       const filled: Inputs = new Map([...given].filter(([, value]) => value !== "" && value !== null));
@@ -773,6 +776,8 @@ class Translator {
       return;
     }
 
+    this.checkout ||= local;
+
     const source = local ? flow.source : { repository: match![1], ref: match![3] };
     const text = await this.read(source, local ? uses.slice(2) : match![2]);
 
@@ -1010,6 +1015,7 @@ class Translator {
     }
 
     const minutes = Number(known(evaluated(job["timeout-minutes"] ?? 360, contexts), "timeout-minutes"));
+    const values = suffix ? label.slice(`${flow.label}${id}`.length) : "";
     const title = typeof job.name === "string" ? template(job.name, inside) : label;
     const repository = string((contexts.github as Lookup).get("repository") as Json);
 
@@ -1026,7 +1032,7 @@ class Translator {
         timeoutSecs: Math.round((minutes > 0 ? minutes : 360) * 60),
         when,
         optional: flag(known(evaluated(job["continue-on-error"] ?? false, contexts), "continue-on-error")),
-        label: title instanceof Dynamic ? label : typeof job.name === "string" ? `${flow.label}${string(title)}` : label,
+        label: title instanceof Dynamic || typeof job.name !== "string" ? label : `${flow.label}${string(title)}${job.name.includes("matrix.") ? "" : values}`,
         summary: `${list.length} ${list.length === 1 ? "step" : "steps"}`,
         groups,
         reports: finish.length > 0 || !!test,
@@ -1053,6 +1059,8 @@ function parameters(doc: Doc): Parameter[] {
     };
   });
 }
+
+const USES_CODE = /\bgithub\.(ref|ref_name|repository|repository_owner|event\.repository)\b|\bGITHUB_(REF|REPOSITORY)/;
 
 export async function translateGithub(text: string, options: Options): Promise<Plan> {
   const doc = record(parse(text));
@@ -1084,5 +1092,5 @@ export async function translateGithub(text: string, options: Options): Promise<P
     translator.sources.add("Node.js, from nodejs.org");
   }
 
-  return { stages: translator.stages, notes: translator.notes.list(), parameters: fields, sources: [...translator.sources].sort() };
+  return { stages: translator.stages, notes: translator.notes.list(), parameters: fields, sources: [...translator.sources].sort(), checkout: translator.checkout || USES_CODE.test(text) };
 }

@@ -82,7 +82,7 @@ The **Workflows** page of the dashboard can run [GitHub Actions workflows and Je
 
 | What | From | Check |
 |---|---|---|
-| The code of the repository and its submodules | The repository in **Source** | The branch, tag or commit you give |
+| The code of the repository and its submodules | The repository written beside **Run workflow** | The branch, tag or commit you give |
 | Actions named in `uses` | `github.com/<owner>/<name>` | The ref in the file. A tag or a branch can move, a full commit SHA cannot |
 | uv, for `setup-python` | Releases of `astral-sh/uv` | A fixed version and SHA-256 |
 | Python, for `setup-python` | Builds of `astral-sh/python-build-standalone`, or PyPy, downloaded by uv | The SHA-256 that uv carries |
@@ -154,4 +154,4 @@ For a deeper discussion of the threat model for untrusted nodes see [Research](r
 
 ## Reporting a vulnerability
 
-Report it in private through [GitHub](https://github.com/dotflow-io/synapse/security/advisories/new), not in a public issue. The [security policy](https://github.com/dotflow-io/synapse/blob/master/SECURITY.md) says what to include and what to do if the form is not available.
+Report it in private through [GitHub](https://github.com/actionplatform/synapse/security/advisories/new), not in a public issue. The [security policy](https://github.com/actionplatform/synapse/blob/master/SECURITY.md) says what to include and what to do if the form is not available.

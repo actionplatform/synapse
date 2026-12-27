@@ -1,5 +1,4 @@
 import { Input } from "@/components/ui/input";
-import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 
 import type { Parameter } from "./translate";
 
@@ -42,35 +41,27 @@ function ParameterField({ field, value, onChange }: FieldProps) {
 }
 
 interface Props {
-  repository: string;
-  branch: string;
   parameters: Parameter[];
   inputs: Record<string, string>;
-  onRepository: (value: string) => void;
-  onBranch: (value: string) => void;
   onInput: (name: string, value: string) => void;
 }
 
-export function WorkflowSource({ repository, branch, parameters, inputs, onRepository, onBranch, onInput }: Props) {
+export function WorkflowInputs({ parameters, inputs, onInput }: Props) {
+  if (!parameters.length) {
+    return null;
+  }
+
   return (
-    <Panel>
-      <PanelHeader title="Source" description="The code this pipeline belongs to. Nodes clone it with their own Git access." />
+    <details className="text-sm" open={parameters.some((field) => field.required && !(inputs[field.name] ?? field.value)) || undefined}>
+      <summary className="cursor-pointer text-secondary">
+        {parameters.length} {parameters.length === 1 ? "input" : "inputs"}
+      </summary>
 
-      <PanelBody className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-        <label className="block min-w-0 text-sm">
-          <span className="mb-1 block text-[13px] text-secondary">Repository</span>
-          <Input value={repository} placeholder="owner/name or a Git URL" spellCheck={false} onChange={(event) => onRepository(event.target.value)} className="font-mono" />
-        </label>
-
-        <label className="block min-w-0 text-sm">
-          <span className="mb-1 block text-[13px] text-secondary">Branch, tag or commit</span>
-          <Input value={branch} placeholder="The default branch" spellCheck={false} onChange={(event) => onBranch(event.target.value)} className="font-mono" />
-        </label>
-
+      <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {parameters.map((field) => (
           <ParameterField key={field.name} field={field} value={inputs[field.name] ?? field.value} onChange={(value) => onInput(field.name, value)} />
         ))}
-      </PanelBody>
-    </Panel>
+      </div>
+    </details>
   );
 }

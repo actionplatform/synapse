@@ -6,7 +6,7 @@ language = "rust"
 
 [source_host]
 kind = "github"
-repo = "dotflow-io/synapse"
+repo = "actionplatform/synapse"
 
 [release]
 strategy = "semver"
@@ -25,7 +25,7 @@ name = "dokploy"
 kind = "dokploy"
 run_by = "platform"
 stages = ["server-production"]
-image = "ghcr.io/dotflow-io/synapse"
+image = "ghcr.io/actionplatform/synapse"
 port = 7878
 health = "/"
 
@@ -34,7 +34,7 @@ name = "image"
 kind = "docker"
 run_by = "github_actions"
 workflow = "docker-publish.yml"
-image = "ghcr.io/dotflow-io/synapse"
+image = "ghcr.io/actionplatform/synapse"
 stages = ["release-production"]
 
 [[deploy.targets]]
@@ -42,15 +42,15 @@ name = "dashboard"
 kind = "dokploy"
 run_by = "platform"
 stages = ["web-production"]
-image = "ghcr.io/dotflow-io/synapse-dashboard"
+image = "ghcr.io/actionplatform/synapse-dashboard"
 port = 3000
 health = "/nodes"
-env = { SYNAPSE_API = "http://synapse-server-production-fqsruu-d9ffda-177-7-40-226.sslip.io" }
+env = { SYNAPSE_API = "https://synapse-server.actionplatform.io" }
 
 [[deploy.targets]]
 name = "dashboard-image"
 kind = "docker"
 run_by = "github_actions"
 workflow = "dashboard-image.yml"
-image = "ghcr.io/dotflow-io/synapse-dashboard"
+image = "ghcr.io/actionplatform/synapse-dashboard"
 stages = ["release-production"]
