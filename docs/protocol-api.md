@@ -751,7 +751,7 @@ Ends the key and cancels the open jobs and workflows of the application. The his
 Names the service and its version. No authentication. Use it as a health check.
 
 ```json
-{ "service": "synapse-server", "version": "0.17.1" }
+{ "service": "synapse-server", "version": "0.17.2" }
 ```
 
 ## Example with curl
