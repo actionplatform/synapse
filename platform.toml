@@ -1,0 +1,63 @@
+[project]
+name = "synapse"
+type = "cli"
+ci = "github"
+language = "rust"
+
+[source_host]
+kind = "github"
+repo = "synapseclouddev/synapse"
+
+[release]
+strategy = "semver"
+changelog = "conventional"
+
+[components.python-sdk]
+path = "sdk/python"
+
+[components.client]
+path = "apps/desktop"
+
+[deploy]
+
+[[deploy.targets]]
+name = "dokploy"
+kind = "dokploy"
+run_by = "platform"
+stages = ["server-production"]
+image = "ghcr.io/synapseclouddev/synapse"
+port = 7878
+health = "/"
+
+[[deploy.targets]]
+name = "image"
+kind = "docker"
+run_by = "github_actions"
+workflow = "docker-publish.yml"
+image = "ghcr.io/synapseclouddev/synapse"
+stages = ["release-production"]
+
+[[deploy.targets]]
+name = "client-downloads"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "release-downloads.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["synapse-linux-x86_64.tar.gz", "synapse-linux-aarch64.tar.gz", "synapse-macos-aarch64.tar.gz", "synapse-macos-x86_64.tar.gz", "synapse-windows-x86_64.zip", "Synapse-Setup.exe", "SHA256SUMS"]
+stages = ["release-production"]
+
+[[deploy.targets]]
+name = "client-desktop"
+kind = "github-release"
+run_by = "github_actions"
+workflow = "desktop.yml"
+component = "client"
+repository = "synapseclouddev/synapse"
+tag_prefix = "client/v"
+assets = ["Synapse-Desktop-macos-aarch64.dmg", "Synapse-Desktop-macos-x86_64.dmg", "Synapse-Desktop-linux-x86_64.deb", "Synapse-Desktop-linux-x86_64.AppImage", "Synapse-Desktop-windows-x86_64-setup.exe", "SHA256SUMS"]
+stages = ["release-production"]
+
+[services]
+domains = "platform"
