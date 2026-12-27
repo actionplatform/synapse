@@ -1,3 +1,4 @@
+mod battery;
 mod control;
 mod files;
 mod follow;
@@ -34,6 +35,7 @@ pub struct Config {
     pub memory_mb: Option<u64>,
     pub allow_shell: bool,
     pub labels: Vec<String>,
+    pub taints: Vec<String>,
     pub key_file: Option<PathBuf>,
     pub work_dir: Option<PathBuf>,
     pub control: Arc<Control>,
@@ -137,6 +139,8 @@ pub fn run(config: Config) -> Result<()> {
         memory_mb: declared_memory(config.memory_mb, system.total_memory() / (1024 * 1024)),
         shell: config.allow_shell,
         labels: labels(&config),
+        taints: config.taints.clone(),
+        on_battery: None,
     };
 
     let parent = config.work_dir.clone().unwrap_or_else(std::env::temp_dir);
@@ -201,7 +205,12 @@ impl Agent {
         let mut delay = Duration::from_secs(1);
 
         while !self.control.signal.stopped() {
-            match self.client.register(&self.request) {
+            let request = RegisterRequest {
+                on_battery: battery::on_battery(),
+                ..self.request.clone()
+            };
+
+            match self.client.register(&request) {
                 Ok(response) => {
                     println!(
                         "registered as {} ({}, {} cpus, {} MB)",

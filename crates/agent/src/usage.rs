@@ -5,7 +5,7 @@ use std::time::Duration;
 use synapse_protocol::{Rejected, Usage, USAGE_SECS};
 use sysinfo::{Disks, System};
 
-use crate::Agent;
+use crate::{battery, Agent};
 
 const UNSUPPORTED_PAUSE: Duration = Duration::from_secs(60);
 
@@ -54,6 +54,7 @@ impl Sampler {
             disk_free_mb: disk.map(|(free, _)| megabytes(free)),
             disk_total_mb: disk.map(|(_, total)| megabytes(total)),
             slots: self.slots,
+            on_battery: battery::on_battery(),
         }
     }
 }
