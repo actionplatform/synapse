@@ -78,7 +78,7 @@ export function MachineView() {
             </div>
           )}
 
-          {!token && <p className="text-sm text-secondary">Join with the admin token to see the nodes and jobs here.</p>}
+          {!token && <p className="text-sm text-secondary">Leave and join again with the email and password of the owner, or with the admin token, to see the nodes and jobs here.</p>}
         </CardContent>
       </Card>
     </>

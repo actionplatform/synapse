@@ -185,6 +185,7 @@ export interface WorkflowInfo {
 
 export interface ClusterInfo {
   id: string;
+  email: string | null;
   join_token: string;
   nodes: number;
   max_nodes: number;
@@ -228,16 +229,13 @@ const storage = {
 export const token = DESKTOP ? memory : storage;
 
 async function request(path: string, init: RequestInit = {}) {
-  const response = await fetch(path, { ...init, headers: { ...init.headers, Authorization: "Bearer " + token.get() } });
-
-  if (response.status === 401) {
-    throw new Unauthorized("This is not a valid admin token.");
-  }
+  const response = await fetch(path, { ...init, headers: { Authorization: "Bearer " + token.get(), ...init.headers } });
 
   if (!response.ok) {
-    const reason = (await response.text()).trim();
+    const text = (await response.text()).trim();
+    const reason = text && text.length < 200 ? text : `the server answered ${response.status}`;
 
-    throw new Failed(reason && reason.length < 200 ? reason : `the server answered ${response.status}`, response.status);
+    throw response.status === 401 ? new Unauthorized(reason) : new Failed(reason, response.status);
   }
 
   return response;
@@ -282,6 +280,27 @@ export const api = {
 
     URL.revokeObjectURL(url);
   },
+};
+
+const post = (path: string, body: object, headers: Record<string, string> = {}) =>
+  request(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+export interface Owner {
+  email: string;
+  password: string;
+}
+
+export const account = {
+  create: (admin: string, owner: Owner) => post("/v1/cluster", owner, { Authorization: "Bearer " + admin }),
+  signIn: async (owner: Owner) => {
+    const session = (await (await post("/v1/sessions", owner)).json()) as { token: string };
+
+    return session.token;
+  },
+  signOut: (session: string) => post("/v1/sessions/end", {}, { Authorization: "Bearer " + session }),
+  change: (current: string, password: string) => post("/v1/password", { current, password }),
+  forgot: (email: string) => post("/v1/password/forgot", { email }),
+  reset: (recovery: string, password: string) => post("/v1/password/reset", { token: recovery, password }),
 };
 
 export const online = (node: Node) => node.state === "online" || node.state === "busy";

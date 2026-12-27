@@ -1,53 +1,53 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 
-import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { Snippet } from "@/components/ui/snippet";
-import { createToken, tokenProblem } from "@/lib/token";
+import { account } from "@/lib/api";
+import { createToken, passwordProblem, tokenProblem } from "@/lib/token";
+import { useSubmit } from "@/lib/use-submit";
 
-function SignIn({ error, onLogin, onCreate }: { error: string; onLogin: (value: string) => void; onCreate: () => void }) {
-  const [value, setValue] = useState("");
-  const [problem, setProblem] = useState("");
+import { Entry } from "./entry";
+import { EmailField, NewPasswordFields, PasswordField } from "./fields";
+import { Problem } from "./problem";
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+type View = "sign-in" | "token" | "create" | "forgot";
+type Open = (view: View) => void;
+type Login = (value: string) => void;
 
-    const token = value.trim();
-    const found = tokenProblem(token);
+const link = "text-sm text-secondary underline underline-offset-4 hover:text-foreground";
 
-    setProblem(found);
-
-    if (!found) {
-      onLogin(token);
-    }
-  };
-
-  const message = problem || error;
+function SignIn({ error, onLogin, onOpen }: { error: string; onLogin: Login; onOpen: Open }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const { busy, problem, submit } = useSubmit(async () => onLogin(await account.signIn({ email, password })));
 
   return (
     <>
       <form onSubmit={submit} className="space-y-3">
-        <Field label="Admin token">
-          <Input size="lg" type="password" required autoFocus value={value} onChange={(event) => setValue(event.target.value)} />
-        </Field>
+        <EmailField value={email} onChange={setEmail} />
+        <PasswordField value={password} onChange={setPassword} />
+        <Problem text={problem || error} />
 
-        {message && (
-          <div role="alert" className="rounded-md border border-foreground px-3 py-2 text-sm text-foreground">
-            {message}
-          </div>
-        )}
-
-        <Button type="submit" className="w-full">
+        <Button type="submit" className="w-full" disabled={busy}>
           Sign in
         </Button>
       </form>
 
-      <div className="space-y-3 border-t border-border-subtle pt-4">
-        <p className="text-sm text-secondary">No cluster yet? Create one here. It needs no account.</p>
+      <div className="flex justify-between">
+        <button type="button" className={link} onClick={() => onOpen("forgot")}>
+          Forgot the password?
+        </button>
 
-        <Button variant="outline" className="w-full" onClick={onCreate}>
+        <button type="button" className={link} onClick={() => onOpen("token")}>
+          Use an admin token
+        </button>
+      </div>
+
+      <div className="space-y-3 border-t border-border-subtle pt-4">
+        <p className="text-sm text-secondary">No cluster yet? Create one with your email.</p>
+
+        <Button variant="outline" className="w-full" onClick={() => onOpen("create")}>
           Create a cluster
         </Button>
       </div>
@@ -55,55 +55,143 @@ function SignIn({ error, onLogin, onCreate }: { error: string; onLogin: (value: 
   );
 }
 
-function Created({ token, onLogin, onBack }: { token: string; onLogin: (value: string) => void; onBack: () => void }) {
-  const [saved, setSaved] = useState(false);
+function TokenSignIn({ onLogin, onOpen }: { onLogin: Login; onOpen: Open }) {
+  const [value, setValue] = useState("");
+  const { problem, submit } = useSubmit(
+    async () => onLogin(value.trim()),
+    () => tokenProblem(value.trim()),
+  );
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-base font-semibold">Save your admin token</h1>
-        <p className="mt-1 text-sm text-secondary">
-          This is the only key to your cluster and it is shown once. Nobody can recover it. Keep it in a password manager and do not share it.
-        </p>
-      </div>
+    <form onSubmit={submit} className="space-y-3">
+      <Field label="Admin token">
+        <Input size="lg" type="password" required autoFocus value={value} onChange={(event) => setValue(event.target.value)} />
+      </Field>
 
-      <Snippet label="Admin token" text={token} />
-
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={saved} onChange={(event) => setSaved(event.target.checked)} />I saved the token
-      </label>
+      <Problem text={problem} />
 
       <div className="flex gap-2">
-        <Button variant="outline" onClick={onBack}>
+        <Button type="button" variant="outline" onClick={() => onOpen("sign-in")}>
           Back
         </Button>
 
-        <Button className="flex-1" disabled={!saved} onClick={() => onLogin(token)}>
-          Open my cluster
+        <Button type="submit" className="flex-1">
+          Sign in
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
-export function Login({ error, onLogin }: { error: string; onLogin: (value: string) => void }) {
-  const [created, setCreated] = useState("");
+function Create({ onLogin, onOpen }: { onLogin: Login; onOpen: Open }) {
+  const [token] = useState(createToken);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [repeated, setRepeated] = useState("");
+  const [created, setCreated] = useState(false);
+
+  const create = useSubmit(
+    async () => {
+      await account.create(token, { email, password });
+      setCreated(true);
+    },
+    () => passwordProblem(password, repeated),
+  );
+
+  const enter = useSubmit(async () => onLogin(await account.signIn({ email, password })));
+
+  if (created) {
+    return (
+      <form onSubmit={enter.submit} className="space-y-4">
+        <div>
+          <h1 className="text-base font-semibold">Your cluster is ready</h1>
+          <p className="mt-1 text-sm text-secondary">
+            Sign in here with your email and password. Scripts and the command line can use this admin token. It is shown once and controls the whole cluster, so keep it in a password manager.
+          </p>
+        </div>
+
+        <Snippet label="Admin token" text={token} />
+        <Problem text={enter.problem} />
+
+        <Button type="submit" className="w-full" disabled={enter.busy}>
+          Open my cluster
+        </Button>
+      </form>
+    );
+  }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-6">
-      <Card className="w-full max-w-sm">
-        <CardContent className="space-y-4">
-          <div className="flex items-center gap-2 font-semibold">
-            <Logo /> synapse
-          </div>
+    <form onSubmit={create.submit} className="space-y-3">
+      <h1 className="text-base font-semibold">Create a cluster</h1>
 
-          {created ? (
-            <Created token={created} onLogin={onLogin} onBack={() => setCreated("")} />
-          ) : (
-            <SignIn error={error} onLogin={onLogin} onCreate={() => setCreated(createToken())} />
-          )}
-        </CardContent>
-      </Card>
-    </div>
+      <EmailField value={email} onChange={setEmail} />
+      <NewPasswordFields password={{ value: password, onChange: setPassword }} repeated={{ value: repeated, onChange: setRepeated }} />
+      <Problem text={create.problem} />
+
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" onClick={() => onOpen("sign-in")}>
+          Back
+        </Button>
+
+        <Button type="submit" className="flex-1" disabled={create.busy}>
+          Create a cluster
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Forgot({ onOpen }: { onOpen: Open }) {
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+  const { busy, problem, submit } = useSubmit(async () => {
+    await account.forgot(email);
+    setSent(true);
+  });
+
+  if (sent) {
+    return (
+      <div className="space-y-4">
+        <p role="status" className="text-sm text-secondary">
+          If this email owns a cluster, a link to choose a new password is on its way. It works once and for 30 minutes.
+        </p>
+
+        <Button variant="outline" className="w-full" onClick={() => onOpen("sign-in")}>
+          Back
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <h1 className="text-base font-semibold">Reset the password</h1>
+
+      <EmailField value={email} onChange={setEmail} />
+      <Problem text={problem} />
+
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" onClick={() => onOpen("sign-in")}>
+          Back
+        </Button>
+
+        <Button type="submit" className="flex-1" disabled={busy}>
+          Send the link
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function Login({ error, onLogin }: { error: string; onLogin: Login }) {
+  const [view, setView] = useState<View>("sign-in");
+
+  return (
+    <Entry>
+      {view === "sign-in" && <SignIn error={error} onLogin={onLogin} onOpen={setView} />}
+      {view === "token" && <TokenSignIn onLogin={onLogin} onOpen={setView} />}
+      {view === "create" && <Create onLogin={onLogin} onOpen={setView} />}
+      {view === "forgot" && <Forgot onOpen={setView} />}
+    </Entry>
   );
 }
