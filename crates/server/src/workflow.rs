@@ -448,6 +448,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         project: stage.project.clone(),
         artifacts: stage.artifacts.clone(),
         patch: stage.patch,
+        request_key: None,
     }
 }
 
@@ -549,7 +550,10 @@ mod tests {
     }
 
     fn workflow(stages: Vec<NewStage>) -> Workflow {
-        let spec = NewWorkflow { stages };
+        let spec = NewWorkflow {
+            stages,
+            ..NewWorkflow::default()
+        };
 
         check(&spec).unwrap();
 
@@ -699,7 +703,13 @@ mod tests {
 
     #[test]
     fn a_workflow_that_cannot_run_is_refused() {
-        let refused = |stages| check(&NewWorkflow { stages }).unwrap_err();
+        let refused = |stages| {
+            check(&NewWorkflow {
+                stages,
+                ..NewWorkflow::default()
+            })
+            .unwrap_err()
+        };
 
         assert!(refused(vec![]).contains("no stages"));
         assert!(refused(vec![stage("a b", &[])]).contains("may only use"));

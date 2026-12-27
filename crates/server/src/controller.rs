@@ -165,7 +165,12 @@ impl Store {
         }
     }
 
-    fn create_workflow(&mut self, id: &str, spec: NewWorkflow, sent: u64) -> Result<String, Refused> {
+    /// Creates a workflow, or finds the one that the same request created before. The flag tells which.
+    fn create_workflow(&mut self, id: &str, spec: NewWorkflow, sent: u64) -> Result<(String, bool), Refused> {
+        if let Some(name) = self.workflow_of_request(id, &spec)? {
+            return Ok((name, true));
+        }
+
         let bad = |reason: String| (StatusCode::UNPROCESSABLE_ENTITY, reason);
 
         check(&spec).map_err(bad)?;
@@ -227,7 +232,7 @@ impl Store {
 
         self.advance_workflow(id, &name);
 
-        Ok(name)
+        Ok((name, false))
     }
 
     fn cancel_workflow(&mut self, id: &str, name: &str) -> Result<(), Denied> {
@@ -281,13 +286,13 @@ pub async fn create(Shared(app): Shared<App>, Extension(caller): Extension<Calle
 
     let created = app.lock().create_workflow(&caller.cluster, spec, body.len() as u64);
 
-    let id = match created {
-        Ok(id) => id,
+    let (id, repeated) = match created {
+        Ok(created) => created,
         Err(refused) => return refused.into_response(),
     };
 
     match app.journal.saved().await {
-        Ok(()) => Json(NewWorkflowResponse { id }).into_response(),
+        Ok(()) => Json(NewWorkflowResponse { id, repeated }).into_response(),
         Err(denied) => denied.into_response(),
     }
 }

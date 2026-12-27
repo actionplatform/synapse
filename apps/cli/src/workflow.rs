@@ -208,7 +208,10 @@ fn stages(workflow: &Workflow) -> Result<NewWorkflow> {
         })
         .collect::<Result<_>>()?;
 
-    Ok(NewWorkflow { stages })
+    Ok(NewWorkflow {
+        stages,
+        ..NewWorkflow::default()
+    })
 }
 
 fn too_old(error: anyhow::Error) -> anyhow::Error {

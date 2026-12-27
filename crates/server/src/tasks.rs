@@ -54,11 +54,11 @@ pub async fn create_task(
         return Err((StatusCode::BAD_REQUEST, "bad input name").into());
     }
 
-    let task_id = app.lock().create_task(&caller.cluster, spec, body.len() as u64)?;
+    let (task_id, repeated) = app.lock().create_task(&caller.cluster, spec, body.len() as u64)?;
 
     app.journal.saved().await?;
 
-    Ok(Json(NewTaskResponse { task_id }))
+    Ok(Json(NewTaskResponse { task_id, repeated }))
 }
 
 pub async fn put_input(

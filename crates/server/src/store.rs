@@ -1,6 +1,7 @@
 mod cleanup;
 mod cluster;
 mod files;
+mod request;
 mod restore;
 mod task;
 #[cfg(test)]
@@ -173,7 +174,12 @@ impl Store {
         Ok(())
     }
 
-    pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<u64, Refused> {
+    /// Creates a task, or finds the one that the same request created before. The flag tells which.
+    pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<(u64, bool), Refused> {
+        if let Some(task_id) = self.task_of_request(id, &spec)? {
+            return Ok((task_id, true));
+        }
+
         if spec.validate && spec.command.is_some() {
             return Err(refused((StatusCode::UNPROCESSABLE_ENTITY, "only WebAssembly tasks can be validated")));
         }
@@ -205,7 +211,7 @@ impl Store {
         cluster.journal.record(|| Change::Together(cluster.new_task_change(task_id).into_iter().collect()));
         cluster.recount();
 
-        Ok(task_id)
+        Ok((task_id, false))
     }
 
     /// Queues tasks of one job that need no input: all of them, or none. The caller records them.

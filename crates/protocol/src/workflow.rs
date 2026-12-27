@@ -84,11 +84,17 @@ pub struct NewStage {
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct NewWorkflow {
     pub stages: Vec<NewStage>,
+    /// Names the request, so that sending it again does not run it twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_key: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct NewWorkflowResponse {
     pub id: String,
+    /// The request was sent before with the same key, and nothing new was created.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repeated: bool,
 }
 
 /// One stage as it stands now.
