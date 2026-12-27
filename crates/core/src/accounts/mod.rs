@@ -15,7 +15,7 @@ use crate::limits::Denied;
 
 pub use application::Application;
 pub use nonces::Nonces;
-pub use password::{write_local_key, Accounts};
+pub use password::{new_owner, write_local_key, Accounts};
 pub use rate::Rates;
 pub use registry::{Owner, Registry};
 pub use sessions::{digest, SESSION_SECS, SHARE_SECS};

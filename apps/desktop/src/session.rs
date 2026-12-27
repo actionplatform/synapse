@@ -9,7 +9,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use reqwest::Url;
 use serde::Serialize;
 use synapse_agent::{Config, Control};
-use synapse_protocol::cluster::{self, valid_password};
+use synapse_core::accounts::new_owner;
+use synapse_protocol::cluster;
 use synapse_protocol::{Client, Credentials, Rejected};
 use tokio::sync::oneshot;
 
@@ -91,13 +92,7 @@ fn server_address(text: &str) -> Result<String> {
 }
 
 fn checked(owner: Credentials) -> Result<Credentials> {
-    let email = cluster::email(&owner.email).ok_or_else(|| anyhow!("this is not an email address"))?;
-
-    if !valid_password(&owner.password) {
-        bail!("the password needs 12 to 256 characters");
-    }
-
-    Ok(Credentials { email, ..owner })
+    new_owner(owner).map_err(|(_, reason)| anyhow!(reason))
 }
 
 impl Session {

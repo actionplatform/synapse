@@ -258,7 +258,8 @@ fn new_password(password: String) -> Result<String, Denied> {
     valid_password(&password).then_some(password).ok_or(BAD_PASSWORD)
 }
 
-fn new_owner(owner: Credentials) -> Result<Credentials, Denied> {
+/// The email address and the password of a new owner, once they follow the rules.
+pub fn new_owner(owner: Credentials) -> Result<Credentials, Denied> {
     Ok(Credentials {
         email: cluster::email(&owner.email).ok_or(BAD_EMAIL)?,
         password: new_password(owner.password)?,
