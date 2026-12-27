@@ -432,3 +432,23 @@ async fn only_the_user_reads_the_token() {
     desk.close().await;
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_window_touches_docker() {
+    let dir = folder("docker");
+    let desk = open(&dir).await;
+    let call = |method| desk.client.request(method, format!("{}/desktop/docker", desk.base));
+
+    let looked = call(Method::GET).send().await.unwrap();
+    let asked = call(Method::POST).json(&json!({ "action": "install" })).send().await.unwrap();
+
+    assert_eq!((looked.status(), asked.status()), (StatusCode::FORBIDDEN, StatusCode::FORBIDDEN));
+
+    let shown: Value = call(Method::GET).header(KEY_HEADER, KEY).send().await.unwrap().json().await.unwrap();
+
+    assert_eq!(shown["os"], json!(std::env::consts::OS));
+    assert!(["missing", "stopped", "running"].contains(&shown["state"].as_str().unwrap()));
+
+    desk.close().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
