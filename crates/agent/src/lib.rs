@@ -198,6 +198,10 @@ pub fn run(config: Config) -> Result<()> {
 
     let _ = fs::remove_dir_all(&agent.work_dir);
 
+    if agent.control.status().revoked {
+        bail!("{}. To join as a new node, delete {}", control::REVOKED, key_file.display());
+    }
+
     Ok(())
 }
 
@@ -231,6 +235,7 @@ impl Agent {
 
                     return;
                 }
+                Err(error) if self.control.heed(&error) => return,
                 Err(error) => {
                     self.control.fail(format!("register failed: {error:#}; retrying in {}s", delay.as_secs()));
                     thread::sleep(delay);
@@ -285,6 +290,7 @@ impl Agent {
                     }
                 }
                 Ok(None) => self.control.update(|status| status.message.clear()),
+                Err(error) if self.control.heed(&error) => return,
                 Err(error) => {
                     let unknown = error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 404);
 
@@ -377,7 +383,7 @@ impl Agent {
         ran.store(true, Ordering::Relaxed);
         let _ = following.join();
 
-        if lost.load(Ordering::Relaxed) {
+        if lost.load(Ordering::Relaxed) || self.control.status().revoked {
             println!("task {task_id}: the server took it back after {elapsed_ms} ms");
 
             return Ok(false);
@@ -461,7 +467,7 @@ impl Agent {
             Err(error) => (format!("prepare failed: {error:#}"), false, 0, 0),
         };
 
-        if lost.load(Ordering::Relaxed) {
+        if lost.load(Ordering::Relaxed) || self.control.status().revoked {
             println!("task {task_id}: the server took it back after {elapsed_ms} ms");
 
             return Ok(false);
@@ -525,8 +531,12 @@ impl Agent {
         let agent_id = agent_id.to_string();
         let (task_id, attempt_id) = (assignment.task_id, assignment.attempt_id);
 
+        let control = self.control.clone();
+
         Ok(Heartbeat::start(task_id, Duration::from_secs(HEARTBEAT_SECS), lost, move || {
-            client.heartbeat(task_id, &agent_id, attempt_id)
+            client.heartbeat(task_id, &agent_id, attempt_id).inspect_err(|error| {
+                control.heed(error);
+            })
         }))
     }
 

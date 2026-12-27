@@ -11,8 +11,8 @@ use super::trust::{Trust, QUORUM};
 use super::ITEM_BYTES;
 use crate::history::{millis, Jobs};
 use crate::journal::{Change, Journal};
-use crate::limits::Denied;
-use crate::placement::{yields, Agent, Load, NO_CPU, NO_MEMORY, NO_NODE, NO_PAIR};
+use crate::limits::{refused, Refused};
+use crate::placement::{no_node, yields, Agent, Load, NO_CPU, NO_MEMORY, NO_PAIR};
 use crate::workflow::Workflow;
 
 pub(super) struct Module {
@@ -73,6 +73,7 @@ impl Cluster {
             status: task.status.label(),
             attempts: task.attempts,
             max_attempts: task.max_attempts,
+            losses: task.losses,
             retry_at: task.retry_at,
             quarantined: task.quarantined,
             votes: serde_json::to_string(&task.votes).unwrap_or_else(|_| "[]".into()),
@@ -249,7 +250,7 @@ impl Cluster {
 
     /// Refuses a task that no known node can run. A cluster without nodes accepts any task, and so does one
     /// restored a moment ago, because its nodes are still coming back.
-    pub fn place(&self, spec: &NewTask) -> Result<(), Denied> {
+    pub fn place(&self, spec: &NewTask) -> Result<(), Refused> {
         if spec.wait_for_node || self.settling() || self.agents.is_empty() {
             return Ok(());
         }
@@ -257,24 +258,24 @@ impl Cluster {
         let mut accepting = self.agents.values().filter(|agent| agent.accepts(spec)).peekable();
 
         if accepting.peek().is_none() {
-            return Err(NO_NODE);
+            return Err(no_node(self.agents.values(), spec));
         }
 
         let empty = Load::default();
         let mut roomy = accepting.filter(|agent| agent.has_memory(spec, empty)).peekable();
 
         if roomy.peek().is_none() {
-            return Err(NO_MEMORY);
+            return Err(refused(NO_MEMORY));
         }
 
         let able: HashSet<&str> = roomy.filter(|agent| agent.holds(spec, empty)).map(|agent| agent.key.as_str()).collect();
 
         if able.is_empty() {
-            return Err(NO_CPU);
+            return Err(refused(NO_CPU));
         }
 
         if spec.validate && able.len() < QUORUM {
-            return Err(NO_PAIR);
+            return Err(refused(NO_PAIR));
         }
 
         Ok(())

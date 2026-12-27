@@ -16,6 +16,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER};
+use synapse_protocol::NODE_REVOKED;
 
 use crate::digest::digesting;
 use crate::limits::{Denied, REGISTER_BYTES};
@@ -30,6 +31,7 @@ const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token"
 const NO_CLUSTER: Denied = (StatusCode::UNAUTHORIZED, "this server has no cluster with this token: create one with an email");
 const ENDED: Denied = (StatusCode::UNAUTHORIZED, "the session ended: sign in again");
 const BAD_NODE: Denied = (StatusCode::UNAUTHORIZED, "this node is not admitted");
+const REVOKED: Denied = (StatusCode::UNAUTHORIZED, NODE_REVOKED);
 pub const BAD_LOGIN: Denied = (StatusCode::UNAUTHORIZED, "wrong email or password");
 pub const OWNED: Denied = (StatusCode::CONFLICT, "this cluster already has an owner");
 
@@ -121,9 +123,10 @@ fn agent(app: &App, parts: &Parts) -> Result<Caller, Denied> {
 
     match app.registry.revoked(&cluster, key) {
         Some(false) => {}
+        Some(true) => return Err(REVOKED),
         None if !join_token.is_empty() && app.registry.exists(&cluster) => {}
         None if !join_token.is_empty() => return Err(NO_CLUSTER),
-        _ => return Err(BAD_NODE),
+        None => return Err(BAD_NODE),
     }
 
     Ok(Caller {

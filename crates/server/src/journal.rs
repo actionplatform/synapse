@@ -93,6 +93,7 @@ pub enum Change {
         status: &'static str,
         attempts: u32,
         max_attempts: u32,
+        losses: u32,
         retry_at: Option<SystemTime>,
         quarantined: bool,
         votes: String,

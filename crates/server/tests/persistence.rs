@@ -119,7 +119,7 @@ fn running_tasks_go_back_to_the_queue_after_a_restart() {
 }
 
 #[test]
-fn an_interrupted_command_does_not_run_twice() {
+fn an_interrupted_command_goes_back_to_the_queue() {
     let database = database();
     let server = start(&database);
     let owner = admin(&server.base);
@@ -133,7 +133,7 @@ fn an_interrupted_command_does_not_run_twice() {
     let server = start(&database);
     let job = at(&server.base, &owner).job("job").unwrap();
 
-    assert_eq!((job.failed, job.pending), (1, 0));
+    assert_eq!((job.failed, job.pending), (0, 1));
     server.stop();
 }
 

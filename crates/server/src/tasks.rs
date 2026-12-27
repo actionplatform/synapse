@@ -43,15 +43,15 @@ pub async fn create_task(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     body: Bytes,
-) -> Result<Json<NewTaskResponse>, Denied> {
+) -> axum::response::Result<Json<NewTaskResponse>> {
     let spec: NewTask = serde_json::from_slice(&body).map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "not a valid task"))?;
 
     if spec.job_id.is_empty() || spec.job_id.len() > MAX_NAME || spec.job_id.contains('\0') {
-        return Err((StatusCode::BAD_REQUEST, "bad job id"));
+        return Err((StatusCode::BAD_REQUEST, "bad job id").into());
     }
 
     if !spec.input_names.iter().all(|name| good_name(name)) {
-        return Err((StatusCode::BAD_REQUEST, "bad input name"));
+        return Err((StatusCode::BAD_REQUEST, "bad input name").into());
     }
 
     let task_id = app.lock().create_task(&caller.cluster, spec, body.len() as u64)?;

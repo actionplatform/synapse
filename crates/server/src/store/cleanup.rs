@@ -12,7 +12,7 @@ use crate::limits::Limits;
 use crate::placement::Load;
 
 impl Cluster {
-    /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and ends the attempts it holds.
+    /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and gives the tasks it holds to other nodes.
     pub fn expel(&mut self, key: &str, delay: Duration) {
         let gone: Vec<String> = self.agents.iter().filter(|(_, agent)| agent.key == key).map(|(id, _)| id.clone()).collect();
 
@@ -20,15 +20,7 @@ impl Cluster {
 
         for (id, task) in &mut self.tasks {
             if matches!(&task.status, Status::Leased { agent, .. } if gone.contains(agent)) {
-                task.outcome = Some("node revoked".into());
-                task.log("lost", Some("node revoked"));
-
-                if task.spec.retries.is_some() {
-                    task.fail(delay);
-                } else {
-                    task.set(Status::Failed);
-                }
-
+                task.lose("node revoked", delay);
                 changed.push(*id);
             } else if !task.finished() && task.voted(key) {
                 task.votes.retain(|vote| vote.node != key);
@@ -51,6 +43,7 @@ impl Cluster {
         }
 
         self.recount();
+        self.notify.notify_waiters();
     }
 
     pub(super) fn drop_finished_job(&mut self, age: Duration) -> bool {
@@ -151,6 +144,7 @@ impl Cluster {
 
         task.quarantined = false;
         task.votes = Vec::new();
+        task.losses = 0;
         task.max_attempts = task.attempts + budget(&task.spec);
         task.log("released", None);
         task.requeue(Duration::ZERO);
@@ -171,15 +165,7 @@ impl Cluster {
         for (id, task) in &mut self.tasks {
             match task.status {
                 Status::Leased { expires, .. } if expires + limits.grace < now => {
-                    let outcome = if task.last_attempt() {
-                        "lease expired, attempts exhausted"
-                    } else {
-                        "lease expired, the node was lost"
-                    };
-
-                    task.outcome = Some(outcome.into());
-                    task.log("lost", Some(outcome));
-                    task.fail(limits.retry_delay);
+                    task.lose("lease expired, the node was lost", limits.retry_delay);
                     changed.push(*id);
                 }
                 Status::Pending

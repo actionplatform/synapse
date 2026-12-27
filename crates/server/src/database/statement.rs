@@ -177,6 +177,7 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
             status,
             attempts,
             max_attempts,
+            losses,
             retry_at,
             quarantined,
             votes,
@@ -189,7 +190,7 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
         } => {
             let update = statement!(
                 "UPDATE tasks SET status = $3, attempts = $4, node = $5, elapsed_ms = $6, outcome = $7, changed_at = $8, \
-                 max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13, events = $14 \
+                 max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13, events = $14, losses = $15 \
                  WHERE cluster_id = $1 AND id = $2",
                 cluster,
                 *id,
@@ -205,6 +206,7 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
                 votes,
                 *started,
                 events,
+                *losses,
             );
 
             let stale = match *status {

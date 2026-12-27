@@ -59,7 +59,7 @@ Errors carry a short plain-text reason.
 | Status | Meaning |
 |---|---|
 | `400` | Bad email, password, name or recovery link |
-| `401` | Bad token, a token without a cluster, an ended session, a wrong email or password, bad or repeated signature, an agent that is too old, or a node that is not admitted or was revoked |
+| `401` | Bad token, a token without a cluster, an ended session, a wrong email or password, bad or repeated signature, an agent that is too old, or a node that is not admitted. The text `this node was revoked` marks a revoked node, whose agent stops |
 | `403` | The route is for the other kind of caller |
 | `404` | Not found in this cluster |
 | `409` | The email or the cluster already has an owner, or the state of the task does not allow it |
@@ -80,6 +80,7 @@ Errors carry a short plain-text reason.
 | Usage interval | 5 s | How often an agent reports the use of its machine |
 | Long-poll wait | 25 s | Default wait for `/tasks/next` (server caps at 50 s) |
 | Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command. `retries` changes both |
+| Max lost nodes | 3 | Nodes a task may lose before it goes to quarantine, or 1 + `retries` if that is more |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
 | Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register`, `/v1/cluster`, `/v1/sessions` and `/v1/password` |
 

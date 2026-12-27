@@ -46,7 +46,7 @@ The **Workflows** page of the dashboard also runs [GitHub Actions workflows and 
 | `cpu` | none | CPUs the job needs, such as `0.5` or `2` |
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
-| `retries` | `0` | Times each shard runs again after a failure or a lost node, at most 10. See [Retries](#retries) |
+| `retries` | `0` | Times each shard runs again after a failure, at most 10. See [Retries](#retries) |
 
 ## The server runs the workflow
 
@@ -61,7 +61,7 @@ synapse cancel wf-1767225600000    # stops it
 
 - Without `--detach` the command follows the workflow. `Ctrl+C` stops only the command.
 - **Cancel** kills the commands that are running, within about 10 seconds, and starts nothing else.
-- The server continues its workflows after a restart. A job that was running at that moment is a lost attempt: it runs again only if it has [`retries`](#retries) left. A server that [keeps its state in memory](deployment.md#where-the-state-is-kept), as the container image does by default, loses them.
+- The server continues its workflows after a restart. A job that was running at that moment [runs again](scheduling-and-reliability.md#lost-nodes). A server that [keeps its state in memory](deployment.md#where-the-state-is-kept), as the container image does by default, loses them.
 - A job that finds the queue full waits and starts later. A job that no node can run is refused when you send the workflow, unless no node is connected: then it waits for the first one.
 - A finished workflow is kept as long as its [jobs](deployment.md#limits). Releasing a task from quarantine does not start the jobs that were skipped because of it.
 
@@ -106,7 +106,9 @@ jobs:
       - run: ./deploy.sh
 ```
 
-Without `retries` a job runs once, so nothing is repeated unless you ask. With it, a shard that fails, times out or is lost with its node runs again, on any node that can take it, after a [wait](scheduling-and-reliability.md#wait-between-attempts) that grows. The jobs that need it start only when it succeeds. Ask for retries only when the steps can safely run twice.
+Without `retries` a job that fails is not repeated. With it, a shard that fails or times out runs again, on any node that can take it, after a [wait](scheduling-and-reliability.md#wait-between-attempts) that grows. The jobs that need it start only when it succeeds. Ask for retries only when the steps can safely run twice.
+
+A shard whose node was lost or revoked goes to another node, with or without `retries`, so its steps [may run again](scheduling-and-reliability.md#lost-nodes).
 
 The server must be newer than 0.6.0: an older one drops the field, and the job runs once.
 

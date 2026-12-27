@@ -74,16 +74,20 @@ impl Desk {
     }
 
     async fn joined(&self) {
+        self.until(|state| state["agent"]["joined"] == json!(true)).await;
+    }
+
+    async fn until(&self, ready: impl Fn(&Value) -> bool) -> Value {
         let deadline = Instant::now() + PATIENCE;
 
         loop {
             let state = self.state().await;
 
-            if state["agent"]["joined"] == json!(true) {
-                return;
+            if ready(&state) {
+                return state;
             }
 
-            assert!(Instant::now() < deadline, "the agent did not join: {state}");
+            assert!(Instant::now() < deadline, "the agent did not get there: {state}");
 
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -197,6 +201,59 @@ async fn joins_a_cluster_with_either_token() {
     desk.control(Method::POST, "leave", json!({})).await;
 
     assert!(!std::fs::read_to_string(dir.join("settings.json")).unwrap().contains(&admin));
+
+    desk.close().await;
+    host.close().await;
+    let _ = std::fs::remove_dir_all(host_dir);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_machine_stops_and_joins_again_with_a_new_key() {
+    let (host_dir, dir) = (folder("revoke-host"), folder("revoke-agent"));
+    let host = open(&host_dir).await;
+    let (_, hosted) = host.control(Method::POST, "server", new_server()).await;
+    let admin = hosted["token"].as_str().unwrap().to_string();
+    let upstream = host.session.lock().unwrap().upstream().unwrap();
+    let desk = open(&dir).await;
+    let join = json!({ "address": upstream, "token": admin });
+
+    desk.control(Method::POST, "join", join.clone()).await;
+    desk.joined().await;
+
+    let marker = dir.join("survived");
+    let task = json!({
+        "job_id": "long",
+        "module_sha": "",
+        "args": [],
+        "input_names": [],
+        "limits": { "memory_mb": 1, "fuel": 1, "timeout_secs": 120 },
+        "command": format!("sleep 45; touch '{}'", marker.display())
+    });
+    let api = |path: &str| desk.client.post(format!("{upstream}/v1/{path}")).bearer_auth(&admin);
+    let created: Value = api("tasks").json(&task).send().await.unwrap().json().await.unwrap();
+
+    api(&format!("tasks/{}/ready", created["task_id"])).send().await.unwrap();
+    desk.until(|state| state["agent"]["running"] == json!(1)).await;
+
+    let nodes: Value = desk.nodes(&admin).await.json().await.unwrap();
+    let old = nodes[0]["key"].as_str().unwrap().to_string();
+
+    assert!(api(&format!("nodes/{old}/revoke")).send().await.unwrap().status().is_success());
+
+    let state = desk.until(|state| state["agent"]["revoked"] == json!(true) && state["agent"]["running"] == json!(0)).await;
+
+    assert_eq!(state["agent"]["joined"], json!(false));
+    assert!(state["agent"]["message"].as_str().unwrap().contains("revoked"), "{state}");
+    assert!(!marker.exists());
+
+    desk.control(Method::POST, "leave", json!({})).await;
+    desk.control(Method::POST, "join", join).await;
+    desk.joined().await;
+
+    let nodes: Value = desk.nodes(&admin).await.json().await.unwrap();
+
+    assert_ne!(nodes[0]["key"], json!(old));
 
     desk.close().await;
     host.close().await;

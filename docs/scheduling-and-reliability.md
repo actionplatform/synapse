@@ -58,22 +58,31 @@ This is how a machine that crashes, loses power or drops off the network gets it
 
 ## Attempts and retries
 
-Each claim increments the task's attempt counter. A task that fails, or that is lost with its node, runs again until its attempts are used. How many it gets depends on `retries`:
+Each claim increments the task's attempt counter. A task that fails runs again until its attempts are used. How many it gets depends on `retries`:
 
 | Task | Without `retries` | With `retries: n` |
 |---|---|---|
 | WebAssembly module | 3 attempts | 1 + n attempts |
-| Shell or Docker command | 1 attempt, so nothing runs twice unless you ask | 1 + n attempts |
+| Shell or Docker command | 1 attempt, so a failure is not repeated unless you ask | 1 + n attempts |
 
 Set it with `retries` in a [workflow](workflows.md), `--retries` in `synapse run` and `synapse submit`, or the `retries` field of [`POST /v1/tasks`](protocol-api.md#post-v1tasks). The most is 10.
 
 | Event | Result |
 |---|---|
 | Agent reports `completed: true` | Task is `done` |
-| Agent reports a failure or is lost, and attempts are left | Task returns to `pending` and waits before the next attempt |
-| Agent reports a failure or is lost on the last attempt | Task is `failed`, in quarantine |
+| Agent reports a failure, and attempts are left | Task returns to `pending` and waits before the next attempt |
+| Agent reports a failure on the last attempt | Task is `failed`, in quarantine |
+| Node is lost or revoked, or the server restarts | Task returns to `pending` for another node. See [Lost nodes](#lost-nodes) |
 
-A command without `retries` fails at once and never goes to quarantine. The output of a failed attempt is deleted when the task runs again. When a node is revoked, a task with `retries` goes to another node and any other task fails. A failed task keeps the last outcome message so you can see why.
+A command without `retries` that fails is not repeated and does not go to quarantine. The output of a failed attempt is deleted when the task runs again. A failed task keeps the last outcome message so you can see why.
+
+### Lost nodes
+
+A task whose node crashed, went silent or was revoked goes back to the queue for another node, with or without `retries`. So does a task that was running when the server restarted. The interrupted attempt does not use one of the attempts of the task, and a workflow stage goes on until its tasks end.
+
+**A command may therefore run again after its node was lost**, even without `retries`. The first run may have done part of its work, and for a short time both may be running. Write commands that can be repeated, such as a deploy that checks what is already there.
+
+A task that loses 3 nodes goes to [quarantine](#quarantine), so a task that takes machines down cannot go on forever. With 3 or more `retries` the limit is 1 + `retries`. The count survives a restart of the server.
 
 ### Wait between attempts
 
@@ -81,7 +90,7 @@ After a failure the task is not offered to any node for a while. The wait starts
 
 ### Quarantine
 
-A task that used all its attempts, whether it failed or took its nodes down with it, is set aside:
+A task that used all its attempts, or that [lost too many nodes](#lost-nodes), is set aside:
 
 - Its status is `failed`, with `quarantined` set to `true`. No node gets it again.
 - It keeps its inputs and its module, so it can run again without being sent again.
@@ -104,7 +113,7 @@ While a shell or Docker task runs, its agent sends the new output every second, 
 
 - Only the agent and attempt that hold the lease can add to the log.
 - A retried task starts an empty log.
-- If the agent is lost, the tail received so far stays with the failed task. It is not saved, so a server restart loses it.
+- If the node is lost, the tail received so far is dropped when the task goes back to the queue. The tail is not saved, so a server restart loses it.
 - An agent without live logs works as before: its log appears when the task ends.
 
 ## Validating results
@@ -163,24 +172,24 @@ Agents get `404` on their next poll, register again and continue. What happens t
 
 **In [SQLite (default) or PostgreSQL](deployment.md#where-the-state-is-kept):** jobs, modules, inputs and results are loaded back. A task that was running loses its lease, as if the lease had expired:
 
-- It returns to `pending`, without a wait, and its partial outputs are deleted. The interrupted attempt counts.
-- If that was the last attempt, it is `failed`, in quarantine.
-- A command without `retries` gets a single attempt, so an interrupted one is `failed` and never runs twice.
+- It returns to `pending`, without a wait, and its partial outputs are deleted.
+- The restart counts as a [lost node](#lost-nodes), not as an attempt. A command without `retries` runs again too.
 
 Workflows continue from the stage where they were. Quarantined tasks, the waits of tasks that failed, results that wait for confirmation and the reputation of nodes continue as they were.
 
-An agent that was still working on the interrupted attempt gets `403` or `409` and drops its result.
+An agent that was still working on the interrupted attempt gets `403` or `409` on its next heartbeat, stops the task and drops its result.
 
 ## Failure scenarios
 
 | Scenario | What happens |
 |---|---|
 | Agent process killed mid-task | The task is retried on another agent after the lease and the grace window, about 60 s |
+| Node revoked mid-task | The task goes to another node at once. The revoked machine stops it on its next heartbeat, within about 10 s |
 | Phone breaks a rule mid-task | The task waits, with heartbeats. After a minute the phone gives it up and the task is retried |
 | Browser page closed mid-task | Same as a killed agent. A page that is only hidden finishes its tasks and takes no new ones |
 | Agent loses network briefly | Heartbeats fail but the task keeps running, and the native agent repeats an upload or a result that did not arrive. If the network returns before the grace window ends, nothing is lost. After that the task may run twice, and only the attempt that holds the lease can finish it |
 | Task exceeds fuel, memory or time | The sandbox stops it, the agent reports the failure, the task is retried |
-| Module that always fails, or that takes its nodes down | Fails on every attempt, 3 by default, then the task is `failed`, in quarantine. The rest of the job continues |
+| Module that always fails, or task that takes its nodes down | After its attempts, 3 by default, or after 3 lost nodes the task is `failed`, in quarantine. The rest of the job continues |
 | Server unreachable from an agent | The agent logs the error and retries; registration retries use exponential backoff from 1 s to 15 s |
 | Node that returns a wrong result | Accepted, unless the task is [validated](#validating-results) |
 | Unknown task or stale attempt | The server answers `404` or `409` and the agent drops the result |

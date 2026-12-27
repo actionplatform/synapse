@@ -13,9 +13,11 @@ Symptom: the agent prints `register failed: ... retrying in Ns`.
 
 `this server has no cluster with this token` means that the cluster was never created on this server, or that the server lost its state. Create it with `synapse token --email EMAIL`, and add `--token ADMIN_TOKEN` to keep the token you have. `the session ended` means that 7 days passed or the password changed: sign in again.
 
+`this node was revoked` means that the owner of the cluster shut this machine out. The agent stops its tasks and ends. To join again as a new node, press **Leave the cluster** in the desktop app and join again, or delete the key file of the agent, `~/.synapse/node.key` by default.
+
 Otherwise the token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that:
 
-- its key was revoked;
+- its key is not known to this cluster;
 - its clock is wrong by more than five minutes;
 - it is newer than 0.6.0 and the server is not: [upgrade the server first](deployment.md#upgrading);
 - it is 0.6.0 or older and the date is after 26 January 2027: update it;
@@ -61,15 +63,18 @@ Each task reserves its memory limit, so a node with 4 GB runs at most eight task
 The task was refused with `422` because no node could ever run it. The message says what is missing:
 
 - `has the memory this task asks for`: lower the memory limit of the task or add a larger machine.
-- `accepts this task`: no node has the labels, or, for a command, none runs commands: browser and Android nodes run only WebAssembly, and agents from older versions refuse commands until upgraded.
+- `the label ... is missing`: add the label to a node with `--label`, or change `runs_on`.
+- `the task avoids the label ...`: every node has a label the task avoids.
+- `the task does not tolerate the taint ...`: add the taint to `tolerates`.
+- `shell commands are refused`: browser and Android nodes run only WebAssembly, and agents from older versions refuse commands until upgraded.
 
 ## Tasks stay `running` then return to `pending`
 
-The node was lost: the agent was stopped, lost the network or hung for more than 60 seconds without heartbeats. The task is retried automatically, up to 3 attempts, after a short wait.
+The node was lost: the agent was stopped, lost the network or hung for more than 60 seconds without heartbeats. The task goes to another node after a short wait, and a command may [run again](scheduling-and-reliability.md#lost-nodes).
 
 ## A task is `quarantined`
 
-It failed 3 times or took 3 nodes down. Read its outcome in `GET /v1/jobs/{id}`, fix the cause, such as a node without enough memory, and run `synapse release <task id>`. If the module itself is wrong, submit a new job.
+It used all its attempts or lost 3 nodes. Read its outcome in `GET /v1/jobs/{id}`, fix the cause, such as a node without enough memory, and run `synapse release <task id>`. If the module itself is wrong, submit a new job.
 
 ## `no two nodes of this cluster can run this task`
 

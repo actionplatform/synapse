@@ -144,13 +144,48 @@ fn the_retries_of_a_command_survive_a_restart() {
     let owner = Client::new(&server.base, owner.token()).unwrap();
     let worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
     let id = enroll(&worker, "node");
-    let assignment = worker.next(&id).unwrap().unwrap();
 
-    assert_eq!((assignment.task_id, assignment.attempt_id), (task, 2));
+    for attempt in 2..=3 {
+        let assignment = worker.next(&id).unwrap().unwrap();
 
-    report(&worker, &id, &assignment, false).unwrap();
+        assert_eq!((assignment.task_id, assignment.attempt_id), (task, attempt));
+
+        report(&worker, &id, &assignment, false).unwrap();
+    }
 
     assert!(owner.job("job").unwrap().tasks[0].quarantined);
+    server.stop();
+}
+
+#[test]
+fn the_count_of_lost_nodes_survives_a_restart() {
+    let database = database();
+    let mut server = Server::start(database.clone(), limits(0));
+    let mut owner = admin(&server.base);
+    let (mut worker, mut id) = agent(&server.base, &owner);
+    let task = owner.create_task(&command(None)).unwrap().task_id;
+
+    owner.ready(task).unwrap();
+
+    for attempt in 1..=3 {
+        assert_eq!(worker.next(&id).unwrap().unwrap().attempt_id, attempt);
+
+        server.kill();
+        server = Server::start(database.clone(), limits(0));
+        owner = Client::new(&server.base, owner.token()).unwrap();
+        worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
+        id = enroll(&worker, "node");
+    }
+
+    let info = &owner.job("job").unwrap().tasks[0];
+
+    assert_eq!((info.status.as_str(), info.quarantined), ("failed", true));
+    assert_eq!(info.outcome.as_deref(), Some("the server restarted while the task was running; set aside after 3 lost nodes"));
+
+    owner.release(task).unwrap();
+
+    assert_eq!(worker.next(&id).unwrap().unwrap().attempt_id, 4);
+
     server.stop();
 }
 

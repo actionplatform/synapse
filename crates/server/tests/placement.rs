@@ -94,7 +94,7 @@ fn a_task_that_no_node_can_run_is_refused() {
         ..sized(&owner, "job", 1)
     };
 
-    assert!(reason(owner.create_task(&labelled)).contains("labels"));
+    assert!(reason(owner.create_task(&labelled)).ends_with("accepts this task: the label gpu is missing"));
 
     let waiting = NewTask {
         wait_for_node: true,
@@ -275,7 +275,13 @@ fn a_task_avoids_labels_and_names_and_asks_for_a_node() {
     assert_eq!(first.next(&first_id).unwrap().unwrap().task_id, named);
     assert_eq!(second.next(&second_id).unwrap().unwrap().task_id, away);
     assert_eq!(second.next(&second_id).unwrap().unwrap().task_id, away_by_name);
-    assert_eq!(status(owner.create_task(&picky(&owner, &["node:first", "node:second"], &[]))), 422);
+
+    let refused = reason(owner.create_task(&picky(&owner, &["node:first", "node:second"], &[])));
+
+    assert!(
+        refused.ends_with("on first, the task avoids the label node:first; on second, the task avoids the label node:second"),
+        "{refused}"
+    );
 }
 
 #[test]
@@ -288,7 +294,9 @@ fn a_tainted_node_runs_only_the_tasks_that_tolerate_it() {
     };
     let (worker, id) = joined(&base, &owner, &tainted);
 
-    assert_eq!(status(owner.create_task(&picky(&owner, &[], &[]))), 422);
+    let refused = reason(owner.create_task(&picky(&owner, &[], &[])));
+
+    assert!(refused.ends_with("the task does not tolerate the taint gpu"), "{refused}");
 
     let task = queue(&owner, &picky(&owner, &[], &["gpu"]));
 

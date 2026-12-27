@@ -5,17 +5,14 @@ use std::time::{Duration, Instant};
 use axum::http::StatusCode;
 use synapse_protocol::{NewTask, RegisterRequest, NODE_PREFIX, ON_BATTERY};
 
-use crate::limits::Denied;
+use crate::limits::{Denied, Refused};
 use crate::usage::Meter;
 
 /// How long a task waits for a node with free resources before it goes to one that only has them on paper.
 pub const PATIENCE: Duration = Duration::from_secs(30);
 pub const ONLINE: Duration = Duration::from_secs(15);
+const MAX_REASONS: usize = 5;
 
-pub const NO_NODE: Denied = (
-    StatusCode::UNPROCESSABLE_ENTITY,
-    "no node of this cluster accepts this task: check its labels, the taints of the nodes and whether they run commands",
-);
 pub const NO_PAIR: Denied = (
     StatusCode::UNPROCESSABLE_ENTITY,
     "no two nodes of this cluster can run this task, and validation compares the results of two",
@@ -41,6 +38,7 @@ impl Load {
 }
 
 /// Why a node never runs a task.
+#[derive(Clone, Copy, PartialEq)]
 enum Refusal<'a> {
     Shell,
     Label(&'a str),
@@ -57,6 +55,46 @@ impl fmt::Display for Refusal<'_> {
             Self::Taint(taint) => write!(f, "a task that tolerates {taint}"),
         }
     }
+}
+
+impl Refusal<'_> {
+    fn reason(self) -> String {
+        match self {
+            Self::Shell => "shell commands are refused".into(),
+            Self::Label(label) => format!("the label {label} is missing"),
+            Self::Avoided(label) => format!("the task avoids the label {label}"),
+            Self::Taint(taint) => format!("the task does not tolerate the taint {taint}"),
+        }
+    }
+}
+
+fn reasons<'a>(refusals: impl IntoIterator<Item = Refusal<'a>>) -> String {
+    let texts: Vec<String> = refusals.into_iter().take(MAX_REASONS).map(Refusal::reason).collect();
+
+    texts.join(", ")
+}
+
+/// Names what every node refuses in a task or, when they have nothing in common, what each of them refuses.
+pub fn no_node<'a>(agents: impl Iterator<Item = &'a Agent>, spec: &'a NewTask) -> Refused {
+    let mut nodes: Vec<(&str, Vec<Refusal>)> =
+        agents.map(|agent| (agent.request.name.as_str(), agent.refusals(spec).collect())).collect();
+
+    nodes.sort_by_key(|(name, _)| *name);
+
+    let common: Vec<Refusal> = nodes.first().map_or_else(Vec::new, |(_, first)| {
+        first.iter().copied().filter(|refusal| nodes.iter().all(|(_, refusals)| refusals.contains(refusal))).collect()
+    });
+
+    let detail = if common.is_empty() {
+        let each: Vec<String> =
+            nodes.into_iter().take(MAX_REASONS).map(|(name, refusals)| format!("on {name}, {}", reasons(refusals))).collect();
+
+        each.join("; ")
+    } else {
+        reasons(common)
+    };
+
+    (StatusCode::UNPROCESSABLE_ENTITY, format!("no node of this cluster accepts this task: {detail}"))
 }
 
 pub struct Agent {
