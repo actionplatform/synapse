@@ -37,7 +37,7 @@ The server refuses admin tokens shorter than 32 characters or with little variet
 
 ## Node identity
 
-Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The server keeps the accepted keys of each cluster in `~/.synapse/nodes.json`, or in its database, and forgets a key 30 days after it was last seen or revoked.
+Each agent creates an Ed25519 key in `~/.synapse/node.key` and signs every request with it. The server keeps the accepted keys of each cluster in its [SQLite file or PostgreSQL](deployment.md#where-the-state-is-kept), or in `~/.synapse/nodes.json` when the state is in memory, and forgets a key 30 days after it was last seen or revoked.
 
 ```bash
 synapse nodes --token "$ADMIN"
@@ -125,7 +125,7 @@ These are real limitations of the current build.
 6. **Results are trusted by default.** Without `--validate` the server accepts what an agent reports, so a compromised agent can return wrong results. See [Wrong results](#wrong-results) for what validation leaves open.
 7. **Agents run with the user's privileges.** The sandbox contains the task, but the agent process itself is a normal user process that writes temporary files under the system temp directory.
 8. **Few limits per person.** One public address can send 12000 requests per minute, hold at most half of the uploads in progress and add at most 500 new node keys per day. People who share an address share these limits. The other quotas stop one cluster from using the whole server, but anyone can create many tokens, and with enough of them fill the total limits.
-9. **State is not encrypted at rest.** With a [database](deployment.md#keeping-the-state-in-postgresql), commands, environment variables, inputs and results are stored as sent until the job is deleted. Tokens are never stored. Whoever can read the database can read the data of every cluster. Without a database, a restart loses the queue and results.
+9. **State is not encrypted at rest.** In the [SQLite file or in PostgreSQL](deployment.md#where-the-state-is-kept), commands, environment variables, inputs and results are stored as sent until the job is deleted. Tokens are never stored. Whoever can read the database can read the data of every cluster. On macOS and Linux only the user of the server can read the SQLite file. With `--state memory` nothing but the node keys is written.
 10. **Containers and shell commands of one agent share a machine.** Isolation between clusters is on the server. A machine that joins two clusters runs the work of both.
 
 ## Recommendations for now

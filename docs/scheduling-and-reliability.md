@@ -104,7 +104,7 @@ While a shell or Docker task runs, its agent sends the new output every second, 
 
 - Only the agent and attempt that hold the lease can add to the log.
 - A retried task starts an empty log.
-- If the agent is lost, the tail received so far stays with the failed task. It is not saved to PostgreSQL, so a server restart loses it.
+- If the agent is lost, the tail received so far stays with the failed task. It is not saved, so a server restart loses it.
 - An agent without live logs works as before: its log appears when the task ends.
 
 ## Validating results
@@ -158,9 +158,9 @@ A long-polling idle agent refreshes its last-seen time on every poll, so a healt
 
 Agents get `404` on their next poll, register again and continue. What happens to the work depends on where the server keeps its state.
 
-**In memory (default):** queued and running tasks, modules and results are gone, in every cluster. Clients must resubmit.
+**In memory (`--state memory`, and the container image by default):** queued and running tasks, modules and results are gone, in every cluster. Clients must resubmit.
 
-**In [PostgreSQL](deployment.md#keeping-the-state-in-postgresql):** jobs, modules, inputs and results are loaded back. A task that was running loses its lease, as if the lease had expired:
+**In [SQLite (default) or PostgreSQL](deployment.md#where-the-state-is-kept):** jobs, modules, inputs and results are loaded back. A task that was running loses its lease, as if the lease had expired:
 
 - It returns to `pending`, without a wait, and its partial outputs are deleted. The interrupted attempt counts.
 - If that was the last attempt, it is `failed`, in quarantine.

@@ -15,7 +15,7 @@ The app creates the admin token of the cluster and keeps it, so the same cluster
 
 Only this machine reaches the server unless you select **Let other machines on this network join**. The connection is not encrypted, so use it on a network you trust. **Nodes > Add a machine** shows the command for the other machines. **This machine** shows the address of each local network this machine is on. VPN and virtual interfaces are not listed.
 
-The state is in memory: closing the app loses the jobs and their results. The nodes that joined are remembered.
+The jobs, their results and the nodes that joined are kept in a SQLite file and come back when the app opens again. A task that was running when you closed the app counts as a lost attempt: see [Server restarts](scheduling-and-reliability.md#server-restarts).
 
 ## Join a cluster
 
@@ -38,7 +38,9 @@ Docker tasks need Docker to be running when the app joins, and the machine then 
 | Linux | `~/.local/share/io.dotflow.synapse` |
 | Windows | `%APPDATA%\io.dotflow.synapse` |
 
-`settings.json` has the mode, the address and the tokens, and `node.key` is the private key of the node. On macOS and Linux only your user can read these two files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token.
+`settings.json` has the mode, the address and the tokens, `node.key` is the private key of the node, and `synapse.db` is the state of the local server: node keys, jobs, commands, inputs and results. On macOS and Linux only your user can read these files. On Windows they have the permissions of your profile folder. Leaving a cluster deletes its token.
+
+This `synapse.db` is not the one of `synapse server` on the command line, which is `~/.synapse/synapse.db`.
 
 The tokens are not in the system keychain and are not encrypted on the disk.
 

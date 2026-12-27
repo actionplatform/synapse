@@ -80,11 +80,11 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Cost:** the server knows the dependencies between jobs, and a client needs a server that has these routes.
 
-## State in memory, saved in PostgreSQL when asked
+## State in memory, saved in SQLite or PostgreSQL
 
-**Chosen:** the server works on state held in memory. With `DATABASE_URL` set, it also writes every change to PostgreSQL before answering the request, and reads everything back on startup.
+**Chosen:** the server works on state held in memory. It also writes every change to a SQLite file, or to PostgreSQL with `DATABASE_URL` set, before answering the request, and reads everything back on startup. `--state memory` turns this off.
 
-**Why:** local use stays one binary with nothing to install, and both modes share the same scheduler, limits and isolation between clusters. Leases and connected agents are not saved, because they mean nothing to the next process.
+**Why:** local use stays one binary with nothing to install and survives a restart, and every mode shares the same scheduler, limits and isolation between clusters. Leases and connected agents are not saved, because they mean nothing to the next process.
 
 **Cost:** the database does not reduce the memory the server needs, and only one server can use a database at a time.
 
