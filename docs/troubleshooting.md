@@ -11,7 +11,9 @@ Symptom: the agent prints `register failed: ... retrying in Ns`.
 
 ## `server answered 401 Unauthorized`
 
-The token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that:
+`this server has no cluster with this token` means that the cluster was never created on this server, or that the server lost its state. Create it with `synapse token --email EMAIL`, and add `--token ADMIN_TOKEN` to keep the token you have. `the session ended` means that 7 days passed or the password changed: sign in again.
+
+Otherwise the token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that:
 
 - its key was revoked;
 - its clock is wrong by more than five minutes;
@@ -21,7 +23,7 @@ The token is missing, too weak or of the wrong kind. Clients use the admin token
 
 ## The cluster is empty
 
-Every admin token opens its own cluster, so a mistyped token shows an empty one instead of an error. Compare the join token on both sides with `synapse join-token`.
+Every admin token opens its own cluster. Compare the join token on both sides with `synapse join-token`.
 
 ## `server answered 413`, `429` or `507`
 

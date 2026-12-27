@@ -35,7 +35,7 @@ Your laptop is at 100% while a desktop, a mini PC and an old notebook sit idle i
 
 Synapse is the middle ground:
 
-- **Start one server, then one command per machine.** No control plane to assemble and no account to create.
+- **Start one server, then one command per machine.** No control plane to assemble. Your account lives on your own server.
 - **Machines come and go.** Agents only make outbound connections, so they work behind NAT, and work from a lost machine is handed to another one.
 - **Portable, sandboxed tasks.** Compile once to WebAssembly and run the same file on every operating system, with no network and no access to the machine's files.
 
@@ -60,16 +60,17 @@ On Windows, the [agent installer](https://github.com/actionplatform/synapse/rele
 synapse server --bind 0.0.0.0:7878
 ```
 
-In another terminal:
+In another terminal, create the cluster with your email. The command asks for a password:
 
 ```bash
-synapse token
+synapse token --email you@example.com
 ```
 
-| Token | Use |
+| Credential | Use |
 |---|---|
-| **Admin** `syn_admin_...` | Sends work and reads results. It is the only key to the cluster and cannot be recovered, so save it |
-| **Join** `syn_join_...` | Only adds machines |
+| **Email and password** | Sign the owner in to the dashboard, the desktop app and `synapse login`. A server accepts each email once |
+| **Admin** `syn_admin_...` | The same access for scripts and the command line. It is shown once, so save it |
+| **Join** `syn_join_...` | Only adds machines. Agents need nothing else |
 
 ### 3. Add machines
 
@@ -237,7 +238,7 @@ The server never connects to an agent. Details are in [Architecture](docs/archit
 **What you should know**
 
 - **The server has no TLS of its own.** At an `http://` address, tokens and data can be read on the network. Use a trusted network or a VPN.
-- **The admin token can run code on your machines.** On every machine running `synapse agent`, commands run outside the sandbox with the permissions of the agent's user. There is no option to turn this off.
+- **The admin token and the password of the owner can run code on your machines.** On every machine running `synapse agent`, commands run outside the sandbox with the permissions of the agent's user. There is no option to turn this off.
 - **The operator of a server can read the data it holds.** Run your own for anything sensitive.
 - **Modules are not signed, and results are verified only with `--validate`.** Two machines that lie together still pass. Enroll only machines you trust.
 - **A revoked machine that still has the join token can enroll again** with a new key. To shut it out for good, move to a new cluster.
