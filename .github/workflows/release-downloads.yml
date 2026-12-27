@@ -50,7 +50,7 @@ jobs:
         include:
           - { asset: linux-x86_64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { asset: linux-aarch64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
-          - { asset: macos-aarch64, runner: macos-15, target: aarch64-apple-darwin }
+          - { asset: macos-aarch64, runner: macos-26, target: aarch64-apple-darwin }
           - { asset: macos-x86_64, runner: macos-15-intel, target: x86_64-apple-darwin }
           - { asset: windows-x86_64, runner: windows-2022, target: x86_64-pc-windows-msvc }
     defaults:
