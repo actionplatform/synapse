@@ -130,6 +130,7 @@ impl File {
         }
 
         write_private(&next, &bytes)?;
+
         fs::rename(next, &self.path)
     }
 }

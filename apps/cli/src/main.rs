@@ -411,6 +411,7 @@ fn main() -> Result<()> {
                     cluster: None,
                 },
             ))?;
+
             Ok(())
         }
         Command::Token { server, email, token } => account::create(&server, email, token),
@@ -418,6 +419,7 @@ fn main() -> Result<()> {
         Command::Logout { connection } => {
             Client::new(&connection.server, &connection.token)?.sign_out()?;
             println!("signed out");
+
             Ok(())
         }
         Command::ResetPassword {
@@ -451,22 +453,26 @@ fn main() -> Result<()> {
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;
             println!("revoked {key}");
+
             Ok(())
         }
         Command::Describe { connection, job_id } => describe(&connection, &job_id),
         Command::Drain { connection, key } => {
             Client::new(&connection.server, &connection.token)?.drain(&key)?;
             println!("draining {key}: it finishes its tasks and takes no new one");
+
             Ok(())
         }
         Command::Resume { connection, key } => {
             Client::new(&connection.server, &connection.token)?.resume(&key)?;
             println!("resumed {key}");
+
             Ok(())
         }
         Command::Release { connection, task_id } => {
             Client::new(&connection.server, &connection.token)?.release(task_id)?;
             println!("released task {task_id}");
+
             Ok(())
         }
         Command::Workflow {
@@ -485,6 +491,7 @@ fn main() -> Result<()> {
         Command::Cancel { connection, id } => {
             Client::new(&connection.server, &connection.token)?.cancel_workflow(&id)?;
             println!("cancelled {id}");
+
             Ok(())
         }
         Command::Run {

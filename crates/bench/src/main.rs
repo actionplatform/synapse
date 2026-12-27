@@ -26,6 +26,7 @@ fn main() -> ExitCode {
             eprintln!(
                 "usage: synapse-bench <run|limits> <task.wasm> [--native PATH] [--images N] [--batch N] [--width PX] [--workers 1,2,4]"
             );
+
             return ExitCode::from(2);
         }
     };
