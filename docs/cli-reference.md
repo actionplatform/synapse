@@ -251,6 +251,7 @@ synapse submit --module image-resize.wasm --input ./imgs --out ./resized --batch
 | `--input` | required | Directory of input files |
 | `--out` | required | Directory for downloaded results (created if missing). A name that several tasks return goes to `task-<id>/` |
 | `--batch` | `4` | Input files per task |
+| `--transfers` | `4` | Tasks sent, and result files received, at the same time |
 | `--args` | `image-resize /in /out 256` | Command line given to the module, split on whitespace |
 | `--memory-mb` | `512` | Memory limit per task. Refused when no node has that much |
 | `--validate` | off | Run each task on more nodes until two [return the same result](scheduling-and-reliability.md#validating-results) |
@@ -267,6 +268,8 @@ Behaviour:
 6. Exits with an error if any task failed. The results of a task released later are not downloaded: read them through the [API](protocol-api.md).
 
 `submit` sends every file in `--input`, skipping hidden files and subdirectories. The first argument in `--args` is the program name the module sees as `argv[0]`.
+
+The module is sent only when the server does not have it. A wait for `submit`, `run` or `workflow` asks less often while nothing changes, up to every 5 seconds, and keeps asking for 5 minutes while the server does not answer.
 
 ## `synapse-bench`
 
