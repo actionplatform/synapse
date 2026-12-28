@@ -139,6 +139,18 @@ fn agent(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     node(app, parts)
 }
 
+/// The bytes of changes that may wait for the database before new work waits too.
+pub fn waiting_limit(limits: &Limits) -> u64 {
+    limits.inflight_bytes.max(limits.upload_bytes)
+}
+
+/// Whether a request has a body only to name what it asks for.
+fn only_asks(parts: &Parts) -> bool {
+    let path = parts.uri.path();
+
+    path == "/v1/files/missing" || path.starts_with("/v1/projects/")
+}
+
 fn node(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     let key = text(&parts.headers, KEY_HEADER).filter(|key| cluster::lower_hex(key)).ok_or(BAD_NODE)?;
 
@@ -168,11 +180,6 @@ fn node(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     })
 }
 
-/// The bytes of changes that may wait for the database before new work waits too.
-pub fn waiting_limit(limits: &Limits) -> u64 {
-    limits.inflight_bytes.max(limits.upload_bytes)
-}
-
 async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
     let caller = if parts.headers.contains_key(KEY_HEADER) { agent(app, &parts) } else { operator(app, &parts) };
 
@@ -200,7 +207,7 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         return Err(too_large);
     }
 
-    if size > 0 {
+    if size > 0 && !only_asks(&parts) {
         if let Err(denied) = app.journal.room(waiting_limit(&app.limits)).await {
             discard(body, size).await;
 
