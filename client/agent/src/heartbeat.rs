@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -7,8 +8,6 @@ use anyhow::Result;
 
 use synapse_protocol::Rejected;
 
-const STEP: Duration = Duration::from_millis(250);
-
 /// The lease is gone: the server gave the task to another node, or restarted and no longer knows this one.
 fn ended(error: &anyhow::Error) -> bool {
     error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 404 | 409))
@@ -16,7 +15,7 @@ fn ended(error: &anyhow::Error) -> bool {
 
 /// Keeps the lease of a task until it is dropped.
 pub struct Heartbeat {
-    stop: Arc<AtomicBool>,
+    stop: Option<Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -28,22 +27,10 @@ impl Heartbeat {
         lost: Arc<AtomicBool>,
         beat: impl Fn() -> Result<()> + Send + 'static,
     ) -> Self {
-        let stop = Arc::new(AtomicBool::new(false));
-        let stopped = stop.clone();
+        let (stop, stopped) = mpsc::channel();
 
         let thread = thread::spawn(move || {
-            let mut waited = Duration::ZERO;
-
-            while !stopped.load(Ordering::Relaxed) {
-                thread::sleep(STEP);
-                waited += STEP;
-
-                if waited < interval {
-                    continue;
-                }
-
-                waited = Duration::ZERO;
-
+            while stopped.recv_timeout(interval) == Err(RecvTimeoutError::Timeout) {
                 if let Err(error) = beat() {
                     eprintln!("task {task_id}: heartbeat failed: {error:#}");
                     lost.fetch_or(ended(&error), Ordering::Relaxed);
@@ -52,7 +39,7 @@ impl Heartbeat {
         });
 
         Self {
-            stop,
+            stop: Some(stop),
             thread: Some(thread),
         }
     }
@@ -60,7 +47,7 @@ impl Heartbeat {
 
 impl Drop for Heartbeat {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        drop(self.stop.take());
 
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -71,10 +58,23 @@ impl Drop for Heartbeat {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicUsize;
+    use std::time::Instant;
 
     use anyhow::bail;
 
     use super::*;
+
+    const STEP: Duration = Duration::from_millis(100);
+
+    #[test]
+    fn dropping_does_not_wait_for_the_next_beat() {
+        let beat = Heartbeat::start(1, Duration::from_secs(60), Arc::default(), || Ok(()));
+        let started = Instant::now();
+
+        drop(beat);
+
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
 
     #[test]
     fn an_early_return_ends_the_heartbeat() {
