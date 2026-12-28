@@ -64,13 +64,16 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
     prepare(dir);
     isolate(&mut command);
 
-    let mark = create_nonce();
+    let mark = script.image.is_none().then(create_nonce);
 
-    command.env(throttle::MARK, &mark);
+    if let Some(mark) = &mark {
+        command.env(throttle::MARK, mark);
+    }
+
     command.current_dir(dir).stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
 
     let mut child = command.spawn()?;
-    let mut tree = Tree::of(&child, &mark);
+    let mut tree = Tree::of(&child, mark.as_deref());
     let mut container = Container::new(&script.container, pace);
     let started = Instant::now();
     let mut paused = None;
@@ -299,7 +302,7 @@ struct Tree(throttle::Throttle);
 
 #[cfg(unix)]
 impl Tree {
-    fn of(child: &Child, mark: &str) -> Self {
+    fn of(child: &Child, mark: Option<&str>) -> Self {
         Self(throttle::Throttle::new(child, mark))
     }
 
@@ -324,7 +327,7 @@ struct Tree {
 
 #[cfg(windows)]
 impl Tree {
-    fn of(child: &Child, _mark: &str) -> Self {
+    fn of(child: &Child, _mark: Option<&str>) -> Self {
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
         use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
 

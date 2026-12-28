@@ -81,7 +81,8 @@ mod unix {
     /// systems give a user without privileges no limit for a group.
     pub struct Throttle {
         group: i32,
-        mark: OsString,
+        /// Nothing for the client of a container.
+        mark: Option<OsString>,
         system: System,
         /// The processes of the command at the last look, with the time they started.
         known: HashMap<Pid, u64>,
@@ -92,10 +93,10 @@ mod unix {
     }
 
     impl Throttle {
-        pub fn new(child: &Child, mark: &str) -> Self {
+        pub fn new(child: &Child, mark: Option<&str>) -> Self {
             Self {
                 group: child.id() as i32,
-                mark: format!("{MARK}={mark}").into(),
+                mark: mark.map(|mark| format!("{MARK}={mark}").into()),
                 system: System::new(),
                 known: HashMap::new(),
                 used: HashMap::new(),
@@ -131,9 +132,11 @@ mod unix {
             self.system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
 
             let own = |pid: &Pid, process: &Process| {
-                self.known.get(pid) == Some(&process.start_time())
-                    || unsafe { libc::getpgid(pid.as_u32() as i32) } == self.group
-                    || process.environ().contains(&self.mark)
+                let marked = |mark| self.known.get(pid) == Some(&process.start_time()) || process.environ().contains(mark);
+
+                let group = unsafe { libc::getpgid(pid.as_u32() as i32) };
+
+                group == self.group || self.mark.as_ref().is_some_and(marked)
             };
             let running: Vec<(&Pid, &Process)> = self.system.processes().iter().filter(|(_, process)| alive(process)).collect();
             let mut found: HashMap<Pid, u64> = running
@@ -142,7 +145,7 @@ mod unix {
                 .map(|(pid, process)| (**pid, process.start_time()))
                 .collect();
 
-            loop {
+            while self.mark.is_some() {
                 let children: Vec<(Pid, u64)> = running
                     .iter()
                     .filter(|(pid, process)| {
