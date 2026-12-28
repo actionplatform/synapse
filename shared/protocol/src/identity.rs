@@ -25,7 +25,8 @@ pub struct Request<'a> {
     pub target: &'a str,
     pub time: u64,
     pub nonce: &'a str,
-    pub body: &'a [u8],
+    /// What `digest` returns for the body.
+    pub digest: &'a str,
 }
 
 #[derive(Clone)]
@@ -75,6 +76,10 @@ impl Identity {
     }
 }
 
+pub fn digest(body: &[u8]) -> String {
+    hex::encode(Sha256::digest(body))
+}
+
 pub fn message(request: &Request) -> String {
     let Request {
         host,
@@ -83,10 +88,10 @@ pub fn message(request: &Request) -> String {
         target,
         time,
         nonce,
-        body,
+        digest,
     } = request;
 
-    format!("synapse request v2\n{host}\n{cluster}\n{method}\n{target}\n{time}\n{nonce}\n{}", hex::encode(Sha256::digest(body)))
+    format!("synapse request v2\n{host}\n{cluster}\n{method}\n{target}\n{time}\n{nonce}\n{digest}")
 }
 
 /// Names a machine for one cluster, so the identifier of the machine is not sent and two clusters cannot compare theirs.
@@ -110,8 +115,8 @@ pub fn valid_nonce(nonce: &str) -> bool {
 }
 
 /// The message of the first version, which covers neither the host nor the cluster.
-pub fn old_message(method: &str, target: &str, time: u64, body: &[u8]) -> String {
-    format!("{method}\n{target}\n{time}\n{}", hex::encode(Sha256::digest(body)))
+pub fn old_message(method: &str, target: &str, time: u64, digest: &str) -> String {
+    format!("{method}\n{target}\n{time}\n{digest}")
 }
 
 pub fn now() -> u64 {
@@ -161,7 +166,7 @@ mod tests {
                 target,
                 time,
                 nonce,
-                body,
+                digest: &digest(body),
             })
         };
 
@@ -178,7 +183,7 @@ mod tests {
             signed("h", "c", "POST", "/b", "1", b"x"),
             signed("h", "c", "POST", "/a", "2", b"x"),
             signed("h", "c", "POST", "/a", "1", b"y"),
-            old_message("POST", "/a", time, b"x"),
+            old_message("POST", "/a", time, &digest(b"x")),
         ] {
             assert!(!verify(&key, &signature, time, &other), "{other}");
         }

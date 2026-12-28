@@ -96,7 +96,7 @@ impl Caller {
             target: &format!("{SERVICE_PATH}{method}"),
             time,
             nonce: &nonce,
-            body: &[],
+            digest: &identity::digest(&[]),
         });
 
         let mut request = Request::new(body(Signer::new(self.identity.clone(), nonce.clone())));

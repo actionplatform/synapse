@@ -630,7 +630,7 @@ impl Client {
             target: &target,
             time,
             nonce: &nonce,
-            body: request.body().and_then(|body| body.as_bytes()).unwrap_or_default(),
+            digest: &identity::digest(request.body().and_then(|body| body.as_bytes()).unwrap_or_default()),
         });
 
         let registering = url.path().ends_with("/v1/agents/register");
