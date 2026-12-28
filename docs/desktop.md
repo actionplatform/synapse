@@ -11,16 +11,14 @@ The app remembers the choice and starts it again when it opens. **Disconnect** i
 
 ## Install
 
-The [releases](https://github.com/synapseclouddev/synapse/releases) tagged `client/vX.Y.Z` carry the app. Linux and Windows files are published. The macOS files are built apart, so a release may not have them, such as `client/v0.17.1`:
+The [releases](https://github.com/synapseclouddev/synapse/releases) tagged `client/vX.Y.Z` carry the app. There are installers for Linux and Windows. The last release with macOS ones is `client/v0.16.0`. On macOS, [build the app](#building) for a newer version:
 
 | System | File |
 |---|---|
-| macOS, Apple silicon | `Synapse-Desktop-macos-aarch64.dmg` |
-| macOS, Intel | `Synapse-Desktop-macos-x86_64.dmg` |
 | Linux, x86_64 | `Synapse-Desktop-linux-x86_64.deb` or `Synapse-Desktop-linux-x86_64.AppImage` |
 | Windows, x86_64 | `Synapse-Desktop-windows-x86_64-setup.exe` |
 
-They are not signed, so macOS and Windows show a warning when you open them.
+They are not signed, so Windows shows a warning when you open them.
 
 ## Run a server
 
@@ -96,4 +94,4 @@ cargo test
 npm ci && npm run build
 ```
 
-The installers are in `client/desktop/target/release/bundle`. The **Desktop** workflow, started by hand, builds them for macOS, Linux and Windows and keeps them as artifacts of the run. Given a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.
+The installers are in `client/desktop/target/release/bundle`. The **Desktop** workflow, started by hand, builds them for Linux and Windows and keeps them as artifacts of the run. Given a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.
