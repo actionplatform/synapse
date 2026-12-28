@@ -129,6 +129,13 @@ impl Cluster {
         })
     }
 
+    /// Wakes the nodes that wait for a task, unless no task waits for a node.
+    fn offer(&self) {
+        if self.tasks.of(PENDING).next().is_some() {
+            self.notify.notify_waiters();
+        }
+    }
+
     /// Queues again the tasks that these agents run.
     pub(crate) fn take_back(&mut self, agents: &[String], reason: &str, delay: Duration) {
         let held = |task: &Task| matches!(&task.status, Status::Leased { agent, .. } if agents.contains(agent));
@@ -336,7 +343,7 @@ impl Store {
 
         held.record_task(id);
         held.recount();
-        held.notify.notify_waiters();
+        held.offer();
         held.readers.wake.notify_waiters();
         self.advance(cluster);
 

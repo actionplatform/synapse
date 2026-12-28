@@ -261,6 +261,43 @@ fn a_node_that_joins_again_replaces_itself() {
     assert!(matches!(task(&mut store, id).status, Status::Pending));
 }
 
+async fn wakes(store: &mut Store, agent: &str, completed: bool) -> bool {
+    let assignment = claim(store, agent).unwrap();
+    let notify = store.get("c").unwrap().notify.clone();
+    let woken = notify.notified();
+
+    let completion = Completion {
+        agent_id: agent.into(),
+        attempt_id: assignment.attempt_id,
+        completed,
+        outcome: "ended".into(),
+        fuel_used: 0,
+        elapsed_ms: 1,
+    };
+
+    store.complete("c", Some(NODE), assignment.task_id, &completion).unwrap();
+
+    tokio::time::timeout(Duration::ZERO, woken).await.is_ok()
+}
+
+#[tokio::test]
+async fn a_completion_wakes_the_idle_nodes_only_when_a_task_waits() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+
+    store.limits.retry_delay = Duration::ZERO;
+    queue(&mut store, None);
+
+    assert!(wakes(&mut store, &node, false).await);
+    assert!(!wakes(&mut store, &node, true).await);
+
+    queue(&mut store, None);
+    queue(&mut store, None);
+
+    assert!(wakes(&mut store, &node, true).await);
+    assert!(!wakes(&mut store, &node, true).await);
+}
+
 #[test]
 fn a_full_cluster_takes_a_node_back() {
     let mut store = store();
