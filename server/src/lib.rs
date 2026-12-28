@@ -2,6 +2,7 @@ mod account;
 mod address;
 mod applications;
 mod auth;
+mod clusters;
 mod compression;
 mod connections;
 mod database;
@@ -24,9 +25,8 @@ mod workflows;
 
 use std::convert::Infallible;
 use std::future::Future;
-use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use synapse_core::accounts::{write_local_key, Accounts, Nonces, Rates, Registry};
@@ -37,6 +37,7 @@ use synapse_protocol::identity::now;
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot, watch};
 
+use clusters::{Clusters, Slot};
 use database::Database;
 use metrics::Metrics;
 use ready::Readiness;
@@ -58,7 +59,7 @@ struct Shared {
     mail: Option<Mail>,
     translations: Translations,
     hosts: Vec<String>,
-    store: Mutex<Store>,
+    clusters: Clusters,
     metrics: Arc<Metrics>,
     metrics_token: Option<String>,
     readiness: Readiness,
@@ -68,33 +69,6 @@ struct Shared {
 
 type App = Arc<Shared>;
 
-/// The state, for as long as one part of the server changes it.
-struct Held<'a> {
-    store: MutexGuard<'a, Store>,
-    since: Instant,
-    metrics: &'a Metrics,
-}
-
-impl Deref for Held<'_> {
-    type Target = Store;
-
-    fn deref(&self) -> &Store {
-        &self.store
-    }
-}
-
-impl DerefMut for Held<'_> {
-    fn deref_mut(&mut self) -> &mut Store {
-        &mut self.store
-    }
-}
-
-impl Drop for Held<'_> {
-    fn drop(&mut self) {
-        self.metrics.lock_hold.time(self.since.elapsed());
-    }
-}
-
 /// Waits until the server stops.
 async fn told(mut stopping: watch::Receiver<bool>) {
     if stopping.wait_for(|stopping| *stopping).await.is_err() {
@@ -103,17 +77,9 @@ async fn told(mut stopping: watch::Receiver<bool>) {
 }
 
 impl Shared {
-    fn lock(&self) -> Held<'_> {
-        let asked = Instant::now();
-        let store = self.store.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-
-        self.metrics.lock_wait.time(asked.elapsed());
-
-        Held {
-            store,
-            since: Instant::now(),
-            metrics: &self.metrics,
-        }
+    /// The place of a cluster. Lock one at a time.
+    fn cluster(&self, id: &str) -> Arc<Slot> {
+        self.clusters.slot(id)
     }
 
     fn stopping(&self) -> bool {
@@ -243,7 +209,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         mail: options.mail,
         translations: Translations::default(),
         hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
-        store: Mutex::new(store),
+        clusters: Clusters::new(store, metrics.clone()),
         limits: options.limits,
         metrics,
         metrics_token: options.metrics_token,
@@ -267,10 +233,21 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
             tokio::time::sleep(Duration::from_secs(1)).await;
 
             let started = Instant::now();
-            let clusters = cleaned.lock().cluster_ids();
 
-            for cluster in clusters {
-                cleaned.lock().reap_cluster(&cluster);
+            for (id, slot) in cleaned.clusters.all() {
+                let empty = {
+                    let mut store = slot.lock();
+
+                    store.reap_cluster(&id);
+                    store.is_empty()
+                };
+
+                drop(slot);
+
+                if empty {
+                    cleaned.clusters.forget(&id);
+                }
+
                 tokio::task::yield_now().await;
             }
 
@@ -285,7 +262,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
 
     let repairs = tokio::spawn(async move {
         while let Some(item) = refused.recv().await {
-            repairing(|| repaired.lock().save_again(&item));
+            repairing(|| repaired.cluster(&item.0).lock().save_again(&item));
         }
     });
 

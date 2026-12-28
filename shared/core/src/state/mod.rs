@@ -79,6 +79,26 @@ impl Store {
         }
     }
 
+    /// Gives each cluster a store of its own.
+    pub fn split(mut self) -> HashMap<String, Self> {
+        let clusters = std::mem::take(&mut self.clusters);
+
+        clusters
+            .into_iter()
+            .map(|(id, cluster)| {
+                let mut store = self.beside();
+
+                store.clusters.insert(id.clone(), cluster);
+
+                (id, store)
+            })
+            .collect()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.clusters.is_empty()
+    }
+
     pub(crate) fn applications(&self) -> MutexGuard<'_, HashMap<String, (String, String)>> {
         locked(&self.common.applications)
     }

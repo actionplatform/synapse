@@ -232,7 +232,8 @@ impl Work {
         auth::still_admitted(&self.app, &self.caller)?;
 
         let lost: Vec<(u64, u64)> = {
-            let store = self.app.lock();
+            let slot = self.app.cluster(&self.caller.cluster);
+            let store = slot.lock();
             let cluster = store.get(&self.caller.cluster);
 
             self.watched
@@ -358,7 +359,7 @@ impl Agent for Service {
                 let running: Vec<(u64, u64)> =
                     hello.running.into_iter().take(MAX_WATCHED).map(|attempt| (attempt.task_id, attempt.attempt_id)).collect();
 
-                if let Some(cluster) = app.lock().get_mut(&caller.cluster) {
+                if let Some(cluster) = app.cluster(&caller.cluster).lock().get_mut(&caller.cluster) {
                     cluster.compare(&hello.agent_id, &running);
                 }
 

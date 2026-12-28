@@ -31,7 +31,8 @@ pub struct NextQuery {
 
 /// What tells a stream of the agent that some of its attempts stopped counting.
 pub fn losses(app: &App, caller: &Caller, agent_id: &str) -> Result<watch::Receiver<()>, Denied> {
-    let store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let store = slot.lock();
     let cluster = store.get(&caller.cluster).ok_or(NO_AGENT)?;
 
     cluster.known(caller.key.as_deref(), agent_id)?;
@@ -41,7 +42,7 @@ pub fn losses(app: &App, caller: &Caller, agent_id: &str) -> Result<watch::Recei
 
 /// Refuses an agent id that is not of this caller, and tells why.
 fn known(app: &App, caller: &Caller, agent_id: &str) -> Result<(), Denied> {
-    app.lock().get(&caller.cluster).ok_or(NO_AGENT)?.known(caller.key.as_deref(), agent_id)
+    app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_AGENT)?.known(caller.key.as_deref(), agent_id)
 }
 
 /// The place of a waiting request, which it gives up when the caller goes away.
@@ -58,7 +59,7 @@ impl Drop for Seat<'_> {
             return;
         };
 
-        if let Some(cluster) = self.app.lock().get_mut(self.cluster) {
+        if let Some(cluster) = self.app.cluster(self.cluster).lock().get_mut(self.cluster) {
             cluster.stand(ticket);
         }
     }
@@ -85,7 +86,7 @@ impl Drop for Delivery {
             return;
         }
 
-        if let Some(cluster) = self.app.lock().get_mut(&self.cluster) {
+        if let Some(cluster) = self.app.cluster(&self.cluster).lock().get_mut(&self.cluster) {
             cluster.give_back(&self.agent_id, self.place);
         }
     }
@@ -121,13 +122,14 @@ pub async fn next(app: &App, caller: &Caller, agent_id: &str, wait: u64) -> Resu
     let deadline = Instant::now() + Duration::from_secs(wait);
 
     known(app, caller, agent_id)?;
-    app.lock().get_mut(&caller.cluster).ok_or(NO_AGENT)?.resume(agent_id);
+    app.cluster(&caller.cluster).lock().get_mut(&caller.cluster).ok_or(NO_AGENT)?.resume(agent_id);
 
     let mut seat: Option<Seat> = None;
 
     loop {
         let assignment = {
-            let mut store = app.lock();
+            let slot = app.cluster(&caller.cluster);
+            let mut store = slot.lock();
             let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
 
             cluster.known(caller.key.as_deref(), agent_id)?;
@@ -207,7 +209,8 @@ pub async fn heartbeat(
     Path(id): Path<u64>,
     Query(query): Query<HeartbeatQuery>,
 ) -> Result<StatusCode, Denied> {
-    let mut store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let mut store = slot.lock();
     let cluster = store.get_mut(&caller.cluster).ok_or(NO_TASK)?;
 
     cluster.beat(id, caller.key.as_deref(), &query.agent_id, query.attempt_id)?;
@@ -234,7 +237,7 @@ pub async fn put_output(
     }
 
     let key = caller.key.unwrap_or_default();
-    let wanted = app.lock().get(&caller.cluster).is_some_and(|cluster| cluster.compares(id, &name));
+    let wanted = app.cluster(&caller.cluster).lock().get(&caller.cluster).is_some_and(|cluster| cluster.compares(id, &name));
 
     let digest = match proved {
         _ if !wanted => None,
@@ -247,7 +250,7 @@ pub async fn put_output(
         attempt_id: query.attempt_id,
     };
 
-    app.lock().put_output(&caller.cluster, &key, id, &sender, (name, body, digest))?;
+    app.cluster(&caller.cluster).lock().put_output(&caller.cluster, &key, id, &sender, (name, body, digest))?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -259,7 +262,7 @@ pub async fn complete(
     Path(id): Path<u64>,
     Json(completion): Json<Completion>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().complete(&caller.cluster, caller.key.as_deref(), id, &completion)?;
+    app.cluster(&caller.cluster).lock().complete(&caller.cluster, caller.key.as_deref(), id, &completion)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)

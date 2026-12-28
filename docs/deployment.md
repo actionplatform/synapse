@@ -155,7 +155,7 @@ Without `SYNAPSE_METRICS_TOKEN` (or `--metrics-token`, at least 16 characters) t
 
 | Metric | What it tells |
 |---|---|
-| `synapse_lock_wait_seconds`, `synapse_lock_hold_seconds` | Wait for the lock of the state, and how long it is held |
+| `synapse_lock_wait_seconds`, `synapse_lock_hold_seconds` | Wait for the lock of a cluster, and how long it is held |
 | `synapse_journal_batch_changes`, `synapse_journal_commit_seconds` | Changes saved together, and the time to save them |
 | `synapse_journal_waiting_changes`, `synapse_journal_waiting_bytes`, `synapse_journal_oldest_seconds` | Changes that are not saved yet, and the age of the oldest. They grow when the database is slow |
 | `synapse_reap_seconds` | Time of one pass that looks for lost nodes and old state |

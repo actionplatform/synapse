@@ -70,10 +70,9 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
 }
 
 fn application(app: &App, parts: &Parts, key: &str) -> Result<Caller, Denied> {
-    let store = app.lock();
-    let (cluster, name) = store.application_of(&digest(key)).ok_or(NO_KEY)?;
+    let (cluster, name) = app.clusters.application_of(&digest(key)).ok_or(NO_KEY)?;
 
-    applications::check(store.get(&cluster), &name, parts)?;
+    applications::check(app.cluster(&cluster).lock().get(&cluster), &name, parts)?;
 
     Ok(Caller {
         cluster,

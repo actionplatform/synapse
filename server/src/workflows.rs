@@ -16,7 +16,7 @@ pub async fn create(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Result<Json<NewWorkflowResponse>, Refused> {
-    let signatory = app.lock().signatory(&caller.cluster, caller.application.as_deref())?;
+    let signatory = app.cluster(&caller.cluster).lock().signatory(&caller.cluster, caller.application.as_deref())?;
     let text = body.clone();
 
     let workflow = digesting(&body, move || {
@@ -29,7 +29,8 @@ pub async fn create(
     .map_err(refused)??;
 
     let (id, repeated, storage_left_bytes) = {
-        let mut store = app.lock();
+        let slot = app.cluster(&caller.cluster);
+        let mut store = slot.lock();
         let (id, repeated) = store.submit_workflow(&caller.cluster, workflow)?;
 
         (id, repeated, store.storage_left(&caller.cluster))
@@ -45,7 +46,8 @@ pub async fn create(
 }
 
 pub async fn list(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<WorkflowSummary>> {
-    let store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let store = slot.lock();
     let sender = caller.application.as_deref();
 
     Json(store.get(&caller.cluster).map(|cluster| cluster.recent_workflows(sender)).unwrap_or_default())
@@ -56,7 +58,12 @@ pub async fn read(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<Json<WorkflowInfo>, Denied> {
-    app.lock().get(&caller.cluster).and_then(|cluster| cluster.workflow_info(&id)).map(Json).ok_or(NO_WORKFLOW)
+    app.cluster(&caller.cluster)
+        .lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.workflow_info(&id))
+        .map(Json)
+        .ok_or(NO_WORKFLOW)
 }
 
 pub async fn cancel(
@@ -64,7 +71,7 @@ pub async fn cancel(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().cancel_workflow(&caller.cluster, &id)?;
+    app.cluster(&caller.cluster).lock().cancel_workflow(&caller.cluster, &id)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -75,7 +82,7 @@ pub async fn free(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<Json<FreedStorage>, Denied> {
-    let freed_bytes = app.lock().free_workflow(&caller.cluster, &id)?;
+    let freed_bytes = app.cluster(&caller.cluster).lock().free_workflow(&caller.cluster, &id)?;
 
     app.journal.saved().await?;
 

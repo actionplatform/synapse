@@ -21,7 +21,7 @@ pub async fn request(
     let token = bearer(&headers).unwrap_or_default();
     let tool = known_tool(&wanted.tool)?;
 
-    app.lock().get(&caller.cluster).ok_or(NOT_CONNECTED)?.may_install(&prefix, tool)?;
+    app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NOT_CONNECTED)?.may_install(&prefix, tool)?;
 
     let who = match app.registry.owner(&caller.cluster) {
         Some(owner) if valid_application_session(token) => format!("an application signed in by the owner, {}", owner.email),
@@ -44,7 +44,7 @@ pub async fn report(
     Query(query): Query<AgentQuery>,
     Json(told): Json<InstallReport>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().get(&caller.cluster).ok_or(NO_AGENT)?.known(caller.key.as_deref(), &query.agent_id)?;
+    app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_AGENT)?.known(caller.key.as_deref(), &query.agent_id)?;
 
     let key = caller.key.clone().ok_or(NO_AGENT)?;
 

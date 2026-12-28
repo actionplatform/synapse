@@ -35,7 +35,8 @@ pub async fn job(
     Path(id): Path<String>,
     Query(view): Query<JobView>,
 ) -> Json<Listing> {
-    let store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let store = slot.lock();
 
     let empty = Cluster::default();
     let cluster = store.get(&caller.cluster).unwrap_or(&empty);
@@ -58,7 +59,7 @@ pub async fn cancel(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().cancel_job(&caller.cluster, &id)?;
+    app.cluster(&caller.cluster).lock().cancel_job(&caller.cluster, &id)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -69,7 +70,7 @@ pub async fn free(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<Json<FreedStorage>, Denied> {
-    let freed_bytes = app.lock().free_job(&caller.cluster, &id)?;
+    let freed_bytes = app.cluster(&caller.cluster).lock().free_job(&caller.cluster, &id)?;
 
     app.journal.saved().await?;
 
@@ -77,7 +78,8 @@ pub async fn free(
 }
 
 pub async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<JobInfo>> {
-    let store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let store = slot.lock();
     let sender = caller.application.as_deref();
 
     Json(store.get(&caller.cluster).map(|cluster| cluster.recent_jobs(sender)).unwrap_or_default())
@@ -90,7 +92,8 @@ pub async fn history_jobs(
 ) -> Json<JobPage> {
     query.application = caller.application.or(query.application);
 
-    let store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let store = slot.lock();
 
     Json(match store.get(&caller.cluster) {
         Some(cluster) => cluster.job_page(&query),
@@ -103,7 +106,7 @@ pub async fn history_job(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<Json<JobDetail>, Denied> {
-    app.lock().get(&caller.cluster).ok_or(NO_JOB)?.job_detail(&id).map(Json)
+    app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_JOB)?.job_detail(&id).map(Json)
 }
 
 pub async fn history_tasks(
@@ -112,7 +115,7 @@ pub async fn history_tasks(
     Path(job): Path<String>,
     Query(query): Query<TaskQuery>,
 ) -> Result<Json<TaskPage>, Denied> {
-    app.lock().get(&caller.cluster).ok_or(NO_JOB)?.task_page(&job, &query).map(Json)
+    app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_JOB)?.task_page(&job, &query).map(Json)
 }
 
 pub async fn history_task(
@@ -120,5 +123,10 @@ pub async fn history_task(
     Extension(caller): Extension<Caller>,
     Path((job, id)): Path<(String, u64)>,
 ) -> Result<Json<TaskInfo>, Denied> {
-    app.lock().get(&caller.cluster).and_then(|cluster| cluster.task_of(&job, id)).map(Json).ok_or(NO_TASK)
+    app.cluster(&caller.cluster)
+        .lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.task_of(&job, id))
+        .map(Json)
+        .ok_or(NO_TASK)
 }
