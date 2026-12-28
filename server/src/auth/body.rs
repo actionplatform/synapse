@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use axum::body::{Body, Bytes};
+use axum::body::{Body, Bytes, HttpBody};
 use axum::http::request::Parts;
 use axum::http::Method;
 use http_body_util::BodyExt;
@@ -66,7 +66,8 @@ pub fn read_timeout(size: u64) -> Duration {
 
 /// Joins the body in one buffer, so that many small pieces take no more memory than their bytes.
 pub(super) async fn receive(mut body: Body, size: u64) -> Option<Bytes> {
-    let mut received = Vec::new();
+    let declared = body.size_hint().exact().unwrap_or_default();
+    let mut received = Vec::with_capacity(declared.min(size) as usize);
 
     while let Some(frame) = body.frame().await {
         let Ok(data) = frame.ok()?.into_data() else {
