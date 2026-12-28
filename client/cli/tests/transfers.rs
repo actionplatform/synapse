@@ -18,15 +18,18 @@ const FILES: usize = 100;
 struct Server {
     process: Child,
     address: String,
+    nodes: PathBuf,
 }
 
 impl Server {
     fn start() -> Self {
         let address = format!("127.0.0.1:{}", TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port());
+        let nodes = std::env::temp_dir().join(format!("synapse-transfers-{}.json", identity::create_nonce()));
 
         let process = Command::new(BINARY)
             .args(["server", "--bind", &address])
             .env("SYNAPSE_STATE", "memory")
+            .env("SYNAPSE_NODES_FILE", &nodes)
             .env_remove("DATABASE_URL")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -40,7 +43,11 @@ impl Server {
             thread::sleep(Duration::from_millis(50));
         }
 
-        Self { process, address }
+        Self {
+            process,
+            address,
+            nodes,
+        }
     }
 
     fn owner(&self) -> (Client, String) {
@@ -61,6 +68,7 @@ impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
+        let _ = fs::remove_file(&self.nodes);
     }
 }
 
