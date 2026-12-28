@@ -37,7 +37,7 @@ async fn open(dir: &Path) -> Desk {
     let session = tokio::task::spawn_blocking(move || Session::open(folder, 0)).await.unwrap();
     let session = Arc::new(Mutex::new(session));
     let assets = |path: &str| {
-        (path == "/dashboard/nodes").then(|| Asset {
+        matches!(path, "/dashboard/nodes" | "/_next/static/app.js").then(|| Asset {
             bytes: b"<html>".to_vec(),
             mime: "text/html".into(),
         })
@@ -385,6 +385,82 @@ async fn refuses_strangers_and_bad_input() {
     assert!(page.headers().contains_key("content-security-policy"));
     assert_eq!(page.text().await.unwrap(), "<html>");
     assert_eq!(desk.client.get(format!("{}/missing", desk.base)).send().await.unwrap().status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn answers_while_a_change_waits_for_a_silent_server() {
+    let dir = folder("silent");
+    let desk = open(&dir).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let silent = format!("http://{}", listener.local_addr().unwrap());
+    let held = tokio::spawn(async move {
+        let mut open = Vec::new();
+
+        while let Ok((socket, _)) = listener.accept().await {
+            open.push(socket);
+        }
+    });
+    let token = cluster::create_token();
+
+    desk.control(Method::POST, "join", json!({ "address": silent, "token": token })).await;
+
+    assert_eq!(desk.nodes(&token).await.status(), StatusCode::BAD_GATEWAY);
+
+    let body = json!({ "address": silent, "owner": { "email": "ana@example.com", "password": PASSWORD } });
+    let sign_in = desk.client.post(format!("{}/desktop/sign-in", desk.base)).header(KEY_HEADER, KEY).json(&body);
+    let waiting = tokio::spawn(sign_in.send());
+
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let config = desk.client.get(format!("{}/config", desk.base)).timeout(Duration::from_secs(2)).send().await.unwrap();
+
+    assert_eq!(config.json::<Value>().await.unwrap()["server"], json!(silent));
+    assert!(!waiting.is_finished());
+
+    held.abort();
+    let _ = waiting.await;
+    desk.close().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_only_the_hashed_assets() {
+    let dir = folder("cache");
+    let desk = open(&dir).await;
+
+    for (path, kept) in [("/_next/static/app.js", true), ("/dashboard/nodes", false), ("/config", false)] {
+        let answer = desk.client.get(format!("{}{path}", desk.base)).send().await.unwrap();
+        let cache = answer.headers()["cache-control"].to_str().unwrap();
+
+        assert_eq!(cache.contains("immutable"), kept, "{path}");
+        assert_eq!(cache == "no-store", !kept, "{path}");
+    }
+
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deletes_the_old_work_of_earlier_runs() {
+    let dir = folder("work");
+    let left = dir.join("work.old-left");
+
+    std::fs::create_dir_all(dir.join("work/task")).unwrap();
+    std::fs::create_dir_all(&left).unwrap();
+
+    let desk = open(&dir).await;
+
+    assert!(!dir.join("work").exists());
+
+    let deadline = Instant::now() + PATIENCE;
+
+    while std::fs::read_dir(&dir).unwrap().count() > 0 {
+        assert!(Instant::now() < deadline, "the old work is still there");
+
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    desk.close().await;
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[cfg(unix)]

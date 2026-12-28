@@ -18,6 +18,8 @@ The [releases](https://github.com/synapseclouddev/synapse/releases) tagged `clie
 | Linux, x86_64 | `Synapse-Desktop-linux-x86_64.deb` or `Synapse-Desktop-linux-x86_64.AppImage` |
 | Windows, x86_64 | `Synapse-Desktop-windows-x86_64-setup.exe` |
 
+On Debian and Ubuntu take the `.deb`: it is much smaller than the AppImage, which carries its own libraries for other distributions.
+
 They are not signed, so Windows shows a warning when you open them.
 
 ## Run a server
@@ -80,7 +82,7 @@ The app of an official release reports panics, and the stop of its agent or serv
 
 ## How it works
 
-The window loads the dashboard from a server inside the app that listens on a random port of `127.0.0.1`. That server forwards `/v1` to the cluster. The calls that start, stop or read the session need a key that is new each time the app opens and that only the window has.
+The window loads the dashboard from a server inside the app that listens on a random port of `127.0.0.1`. That server forwards `/v1` to the cluster, gives up on a server that does not answer within a minute, and lets the window keep the dashboard files that have a hash in their name. The calls that start, stop or read the session need a key that is new each time the app opens and that only the window has.
 
 ## Building
 
