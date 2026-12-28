@@ -24,6 +24,12 @@ const POLL: Duration = Duration::from_millis(100);
 const MAX_LINE: usize = 32 << 10;
 /// Processes and threads that one container may have.
 const MAX_PROCESSES: &str = "4096";
+/// How much sooner than the agent Linux ends a command when the memory runs out, from 0 to 1000.
+#[cfg(any(unix, test))]
+const EXPENDABLE: &str = "500";
+/// How far below the agent the commands are in the queue for the processors.
+#[cfg(unix)]
+const NICE: libc::c_int = 5;
 /// How the names begin under which the Docker client passes on the variables that a file cannot hold.
 const PASSED: &str = "SYNAPSE_PASSED_";
 
@@ -168,7 +174,7 @@ fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result
         command.arg("-v").arg(format!("{}:{CACHE_DIR}", cache.display()));
     }
 
-    command.args(["--pids-limit", MAX_PROCESSES]);
+    command.args(["--pids-limit", MAX_PROCESSES, "--oom-score-adj", EXPENDABLE]);
 
     if script.memory_mb > 0 {
         command.arg("--memory").arg(format!("{}m", script.memory_mb));
@@ -281,11 +287,40 @@ fn isolate(command: &mut Command) {
     use std::os::unix::process::CommandExt;
 
     command.process_group(0);
+
+    unsafe {
+        command.pre_exec(|| {
+            give_way();
+
+            Ok(())
+        });
+    }
 }
 
+/// Puts the agent before its commands, so that a busy machine still sends the heartbeats. Runs between the fork and the
+/// start of the program, where only plain system calls are safe.
+#[cfg(unix)]
+fn give_way() {
+    unsafe { libc::nice(NICE) };
+
+    #[cfg(target_os = "linux")]
+    unsafe {
+        let file = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+
+        if file >= 0 {
+            libc::write(file, EXPENDABLE.as_ptr().cast(), EXPENDABLE.len());
+            libc::close(file);
+        }
+    }
+}
+
+/// Puts the agent before its commands, so that a busy machine still sends the heartbeats.
 #[cfg(windows)]
 fn isolate(command: &mut Command) {
-    hide(command);
+    use std::os::windows::process::CommandExt;
+    use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
+
+    command.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
 }
 
 /// Keeps a program started by the desktop app from opening a console window.
@@ -475,6 +510,17 @@ mod tests {
             .min();
 
         assert!(fastest.is_some_and(|fastest| fastest < Duration::from_millis(90)), "{fastest:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn commands_come_after_the_agent() {
+        let own = unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
+
+        check("nice", "nice", &(own + NICE).min(19).to_string());
+
+        #[cfg(target_os = "linux")]
+        check("expendable", "cat /proc/self/oom_score_adj", EXPENDABLE);
     }
 
     #[test]
@@ -701,6 +747,7 @@ mod tests {
         assert_eq!(given, ["SYNAPSE_PASSED_0", "SYNAPSE_PASSED_1"]);
         assert_eq!(fs::read_to_string(&file).unwrap(), "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\n");
         assert!(args.windows(2).any(|pair| pair == ["--pids-limit", MAX_PROCESSES]));
+        assert!(args.windows(2).any(|pair| pair == ["--oom-score-adj", EXPENDABLE]));
 
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_file(&file);
