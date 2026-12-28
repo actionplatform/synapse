@@ -8,10 +8,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::door::Door;
-use common::{admin, credentials, email, enroll, finish, node, postgres, query, status, submit, Server};
+use common::{admin, credentials, email, enroll, finish, machine, node, postgres, query, status, submit, Server};
 use synapse_link::Link;
 use synapse_protocol::application::{NewApplication, Rules};
-use synapse_protocol::{cluster, Attempt, Client};
+use synapse_protocol::{cluster, Attempt, Client, Rejected};
 use synapse_server::{Limits, Options, Storage};
 
 const PARTS: usize = 16;
@@ -196,7 +196,7 @@ fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
     for (cluster, owner) in owners.iter().enumerate() {
         for turn in 0..4 {
             let worker = node(&two.base, &cluster::join_token(owner.token()));
-            let id = enroll(&worker, "node");
+            let mut id = enroll(&worker, "node");
             let (ledger, over, bases) = (ledger.clone(), over.clone(), bases.clone());
 
             agents.push(thread::spawn(move || {
@@ -213,10 +213,20 @@ fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
 
                     let worker = at(&base, &worker);
 
-                    let Ok(Some(assignment)) = worker.next(&id) else {
-                        thread::sleep(PAUSE);
+                    let assignment = match worker.next(&id) {
+                        Ok(Some(assignment)) => assignment,
+                        Ok(None) => continue,
+                        Err(error) => {
+                            let forgotten = error.downcast_ref::<Rejected>().is_some_and(|refusal| refusal.status == 404);
 
-                        continue;
+                            if let Some(registered) = forgotten.then(|| worker.register(&machine("node")).ok()).flatten() {
+                                id = registered.agent_id;
+                            }
+
+                            thread::sleep(PAUSE);
+
+                            continue;
+                        }
                     };
                     let place = (cluster, assignment.task_id);
 
