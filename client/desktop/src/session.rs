@@ -87,7 +87,12 @@ impl Reach {
 
 /// Deletes the work of earlier runs without making the window wait for it.
 fn discard_work(dir: &Path) {
-    let _ = fs::rename(dir.join("work"), dir.join(format!("{OLD_WORK}{}", create_nonce())));
+    let work = dir.join("work");
+
+    if fs::rename(&work, dir.join(format!("{OLD_WORK}{}", create_nonce()))).is_err() {
+        let _ = fs::remove_dir_all(work);
+    }
+
     let dir = dir.to_path_buf();
 
     thread::spawn(move || {
