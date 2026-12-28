@@ -140,6 +140,18 @@ test("the server serves the page and every file it imports", async () => {
   assert.equal((await fetch(`${base}/worker/lib.rs`)).status, 404);
 });
 
+test("does not send again a file the browser holds", async () => {
+  for (const path of ["/join", "/worker/agent.js"]) {
+    const first = await fetch(base + path);
+    const etag = first.headers.get("etag");
+    const again = await fetch(base + path, { headers: { "if-none-match": etag } });
+
+    assert.equal(again.status, 304, path);
+    assert.equal(await again.text(), "");
+    assert.equal((await fetch(base + path, { headers: { "if-none-match": '"other"' } })).status, 200);
+  }
+});
+
 test("joins as a browser node without a shell", async () => {
   const node = await until(async () => (await (await api("GET", "/v1/nodes")).json())[0]);
 

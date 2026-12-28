@@ -16,6 +16,15 @@ export function hash(bytes) {
   return bytesToHex(sha256(bytes));
 }
 
+/** Like `hash`, off the thread of the page where the browser allows it. */
+export async function digest(bytes) {
+  if (!globalThis.crypto.subtle) {
+    return hash(bytes);
+  }
+
+  return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+
 export function validJoin(token) {
   return JOIN_TOKEN.test(token);
 }
