@@ -52,7 +52,7 @@ impl Registry {
                 return Err(BAD_NODE);
             }
 
-            let mut joins = self.joins.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut joins = self.newcomers.joins.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
             if address.is_some_and(|address| joins.full(address, now, ADDRESS_KEYS)) {
                 return Err((StatusCode::TOO_MANY_REQUESTS, "too many new node keys from this address today"));

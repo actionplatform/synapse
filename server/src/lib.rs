@@ -39,7 +39,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use clusters::{Clusters, Slot};
-use database::Database;
+use database::{Database, EVERY};
 use metrics::Metrics;
 use ready::Readiness;
 use translation::Translations;
@@ -170,7 +170,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
             let registry = Registry::durable(journal.clone());
             let mut store = Store::new(options.limits.clone(), journal.clone());
 
-            database.load(&registry, &mut store).await?;
+            database.load(EVERY, &registry, &mut store).await?;
 
             if let Storage::Sqlite(_) = &options.storage {
                 registry.import(options.registry)?;

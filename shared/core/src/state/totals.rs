@@ -1,5 +1,6 @@
 use std::ops::Add;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 /// What a cluster takes from the limits of the server.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -23,10 +24,42 @@ impl Add for Amount {
 
 /// What all the clusters of a server take together. The holders of different clusters change it at the same time.
 #[derive(Default)]
-pub(crate) struct Totals {
+pub struct Totals {
     bytes: AtomicU64,
     tasks: AtomicU64,
     nodes: AtomicU64,
+}
+
+/// What the totals count for one cluster, until it leaves the memory.
+#[derive(Default)]
+pub(crate) struct Counted {
+    totals: Arc<Totals>,
+    amount: Amount,
+}
+
+impl Counted {
+    pub(crate) fn new(totals: &Arc<Totals>) -> Self {
+        Self {
+            totals: totals.clone(),
+            amount: Amount::default(),
+        }
+    }
+
+    pub(crate) fn set(&mut self, amount: Amount) {
+        self.totals.change(self.amount, amount);
+        self.amount = amount;
+    }
+
+    /// Remembers what the totals already count.
+    pub(crate) fn add(&mut self, extra: Amount) {
+        self.amount = self.amount + extra;
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.set(Amount::default());
+    }
 }
 
 fn shift(total: &AtomicU64, before: u64, after: u64) {

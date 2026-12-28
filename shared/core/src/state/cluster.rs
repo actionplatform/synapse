@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::request::Sent;
-use super::totals::{Amount, Totals};
+use super::totals::{Amount, Counted, Totals};
 use super::Kept;
 use crate::accounts::Application;
 use crate::artifacts::Module;
@@ -41,9 +41,7 @@ pub struct Cluster {
     /// How many times unused modules were dropped.
     pub(crate) drops: u64,
     pub(crate) swept: Option<Instant>,
-    totals: Arc<Totals>,
-    /// What the totals count for this cluster.
-    counted: Amount,
+    counted: Counted,
     /// The part of it that is still to arrive.
     reserved: Amount,
 }
@@ -53,7 +51,7 @@ impl Cluster {
         Self {
             id: id.to_string(),
             journal: journal.clone(),
-            totals: totals.clone(),
+            counted: Counted::new(totals),
             ..Self::default()
         }
     }
@@ -66,16 +64,14 @@ impl Cluster {
             tasks: self.task_count() as u64,
             nodes: self.agents.len() as u64,
         };
-        let counted = held + self.reserved;
 
-        self.totals.change(self.counted, counted);
-        self.counted = counted;
+        self.counted.set(held + self.reserved);
     }
 
     /// Remembers what the totals already count and is still to arrive.
     pub(crate) fn reserve(&mut self, extra: Amount) {
         self.reserved = self.reserved + extra;
-        self.counted = self.counted + extra;
+        self.counted.add(extra);
     }
 
     /// Ends what was reserved, which arrived or never will, and counts what is here.

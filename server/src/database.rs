@@ -30,6 +30,9 @@ use value::{Row, Value};
 
 use crate::metrics::Metrics;
 
+/// The pattern of the ids of all clusters.
+pub const EVERY: &str = "%";
+
 const BATCH: usize = 256;
 /// Bytes after which a transaction takes no more changes.
 const BATCH_BYTES: u64 = 16 << 20;
@@ -115,8 +118,9 @@ macro_rules! of_open_jobs {
     ($select:literal, $rest:literal) => {
         concat!(
             $select,
-            " WHERE (cluster_id, task_id) IN (SELECT cluster_id, id FROM tasks WHERE (cluster_id, job_id) IN \
-             (SELECT cluster_id, job_id FROM tasks WHERE status NOT IN ('done', 'failed') OR quarantined)) ",
+            " WHERE cluster_id LIKE $1 AND (cluster_id, task_id) IN (SELECT cluster_id, id FROM tasks \
+             WHERE cluster_id LIKE $1 AND (cluster_id, job_id) IN (SELECT cluster_id, job_id FROM tasks \
+             WHERE cluster_id LIKE $1 AND (status NOT IN ('done', 'failed') OR quarantined))) ",
             $rest
         )
     };
@@ -129,7 +133,7 @@ const SUMMARIES: [(&str, Sum); 4] = [
          spec_bytes, tasks.spec AS spec FROM (SELECT cluster_id, job_id, count(*) AS total, min(id) AS oldest, \
          max(id) AS newest, sum(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done, min(started_at) AS first_started, \
          max(changed_at) AS last_changed, sum(octet_length(CAST(spec AS TEXT))) AS spec_bytes FROM tasks \
-         GROUP BY cluster_id, job_id \
+         WHERE cluster_id LIKE $1 GROUP BY cluster_id, job_id \
          HAVING max(CASE WHEN status IN ('done', 'failed') AND NOT quarantined THEN 0 ELSE 1 END) = 0) AS totals \
          JOIN tasks ON tasks.cluster_id = totals.cluster_id AND tasks.id = totals.oldest",
         |row, finished| {
@@ -144,7 +148,7 @@ const SUMMARIES: [(&str, Sum); 4] = [
             Ok(())
         },
     ),
-    ("SELECT DISTINCT cluster_id, job_id, node FROM tasks WHERE node IS NOT NULL", |row, finished| {
+    ("SELECT DISTINCT cluster_id, job_id, node FROM tasks WHERE cluster_id LIKE $1 AND node IS NOT NULL", |row, finished| {
         if let Some(job) = finished.get_mut(&place(row)?) {
             job.nodes.push(row.read("node")?);
         }
@@ -155,7 +159,7 @@ const SUMMARIES: [(&str, Sum); 4] = [
         "SELECT tasks.cluster_id AS cluster_id, tasks.job_id AS job_id, count(*) AS files, sum(length(data)) AS file_bytes, \
          sum(octet_length(name)) AS name_bytes FROM blobs \
          JOIN tasks ON tasks.cluster_id = blobs.cluster_id AND tasks.id = blobs.task_id \
-         GROUP BY tasks.cluster_id, tasks.job_id",
+         WHERE blobs.cluster_id LIKE $1 GROUP BY tasks.cluster_id, tasks.job_id",
         |row, finished| {
             if let Some(job) = finished.get_mut(&place(row)?) {
                 job.files = row.read("files")?;
@@ -167,7 +171,8 @@ const SUMMARIES: [(&str, Sum); 4] = [
         },
     ),
     (
-        "SELECT cluster_id, job_id, id, spec FROM tasks WHERE CAST(spec AS TEXT) LIKE '%\"request_key\":\"%' ORDER BY id",
+        "SELECT cluster_id, job_id, id, spec FROM tasks WHERE cluster_id LIKE $1 \
+         AND CAST(spec AS TEXT) LIKE '%\"request_key\":\"%' ORDER BY id",
         |row, finished| {
             if let Some(job) = finished.get_mut(&place(row)?) {
                 job.add_key(row.read("id")?, &row.read::<String>("spec")?);
@@ -181,7 +186,8 @@ const SUMMARIES: [(&str, Sum); 4] = [
 type Restore = fn(&dyn Row, &Registry, &mut Store) -> Result<(), String>;
 
 const READS: [(&str, Restore); 11] = [
-    ("SELECT cluster_id, key, revoked, seen_at, drained, limits, installs FROM nodes", |row, registry, _| {
+    ("SELECT cluster_id, key, revoked, seen_at, drained, limits, installs FROM nodes \
+      WHERE cluster_id LIKE $1", |row, registry, _| {
         let limits: Option<String> = row.read("limits")?;
         let installs: Option<String> = row.read("installs")?;
         let rules = Rules {
@@ -198,7 +204,7 @@ const READS: [(&str, Restore); 11] = [
 
         Ok(())
     }),
-    ("SELECT id, next_task, email, password, join_token FROM clusters", |row, registry, store| {
+    ("SELECT id, next_task, email, password, join_token FROM clusters WHERE id LIKE $1", |row, registry, store| {
         let id: String = row.read("id")?;
         let email: Option<String> = row.read("email")?;
         let password: Option<String> = row.read("password")?;
@@ -215,12 +221,13 @@ const READS: [(&str, Restore); 11] = [
 
         Ok(())
     }),
-    ("SELECT cluster_id, id, expires_at FROM sessions", |row, registry, _| {
+    ("SELECT cluster_id, id, expires_at FROM sessions WHERE cluster_id LIKE $1", |row, registry, _| {
         registry.restore_session(row.read("cluster_id")?, row.read("id")?, seconds(row.read("expires_at")?));
 
         Ok(())
     }),
-    ("SELECT cluster_id, name, digest, rules, created_at, day, spent_ms FROM applications", |row, _, store| {
+    ("SELECT cluster_id, name, digest, rules, created_at, day, spent_ms FROM applications \
+      WHERE cluster_id LIKE $1", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
         let rules: String = row.read("rules")?;
 
@@ -238,7 +245,8 @@ const READS: [(&str, Restore); 11] = [
     }),
     (
         "SELECT cluster_id, sha, used_at, length(data) AS size, \
-         CASE WHEN length(data) <= 65536 OR CAST(substr(data, 1, 1) AS TEXT) IN ('{', '\\x7b') THEN data END AS data FROM modules",
+         CASE WHEN length(data) <= 65536 OR CAST(substr(data, 1, 1) AS TEXT) IN ('{', '\\x7b') THEN data END AS data FROM modules \
+         WHERE cluster_id LIKE $1",
         |row, _, store| {
             let cluster: String = row.read("cluster_id")?;
 
@@ -247,7 +255,7 @@ const READS: [(&str, Restore); 11] = [
             Ok(())
         },
     ),
-    ("SELECT cluster_id, node, module, valid, invalid FROM trust", |row, _, store| {
+    ("SELECT cluster_id, node, module, valid, invalid FROM trust WHERE cluster_id LIKE $1", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
 
         store.restore_trust(&cluster, row.read("node")?, row.read("module")?, row.read("valid")?, row.read("invalid")?);
@@ -256,8 +264,8 @@ const READS: [(&str, Restore); 11] = [
     }),
     (
         tasks!(
-            "WHERE (cluster_id, job_id) IN \
-             (SELECT cluster_id, job_id FROM tasks WHERE status NOT IN ('done', 'failed') OR quarantined) ORDER BY id"
+            "WHERE cluster_id LIKE $1 AND (cluster_id, job_id) IN (SELECT cluster_id, job_id FROM tasks \
+             WHERE cluster_id LIKE $1 AND (status NOT IN ('done', 'failed') OR quarantined)) ORDER BY id"
         ),
         |row, _, store| {
             let cluster: String = row.read("cluster_id")?;
@@ -278,7 +286,7 @@ const READS: [(&str, Restore); 11] = [
             Ok(())
         },
     ),
-    ("SELECT cluster_id, id, created_at FROM jobs", |row, _, store| {
+    ("SELECT cluster_id, id, created_at FROM jobs WHERE cluster_id LIKE $1", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
         let job: String = row.read("id")?;
 
@@ -286,7 +294,8 @@ const READS: [(&str, Restore); 11] = [
 
         Ok(())
     }),
-    ("SELECT cluster_id, id, spec, progress, created_at, changed_at FROM workflows", |row, _, store| {
+    ("SELECT cluster_id, id, spec, progress, created_at, changed_at FROM workflows \
+      WHERE cluster_id LIKE $1", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
         let spec: String = row.read("spec")?;
         let progress: String = row.read("progress")?;
@@ -361,11 +370,12 @@ impl Database {
         })
     }
 
-    pub async fn load(&mut self, registry: &Registry, store: &mut Store) -> io::Result<()> {
+    /// Reads the clusters whose id is like `clusters`, a pattern of SQL.
+    pub async fn load(&mut self, clusters: &str, registry: &Registry, store: &mut Store) -> io::Result<()> {
         let mut finished = Finished::new();
 
         for (sql, sum) in SUMMARIES {
-            self.each(sql, Vec::new(), |row| sum(row, &mut finished)).await.map_err(failed)?;
+            self.each(sql, vec![clusters.into()], |row| sum(row, &mut finished)).await.map_err(failed)?;
         }
 
         for ((cluster, job), saved) in finished {
@@ -373,7 +383,7 @@ impl Database {
         }
 
         for (sql, restore) in READS {
-            self.each(sql, Vec::new(), |row| restore(row, registry, store)).await.map_err(failed)?;
+            self.each(sql, vec![clusters.into()], |row| restore(row, registry, store)).await.map_err(failed)?;
         }
 
         for (cluster, job) in store.away_stages() {
@@ -936,12 +946,57 @@ mod tests {
 
         let mut restored = Store::new(Limits::default(), Journal::default());
 
-        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+        database.load(EVERY, &Registry::durable(Journal::default()), &mut restored).await.unwrap();
 
         let cluster = restored.get("one").unwrap();
 
         assert_eq!(cluster.tasks[&task].status.label(), "pending");
         assert_eq!(cluster.input(task, "in.txt", None).unwrap().here().unwrap(), "input");
+
+        drop(database);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pattern_loads_only_its_clusters() {
+        let path = std::env::temp_dir().join(format!("synapse-part-{}.db", std::process::id()));
+        let mut database = Database::Sqlite(Sqlite::open(&path).unwrap());
+        let (journal, mut inbox) = Journal::open();
+        let mut store = Store::new(Limits::default(), journal);
+
+        for cluster in ["a1", "a2", "b1"] {
+            for job in ["open", "ended"] {
+                let spec = NewTask {
+                    job_id: job.into(),
+                    command: Some("true".into()),
+                    input_names: vec!["in.txt".into()],
+                    ..NewTask::default()
+                };
+                let (task, _) = store.create_task(cluster, spec, 0).unwrap();
+
+                store.put_input(cluster, task, "in.txt".into(), "input".into()).unwrap();
+            }
+
+            store.put_module(cluster, "module", "module".into()).unwrap();
+            store.cancel_job(cluster, "ended").unwrap();
+        }
+
+        assert_eq!(write_waiting(&mut database, &mut inbox).await, []);
+
+        for (pattern, expected) in [("a%", vec!["a1", "a2"]), ("b%", vec!["b1"]), ("c%", vec![]), (EVERY, vec!["a1", "a2", "b1"])]
+        {
+            let registry = Registry::durable(Journal::default());
+            let mut restored = Store::new(Limits::default(), Journal::default());
+
+            database.load(pattern, &registry, &mut restored).await.unwrap();
+
+            for cluster in ["a1", "a2", "b1"] {
+                let there = expected.contains(&cluster);
+                let jobs = restored.get(cluster).map_or(0, |cluster| cluster.job_page(&JobQuery::default()).items.len());
+
+                assert_eq!((registry.exists(cluster), jobs), (there, if there { 2 } else { 0 }), "{pattern} {cluster}");
+            }
+        }
 
         drop(database);
         std::fs::remove_file(path).unwrap();
@@ -972,7 +1027,7 @@ mod tests {
 
         let mut restored = Store::new(Limits::default(), Journal::default());
 
-        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+        database.load(EVERY, &Registry::durable(Journal::default()), &mut restored).await.unwrap();
 
         let events = |store: &Store| {
             let detail = store.get("one").unwrap().task_detail(task).unwrap();
@@ -1106,7 +1161,7 @@ mod tests {
 
         let mut restored = Store::new(Limits::default(), Journal::default());
 
-        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+        database.load(EVERY, &Registry::durable(Journal::default()), &mut restored).await.unwrap();
 
         let cluster = restored.get("one").unwrap();
 
@@ -1157,7 +1212,7 @@ mod tests {
 
         let mut restored = Store::new(Limits::default(), Journal::default());
 
-        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+        database.load(EVERY, &Registry::durable(Journal::default()), &mut restored).await.unwrap();
 
         let cluster = restored.get("one").unwrap();
 

@@ -823,6 +823,10 @@ fn clusters_that_change_at_once_stay_within_the_limits_of_the_server() {
 
     assert_eq!(now.bytes, held.iter().map(|cluster| cluster.bytes).sum::<u64>());
     assert_eq!((now.tasks, now.nodes), (TASKS as u64, NODES as u64));
+
+    drop(filled);
+
+    assert_eq!(first.common.totals.now(), Default::default());
 }
 
 #[test]

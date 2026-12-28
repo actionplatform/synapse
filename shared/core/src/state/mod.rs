@@ -16,11 +16,12 @@ use http::StatusCode;
 
 use crate::journal::Journal;
 use crate::limits::{Denied, Limits};
-use totals::{Amount, Totals};
+use totals::Amount;
 
 pub use cluster::Cluster;
 pub use kept::{Kept, Weighed};
 pub use restore::SavedTask;
+pub use totals::Totals;
 
 pub(crate) use request::{key, same, sent, Sent, OTHER};
 pub(crate) use restore::Holder;
@@ -66,6 +67,19 @@ impl Store {
             journal,
             clusters: HashMap::new(),
             common: Arc::default(),
+        }
+    }
+
+    /// An empty store whose clusters count for the same totals as those of other stores of this process.
+    pub fn counting(limits: Limits, journal: Journal, totals: Arc<Totals>) -> Self {
+        let common = Common {
+            totals,
+            ..Common::default()
+        };
+
+        Self {
+            common: Arc::new(common),
+            ..Self::new(limits, journal)
         }
     }
 
