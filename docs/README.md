@@ -35,6 +35,7 @@ Synapse is early-stage software. These pages describe the code on the `master` b
 | [Runtime and sandbox](runtime-and-sandbox.md) | Wasmtime setup, limits, outcomes |
 | [Scheduling and reliability](scheduling-and-reliability.md) | Leases, heartbeats, retries, deduplication, node states |
 | [Security](security.md) | Current model, known gaps, hardening plan |
+| [Privacy](privacy.md) | What the programs report about errors |
 
 ## Project
 
