@@ -11,6 +11,7 @@ use tokio::sync::Notify;
 
 use super::history;
 use super::live::LiveLog;
+use super::LOG_NAME;
 use crate::accounts::cost;
 use crate::nodes::QUORUM;
 use crate::state::{idle, millis, Weighed, ITEM_BYTES};
@@ -295,6 +296,15 @@ impl Task {
         }
 
         self.outputs.insert(name, bytes);
+    }
+
+    /// Forgets what a finished task returned, except its log. Answers whether there was something.
+    pub(crate) fn drop_outputs(&mut self) -> bool {
+        let before = self.outputs.len();
+
+        self.outputs.retain(|name, _| name == LOG_NAME);
+
+        self.outputs.len() < before
     }
 
     pub(crate) fn digest_of(&self, name: &str) -> Option<&String> {

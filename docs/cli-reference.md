@@ -168,6 +168,12 @@ Lists the 50 most recent workflows. With an id, shows the jobs of that workflow,
 
 Stops a workflow: the commands that are running are killed and the other jobs never start. With the id of a job, it stops that job alone.
 
+## `synapse free <id>`
+
+Deletes the files that a finished workflow left on the server, or those of one job, and prints how much room that gave back. The logs and the history stay. It refuses work that has not ended, and a job whose files a later job will read.
+
+`synapse run` and `synapse workflow` say so when less than a tenth of the storage of the cluster is left.
+
 ## `synapse drain <key>`
 
 Gives no new task to a node and lets it finish the ones it has. Use it before you update, restart or take a machine away. `synapse nodes` shows `draining` while tasks are running and `drained` after the last one.

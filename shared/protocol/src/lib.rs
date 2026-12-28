@@ -244,6 +244,15 @@ pub struct NewTaskResponse {
     /// The request was sent before with the same key, and nothing new was created.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub repeated: bool,
+    /// Bytes left in the storage of the cluster, only when it is almost full.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_left_bytes: Option<u64>,
+}
+
+/// What the deletion of the files of finished work gave back to the cluster.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct FreedStorage {
+    pub freed_bytes: u64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -1060,6 +1069,16 @@ impl Client {
         self.send(self.http.post(self.address(&["jobs", job_id, "cancel"])?))?;
 
         Ok(())
+    }
+
+    /// Deletes the files that a finished job left. Its log and its history stay.
+    pub fn free_job(&self, job_id: &str) -> Result<FreedStorage> {
+        Ok(self.send(self.http.delete(self.address(&["jobs", job_id, "files"])?))?.json()?)
+    }
+
+    /// Deletes the files that all the stages of a finished workflow left.
+    pub fn free_workflow(&self, id: &str) -> Result<FreedStorage> {
+        Ok(self.send(self.http.delete(self.address(&["workflows", id, "files"])?))?.json()?)
     }
 
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {

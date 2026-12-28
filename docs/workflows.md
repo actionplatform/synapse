@@ -113,6 +113,8 @@ jobs:
 - The shards count from 1, and a job without `shards` leaves its files in `needs/<job>/1/`.
 - The files also stay as outputs of the task until the retention time ends, so they can be downloaded.
 - The server keeps the files of a job for as long as a job that has not started will read them. They count in the [storage of the cluster](deployment.md#limits).
+- The copies that a job received from earlier jobs are deleted when the workflow ends. When a client was sending a project in the 2 minutes before that, they stay until `synapse free`, or until the room is needed.
+- `synapse free <id>` deletes the files of a finished workflow or job before the retention time ends. Its logs stay.
 - A program loses its executable bit on the way. Run `chmod +x` first.
 - A skipped job leaves nothing. A failed one leaves the files it made.
 
