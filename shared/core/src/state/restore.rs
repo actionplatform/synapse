@@ -76,7 +76,7 @@ impl Store {
         let spec = match serde_json::from_str(&saved.spec) {
             Ok(spec) => spec,
             Err(error) => {
-                eprintln!("database: task {task_id} was skipped: {error}");
+                tracing::warn!("database: task {task_id} was skipped: {error}");
 
                 return;
             }
@@ -117,7 +117,7 @@ impl Store {
         if let Some(lease) = saved.lease.filter(|_| matches!(task.status, Status::Leased { .. })) {
             match serde_json::from_str(&lease) {
                 Ok(holder) => task.resume(cluster.restore_agent(holder)),
-                Err(error) => eprintln!("database: the node of task {task_id} was skipped: {error}"),
+                Err(error) => tracing::warn!("database: the node of task {task_id} was skipped: {error}"),
             }
         }
 

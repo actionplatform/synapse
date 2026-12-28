@@ -33,7 +33,7 @@ pub async fn request(
         None => who,
     };
 
-    println!("cluster {}: {requested_by} asked to install {tool}", &caller.cluster[..12]);
+    tracing::info!("cluster {}: {requested_by} asked to install {tool}", &caller.cluster[..12]);
 
     rule(State(app), Extension(caller), Path(prefix), |rules| rules.ask(tool, requested_by)).await
 }

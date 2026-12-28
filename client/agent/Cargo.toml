@@ -15,6 +15,7 @@ synapse-core = { path = "../../shared/core" }
 synapse-link = { path = "../../shared/link" }
 synapse-protocol = { path = "../../shared/protocol" }
 synapse-runtime = { path = "../runtime" }
+tracing = "0.1"
 walkdir = "2"
 
 [target.'cfg(unix)'.dependencies]
