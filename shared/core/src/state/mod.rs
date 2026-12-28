@@ -1,6 +1,7 @@
 mod cluster;
 mod kept;
 mod release;
+mod repair;
 mod request;
 mod restore;
 #[cfg(test)]
@@ -42,6 +43,8 @@ pub struct Store {
     /// The cluster and the name of each application, by the digest of its key.
     pub(crate) applications: HashMap<String, (String, String)>,
     pub(crate) totals: Arc<Totals>,
+    /// The last task and agent numbers of the clusters that have nothing else to keep.
+    pub(crate) numbers: HashMap<String, (u64, u64)>,
 }
 
 impl Store {
@@ -52,11 +55,18 @@ impl Store {
             clusters: HashMap::new(),
             applications: HashMap::new(),
             totals: Arc::default(),
+            numbers: HashMap::new(),
         }
     }
 
     pub fn open(&mut self, id: &str) -> &mut Cluster {
-        self.clusters.entry(id.to_string()).or_insert_with(|| Cluster::new(id, &self.journal, &self.totals))
+        self.clusters.entry(id.to_string()).or_insert_with(|| {
+            let mut cluster = Cluster::new(id, &self.journal, &self.totals);
+
+            (cluster.next_task, cluster.next_agent) = self.numbers.remove(id).unwrap_or_default();
+
+            cluster
+        })
     }
 
     pub fn get(&self, cluster: &str) -> Option<&Cluster> {

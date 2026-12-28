@@ -137,6 +137,8 @@ pub struct Task {
     pub(crate) counted: Option<usize>,
     pub(crate) events: Vec<TaskEvent>,
     leased: Option<Instant>,
+    /// The digest of the last completion that was taken.
+    pub(crate) settled: Option<[u8; 32]>,
     /// CPU time of the attempts that ended and were not charged yet.
     pub(crate) spent_ms: u64,
 }
@@ -172,6 +174,7 @@ impl Task {
             counted: None,
             events: Vec::new(),
             leased: None,
+            settled: None,
             spent_ms: 0,
         }
     }
