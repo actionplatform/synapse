@@ -41,6 +41,28 @@ def wait(what, check, seconds=90):
     raise AssertionError(f"timed out waiting for {what}")
 
 
+def run(arguments, timeout, check=False, **options):
+    line = " ".join(arguments)
+
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
+        try:
+            done = subprocess.run(
+                arguments, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=timeout, **options,
+            )
+        except subprocess.TimeoutExpired:
+            out.seek(0)
+
+            raise AssertionError(f"{line} did not end in {timeout} seconds\n{out.read()[-4000:]}")
+
+        out.seek(0)
+        output = out.read()
+
+    if check and done.returncode != 0:
+        raise AssertionError(f"{line} ended with {done.returncode}\n{output[-4000:]}")
+
+    return subprocess.CompletedProcess(arguments, done.returncode, output)
+
+
 def start(name, arguments, **options):
     log = os.path.join(WORK, f"{name}.log")
 
@@ -64,10 +86,8 @@ class Cluster:
         start("server", [BIN, "server", "--bind", address, "--state", os.path.join(WORK, "state.db")])
         wait("the server", lambda: self.answers(address))
         environment = dict(os.environ, SYNAPSE_PASSWORD=PASSWORD)
-        shown = subprocess.run(
-            [BIN, "token", "--server", self.url, "--email", "e2e@example.com"],
-            env=environment, capture_output=True, text=True, check=True,
-        ).stdout
+        line = [BIN, "token", "--server", self.url, "--email", "e2e@example.com"]
+        shown = run(line, 60, check=True, env=environment).stdout
         self.admin = re.search(r"admin token\s+(\S+)", shown).group(1)
         self.join = re.search(r"join token\s+(\S+)", shown).group(1)
 
@@ -123,12 +143,12 @@ def version_of(program, flag):
     if not found:
         return None
 
-    done = subprocess.run([found, flag], capture_output=True, text=True, errors="replace")
+    done = run([found, flag], 120)
 
     if done.returncode != 0:
         return None
 
-    match = re.search(r"\d+\.\d+[\d._]*", done.stdout + done.stderr)
+    match = re.search(r"\d+\.\d+[\d._]*", done.stdout)
 
     return match.group(0) if match else ""
 
@@ -442,16 +462,25 @@ def test_a_long_log_is_cut_and_not_held_in_memory(cluster):
 def docker_service(action):
     if WINDOWS:
         line = "Stop-Service docker -Force" if action == "stop" else "Start-Service docker"
-        subprocess.run(["powershell", "-NoProfile", "-Command", line], check=True)
+        print(run(["powershell", "-NoProfile", "-Command", line], 120, check=True).stdout, end="")
     else:
-        subprocess.run(["sudo", "systemctl", action, "docker.socket", "docker"], check=True)
+        print(run(["sudo", "timeout", "--kill-after=10", "90", "systemctl", action, "docker.socket", "docker"], 120, check=True).stdout, end="")
+
+
+def docker_answers():
+    try:
+        return run(["docker", "version"], 30).returncode == 0
+    except AssertionError as hung:
+        print("   ", hung)
+
+        return False
 
 
 def test_docker_is_followed(cluster):
     labels = lambda: cluster.node("main")["labels"]
 
     docker_service("start")
-    wait("Docker to answer", lambda: subprocess.run(["docker", "version"], capture_output=True).returncode == 0, 120)
+    wait("Docker to answer", docker_answers, 120)
     wait("the docker label", lambda: "docker" in labels(), 120)
 
     try:
@@ -526,7 +555,7 @@ def install(cluster, name, tool):
     assert done.returncode == 0, f"install of {tool} failed"
 
     if WINDOWS:
-        subprocess.run(["cmd", "/c", "where python python3 ruby go"])
+        print(run(["cmd", "/c", "where python python3 ruby go"], 60).stdout)
 
     try:
         wait(f"{tool} to be detected", lambda: tool in [found["name"] for found in cluster.node(name).get("tools", [])], 110)
@@ -539,10 +568,10 @@ def test_linux_installs_tools(cluster):
         return
 
     name = "clean"
-    subprocess.run([
+    print(run([
         "docker", "run", "--detach", "--name", "synapse-e2e-clean", "--network", "host", "--volume", f"{BIN}:/usr/bin/synapse:ro",
         "ubuntu:24.04", "synapse", "agent", "--server", cluster.url, "--token", cluster.join, "--name", name,
-    ], check=True)
+    ], 300, check=True).stdout)
 
     try:
         wait("the node in a clean system", lambda: cluster.node(name))
@@ -554,8 +583,10 @@ def test_linux_installs_tools(cluster):
 
         cluster.cli("run", "--runs-on", f"node:{name}", "--requires", "go", "go version && git --version && python3 -V")
     finally:
-        subprocess.run(["docker", "logs", "synapse-e2e-clean"])
-        subprocess.run(["docker", "rm", "--force", "synapse-e2e-clean"])
+        try:
+            print(run(["docker", "logs", "synapse-e2e-clean"], 60).stdout)
+        finally:
+            run(["docker", "rm", "--force", "synapse-e2e-clean"], 120)
 
 
 def test_windows_installs_tools(cluster):
@@ -592,18 +623,22 @@ def test_catalog_packages_exist(cluster):
 
     if WINDOWS:
         for package in re.findall(r'(?:machine|user)\("([^"]+)"\)', catalog):
-            found = subprocess.run(
+            found = run(
                 ["winget", "show", "--id", package, "--exact", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"],
-                capture_output=True,
+                120,
             )
 
             if found.returncode != 0:
                 missing.append(package)
     else:
-        subprocess.run(["sudo", "apt-get", "update", "-qq"], check=True)
+        update = [
+            "sudo", "timeout", "--kill-after=10", "150", "apt-get", "update", "-qq",
+            "-o", "Acquire::http::Timeout=20", "-o", "Acquire::https::Timeout=20", "-o", "Acquire::Retries=1",
+        ]
+        print(run(update, 180, check=True).stdout, end="")
 
         for package in re.findall(r'Some\("([a-z0-9.+-]+)"\)\),', catalog):
-            if subprocess.run(["apt-cache", "show", package], capture_output=True).returncode != 0:
+            if run(["apt-cache", "show", package], 60).returncode != 0:
                 missing.append(package)
 
     assert not missing, f"no such package: {missing}"
