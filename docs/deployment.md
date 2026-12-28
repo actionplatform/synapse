@@ -94,6 +94,8 @@ docker run -d -p 7878:7878 \
 
 The image sets `SYNAPSE_STATE=memory`, so jobs and results are lost on a restart. The volume keeps the clusters, their owners and the node keys. Without it, every new container starts with no clusters: create yours again with `synapse token --email EMAIL --token ADMIN_TOKEN`, and the agents come back on their own, revoked ones too. To keep everything in the volume, add `-e SYNAPSE_STATE=/home/synapse/.synapse/synapse.db`. With PostgreSQL the volume is not needed.
 
+`ghcr.io/synapseclouddev/synapse:<version>-server` is a smaller image, less than half the size, for a machine that only runs the server. It takes the same settings and volume. It has no shell and no `synapse agent`: use the image without the suffix to run an agent in a container.
+
 ## Where the state is kept
 
 | State | When | What a restart loses |

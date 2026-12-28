@@ -83,6 +83,7 @@ The example task is excluded from the workspace and built separately for `wasm32
 ```bash
 cargo build --release              # everything
 cargo build --release -p synapse-cli
+cargo build --release -p synapse-cli --no-default-features --features server   # no agent
 cargo check -p synapse-runtime     # fast type check of one crate
 ```
 
