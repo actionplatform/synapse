@@ -1,15 +1,18 @@
+use std::collections::{HashMap, VecDeque};
 use std::error::Error as Reason;
+use std::future::Future;
 use std::io;
-use std::pin::pin;
+use std::pin::{pin, Pin};
 use std::time::Duration;
 
 use bytes::BytesMut;
-use futures_util::TryStreamExt;
+use futures_util::future::{maybe_done, MaybeDone};
+use futures_util::{FutureExt, TryStreamExt};
 use tokio::time::Instant;
 use tokio_postgres::types::{to_sql_checked, FromSql, IsNull, ToSql, Type};
-use tokio_postgres::{Client, Config, Error, NoTls};
+use tokio_postgres::{Client, Config, Error, NoTls, Statement as Prepared, Transaction};
 
-use super::statement::statements;
+use super::statement::{statements, Statement};
 use super::value::{Row, Value};
 use super::{failed, Failure, PATIENCE, PAUSE};
 use synapse_core::journal::Change;
@@ -17,11 +20,16 @@ use synapse_core::journal::Change;
 const SCHEMA: &str = include_str!("postgres.sql");
 const LOCK: &str = "SELECT pg_try_advisory_lock(hashtext('synapse ' || coalesce(current_schema(), ''))::bigint) AS held";
 const PASSING: [&str; 7] = ["08", "25", "40", "53", "55", "57", "58"];
+/// What is sent at most before the first answer is read, so a batch of large files is not in memory twice.
+const AHEAD: usize = 64;
+const AHEAD_BYTES: usize = 1 << 20;
 
 pub struct Postgres {
     config: Config,
     client: Client,
     generation: i64,
+    /// The statements this connection knows, by their text.
+    prepared: HashMap<&'static str, Prepared>,
 }
 
 impl ToSql for Value<'_> {
@@ -112,6 +120,54 @@ async fn claim(config: &Config, deadline: Instant) -> io::Result<Client> {
     }
 }
 
+async fn execute(transaction: &Transaction<'_>, prepared: &Prepared, values: &[Value<'_>]) -> Result<u64, Error> {
+    let values: Vec<&(dyn ToSql + Sync)> = values.iter().map(|value| value as _).collect();
+
+    transaction.execute(prepared, &values).await
+}
+
+async fn finish(mut answer: Pin<Box<MaybeDone<impl Future<Output = Result<u64, Error>>>>>) -> Result<(), Error> {
+    answer.as_mut().await;
+
+    answer.as_mut().take_output().map_or(Ok(()), |written| written.map(drop))
+}
+
+/// Runs the statements in order without waiting for each answer, and returns the first error. The driver sends a prepared
+/// statement when its future is polled for the first time.
+async fn execute_all(
+    transaction: &Transaction<'_>,
+    prepared: &HashMap<&'static str, Prepared>,
+    statements: &[Statement<'_>],
+) -> Result<(), Error> {
+    let mut sent = VecDeque::new();
+    let mut bytes = 0;
+
+    for statement in statements {
+        let size = statement.size();
+
+        while sent.len() >= AHEAD || (bytes + size > AHEAD_BYTES && !sent.is_empty()) {
+            let Some((answer, size)) = sent.pop_front() else {
+                break;
+            };
+
+            finish(answer).await?;
+            bytes -= size;
+        }
+
+        let mut answer = Box::pin(maybe_done(execute(transaction, &prepared[statement.sql], &statement.values)));
+        let _ = answer.as_mut().now_or_never();
+
+        sent.push_back((answer, size));
+        bytes += size;
+    }
+
+    for (answer, _) in sent {
+        finish(answer).await?;
+    }
+
+    Ok(())
+}
+
 impl Postgres {
     pub async fn open(url: &str) -> io::Result<Self> {
         let mut config: Config = url.parse().map_err(|_| failed("DATABASE_URL is not a valid PostgreSQL address"))?;
@@ -139,6 +195,7 @@ impl Postgres {
             config,
             client,
             generation: row.get("generation"),
+            prepared: HashMap::new(),
         })
     }
 
@@ -154,13 +211,27 @@ impl Postgres {
     }
 
     pub async fn write(&mut self, changes: &[Change]) -> Result<(), Failure> {
+        let written = self.send(changes).await;
+
+        if written.is_err() {
+            self.prepared.clear();
+        }
+
+        written
+    }
+
+    async fn send(&mut self, changes: &[Change]) -> Result<(), Failure> {
+        let statements: Vec<Statement> = changes.iter().flat_map(Change::parts).flat_map(statements).collect();
+
+        for statement in &statements {
+            if !self.prepared.contains_key(statement.sql) {
+                self.prepared.insert(statement.sql, self.client.prepare(statement.sql).await?);
+            }
+        }
+
         let transaction = self.client.transaction().await?;
 
-        for statement in changes.iter().flat_map(Change::parts).flat_map(statements) {
-            let values: Vec<&(dyn ToSql + Sync)> = statement.values.iter().map(|value| value as _).collect();
-
-            transaction.execute(statement.sql, &values).await?;
-        }
+        execute_all(&transaction, &self.prepared, &statements).await?;
 
         Ok(transaction.commit().await?)
     }
@@ -171,6 +242,7 @@ impl Postgres {
         }
 
         self.client = claim(&self.config, deadline).await?;
+        self.prepared.clear();
 
         let row = self.client.query_one("SELECT generation FROM synapse_server", &[]).await.map_err(failed)?;
 

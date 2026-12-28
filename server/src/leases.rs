@@ -47,11 +47,11 @@ pub async fn next(app: &App, caller: &Caller, agent_id: &str, wait: u64) -> Resu
         tokio::pin!(notified);
         notified.as_mut().enable();
 
-        known(app, caller, agent_id)?;
-
         let assignment = {
             let mut store = app.lock();
             let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
+
+            cluster.known(caller.key.as_deref(), agent_id)?;
 
             if cluster.paused(agent_id) {
                 return Ok(None);

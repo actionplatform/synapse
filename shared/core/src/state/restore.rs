@@ -4,7 +4,7 @@ use bytes::Bytes;
 
 use super::{millis, Store};
 use crate::artifacts::Module;
-use crate::jobs::{Status, Task};
+use crate::jobs::{Status, Task, RUNNING};
 use crate::nodes::Trust;
 
 /// How long the nodes of a restored cluster have to come back.
@@ -107,18 +107,13 @@ impl Store {
     /// Ends the leases of the previous run: their agents are unknown to this one.
     pub fn requeue_interrupted(&mut self) {
         for cluster in self.clusters.values_mut() {
-            let mut interrupted = Vec::new();
-
-            for (id, task) in &mut cluster.tasks {
-                if !matches!(task.status, Status::Leased { .. }) {
-                    continue;
-                }
-
-                task.lose("the server restarted while the task was running", Duration::ZERO);
-                interrupted.push(*id);
-            }
+            let interrupted: Vec<u64> = cluster.tasks.of(RUNNING).map(|(id, _)| *id).collect();
 
             for id in interrupted {
+                if let Some(task) = cluster.tasks.get_mut(&id) {
+                    task.lose("the server restarted while the task was running", Duration::ZERO);
+                }
+
                 cluster.record_task(id);
             }
 

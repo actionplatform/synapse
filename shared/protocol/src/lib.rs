@@ -801,6 +801,26 @@ impl Client {
         Ok(self.send(self.http.get(self.url("/v1/nodes")))?.json()?)
     }
 
+    /// The nodes without their history, which grows the answer. A server of an earlier version sends it all the same.
+    pub fn nodes_without_history(&self) -> Result<Vec<NodeInfo>> {
+        let mut url = self.address(&["nodes"])?;
+
+        url.query_pairs_mut().append_pair("history", "false");
+
+        Ok(self.send(self.http.get(url))?.json()?)
+    }
+
+    /// The digest of a module, which is sent only when the server does not have it.
+    pub fn keep_module(&self, bytes: &[u8]) -> Result<String> {
+        let sha = hex::encode(Sha256::digest(bytes));
+
+        match self.send(self.http.head(self.url(&format!("/v1/modules/{sha}")))) {
+            Ok(_) => Ok(sha),
+            Err(error) if error.is::<Rejected>() => Ok(self.put_module(bytes.to_vec())?.sha),
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn put_module(&self, bytes: Vec<u8>) -> Result<ModuleResponse> {
         Ok(self.transfer(self.http.put(self.url("/v1/modules")).body(bytes))?.json()?)
     }

@@ -16,12 +16,17 @@ fn a_cancelled_command_is_killed_with_its_children() {
     let path = marker.display().to_string().replace('\\', "/");
 
     send(&owner, &shell("long", &format!("(sleep 14; echo late > '{path}') & sleep 60")));
-    wait(&owner, "long", |info| info.running == 1);
+    let running = wait(&owner, "long", |info| info.running == 1);
+
+    assert!(running.tasks[0].agent.is_some());
+
     owner.cancel_job("long").unwrap();
 
     let info = wait(&owner, "long", ended);
 
     assert_eq!((info.failed, info.tasks[0].outcome.as_deref()), (1, Some("cancelled")));
+    assert!(info.tasks[0].agent.is_some());
+    assert!(info.tasks[0].elapsed_ms.is_some());
 
     thread::sleep(Duration::from_secs(16));
 
@@ -47,7 +52,11 @@ fn a_cancelled_task_never_starts_and_its_late_result_is_refused() {
 
     assert_eq!(status(worker.heartbeat(assignment.task_id, &id, assignment.attempt_id)), 409);
     assert_eq!(status(finish(&worker, &id, &assignment)), 409);
-    assert_eq!(owner.job("job").unwrap().failed, 2);
+    let info = owner.job("job").unwrap();
+    let ran = info.tasks.iter().filter(|task| task.agent.as_deref() == Some("node") && task.elapsed_ms.is_some());
+    let waited = info.tasks.iter().filter(|task| task.agent.is_none() && task.elapsed_ms.is_none());
+
+    assert_eq!((info.failed, ran.count(), waited.count()), (2, 1, 1));
 }
 
 #[test]

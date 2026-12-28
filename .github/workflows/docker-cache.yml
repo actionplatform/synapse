@@ -1,0 +1,33 @@
+name: Docker cache
+
+on:
+  push:
+    branches: [master]
+    paths: ["**/Cargo.toml", Cargo.lock, shared/link/build.rs, shared/link/proto/**, Dockerfile, .dockerignore, .github/workflows/docker-cache.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-cache
+  cancel-in-progress: true
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64
+          target: dependencies
+          cache-from: type=gha,scope=dependencies
+          cache-to: ${{ github.ref == 'refs/heads/master' && 'type=gha,scope=dependencies,mode=max' || '' }}

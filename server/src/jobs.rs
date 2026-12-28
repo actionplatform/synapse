@@ -1,10 +1,12 @@
+use std::time::SystemTime;
+
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use synapse_core::jobs::{JobDetail, JobPage, JobQuery, TaskPage, TaskQuery, NO_JOB, NO_TASK};
 use synapse_core::limits::Denied;
-use synapse_core::state::Cluster;
+use synapse_core::state::{millis, Cluster};
 use synapse_protocol::{JobInfo, TaskInfo};
 
 use crate::auth::Caller;
@@ -15,6 +17,16 @@ pub struct JobView {
     /// The counts alone, for a caller that asks again and again.
     #[serde(default)]
     compact: bool,
+    /// Lists only the tasks that ended at or after this time of the server, in milliseconds.
+    since: Option<u64>,
+}
+
+#[derive(Serialize)]
+pub struct Listing {
+    #[serde(flatten)]
+    info: JobInfo,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    now: Option<u64>,
 }
 
 pub async fn job(
@@ -22,19 +34,23 @@ pub async fn job(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
     Query(view): Query<JobView>,
-) -> Json<JobInfo> {
+) -> Json<Listing> {
     let store = app.lock();
 
-    let mut info = match store.get(&caller.cluster) {
-        Some(cluster) => cluster.job_info(&id),
-        None => Cluster::default().job_info(&id),
-    };
+    let empty = Cluster::default();
+    let cluster = store.get(&caller.cluster).unwrap_or(&empty);
+    let now = view.since.map(|_| millis(SystemTime::now()));
+    let mut info = cluster.job_info(&id);
+
+    if let Some(since) = view.since {
+        cluster.keep_ended_since(&mut info, since);
+    }
 
     if view.compact {
         info.tasks.clear();
     }
 
-    Json(info)
+    Json(Listing { info, now })
 }
 
 pub async fn cancel(

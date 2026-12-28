@@ -1,4 +1,4 @@
-FROM rust:1.98-slim-bookworm AS build
+FROM rust:1.98-slim-bookworm AS manifests
 
 WORKDIR /src
 
@@ -6,7 +6,29 @@ COPY Cargo.toml Cargo.lock ./
 COPY shared ./shared
 COPY server ./server
 COPY client ./client
+RUN sed -i 's/^version = ".*"/version = "0.0.0"/' Cargo.toml \
+    && sed -i '/^name = "synapse-/{n;s/.*/version = "0.0.0"/}' Cargo.lock \
+    && find shared server client -type f ! -name Cargo.toml ! -path shared/link/build.rs ! -path 'shared/link/proto/*' -delete \
+    && find shared server client -type d -empty -delete \
+    && find shared server client -name Cargo.toml -printf '%h\n' | while read -r crate; do \
+        mkdir -p "$crate/src" && touch "$crate/src/lib.rs" && echo 'fn main() {}' > "$crate/src/main.rs"; \
+    done
+
+FROM rust:1.98-slim-bookworm AS dependencies
+
+WORKDIR /src
+
+COPY --from=manifests /src ./
 RUN cargo build --release --locked -p synapse-cli
+
+FROM dependencies AS build
+
+COPY Cargo.toml Cargo.lock ./
+COPY shared ./shared
+COPY server ./server
+COPY client ./client
+RUN find shared server client -name '*.rs' -exec touch {} + \
+    && cargo build --release --locked -p synapse-cli
 
 FROM debian:bookworm-slim
 

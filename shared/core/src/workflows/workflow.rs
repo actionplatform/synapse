@@ -8,7 +8,7 @@ use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo, When, Workflo
 use synapse_protocol::{LimitsSpec, NewTask, MAX_RETRIES, SHELLS};
 
 use crate::jobs::{Jobs, DONE, FAILED};
-use crate::state::millis;
+use crate::state::{millis, Weighed, ITEM_BYTES};
 
 const MAX_STAGE_NAME: usize = 100;
 const MAX_TEXT: usize = 1000;
@@ -127,6 +127,12 @@ pub struct Workflow {
     pub created: SystemTime,
     pub changed: SystemTime,
     size: u64,
+}
+
+impl Weighed for Workflow {
+    fn weight(&self) -> u64 {
+        ITEM_BYTES + self.size()
+    }
 }
 
 impl Workflow {

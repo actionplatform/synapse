@@ -10,7 +10,7 @@ use synapse_protocol::{NewTask, TaskEvent};
 use super::history;
 use super::live::LiveLog;
 use crate::accounts::cost;
-use crate::state::{idle, millis, ITEM_BYTES};
+use crate::state::{idle, millis, Weighed, ITEM_BYTES};
 
 pub(crate) const MODULE_RETRIES: u32 = 2;
 pub(crate) const MAX_LOSSES: u32 = 3;
@@ -143,6 +143,20 @@ impl Task {
             leased: None,
             spent_ms: 0,
         }
+    }
+
+    /// Keeps the machine of the attempt in progress and the time it ran, which an end without a result would lose.
+    pub(crate) fn keep_attempt(&mut self) {
+        if !matches!(self.status, Status::Leased { .. }) {
+            return;
+        }
+
+        let Some(start) = self.events.iter().rev().find(|event| event.kind == "started") else {
+            return;
+        };
+
+        self.elapsed_ms = Some(millis(SystemTime::now()).saturating_sub(start.at_ms));
+        self.agent = start.node.clone();
     }
 
     /// Adds an event. It belongs to the node of the attempt in progress, if there is one.
@@ -279,8 +293,10 @@ impl Task {
     pub(crate) fn claimable(&self) -> bool {
         matches!(self.status, Status::Pending) && self.waiting().is_none()
     }
+}
 
-    pub(crate) fn size(&self) -> u64 {
+impl Weighed for Task {
+    fn weight(&self) -> u64 {
         let files: u64 = self.inputs.iter().chain(&self.outputs).map(|(name, bytes)| file_size(name, bytes)).sum();
 
         let events: u64 = self
@@ -299,6 +315,10 @@ impl Task {
             + events
             + self.live.len() as u64
             + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
+    }
+
+    fn group(&self) -> Option<usize> {
+        (!self.finished()).then(|| self.status.bucket())
     }
 }
 
