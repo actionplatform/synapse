@@ -1,55 +1,153 @@
+import base64
+import gzip
 import http.client
 import json
-import time
-import urllib.error
-import urllib.request
+import os
+import select
+import socket
+import threading
+from typing import Any, Dict, Optional, Tuple
+from urllib.parse import unquote, urlsplit
+from urllib.request import getproxies, proxy_bypass
 
 from .errors import ServerError
 
-ATTEMPTS = 6
+COMPRESS_FROM = 4096
+REPEATABLE = ("GET", "PUT")
+REDIRECTS = (301, 302, 303, 307, 308)
+MAX_REDIRECTS = 5
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, request, fp, code, msg, headers, newurl):
-        return None
+def closed(connection: http.client.HTTPConnection) -> bool:
+    """Whether the server hung up an idle connection: nothing else makes it readable."""
+    if connection.sock is None:
+        return True
+
+    try:
+        return bool(select.select([connection.sock], [], [], 0)[0])
+
+    except (OSError, ValueError):
+        return True
 
 
 class Transport:
-    def __init__(self, url, token, timeout):
-        self.url = url.rstrip("/")
-        self.timeout = timeout
-        self._token = token
-        self._opener = urllib.request.build_opener(_NoRedirect)
+    """Sends the requests of the SDK to a server, over one connection per thread."""
 
-    def request(self, method, path, body=None, content_type=None):
-        headers = {"Authorization": f"Bearer {self._token}"}
+    def __init__(self, url: str, token: str, timeout: float = 900) -> None:
+        self.url = url.rstrip("/")
+        self.token = token
+        self.timeout = timeout
+        self._local = threading.local()
+        self._gzip = False
+
+    def request(self, method: str, path: str, body: Optional[bytes] = None, content_type: str = "") -> bytes:
+        headers = {"Authorization": f"Bearer {self.token}", "Accept-Encoding": "gzip"}
 
         if content_type:
             headers["Content-Type"] = content_type
 
-        for attempt in range(1, ATTEMPTS + 1):
-            request = urllib.request.Request(self.url + path, data=body, headers=headers, method=method)
+        if body is not None and len(body) >= COMPRESS_FROM and self._gzip:
+            packed = gzip.compress(body, 4)
+
+            if len(packed) < len(body) // 10 * 9:
+                body = packed
+                headers["Content-Encoding"] = "gzip"
+
+        url = f"{self.url}{path}"
+
+        for _ in range(MAX_REDIRECTS):
+            response, data = self._exchange(method, url, body, headers)
+            location = response.getheader("Location")
+
+            if method != "GET" or response.status not in REDIRECTS or not location:
+                break
+
+            if urlsplit(location).netloc not in ("", urlsplit(url).netloc):
+                headers.pop("Authorization", None)
+
+            url = location if urlsplit(location).netloc else f"{urlsplit(url).scheme}://{urlsplit(url).netloc}{location}"
+
+        if response.getheader("Accept-Encoding") == "gzip":
+            self._gzip = True
+
+        if response.getheader("Content-Encoding") == "gzip":
+            data = gzip.decompress(data)
+
+        if not 200 <= response.status < 300:
+            raise ServerError(response.status, data.decode("utf-8", "replace").strip())
+
+        return data
+
+    def _exchange(
+        self, method: str, url: str, body: Optional[bytes], headers: Dict[str, str]
+    ) -> Tuple[http.client.HTTPResponse, bytes]:
+        parts = urlsplit(url)
+        target = f"{parts.path or '/'}?{parts.query}" if parts.query else parts.path or "/"
+
+        for attempt in (1, 2):
+            connection, reused, absolute, extra = self._connection(parts.scheme, parts.netloc)
 
             try:
-                with self._opener.open(request, timeout=self.timeout) as response:
-                    return response.read()
+                connection.request(method, url if absolute else target, body, {**headers, **extra})
+                response = connection.getresponse()
 
-            except urllib.error.HTTPError as error:
-                reason = error.read().decode("utf-8", "replace").strip()
-
-                if error.code != 503 or attempt == ATTEMPTS:
-                    raise ServerError(error.code, reason) from None
+                return response, response.read()
 
             except (OSError, http.client.HTTPException) as error:
-                if method != "GET" or attempt == ATTEMPTS:
+                connection.close()
+
+                if not reused or attempt == 2 or method not in REPEATABLE or isinstance(error, socket.timeout):
                     raise ServerError(None, f"cannot reach {self.url}: {error}") from None
 
-            time.sleep(min(attempt, 5))
+        raise AssertionError("unreachable")
 
-    def json(self, method, path, value=None):
-        if value is None:
-            return json.loads(self.request(method, path))
+    def _connection(self, scheme: str, netloc: str) -> Tuple[http.client.HTTPConnection, bool, bool, Dict[str, str]]:
+        if getattr(self._local, "pid", None) != os.getpid():
+            self._local.pid = os.getpid()
+            self._local.kept = {}
 
-        body = json.dumps(value).encode()
+        kept = self._local.kept.get((scheme, netloc))
 
-        return json.loads(self.request(method, path, body, "application/json"))
+        if kept and not closed(kept[0]):
+            return kept[0], True, kept[1], kept[2]
+
+        if kept:
+            kept[0].close()
+
+        connection, absolute, extra = self._open(scheme, netloc)
+        self._local.kept[(scheme, netloc)] = (connection, absolute, extra)
+
+        return connection, False, absolute, extra
+
+    def _open(self, scheme: str, netloc: str) -> Tuple[http.client.HTTPConnection, bool, Dict[str, str]]:
+        kinds = {"http": http.client.HTTPConnection, "https": http.client.HTTPSConnection}
+
+        if scheme not in kinds or not netloc:
+            raise ServerError(None, f"cannot reach {self.url}: not an http address")
+
+        proxy = getproxies().get(scheme)
+
+        if not proxy or proxy_bypass(netloc):
+            return kinds[scheme](netloc, timeout=self.timeout), False, {}
+
+        parts = urlsplit(proxy if "://" in proxy else f"http://{proxy}")
+        address = parts.netloc.rsplit("@", 1)[-1]
+        login = {}
+
+        if parts.username:
+            pair = f"{unquote(parts.username)}:{unquote(parts.password or '')}"
+            login["Proxy-Authorization"] = f"Basic {base64.b64encode(pair.encode()).decode()}"
+
+        connection = kinds[scheme](address, timeout=self.timeout)
+
+        if scheme == "https":
+            connection.set_tunnel(netloc, headers=login)
+
+            return connection, False, {}
+
+        return connection, True, login
+
+    def json(self, method: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Any:
+        body = None if payload is None else json.dumps(payload).encode()
+
+        return json.loads(self.request(method, path, body, "application/json" if body else ""))
