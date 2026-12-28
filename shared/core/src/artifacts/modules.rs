@@ -135,7 +135,7 @@ impl Store {
         });
 
         cluster.modules.insert(sha.to_string(), Module::new(bytes, used));
-        cluster.recount();
+        cluster.settle();
 
         Ok(())
     }

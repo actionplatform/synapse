@@ -27,7 +27,7 @@ impl Cluster {
         self.end_lost_attempts(limits);
         self.forget_silent_agents();
         self.sweep(limits.retention);
-        self.recount();
+        self.settle();
     }
 }
 
@@ -89,7 +89,7 @@ impl Store {
         self.clusters.remove(id);
 
         if numbers != (0, 0) {
-            self.numbers.insert(id.to_string(), numbers);
+            self.numbers().insert(id.to_string(), numbers);
         }
     }
 

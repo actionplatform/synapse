@@ -151,7 +151,7 @@ impl Store {
 
         cluster.add_workflow(name.clone(), workflow);
         cluster.journal.record(|| Change::Together(cluster.new_workflow_change(&name, |_| text).into_iter().collect()));
-        cluster.recount();
+        cluster.settle();
 
         self.advance_workflow(id, &name);
 

@@ -163,7 +163,7 @@ impl Store {
             cluster.modules.insert(sha, Module::new(bytes, used));
         }
 
-        cluster.recount();
+        cluster.settle();
 
         Ok(())
     }
