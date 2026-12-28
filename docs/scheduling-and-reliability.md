@@ -30,6 +30,14 @@ Both are reserved in full while the task runs, even if the task uses less. A com
 
 A node also [reports](protocol-api.md#post-v1agentsusageagent_idid) the memory and CPU its machine is using, with other programs included. When the last report shows less free than the task asks for, and another idle node has enough, the task is left to that node. After 30 seconds without being taken it goes to any node where the reservation fits, so a task never waits forever for a calm machine.
 
+An agent also looks at the free memory of its machine before a slot asks for a task, so fewer tasks than `--concurrency` may run at once:
+
+- 15% of the memory stays free.
+- A slot that asks, and a command that started less than 30 seconds ago, count as an eighth of the memory, up to 1 GB, or as what the command reserved. After that only what the machine really uses counts.
+- An agent that runs nothing always asks for one task.
+
+Reserve memory for the commands that need more than that. Nothing stops a command that grows later.
+
 ### Limits of a node
 
 The owner of the cluster sets them for each machine on the **Nodes** page, or with [`PUT /v1/nodes/{key}/limits`](protocol-api.md#put-v1nodeskeylimits). They belong to the key of the node and stay when it leaves, joins again or changes its key on the same device while it is in the list. A revoked machine that joins with a new key starts without limits.
@@ -77,6 +85,9 @@ Claiming a task creates a **lease** lasting 30 seconds, bound to the agent and t
 - If the lease expires, the node keeps the task for a **grace window** of 30 more seconds. A heartbeat or a result that arrives in the window counts, and the task goes on as if nothing had happened.
 - After the window the node is lost, and a background reaper (running every second) releases the task.
 - A heartbeat for a task that was released returns `409`.
+- During the grace window the task is still `running`, and its `outcome` says that the node is silent.
+
+Commands run with a lower priority than their agent, so a busy machine still sends the heartbeats. When Linux runs out of memory it ends a command before the agent.
 
 A machine that loses Wi-Fi for less than about a minute does not cause duplicate work. The cost is that work from a dead machine waits 60 seconds. Change the window with [`--grace-secs`](deployment.md#limits).
 
