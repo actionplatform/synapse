@@ -25,12 +25,12 @@ pub(super) fn check(cluster: Option<&Cluster>, name: &str, parts: &Parts) -> Res
         (&Method::GET, ["v1", "tasks", id] | ["v1", "tasks", id, "inputs" | "outputs", _] | ["v1", "tasks", id, "log"])
         | (&Method::PUT, ["v1", "tasks", id, "inputs", _])
         | (&Method::POST, ["v1", "tasks", id, "ready" | "release"]) => task(id),
-        (&Method::GET, ["v1", "jobs", id] | ["v1", "history", id, ..]) | (&Method::POST, ["v1", "jobs", id, "cancel"]) => {
-            owns(&|cluster| cluster.owns_job(name, id))
-        }
-        (&Method::GET, ["v1", "workflows", id]) | (&Method::POST, ["v1", "workflows", id, "cancel"]) => {
-            owns(&|cluster| cluster.owns_workflow(name, id))
-        }
+        (&Method::GET, ["v1", "jobs", id] | ["v1", "history", id, ..])
+        | (&Method::POST, ["v1", "jobs", id, "cancel"])
+        | (&Method::DELETE, ["v1", "jobs", id, "files"]) => owns(&|cluster| cluster.owns_job(name, id)),
+        (&Method::GET, ["v1", "workflows", id])
+        | (&Method::POST, ["v1", "workflows", id, "cancel"])
+        | (&Method::DELETE, ["v1", "workflows", id, "files"]) => owns(&|cluster| cluster.owns_workflow(name, id)),
         _ => Err(CLOSED),
     }
 }

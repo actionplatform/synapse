@@ -2,7 +2,7 @@ use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::Response;
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{middleware, Json, Router};
 use synapse_core::journal;
 use tower_http::compression::{CompressionLayer, CompressionLevel};
@@ -60,9 +60,11 @@ pub fn router(shared: App) -> Router {
         .route("/v1/workflows/translate", post(translation::create))
         .route("/v1/workflows/{id}", get(workflows::read))
         .route("/v1/workflows/{id}/cancel", post(workflows::cancel))
+        .route("/v1/workflows/{id}/files", delete(workflows::free))
         .route("/v1/jobs", get(jobs::jobs).post(tasks::create_job))
         .route("/v1/jobs/{id}", get(jobs::job))
         .route("/v1/jobs/{id}/cancel", post(jobs::cancel))
+        .route("/v1/jobs/{id}/files", delete(jobs::free))
         .route("/v1/history", get(jobs::history_jobs))
         .route("/v1/history/{job}", get(jobs::history_job))
         .route("/v1/history/{job}/tasks", get(jobs::history_tasks))

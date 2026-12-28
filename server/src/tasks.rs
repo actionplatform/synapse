@@ -46,11 +46,20 @@ pub async fn create_task(
         .map_err(refused)?
         .map_err(|_| refused((StatusCode::UNPROCESSABLE_ENTITY, "not a valid task")))?;
 
-    let (task_id, repeated) = app.lock().submit_task(&caller.cluster, caller.application.as_deref(), spec, body.len() as u64)?;
+    let (task_id, repeated, storage_left_bytes) = {
+        let mut store = app.lock();
+        let (task_id, repeated) = store.submit_task(&caller.cluster, caller.application.as_deref(), spec, body.len() as u64)?;
+
+        (task_id, repeated, store.storage_left(&caller.cluster))
+    };
 
     app.journal.saved().await.map_err(refused)?;
 
-    Ok(Json(NewTaskResponse { task_id, repeated }))
+    Ok(Json(NewTaskResponse {
+        task_id,
+        repeated,
+        storage_left_bytes,
+    }))
 }
 
 pub async fn create_job(

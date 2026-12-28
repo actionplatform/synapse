@@ -1,7 +1,7 @@
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::task::{budget, Status};
-use super::{ENDED, NOT_SET_ASIDE, NO_JOB, NO_TASK};
+use super::{AWAITED, ENDED, NOT_ENDED, NOT_SET_ASIDE, NO_JOB, NO_TASK};
 use crate::journal::Change;
 use crate::limits::Denied;
 use crate::state::{idle, Cluster, Store};
@@ -67,6 +67,31 @@ impl Cluster {
         true
     }
 
+    /// Deletes the files that the finished tasks of a job left.
+    pub(crate) fn drop_files(&mut self, job: &str) {
+        let ids: Vec<u64> = self.jobs.get(job).map_or_else(Vec::new, |stat| stat.tasks.iter().copied().collect());
+        let mut dropped = Vec::new();
+
+        for id in ids {
+            if self.tasks.get_mut(&id).is_some_and(|task| task.finished() && task.drop_outputs()) {
+                dropped.push(id);
+            }
+        }
+
+        if dropped.is_empty() {
+            return;
+        }
+
+        self.journal.record(|| {
+            let change = |task| Change::DropOutputs {
+                cluster: self.id.clone(),
+                task,
+            };
+
+            Change::Together(dropped.into_iter().map(change).collect())
+        });
+    }
+
     /// Queues a quarantined task again, with a new set of attempts.
     pub fn free(&mut self, id: u64) -> bool {
         let Some(task) = self.tasks.get_mut(&id).filter(|task| task.quarantined) else {
@@ -104,6 +129,19 @@ impl Store {
         self.advance(id);
 
         Ok(())
+    }
+
+    /// Deletes the files that a finished job left, and answers how many bytes that gave back.
+    pub fn free_job(&mut self, id: &str, job: &str) -> Result<u64, Denied> {
+        let cluster = self.get(id).ok_or(NO_JOB)?;
+
+        cluster.jobs.get(job).ok_or(NO_JOB)?.finished().ok_or(NOT_ENDED)?;
+
+        if cluster.awaited_jobs().contains(job) {
+            return Err(AWAITED);
+        }
+
+        Ok(self.freeing(id, |cluster| cluster.drop_files(job)))
     }
 
     /// Takes a task out of quarantine.

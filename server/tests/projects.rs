@@ -407,6 +407,90 @@ fn the_files_of_a_stage_survive_a_restart() {
     server.stop();
 }
 
+fn left(owner: &Client, job: &str) -> Vec<String> {
+    owner.job(job).unwrap().tasks[0].outputs.clone()
+}
+
+#[test]
+fn the_files_of_a_workflow_that_ended_can_be_deleted() {
+    const SIZE: usize = 1 << 20;
+
+    let database = database();
+    let server = Server::start(database.clone(), Limits::default());
+    let owner = admin(&server.base);
+    let worker = common::node(&server.base, &synapse_protocol::cluster::join_token(owner.token()));
+    let id = enroll_with_files(&worker);
+    let used = |owner: &Client| owner.cluster().unwrap().storage_bytes;
+
+    let build = NewStage {
+        artifacts: vec!["a".into()],
+        ..step("build", &[], "true")
+    };
+    let next = NewStage {
+        files_from: vec!["build".into()],
+        ..step("next", &["build", "slow"], "true")
+    };
+    let workflow = run(&owner, vec![build, step("slow", &["build"], "true"), next]).unwrap();
+    let job = format!("{workflow}-build");
+
+    let first = worker.next(&id).unwrap().unwrap();
+
+    assert_eq!(status(owner.free_job(&job)), 409);
+
+    worker.put_output(first.task_id, None, "a", vec![1; SIZE]).unwrap();
+    worker.put_output(first.task_id, None, "output.log", b"built".to_vec()).unwrap();
+    report(&worker, &id, &first, true).unwrap();
+
+    assert_eq!(status(owner.free_job(&job)), 409);
+    assert_eq!(status(owner.free_workflow(&workflow)), 409);
+
+    let slow = worker.next(&id).unwrap().unwrap();
+
+    report(&worker, &id, &slow, true).unwrap();
+
+    let next = worker.next(&id).unwrap().unwrap();
+
+    assert!(used(&owner) > 2 * SIZE as u64);
+
+    report(&worker, &id, &next, true).unwrap();
+
+    assert!((SIZE as u64..2 * SIZE as u64).contains(&used(&owner)));
+    assert_eq!(status(admin(&server.base).free_job(&job)), 404);
+    assert!(owner.free_workflow(&workflow).unwrap().freed_bytes >= SIZE as u64);
+    assert_eq!(owner.free_job(&job).unwrap().freed_bytes, 0);
+    assert!(used(&owner) < SIZE as u64);
+
+    server.kill();
+
+    let server = Server::start(database, Limits::default());
+    let owner = Client::new(&server.base, owner.token()).unwrap();
+
+    assert_eq!(left(&owner, &job), ["output.log"]);
+    assert_eq!(owner.get_log(first.task_id).unwrap(), b"built");
+    assert!(used(&owner) < SIZE as u64);
+    server.stop();
+}
+
+#[test]
+fn an_answer_tells_when_the_storage_is_almost_full() {
+    let limits = Limits {
+        cluster_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let base = start(limits);
+    let owner = admin(&base);
+    let waiting = |job: &str| NewTask {
+        wait_for_node: true,
+        ..shell(job, "true")
+    };
+
+    assert_eq!(owner.create_task(&waiting("one")).unwrap().storage_left_bytes, None);
+
+    owner.put_module(vec![1; 960 << 10]).unwrap();
+
+    assert!(owner.create_task(&waiting("two")).unwrap().storage_left_bytes.is_some_and(|left| left < 100 << 10));
+}
+
 #[test]
 fn files_come_only_from_a_stage_that_leaves_them() {
     let base = start(Limits::default());
