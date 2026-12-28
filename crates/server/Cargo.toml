@@ -8,23 +8,20 @@ license.workspace = true
 [dependencies]
 serde_json = "1"
 axum = { version = "0.8", features = ["http2"] }
-base64 = "0.22"
 bytes = "1"
 hex = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body-util = "0.1"
 prost = "0.14"
-rand_core = { version = "0.6", features = ["getrandom"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
+synapse-core = { path = "../core" }
 synapse-link = { path = "../link" }
 synapse-protocol = { path = "../protocol" }
-synapse-translate = { path = "../translate" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 tokio-postgres = "0.7"
 tonic = "0.14"
-argon2 = "0.5"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
 
 [dev-dependencies]

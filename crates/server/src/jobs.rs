@@ -1,20 +1,13 @@
-use std::time::SystemTime;
-
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
+use synapse_core::jobs::{JobDetail, JobPage, JobQuery, TaskPage, TaskQuery, NO_JOB, NO_TASK};
+use synapse_core::limits::Denied;
+use synapse_core::state::Cluster;
 use synapse_protocol::{JobInfo, TaskInfo};
 
 use crate::auth::Caller;
-use crate::history::{self, JobDetail, JobPage, JobQuery, TaskPage, TaskQuery};
-use crate::journal::Change;
-use crate::limits::Denied;
-use crate::store::{Cluster, Task};
-use crate::{App, NO_TASK};
-
-const RECENT_JOBS: usize = 10;
-const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
-const ENDED: Denied = (StatusCode::CONFLICT, "the job already ended");
+use crate::App;
 
 pub async fn job(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<String>) -> Json<JobInfo> {
     let store = app.lock();
@@ -30,21 +23,7 @@ pub async fn cancel(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Denied> {
-    {
-        let mut store = app.lock();
-        let cluster = store.get_mut(&caller.cluster).filter(|cluster| cluster.jobs.contains(&id)).ok_or(NO_JOB)?;
-        let cancelled = cluster.cancel_job(&id);
-
-        if cancelled.is_empty() {
-            return Err(ENDED);
-        }
-
-        cluster.journal.record(|| Change::Together(cancelled.iter().filter_map(|task| cluster.task_change(*task)).collect()));
-
-        cluster.recount();
-        store.advance(&caller.cluster);
-    }
-
+    app.lock().cancel_job(&caller.cluster, &id)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -52,29 +31,9 @@ pub async fn cancel(
 
 pub async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<JobInfo>> {
     let store = app.lock();
-
-    let Some(cluster) = store.get(&caller.cluster) else {
-        return Json(Vec::new());
-    };
-
-    let mut ids: Vec<&str> = Vec::new();
-
     let sender = caller.application.as_deref();
-    let shown = |task: &&Task| sender.is_none() || task.spec.application.as_deref() == sender;
 
-    for task in cluster.tasks.values().rev().filter(shown) {
-        let id = task.spec.job_id.as_str();
-
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-
-        if ids.len() == RECENT_JOBS {
-            break;
-        }
-    }
-
-    Json(ids.into_iter().map(|id| cluster.job_info(id)).collect())
+    Json(store.get(&caller.cluster).map(|cluster| cluster.recent_jobs(sender)).unwrap_or_default())
 }
 
 pub async fn history_jobs(
@@ -87,8 +46,8 @@ pub async fn history_jobs(
     let store = app.lock();
 
     Json(match store.get(&caller.cluster) {
-        Some(cluster) => cluster.jobs.page(&query, |job, node| cluster.ran_on(job, node)),
-        None => history::Jobs::default().page(&query, |_, _| false),
+        Some(cluster) => cluster.job_page(&query),
+        None => Cluster::default().job_page(&query),
     })
 }
 
@@ -97,13 +56,7 @@ pub async fn history_job(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<Json<JobDetail>, Denied> {
-    let store = app.lock();
-    let job = store.get(&caller.cluster).and_then(|cluster| cluster.jobs.get(&id)).ok_or(NO_JOB)?;
-
-    Ok(Json(JobDetail {
-        job: job.summary(&id),
-        now: history::millis(SystemTime::now()),
-    }))
+    app.lock().get(&caller.cluster).ok_or(NO_JOB)?.job_detail(&id).map(Json)
 }
 
 pub async fn history_tasks(
@@ -112,7 +65,7 @@ pub async fn history_tasks(
     Path(job): Path<String>,
     Query(query): Query<TaskQuery>,
 ) -> Result<Json<TaskPage>, Denied> {
-    app.lock().get(&caller.cluster).and_then(|cluster| cluster.task_page(&job, &query)).map(Json).ok_or(NO_JOB)
+    app.lock().get(&caller.cluster).ok_or(NO_JOB)?.task_page(&job, &query).map(Json)
 }
 
 pub async fn history_task(

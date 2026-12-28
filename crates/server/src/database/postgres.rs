@@ -12,7 +12,7 @@ use tokio_postgres::{Client, Config, Error, NoTls};
 use super::statement::statements;
 use super::value::{Row, Value};
 use super::{failed, Failure, PATIENCE, PAUSE};
-use crate::journal::Change;
+use synapse_core::journal::Change;
 
 const SCHEMA: &str = include_str!("postgres.sql");
 const LOCK: &str = "SELECT pg_try_advisory_lock(hashtext('synapse ' || coalesce(current_schema(), ''))::bigint) AS held";

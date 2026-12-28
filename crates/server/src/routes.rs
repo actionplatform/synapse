@@ -1,10 +1,12 @@
-use axum::extract::DefaultBodyLimit;
+use axum::extract::{DefaultBodyLimit, Request};
+use axum::middleware::Next;
+use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{middleware, Json, Router};
+use synapse_core::journal;
 
 use crate::{
-    account, applications, auth, controller, files, grpc, installs, jobs, journal, leases, logs, nodes, tasks, translation,
-    usage, worker, App,
+    account, applications, auth, files, grpc, installs, jobs, leases, logs, nodes, tasks, translation, worker, workflows, App,
 };
 
 pub fn router(shared: App) -> Router {
@@ -25,7 +27,7 @@ pub fn router(shared: App) -> Router {
         .route("/v1/applications/{name}/rules", post(applications::set_rules))
         .route("/v1/applications/{name}/revoke", post(applications::revoke))
         .route("/v1/agents/register", post(nodes::register))
-        .route("/v1/agents/usage", post(usage::report))
+        .route("/v1/agents/usage", post(nodes::report))
         .route("/v1/agents/pause", post(nodes::pause))
         .route("/v1/agents/labels", post(nodes::relabel))
         .route("/v1/agents/install", post(installs::report))
@@ -52,10 +54,10 @@ pub fn router(shared: App) -> Router {
         .route("/v1/tasks/{id}/outputs/{name}", put(leases::put_output).get(tasks::get_output))
         .route("/v1/tasks/{id}/log", post(logs::append_log).get(logs::get_log))
         .route("/v1/tasks/{id}/complete", post(leases::complete))
-        .route("/v1/workflows", post(controller::create).get(controller::list))
+        .route("/v1/workflows", post(workflows::create).get(workflows::list))
         .route("/v1/workflows/translate", post(translation::create))
-        .route("/v1/workflows/{id}", get(controller::read))
-        .route("/v1/workflows/{id}/cancel", post(controller::cancel))
+        .route("/v1/workflows/{id}", get(workflows::read))
+        .route("/v1/workflows/{id}/cancel", post(workflows::cancel))
         .route("/v1/jobs", get(jobs::jobs))
         .route("/v1/jobs/{id}", get(jobs::job))
         .route("/v1/jobs/{id}/cancel", post(jobs::cancel))
@@ -71,8 +73,12 @@ pub fn router(shared: App) -> Router {
         .route("/", get(service))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))
-        .layer(middleware::from_fn(journal::track))
+        .layer(middleware::from_fn(track))
         .with_state(shared)
+}
+
+async fn track(request: Request, next: Next) -> Response {
+    journal::scoped(next.run(request)).await
 }
 
 async fn service() -> Json<serde_json::Value> {

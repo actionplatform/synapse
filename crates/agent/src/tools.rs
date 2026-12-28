@@ -229,7 +229,7 @@ fn adopt_path() {
 #[cfg(windows)]
 fn adopt_installed() {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let mut installed = crate::portable::root().map(|root| crate::portable::dirs(&root)).unwrap_or_default();
+    let mut installed = synapse_core::nodes::root().map(|root| synapse_core::nodes::dirs(&root)).unwrap_or_default();
 
     if let Some(data) = std::env::var_os("LOCALAPPDATA") {
         installed.extend(python_dirs(Path::new(&data)));

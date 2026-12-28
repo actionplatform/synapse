@@ -1,8 +1,7 @@
 use axum::body::Bytes;
 use axum::http::StatusCode;
 use sha2::{Digest, Sha256};
-
-use crate::limits::Denied;
+use synapse_core::limits::Denied;
 
 const INLINE_DIGEST: usize = 64 << 10;
 

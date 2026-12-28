@@ -1,14 +1,15 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
+use synapse_core::translation::{translate, Files, Options};
+use synapse_core::workflows::needs_first;
 use synapse_protocol::translation::Level;
 use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo};
 use synapse_protocol::{Client, Rejected, TaskInfo};
-use synapse_translate::{translate, Files, Options};
 
 const READ_TIME: Duration = Duration::from_secs(60);
 
@@ -150,34 +151,6 @@ fn follow(client: &Client, id: &str) -> Result<()> {
     Ok(())
 }
 
-fn needs_first(stages: &[StageInfo]) -> Vec<&StageInfo> {
-    fn place<'a>(
-        stage: &'a StageInfo,
-        stages: &'a [StageInfo],
-        placed: &mut BTreeSet<&'a str>,
-        ordered: &mut Vec<&'a StageInfo>,
-    ) {
-        if !placed.insert(&stage.name) {
-            return;
-        }
-
-        for need in stages.iter().filter(|other| stage.needs.contains(&other.name)) {
-            place(need, stages, placed, ordered);
-        }
-
-        ordered.push(stage);
-    }
-
-    let mut placed = BTreeSet::new();
-    let mut ordered = Vec::new();
-
-    for stage in stages {
-        place(stage, stages, &mut placed, &mut ordered);
-    }
-
-    ordered
-}
-
 fn reason(stage: &StageInfo) -> String {
     stage.reason.as_ref().map(|reason| format!(" ({reason})")).unwrap_or_default()
 }
@@ -258,28 +231,5 @@ mod tests {
     fn reads_the_inputs() {
         assert_eq!(input("a=b=c"), Ok(("a".into(), "b=c".into())));
         assert!(input("a").is_err() && input("=b").is_err());
-    }
-
-    #[test]
-    fn prints_a_job_after_the_jobs_it_needs() {
-        let stage = |name: &str, needs: &[&str]| StageInfo {
-            name: name.into(),
-            needs: needs.iter().map(|need| need.to_string()).collect(),
-            label: None,
-            summary: String::new(),
-            runs_on: Vec::new(),
-            image: None,
-            shards: 1,
-            state: "done".into(),
-            reason: None,
-            job_id: None,
-            shards_done: 1,
-            shards_failed: 0,
-        };
-        let stages =
-            [stage("after", &["shard"]), stage("last", &["after", "shard"]), stage("shard", &["start"]), stage("start", &[])];
-        let names: Vec<&str> = needs_first(&stages).iter().map(|stage| stage.name.as_str()).collect();
-
-        assert_eq!(names, ["start", "shard", "after", "last"]);
     }
 }

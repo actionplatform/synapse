@@ -1,9 +1,9 @@
 use axum::http::request::Parts;
 use axum::http::{Method, StatusCode};
+use synapse_core::limits::Denied;
+use synapse_core::state::Cluster;
 
 use super::segments;
-use crate::limits::Denied;
-use crate::store::Cluster;
 
 const CLOSED: Denied = (StatusCode::FORBIDDEN, "the key of an application only sends and reads its own work");
 const NOT_FOUND: Denied = (StatusCode::NOT_FOUND, "the application sent no such work");

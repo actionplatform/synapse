@@ -1,0 +1,75 @@
+use bytes::Bytes;
+
+use crate::journal::Change;
+use crate::state::{millis, Cluster};
+
+impl Cluster {
+    pub(crate) fn count(&mut self, id: u64) {
+        let Some(task) = self.tasks.get_mut(&id) else {
+            return;
+        };
+
+        let bucket = task.status.bucket();
+        let before = task.counted.replace(bucket);
+
+        self.jobs.moved(&task.spec.job_id, before, bucket, task.started.map(millis), millis(task.changed));
+
+        let spent = std::mem::take(&mut task.spent_ms);
+
+        if let Some(application) = task.spec.application.clone().filter(|_| spent > 0) {
+            self.charge(&application, spent);
+        }
+    }
+
+    /// Call after every change of the state of a task: it keeps the totals of its job.
+    pub fn record_task(&mut self, id: u64) {
+        self.count(id);
+
+        if self.tasks.contains_key(&id) {
+            self.journal.record(|| Change::Together(self.task_change(id).into_iter().collect()));
+        }
+    }
+
+    pub fn task_change(&self, id: u64) -> Option<Change> {
+        self.tasks.get(&id).map(|task| Change::Task {
+            cluster: self.id.clone(),
+            id,
+            status: task.status.label(),
+            attempts: task.attempts,
+            max_attempts: task.max_attempts,
+            losses: task.losses,
+            retry_at: task.retry_at,
+            quarantined: task.quarantined,
+            votes: serde_json::to_string(&task.votes).unwrap_or_else(|_| "[]".into()),
+            node: task.agent.clone(),
+            elapsed_ms: task.elapsed_ms,
+            outcome: task.outcome.clone(),
+            changed: task.changed,
+            started: task.started,
+            events: task.events_json(),
+        })
+    }
+
+    pub fn new_task_change(&self, id: u64) -> Option<Change> {
+        self.tasks.get(&id).map(|task| Change::NewTask {
+            cluster: self.id.clone(),
+            id,
+            job: task.spec.job_id.clone(),
+            spec: serde_json::to_string(&task.spec).unwrap_or_default(),
+            status: task.status.label(),
+            max_attempts: task.max_attempts,
+            changed: task.changed,
+            events: task.events_json(),
+        })
+    }
+
+    pub fn record_file(&self, task: u64, direction: &'static str, name: &str, bytes: &Bytes) {
+        self.journal.record(|| Change::File {
+            cluster: self.id.clone(),
+            task,
+            direction,
+            name: name.to_string(),
+            bytes: bytes.clone(),
+        });
+    }
+}

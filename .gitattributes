@@ -18,6 +18,6 @@
 *.otf binary
 *.eot binary
 
-crates/translate/tests/fixtures/workflows/crlf.yml -text
-crates/translate/tests/fixtures/workflows/crlf.jenkinsfile -text
-crates/translate/tests/fixtures/workflows/crlf.jenkinsfile -text
+crates/core/tests/fixtures/workflows/crlf.yml -text
+crates/core/tests/fixtures/workflows/crlf.jenkinsfile -text
+crates/core/tests/fixtures/workflows/crlf.jenkinsfile -text

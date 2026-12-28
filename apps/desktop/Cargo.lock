@@ -4563,22 +4563,46 @@ dependencies = [
 
 [[package]]
 name = "synapse-agent"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "anyhow",
- "globset",
  "hex",
- "ignore",
  "libc",
  "serde_json",
  "sha2 0.10.9",
- "similar",
+ "synapse-core",
  "synapse-link",
  "synapse-protocol",
  "synapse-runtime",
  "sysinfo",
  "walkdir",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "synapse-core"
+version = "0.18.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "base64 0.22.1",
+ "bytes",
+ "globset",
+ "hex",
+ "http",
+ "ignore",
+ "indexmap",
+ "rand_core 0.6.4",
+ "regex",
+ "reqwest 0.12.28",
+ "saphyr-parser",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "similar",
+ "synapse-protocol",
+ "tokio",
+ "walkdir",
 ]
 
 [[package]]
@@ -4592,6 +4616,7 @@ dependencies = [
  "serde",
  "serde_json",
  "synapse-agent",
+ "synapse-core",
  "synapse-protocol",
  "synapse-server",
  "tauri",
@@ -4602,7 +4627,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-link"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4621,7 +4646,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-protocol"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
@@ -4635,7 +4660,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-runtime"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "tokio",
  "wasmtime",
@@ -4644,41 +4669,25 @@ dependencies = [
 
 [[package]]
 name = "synapse-server"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
- "argon2",
  "axum",
- "base64 0.22.1",
  "bytes",
  "futures-util",
  "hex",
  "http-body-util",
  "lettre",
  "prost",
- "rand_core 0.6.4",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "synapse-core",
  "synapse-link",
  "synapse-protocol",
- "synapse-translate",
  "tokio",
  "tokio-postgres",
  "tonic",
-]
-
-[[package]]
-name = "synapse-translate"
-version = "0.17.1"
-dependencies = [
- "indexmap",
- "regex",
- "reqwest 0.12.28",
- "saphyr-parser",
- "serde",
- "serde_json",
- "synapse-protocol",
 ]
 
 [[package]]

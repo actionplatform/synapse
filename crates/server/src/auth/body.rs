@@ -4,9 +4,11 @@ use axum::body::{Body, Bytes};
 use axum::http::request::Parts;
 use axum::http::Method;
 use http_body_util::BodyExt;
+use synapse_core::limits::{Limits, MIB};
 
-use crate::limits::{Limits, JSON_BYTES, REGISTER_BYTES, WORKFLOW_BYTES};
-
+const JSON_BYTES: u64 = MIB;
+const WORKFLOW_BYTES: u64 = 8 * MIB;
+pub(super) const REGISTER_BYTES: u64 = 16 << 10;
 pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(900);
 pub(super) const READ_START: Duration = Duration::from_secs(30);
 const READ_BYTES_PER_SEC: u64 = 32 << 10;
