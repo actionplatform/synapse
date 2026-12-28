@@ -391,6 +391,7 @@ Optional fields:
 | `validate` | `false` | [Compare the results](scheduling-and-reliability.md#validating-results) of different nodes. Not for commands |
 | `retries` | none | Attempts after the first one, 0 to 10. Without it a module gets 2 and a command none. A server of an earlier version drops the field |
 | `cpu_millis` | `0` | Thousandths of a CPU [reserved](scheduling-and-reliability.md#placement) on the node |
+| `disk_mb` | `0` | Free disk that the node must [report](scheduling-and-reliability.md#placement) before the task starts |
 | `avoid` | `[]` | Labels the node must not have |
 | `tolerates` | `[]` | Taints of a node that do not matter to the task |
 | `requires` | `[]` | [Tools](workflows.md#tools) the node must have |
@@ -578,7 +579,7 @@ Body, up to 8 MiB: `{"stages": [...]}`, from 1 to the [limit of jobs](deployment
 | `shards` | `1` | Tasks of the stage. Each gets `SYNAPSE_SHARD` and `SYNAPSE_SHARDS` |
 | `runs_on`, `requires`, `avoid`, `tolerates`, `image`, `shell`, `env`, `retries`, `project`, `artifacts`, `patch`, `cache` | as in [tasks](#post-v1tasks) | The label `docker` is added for an image and `windows` for `cmd` |
 | `files_from` | `[]` | Stages among `needs` whose `artifacts` and patch the command finds in `needs/<stage>/<shard>/`, the first shard being 1. See [files between jobs](workflows.md#files-between-jobs) |
-| `memory_mb`, `cpu_millis`, `timeout_secs` | `0`, `0`, `3600` | Resources and time limit of each task |
+| `memory_mb`, `cpu_millis`, `disk_mb`, `timeout_secs` | `0`, `0`, `0`, `3600` | Resources and time limit of each task |
 | `label`, `summary` | none | Text for people in place of the name and the command |
 | `groups`, `reports` | `[]`, `false` | Pass results and small outputs of a stage to later ones, in environment variables |
 

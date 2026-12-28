@@ -67,6 +67,9 @@ pub struct NewStage {
     pub memory_mb: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cpu_millis: u64,
+    /// Free disk the node must have when a task starts.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub disk_mb: u64,
     #[serde(default = "hour")]
     pub timeout_secs: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

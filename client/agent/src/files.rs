@@ -7,6 +7,7 @@ use anyhow::{anyhow, bail, Result};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::leftovers::remove;
+use crate::usage::disk;
 
 const MAX_OUTPUT_BYTES: u64 = 1 << 30;
 const MAX_WORK_DIRS: u32 = 10_000;
@@ -16,6 +17,10 @@ const LOCK: &str = "lock";
 /// An agent takes the lock of its directory within this time.
 const LOCK_TIME: Duration = Duration::from_secs(60);
 const DAY: Duration = Duration::from_secs(24 * 3600);
+/// A file system with less than this has no room for the files of a command.
+const FULL_BYTES: u64 = 16 << 20;
+#[cfg(target_os = "linux")]
+const MEMORY_KINDS: [u32; 2] = [0x0102_1994, 0x8584_58f6];
 
 /// Creates a directory that only this user can open. A directory that already exists is never used.
 /// Windows denies the name of a directory that is still being deleted, so a few denied names are skipped.
@@ -43,6 +48,53 @@ pub fn private_dir(parent: &Path) -> Result<PathBuf> {
     bail!("no free work directory in {}", parent.display())
 }
 
+/// Whether the files under `path` are kept in memory, as on a tmpfs.
+#[cfg(target_os = "linux")]
+#[allow(clippy::unnecessary_cast)]
+pub fn in_memory(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut found = std::mem::MaybeUninit::<libc::statfs>::uninit();
+
+    if unsafe { libc::statfs(path.as_ptr(), found.as_mut_ptr()) } != 0 {
+        return false;
+    }
+
+    MEMORY_KINDS.contains(&(unsafe { found.assume_init() }.f_type as u32))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn in_memory(_path: &Path) -> bool {
+    false
+}
+
+/// Creates the work directory in `chosen` or, without one, in the temporary folder of the system. When that is in memory
+/// the directory goes beside the node key, which is on a disk.
+pub fn work_dir(chosen: Option<&Path>, key_file: &Path) -> Result<WorkDir> {
+    if let Some(parent) = chosen {
+        return WorkDir::create(parent);
+    }
+
+    let temporary = std::env::temp_dir();
+
+    if in_memory(&temporary) {
+        match WorkDir::create(&key_file.with_file_name("work")) {
+            Ok(folder) => return Ok(folder),
+            Err(error) => eprintln!("no work directory beside the node key: {error:#}"),
+        }
+    }
+
+    WorkDir::create(&temporary)
+}
+
+/// The first of the folders whose file system is full.
+pub fn full<'a>(folders: &[&'a Path]) -> Option<&'a Path> {
+    folders.iter().copied().find(|folder| disk(folder).is_some_and(|(free, total)| total > 0 && free < FULL_BYTES))
+}
+
 /// The work directory of a running agent, deleted when dropped. Its lock tells the other agents that it is in use.
 pub struct WorkDir {
     path: PathBuf,
@@ -51,7 +103,11 @@ pub struct WorkDir {
 
 impl WorkDir {
     pub fn create(parent: &Path) -> Result<Self> {
-        let path = private_dir(parent)?;
+        let parent = std::path::absolute(parent)?;
+
+        fs::create_dir_all(&parent)?;
+
+        let path = private_dir(&parent)?;
         let lock = File::create(path.join(LOCK))?;
         let _ = lock.try_lock();
 
@@ -129,9 +185,9 @@ fn abandoned(path: &Path, own: &Metadata) -> io::Result<bool> {
     }
 }
 
-/// Deletes the work directories that agents of this user left beside `own` when they were killed.
-pub fn sweep(own: &Path) {
-    let (Some(parent), Ok(metadata)) = (own.parent(), fs::symlink_metadata(own)) else {
+/// Deletes the work directories that agents of this user left in `parent` when they were killed. `own` stays.
+pub fn sweep(parent: &Path, own: &Path) {
+    let Ok(metadata) = fs::symlink_metadata(own) else {
         return;
     };
 
@@ -212,6 +268,33 @@ mod tests {
     }
 
     #[test]
+    fn a_chosen_folder_is_created_and_used() {
+        let parent = private_dir(&std::env::temp_dir()).unwrap();
+        let chosen = parent.join("chosen/deeper");
+        let folder = work_dir(Some(&chosen), &parent.join("node.key")).unwrap();
+
+        assert_eq!(folder.path().parent(), Some(chosen.as_path()));
+
+        drop(folder);
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn files_in_memory_are_told_from_those_on_a_disk() {
+        assert!(in_memory(Path::new("/dev/shm")));
+        assert!(!in_memory(Path::new("/proc")));
+        assert!(!in_memory(Path::new("/no/such/folder")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_file_system_is_named() {
+        assert_eq!(full(&[Path::new("/proc"), Path::new("/no/such/folder")]), None);
+        assert_eq!(full(&[&std::env::temp_dir()]), None);
+    }
+
+    #[test]
     fn only_directories_without_an_agent_are_swept() {
         let parent = private_dir(&std::env::temp_dir()).unwrap();
         let own = WorkDir::create(&parent).unwrap();
@@ -233,7 +316,7 @@ mod tests {
         age(&other.join(LOCK));
         age(&busy.path().join(LOCK));
 
-        sweep(own.path());
+        sweep(&parent, own.path());
 
         assert!(!killed.exists());
         assert!(fresh.exists() && other.exists());
@@ -263,7 +346,7 @@ mod tests {
         };
         let (gone, running) = (left(u32::MAX >> 1), left(std::process::id()));
 
-        sweep(own.path());
+        sweep(&parent, own.path());
 
         assert!(!gone.exists());
         assert!(running.exists());

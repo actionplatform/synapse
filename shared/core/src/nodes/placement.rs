@@ -26,12 +26,17 @@ const NO_PAIR: Denied = (
 const NO_MEMORY: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "no node of this cluster has the memory this task asks for");
 const NO_CPU: Denied =
     (StatusCode::UNPROCESSABLE_ENTITY, "no node of this cluster has the CPUs this task asks for together with its memory");
+const NO_DISK: Denied = (
+    StatusCode::UNPROCESSABLE_ENTITY,
+    "no node of this cluster has the disk this task asks for together with its memory and CPUs",
+);
 
 /// What the tasks a node is running have reserved.
 #[derive(Clone, Copy, Default)]
 pub struct Load {
     memory_mb: u64,
     cpu_millis: u64,
+    disk_mb: u64,
     tasks: usize,
 }
 
@@ -39,6 +44,7 @@ impl Load {
     pub fn add(&mut self, spec: &NewTask) {
         self.memory_mb = self.memory_mb.saturating_add(spec.limits.memory_mb);
         self.cpu_millis = self.cpu_millis.saturating_add(spec.cpu_millis);
+        self.disk_mb = self.disk_mb.saturating_add(spec.disk_mb);
         self.tasks += 1;
     }
 }
@@ -214,6 +220,22 @@ impl Agent {
         load.cpu_millis.saturating_add(spec.cpu_millis) <= self.cpu_millis()
     }
 
+    fn free_disk_mb(&self) -> Option<u64> {
+        self.meter.last(Instant::now()).and_then(|usage| usage.disk_free_mb)
+    }
+
+    /// Whether the last report shows the disk as free. A node that reports none does not count as having it.
+    fn has_disk(&self, spec: &NewTask, load: Load) -> bool {
+        spec.disk_mb == 0 || self.free_disk_mb().is_some_and(|free| load.disk_mb.saturating_add(spec.disk_mb) <= free)
+    }
+
+    /// Whether the disk may have the room once it is empty enough.
+    fn may_have_disk(&self, spec: &NewTask) -> bool {
+        let total = self.meter.last(Instant::now()).and_then(|usage| usage.disk_total_mb);
+
+        total.is_none_or(|total| spec.disk_mb <= total)
+    }
+
     pub fn lacks(&self, spec: &NewTask, load: Load) -> Vec<String> {
         let mut lacks = Vec::new();
 
@@ -249,6 +271,15 @@ impl Agent {
             lacks.push(format!("CPU: {} asked, {} not reserved", spec.cpu_millis as f64 / 1000.0, free as f64 / 1000.0));
         }
 
+        if !self.has_disk(spec, load) {
+            lacks.push(match self.free_disk_mb() {
+                Some(free) => {
+                    format!("disk: {} MB asked, {} MB free and not reserved", spec.disk_mb, free.saturating_sub(load.disk_mb))
+                }
+                None => format!("disk: {} MB asked, and the node does not report its free disk", spec.disk_mb),
+            });
+        }
+
         if load.tasks >= self.slots() {
             lacks.push("a free task slot".to_string());
         }
@@ -257,7 +288,14 @@ impl Agent {
     }
 
     pub fn holds(&self, spec: &NewTask, load: Load) -> bool {
-        self.has_memory(spec, load) && self.has_cpu(spec, load)
+        self.has_memory(spec, load) && self.has_cpu(spec, load) && self.has_disk(spec, load)
+    }
+
+    /// Whether the machine is large enough for the task, whatever it runs or stores now.
+    pub fn could_hold(&self, spec: &NewTask) -> bool {
+        let empty = Load::default();
+
+        self.has_memory(spec, empty) && self.has_cpu(spec, empty) && self.may_have_disk(spec)
     }
 
     fn machine_millis(&self) -> u64 {
@@ -349,10 +387,16 @@ impl Cluster {
             return Err(refused(NO_MEMORY));
         }
 
-        let able: HashSet<&str> = roomy.filter(|agent| agent.holds(spec, empty)).map(|agent| agent.key.as_str()).collect();
+        let mut fast = roomy.filter(|agent| agent.has_cpu(spec, empty)).peekable();
+
+        if fast.peek().is_none() {
+            return Err(refused(NO_CPU));
+        }
+
+        let able: HashSet<&str> = fast.filter(|agent| agent.could_hold(spec)).map(|agent| agent.key.as_str()).collect();
 
         if able.is_empty() {
-            return Err(refused(NO_CPU));
+            return Err(refused(NO_DISK));
         }
 
         if spec.validate && able.len() < QUORUM {
