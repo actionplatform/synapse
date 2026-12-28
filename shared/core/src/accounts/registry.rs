@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use synapse_protocol::identity;
 
 use super::sessions::Share;
-use super::OWNED;
+use super::{EMAIL_TAKEN, OWNED};
 use crate::journal::{Change, Journal};
 use crate::limits::Denied;
 use crate::nodes::Rules;
@@ -282,7 +282,7 @@ impl Registry {
         }
 
         if nodes.emails.contains_key(&owner.email) {
-            return Err((StatusCode::CONFLICT, "this email already has a cluster on this server"));
+            return Err(EMAIL_TAKEN);
         }
 
         if known.is_none() {
@@ -305,6 +305,19 @@ impl Registry {
         nodes.own(cluster.to_string(), Some(owner));
 
         Ok(())
+    }
+
+    /// Takes back an owner that could not be saved.
+    pub fn disown(&self, cluster: &str, known: bool) {
+        let mut nodes = self.lock();
+
+        nodes.emails.retain(|_, of| of != cluster);
+
+        if known {
+            nodes.owners.insert(cluster.to_string(), None);
+        } else {
+            nodes.owners.remove(cluster);
+        }
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, Nodes> {

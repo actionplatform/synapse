@@ -338,6 +338,14 @@ pub struct Backlog {
     pub age: Duration,
 }
 
+impl Backlog {
+    pub fn add(&mut self, other: &Self) {
+        self.changes += other.changes;
+        self.bytes += other.bytes;
+        self.age = self.age.max(other.age);
+    }
+}
+
 #[derive(Default)]
 struct Waiting {
     changes: AtomicU64,
