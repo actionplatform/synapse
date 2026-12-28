@@ -177,8 +177,6 @@ The server works on state held in memory, with or without a database, so it limi
 | `--grace-secs` | `SYNAPSE_GRACE_SECS` | 30 | Time a silent node keeps its tasks after their lease ends |
 | `--retry-delay-secs` | `SYNAPSE_RETRY_DELAY_SECS` | 2 | Wait before the second attempt of a failed task. It doubles on each failure |
 
-The files of projects that are being sent to agents have a limit of the same size as `--max-inflight-mb`. A download over it waits for its turn.
-
 An upload must arrive at 32 KiB per second or more, after the first 30 seconds. Long lists of arguments, labels or environment variables count for the memory they take, not only for their text.
 
 Limits per address need the address of the client. The server takes it from the connection or, when the connection comes from a private address, from the last entry of `X-Forwarded-For`, which the proxy writes. A client with a private address has no such limits.
@@ -186,6 +184,8 @@ Limits per address need the address of the client. The server takes it from the 
 People behind the [web interface](https://github.com/synapseclouddev/synapse-cloud) reach the server from one address. The interface sends the address of each visitor in `x-synapse-visitor`, and the server believes it only when the request comes from a private address or from one in `--dashboard-addresses`. Set that option when the interface runs outside the private network of the server, and keep the interface behind a proxy: without one a visitor can name any address. On a private network any machine can send this header.
 
 A request over the limit gets `503`, which agents, the CLI and the Python SDK try again. The full minute can be used at once and comes back little by little. Nodes already in the cluster can go on for as much again after the other requests are refused, so that an admin who goes over the limit does not cost them their tasks. An agent waits for work with one request every 25 seconds per task slot, and sends a heartbeat every 10 seconds per running task.
+
+The files of projects that are being sent to agents have a limit of the same size as `--max-inflight-mb`. A download over it waits for its turn.
 
 When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
 
