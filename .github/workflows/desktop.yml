@@ -65,29 +65,6 @@ jobs:
       ref: ${{ needs.release.outputs.ref }}
       version: ${{ needs.release.outputs.version }}
 
-  bundle-macos:
-    needs: release
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - system: macos-aarch64
-            runner: macos-26
-            bundles: dmg
-            asset: macos-aarch64
-          - system: macos-x86_64
-            runner: macos-15-intel
-            bundles: dmg
-            asset: macos-x86_64
-    uses: ./.github/workflows/desktop-bundle.yml
-    with:
-      system: ${{ matrix.system }}
-      runner: ${{ matrix.runner }}
-      bundles: ${{ matrix.bundles }}
-      asset: ${{ matrix.asset }}
-      ref: ${{ needs.release.outputs.ref }}
-      version: ${{ needs.release.outputs.version }}
-
   publish:
     needs: [release, bundle]
     if: github.event_name == 'workflow_dispatch'
@@ -108,35 +85,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: "synapse-desktop-{linux,windows}"
-          path: dist
-          merge-multiple: true
-
-      - name: Attach to the release
-        uses: ./.github/actions/release-attach
-        with:
-          tag: ${{ needs.release.outputs.tag }}
-          directory: dist
-
-  publish-macos:
-    needs: [release, bundle-macos]
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    concurrency:
-      group: release-assets-${{ needs.release.outputs.tag }}
-      queue: max
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/actions
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: synapse-desktop-macos-*
           path: dist
           merge-multiple: true
 
