@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.21.0 — 2026-12-28
+
+### Features
+- **server:** share a PostgreSQL state between several servers (#410) (#415)
+
+### Refactoring
+- **server:** load one part of the clusters of a database (#410) (#414)
+
+### Tests
+- change the servers of one PostgreSQL under load (#416)
+
+### CI
+- skip the client files on a server-only release (#412) (#413)
+
 ## v0.20.3 — 2026-12-28
 
 ### Performance
