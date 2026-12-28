@@ -26,7 +26,7 @@ use std::fs::{self, File};
 use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc;
+use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -65,6 +65,8 @@ const PAUSED: Duration = Duration::from_secs(60);
 /// How long a stop waits for the tasks and the server. Docker kills a container that takes 10 seconds to end, and Windows
 /// a program that takes 5 after its console closed.
 const END_LIMIT: Duration = Duration::from_secs(if cfg!(windows) { 4 } else { 8 });
+/// How many folders of ended tasks wait to be deleted before a slot deletes its own.
+const MAX_ENDED: usize = 4;
 const MIN_OUTPUT_BYTES: u64 = 64 << 20;
 /// The largest file to send to a server that accepts more, or that does not tell its limit.
 const MAX_UPLOAD_BYTES: u64 = 1 << 30;
@@ -85,6 +87,13 @@ pub struct Config {
     pub control: Arc<Control>,
 }
 
+/// A task that ended, whose folder is still there.
+struct Ended {
+    task_id: u64,
+    dir: PathBuf,
+    image: Option<String>,
+}
+
 struct Agent {
     server: Server,
     retry: Retry,
@@ -101,6 +110,8 @@ struct Agent {
     projects: Projects,
     room: Room,
     caches: Caches,
+    /// Takes the folders of the tasks that ended, and nothing when the agent does.
+    ended: SyncSender<Option<Ended>>,
     work_dir: PathBuf,
     /// The largest file that the server accepts.
     max_upload: AtomicU64,
@@ -144,6 +155,13 @@ fn output_limit(free: Option<u64>) -> u64 {
     let most = Limits::default().output_bytes;
 
     free.map_or(most, |free| (free / 2).clamp(MIN_OUTPUT_BYTES, most))
+}
+
+/// The size of the machine code of a module.
+fn code_bytes(module: &Module) -> u64 {
+    let code = module.image_range();
+
+    (code.end as usize).saturating_sub(code.start as usize) as u64
 }
 
 fn attempt(assignment: &Assignment, agent_id: &str) -> Attempt {
@@ -237,6 +255,8 @@ pub fn run(config: Config) -> Result<()> {
     tracing::info!("node key {}", &identity.public_key()[..12]);
     tracing::info!("the tasks work in {}", work_dir.display());
 
+    let (ended, folders) = mpsc::sync_channel::<Option<Ended>>(MAX_ENDED);
+
     let agent = Arc::new(Agent {
         server: Server::new(Client::new(&config.server, &token)?.with_identity(identity))?,
         retry: Retry::default(),
@@ -251,8 +271,9 @@ pub fn run(config: Config) -> Result<()> {
         agent_id: Mutex::new(String::new()),
         registrations: Mutex::new(0),
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
-        modules: Modules::default(),
-        projects: Projects::new(work_dir.join("files")),
+        modules: Modules::new(code_bytes),
+        projects: Projects::new(cache::projects(&cache_dir, &work_dir)),
+        ended,
         room: Room::default(),
         caches: Caches::new(cache_dir),
         work_dir,
@@ -287,7 +308,14 @@ pub fn run(config: Config) -> Result<()> {
         let agent = agent.clone();
         thread::spawn(move || agent.work())
     });
-    let threads: Vec<_> = workers.chain([leaving]).collect();
+    let cleaner = agent.clone();
+
+    let cleaning = thread::spawn(move || {
+        while let Ok(Some(ended)) = folders.recv() {
+            cleaner.clean(&ended);
+        }
+    });
+    let threads: Vec<_> = workers.chain([leaving, cleaning]).collect();
 
     agent.control.signal.until_stop();
     finish(&agent.control.signal, &threads);
@@ -377,6 +405,8 @@ impl Agent {
         }
 
         self.control.set_present(false);
+
+        let _ = self.ended.send(None);
     }
 
     fn registration(&self) -> u64 {
@@ -470,11 +500,30 @@ impl Agent {
 
         let result = self.run_task(assignment, &input, &output);
 
-        if let Err(error) = leftovers::remove(&dir, assignment.image.as_deref()) {
-            self.control.fail(format!("task {}: files stay in {}: {error}", assignment.task_id, dir.display()));
-        }
+        self.discard(Ended {
+            task_id: assignment.task_id,
+            dir,
+            image: assignment.image.clone(),
+        });
 
         result
+    }
+
+    /// Deletes the folder of a task beside the slots, or here when too many wait or the agent ends.
+    fn discard(&self, ended: Ended) {
+        if self.control.signal.stopped() {
+            return self.clean(&ended);
+        }
+
+        if let Err(TrySendError::Full(Some(ended)) | TrySendError::Disconnected(Some(ended))) = self.ended.try_send(Some(ended)) {
+            self.clean(&ended);
+        }
+    }
+
+    fn clean(&self, ended: &Ended) {
+        if let Err(error) = leftovers::remove(&ended.dir, ended.image.as_deref()) {
+            self.control.fail(format!("task {}: files stay in {}: {error}", ended.task_id, ended.dir.display()));
+        }
     }
 
     fn run_command(&self, assignment: &Assignment, line: &str, output: &Path) -> Result<bool> {

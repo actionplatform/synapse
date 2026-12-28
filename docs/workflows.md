@@ -89,7 +89,7 @@ jobs:
 - Each machine has its own cache for each cluster and name. A job on another machine starts with the cache of that machine, which may be empty. A cache saves time; it does not pass files between jobs.
 - Jobs in a container have a cache apart from the one of the jobs outside, even with the same name.
 - Two jobs with the same cache can run at once on one machine. Package managers allow that. Other files need a lock of your own.
-- Above 20 GiB the agent deletes the caches used longest ago, at most once an hour. On Linux, files that a container made as another user are deleted through a container of the same image. When that fails, the log of the agent names the folder that stays.
+- The caches of all clusters of a machine take at most 20 GiB, and never more than half of the disk that is free without them. Above that the agent deletes the caches used longest ago, at most once an hour, or every five minutes when less than 2 GiB are free. What another cluster left there goes after 30 days without use. On Linux, files that a container made as another user are deleted through a container of the same image. When that fails, the log of the agent names the folder that stays.
 - The folder is `cache`, beside the [key file](security.md) of the agent. It can be deleted when no job runs.
 
 ## Files between jobs
