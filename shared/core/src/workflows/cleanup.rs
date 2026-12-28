@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use super::create::{NOT_ENDED, NO_WORKFLOW};
 use super::workflow::{job, State, OPEN};
+use crate::jobs::AWAY;
 use crate::journal::Change;
 use crate::limits::Denied;
 use crate::state::{idle, sent, Cluster, Store};
@@ -49,10 +50,15 @@ impl Cluster {
 impl Store {
     /// Deletes the files that the stages of a finished workflow left, and answers how many bytes that gave back.
     pub fn free_workflow(&mut self, id: &str, name: &str) -> Result<u64, Denied> {
-        let workflow = self.get(id).and_then(|cluster| cluster.workflows.get(name)).ok_or(NO_WORKFLOW)?;
+        let cluster = self.get(id).ok_or(NO_WORKFLOW)?;
+        let workflow = cluster.workflows.get(name).ok_or(NO_WORKFLOW)?;
 
         if !workflow.finished() {
             return Err(NOT_ENDED);
+        }
+
+        if cluster.stage_jobs(name).iter().any(|job| cluster.jobs.is_away(job)) {
+            return Err(AWAY);
         }
 
         let spec = workflow.spec.clone();

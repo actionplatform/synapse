@@ -10,6 +10,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{sleep, timeout, Instant};
 
 use crate::artifacts::Place;
+use crate::jobs::{SavedTasks, Wanted};
 use crate::limits::Denied;
 
 const NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "the state could not be saved");
@@ -316,13 +317,15 @@ pub enum Message {
     Check(oneshot::Sender<bool>),
     /// Asks for the bytes of a file.
     Read(Place, oneshot::Sender<Option<Bytes>>),
+    /// Asks for the tasks of a job of a cluster.
+    Recall(String, Wanted, oneshot::Sender<Option<SavedTasks>>),
 }
 
 impl Message {
     fn size(&self) -> u64 {
         match self {
             Self::Change { change, .. } => change.size(),
-            Self::Flush(..) | Self::Check(_) | Self::Read(..) => 0,
+            Self::Flush(..) | Self::Check(_) | Self::Read(..) | Self::Recall(..) => 0,
         }
     }
 }
@@ -404,7 +407,7 @@ impl Pending {
         let lanes = match &message {
             Message::Change { .. } => return self.hold(message),
             Message::Flush(_, origin) => origin.and_then(|request| self.written.remove(&request)).map(|(_, lanes)| lanes),
-            Message::Read(Place::Task { cluster, .. } | Place::Module { cluster, .. }, _) => {
+            Message::Read(Place::Task { cluster, .. } | Place::Module { cluster, .. }, _) | Message::Recall(cluster, ..) => {
                 Some(vec![Some(cluster.clone()), None])
             }
             Message::Check(_) => Some(Vec::new()),
@@ -703,6 +706,11 @@ impl Journal {
         }
     }
 
+    /// Whether the state is also in a database.
+    pub fn durable(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Whether the database answers within `patience`. A state in memory always does.
     pub async fn answers(&self, patience: Duration) -> bool {
         let Some(queue) = &self.0 else {
@@ -723,6 +731,21 @@ impl Journal {
 
         let (done, wait) = oneshot::channel();
         let _ = queue.send.send(Message::Read(place, done));
+
+        match timeout(patience, wait).await {
+            Ok(Ok(found)) => Ok(found),
+            _ => Err(NOT_READ),
+        }
+    }
+
+    /// Reads the tasks of a job that left the memory, or nothing when they are gone.
+    pub async fn recall(&self, cluster: &str, wanted: Wanted, patience: Duration) -> Result<Option<SavedTasks>, Denied> {
+        let Some(queue) = &self.0 else {
+            return Ok(None);
+        };
+
+        let (done, wait) = oneshot::channel();
+        let _ = queue.send.send(Message::Recall(cluster.to_string(), wanted, done));
 
         match timeout(patience, wait).await {
             Ok(Ok(found)) => Ok(found),
@@ -875,7 +898,7 @@ mod tests {
                 },
                 Message::Flush(..) => "flush".into(),
                 Message::Check(_) => "check".into(),
-                Message::Read(..) => "read".into(),
+                Message::Read(..) | Message::Recall(..) => "read".into(),
             })
             .collect()
     }

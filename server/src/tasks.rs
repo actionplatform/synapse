@@ -3,13 +3,13 @@ use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use synapse_core::artifacts::Place;
-use synapse_core::jobs::{ReadyJob, NO_INPUT, NO_TASK};
+use synapse_core::jobs::{ReadyJob, Wanted, NO_INPUT, NO_TASK};
 use synapse_core::limits::{refused, Denied, Refused};
 use synapse_protocol::{ModuleResponse, NewJob, NewJobResponse, NewTask, NewTaskResponse, TaskDetail};
 
 use crate::auth::Caller;
 use crate::digest::{digest, digesting};
-use crate::{files, App};
+use crate::{files, history, App};
 
 const NO_MODULE: Denied = (StatusCode::NOT_FOUND, "no such module");
 const NO_OUTPUT: Denied = (StatusCode::NOT_FOUND, "no such output");
@@ -59,6 +59,10 @@ pub async fn create_task(
         .map_err(refused)?
         .map_err(|_| refused((StatusCode::UNPROCESSABLE_ENTITY, "not a valid task")))?;
 
+    let (application, key) = (caller.application.as_deref(), spec.request_key.as_deref());
+
+    history::recall_request(&app, &caller.cluster, application, &spec.job_id, key).await.map_err(refused)?;
+
     let (task_id, repeated, storage_left_bytes) = {
         let slot = app.cluster(&caller.cluster);
         let mut store = slot.lock();
@@ -92,6 +96,12 @@ pub async fn create_job(
     .await
     .map_err(refused)??;
 
+    if let Some(first) = job.first() {
+        let (application, key) = (caller.application.as_deref(), first.request_key.as_deref());
+
+        history::recall_request(&app, &caller.cluster, application, &first.job_id, key).await.map_err(refused)?;
+    }
+
     let (task_ids, repeated) =
         app.cluster(&caller.cluster).lock().submit_job(&caller.cluster, caller.application.as_deref(), job)?;
 
@@ -106,6 +116,8 @@ pub async fn put_input(
     Path((id, name)): Path<(u64, String)>,
     body: Bytes,
 ) -> Result<StatusCode, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Task(id)).await?;
+
     app.cluster(&caller.cluster).lock().put_input(&caller.cluster, id, name, body)?;
     app.journal.saved().await?;
 
@@ -127,6 +139,11 @@ pub async fn get_input(
     Path((id, name)): Path<(u64, String)>,
 ) -> Result<Bytes, Denied> {
     let key = caller.key.as_deref();
+
+    if key.is_none() {
+        history::recall(&app, &caller.cluster, Wanted::Task(id)).await?;
+    }
+
     let kept = app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_TASK)?.input(id, &name, key)?;
 
     files::read(&app, &caller, kept, place(&caller, id, false, name)).await?.ok_or(NO_INPUT)
@@ -137,6 +154,8 @@ pub async fn ready(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
 ) -> Result<StatusCode, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Task(id)).await?;
+
     app.cluster(&caller.cluster).lock().get_mut(&caller.cluster).ok_or(NO_TASK)?.send_task(id)?;
     app.journal.saved().await?;
 
@@ -148,6 +167,8 @@ pub async fn release(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
 ) -> Result<StatusCode, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Task(id)).await?;
+
     app.cluster(&caller.cluster).lock().release_task(&caller.cluster, id)?;
     app.journal.saved().await?;
 
@@ -159,6 +180,8 @@ pub async fn task_detail(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
 ) -> Result<Json<TaskDetail>, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Task(id)).await?;
+
     app.cluster(&caller.cluster).lock().get(&caller.cluster).and_then(|cluster| cluster.task_detail(id)).map(Json).ok_or(NO_TASK)
 }
 
@@ -167,6 +190,8 @@ pub async fn get_output(
     Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
 ) -> Result<Bytes, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Task(id)).await?;
+
     let kept = app
         .cluster(&caller.cluster)
         .lock()

@@ -14,12 +14,13 @@ use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use synapse_core::accounts::{digest, BAD_NODE, REVOKED};
+use synapse_core::jobs::Wanted;
 use synapse_core::limits::{Denied, Limits};
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
 
 use crate::digest::{digesting, BodyDigest};
-use crate::{address, compression, App};
+use crate::{address, compression, history, App};
 use body::{body_limit, discard, discard_brief, receive, READ_START, REGISTER_BYTES};
 use signature::check_signature;
 
@@ -67,6 +68,23 @@ fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 pub fn bearer(headers: &HeaderMap) -> Option<&str> {
     text(headers, header::AUTHORIZATION.as_str())?.strip_prefix("Bearer ")
+}
+
+/// Brings back the task that a request of an application names, so the check sees whose it is.
+async fn recall_named(app: &App, parts: &Parts) -> Result<(), Denied> {
+    let path = segments(parts.uri.path());
+    let key = bearer(&parts.headers).filter(|token| cluster::valid_key(token));
+
+    let (Some(key), ["v1", "tasks", id, ..]) = (key, path.as_slice()) else {
+        return Ok(());
+    };
+
+    let found = app.clusters.application_of(&digest(key)).zip(id.parse().ok());
+
+    match found {
+        Some(((cluster, _), id)) => history::recall(app, &cluster, Wanted::Task(id)).await,
+        None => Ok(()),
+    }
 }
 
 fn application(app: &App, parts: &Parts, key: &str) -> Result<Caller, Denied> {
@@ -216,7 +234,11 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
 
     let caller = match parts.headers.contains_key(KEY_HEADER) {
         true => agent(app, &parts)?,
-        false => operator(app, &parts)?,
+        false => {
+            recall_named(app, &parts).await?;
+
+            operator(app, &parts)?
+        }
     };
     let node = caller.key.is_some() && caller.join_token.is_empty();
     let too_large: Denied = (StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large");

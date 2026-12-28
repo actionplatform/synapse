@@ -1,10 +1,11 @@
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Bound;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use synapse_protocol::TaskInfo;
 
+use super::away::Away;
 use crate::state::millis;
 
 pub const STAGING: usize = 0;
@@ -30,6 +31,12 @@ pub struct JobStat {
     pub application: Option<String>,
     /// The turn in which a node last took one of its tasks, or in which it came.
     pub turn: u64,
+    /// What is known of the tasks while only the database has them. `tasks` is empty then.
+    pub away: Option<Box<Away>>,
+    /// When somebody last asked for the tasks.
+    pub visited: Option<Instant>,
+    /// Whether the database refused a part of it, so only memory has the whole.
+    pub unsaved: bool,
 }
 
 impl JobStat {
@@ -42,11 +49,18 @@ impl JobStat {
             tasks: BTreeSet::new(),
             application: application.map(str::to_string),
             turn,
+            away: None,
+            visited: None,
+            unsaved: false,
         }
     }
 
     pub fn total(&self) -> usize {
-        self.tasks.len()
+        self.away.as_ref().map_or(self.tasks.len(), |away| away.tasks)
+    }
+
+    fn newest(&self) -> Option<u64> {
+        self.away.as_ref().map(|away| away.newest).or(self.tasks.last().copied())
     }
 
     pub fn status(&self) -> &'static str {
@@ -105,6 +119,10 @@ pub struct Jobs {
     senders: HashMap<String, Order>,
     /// The jobs whose tasks all ended, by the time of the last change.
     finished: BTreeSet<(u64, String)>,
+    /// Those of them whose tasks are in memory.
+    here: BTreeSet<(u64, String)>,
+    /// The tasks that only the database has, and what they count in the storage.
+    away: (usize, u64),
     /// The jobs by their newest task.
     newest: BTreeSet<(u64, String)>,
     turn: u64,
@@ -130,6 +148,94 @@ impl Jobs {
 
     pub fn finished(&self) -> impl Iterator<Item = (u64, &str)> {
         self.finished.iter().map(|(updated, job)| (*updated, job.as_str()))
+    }
+
+    pub(super) fn here(&self) -> impl Iterator<Item = (u64, &str)> {
+        self.here.iter().map(|(updated, job)| (*updated, job.as_str()))
+    }
+
+    pub fn away_tasks(&self) -> usize {
+        self.away.0
+    }
+
+    pub fn away_bytes(&self) -> u64 {
+        self.away.1
+    }
+
+    pub fn is_away(&self, job: &str) -> bool {
+        self.stats.get(job).is_some_and(|stat| stat.away.is_some())
+    }
+
+    /// Answers whether the tasks of a job are only in the database. Those that are here stay for a while.
+    pub fn visit(&mut self, job: &str) -> bool {
+        let Some(stat) = self.stats.get_mut(job) else {
+            return false;
+        };
+
+        stat.visited = Some(Instant::now());
+
+        stat.away.is_some()
+    }
+
+    /// Keeps the tasks of a job in memory for as long as the job lives.
+    pub(crate) fn unsaved(&mut self, job: &str) {
+        if let Some(stat) = self.stats.get_mut(job) {
+            stat.unsaved = true;
+        }
+    }
+
+    /// Forgets the tasks of a finished job, and answers which they were.
+    pub(super) fn leave(&mut self, job: &str, away: Away) -> BTreeSet<u64> {
+        let Some(stat) = self.stats.get_mut(job).filter(|stat| stat.away.is_none()) else {
+            return BTreeSet::new();
+        };
+
+        self.here.remove(&(stat.updated, job.to_string()));
+        self.away = (self.away.0 + away.tasks, self.away.1 + away.weight);
+        stat.away = Some(Box::new(away));
+
+        std::mem::take(&mut stat.tasks)
+    }
+
+    /// Makes place for the tasks of a job that come back, and answers when the job was created.
+    pub(super) fn come_back(&mut self, job: &str) -> Option<u64> {
+        if !self.is_away(job) {
+            return None;
+        }
+
+        self.remove(job).map(|stat| stat.created)
+    }
+
+    /// Adds a finished job whose tasks are only in the database.
+    pub(super) fn restore(
+        &mut self,
+        job: &str,
+        application: Option<String>,
+        counts: [usize; 5],
+        (started, updated): (Option<u64>, u64),
+        away: Away,
+    ) {
+        let place = (updated, job.to_string());
+
+        self.remove(job);
+
+        let stat = JobStat {
+            started,
+            counts,
+            ..JobStat::new(updated, application.as_deref(), self.turn)
+        };
+
+        self.order.insert(place.clone());
+        self.statuses.entry(stat.status()).or_default().insert(place.clone());
+        self.finished.insert(place.clone());
+        self.newest.insert((away.newest, job.to_string()));
+
+        if let Some(application) = application {
+            self.senders.entry(application).or_default().insert(place);
+        }
+
+        self.stats.insert(job.to_string(), stat);
+        self.leave(job, away);
     }
 
     /// The jobs that got a task last, those of one application when it asks.
@@ -206,7 +312,10 @@ impl Jobs {
             return false;
         };
 
-        self.finished.remove(&(stat.updated, job.to_string()));
+        let place = (stat.updated, job.to_string());
+
+        self.finished.remove(&place);
+        self.here.remove(&place);
 
         let before = stat.status();
 
@@ -234,6 +343,8 @@ impl Jobs {
             return false;
         };
 
+        self.here.insert((updated, job.to_string()));
+
         self.finished.insert((updated, job.to_string()))
     }
 
@@ -257,10 +368,17 @@ impl Jobs {
             }
         }
 
-        self.finished.remove(&(stat.updated, job.to_string()));
+        let ended = (stat.updated, job.to_string());
 
-        if let Some(newest) = stat.tasks.last() {
-            self.newest.remove(&(*newest, job.to_string()));
+        self.finished.remove(&ended);
+        self.here.remove(&ended);
+
+        if let Some(newest) = stat.newest() {
+            self.newest.remove(&(newest, job.to_string()));
+        }
+
+        if let Some(away) = &stat.away {
+            self.away = (self.away.0 - away.tasks, self.away.1 - away.weight);
         }
 
         Some(stat)

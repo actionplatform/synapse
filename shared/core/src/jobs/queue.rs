@@ -5,11 +5,11 @@ use synapse_protocol::identity::safe_name;
 use synapse_protocol::{NewJob, NewTask, MAX_RETRIES};
 
 use super::task::{file_size, spec_size, Status, Task};
-use super::{NO_INPUT, NO_TASK};
+use super::{AWAY, NO_INPUT, NO_TASK};
 use crate::artifacts::Content;
 use crate::journal::Change;
 use crate::limits::{refused, Denied, Refused, MAX_NAME};
-use crate::state::{key, millis, same, sent, Cluster, Store, ITEM_BYTES, KEEP_FINISHED, OTHER};
+use crate::state::{key, millis, same, sent, Cluster, Sent, Store, ITEM_BYTES, KEEP_FINISHED, OTHER};
 
 const BAD_JOB: Denied = (StatusCode::BAD_REQUEST, "bad job id");
 const BAD_INPUT: Denied = (StatusCode::BAD_REQUEST, "bad input name");
@@ -54,6 +54,10 @@ pub struct ReadyJob {
 }
 
 impl ReadyJob {
+    pub fn first(&self) -> Option<&NewTask> {
+        self.tasks.first()
+    }
+
     pub fn new(job: NewJob) -> Result<Self, Refused> {
         let NewJob {
             request_key,
@@ -136,8 +140,12 @@ impl Cluster {
             return;
         };
 
-        if self.task_keys.get(&sent) == Some(&id) {
-            self.task_keys.remove(&sent);
+        self.forget_key(&sent, id);
+    }
+
+    pub(super) fn forget_key(&mut self, sent: &Sent, id: u64) {
+        if self.task_keys.get(sent) == Some(&id) {
+            self.task_keys.remove(sent);
         }
     }
 }
@@ -150,14 +158,14 @@ impl Store {
         let kept = sent(&spec.application, &spec.request_key).zip(self.get(id)).and_then(|(sent, cluster)| {
             let task_id = *cluster.task_keys.get(&sent)?;
 
-            Some((task_id, cluster.tasks.get(&task_id)?))
+            Some((task_id, cluster.tasks.get(&task_id)))
         });
 
         let Some((task_id, task)) = kept else {
             return Ok(None);
         };
 
-        same(spec, &task.spec).map(|()| Some(task_id))
+        same(spec, &task.ok_or_else(|| refused(AWAY))?.spec).map(|()| Some(task_id))
     }
 
     /// The tasks that an earlier request with the same key created.
@@ -281,11 +289,15 @@ impl Store {
 
     /// Deletes old jobs until `count` more tasks of `job` stay within the limits, and reserves their places.
     fn make_place(&mut self, id: &str, job: &str, count: usize) -> Result<(), Denied> {
+        if self.get(id).is_some_and(|cluster| cluster.jobs.is_away(job)) {
+            return Err(AWAY);
+        }
+
         loop {
             let (jobs, tasks) = self.get(id).map_or((0, 0), |cluster| {
                 let new = !cluster.jobs.contains(job);
 
-                (cluster.jobs.len() + usize::from(new), cluster.tasks.len() + count)
+                (cluster.jobs.len() + usize::from(new), cluster.task_count() + count)
             });
 
             let full = if jobs > self.limits.cluster_jobs {

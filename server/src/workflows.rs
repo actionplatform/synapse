@@ -2,6 +2,7 @@ use axum::body::Bytes;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
+use synapse_core::jobs::Wanted;
 use synapse_core::limits::{refused, Denied, Refused};
 use synapse_core::workflows::{ReadyWorkflow, NO_WORKFLOW};
 use synapse_protocol::workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
@@ -9,7 +10,7 @@ use synapse_protocol::FreedStorage;
 
 use crate::auth::Caller;
 use crate::digest::digesting;
-use crate::App;
+use crate::{history, App};
 
 pub async fn create(
     State(app): State<App>,
@@ -82,6 +83,13 @@ pub async fn free(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<Json<FreedStorage>, Denied> {
+    let stages =
+        app.cluster(&caller.cluster).lock().get(&caller.cluster).map(|cluster| cluster.stage_jobs(&id)).unwrap_or_default();
+
+    for job in stages {
+        history::recall(&app, &caller.cluster, Wanted::Job(job)).await?;
+    }
+
     let freed_bytes = app.cluster(&caller.cluster).lock().free_workflow(&caller.cluster, &id)?;
 
     app.journal.saved().await?;

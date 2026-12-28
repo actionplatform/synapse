@@ -1,3 +1,4 @@
+mod away;
 mod cleanup;
 mod excerpt;
 mod history;
@@ -14,6 +15,7 @@ use http::StatusCode;
 
 use crate::limits::Denied;
 
+pub use away::{SavedJob, SavedTasks, Wanted};
 pub use excerpt::excerpt;
 pub use history::{chunk, ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
 pub use lease::Sender;
@@ -36,4 +38,6 @@ pub const NO_INPUT: Denied = (StatusCode::NOT_FOUND, "no such input");
 const ENDED: Denied = (StatusCode::CONFLICT, "the job already ended");
 const NOT_ENDED: Denied = (StatusCode::CONFLICT, "the job has not ended: cancel it, or wait for its end");
 const AWAITED: Denied = (StatusCode::CONFLICT, "a job that has not started will read these files");
+/// The caller asks again, and the tasks are back by then.
+pub(crate) const AWAY: Denied = (StatusCode::SERVICE_UNAVAILABLE, "the tasks of this job are being read, try again");
 const NOT_SET_ASIDE: Denied = (StatusCode::CONFLICT, "the task is not in quarantine");

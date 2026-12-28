@@ -12,21 +12,23 @@ impl Cluster {
         self.drop_finished_job(age) || self.drop_finished_workflow(age) || self.drop_unused_module(age)
     }
 
-    fn sweep(&mut self, retention: Duration) {
-        if self.swept.is_some_and(|swept| swept.elapsed() < SWEEP.min(retention / 4)) {
+    fn sweep(&mut self, retention: Duration, rest: Duration) {
+        if self.swept.is_some_and(|swept| swept.elapsed() < SWEEP.min(retention / 4).min(rest)) {
             return;
         }
 
         self.swept = Some(Instant::now());
 
         while self.release(retention) {}
+
+        self.send_away(rest);
     }
 
     fn reap(&mut self, limits: &Limits) {
         self.greet_waiting();
         self.end_lost_attempts(limits);
         self.forget_silent_agents();
-        self.sweep(limits.retention);
+        self.sweep(limits.retention, limits.rest);
         self.settle();
     }
 }

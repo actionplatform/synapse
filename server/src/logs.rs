@@ -5,12 +5,12 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
-use synapse_core::jobs::{chunk, excerpt, ChunkQuery, LogChunk, NO_TASK};
+use synapse_core::jobs::{chunk, excerpt, ChunkQuery, LogChunk, Wanted, NO_TASK};
 use synapse_core::limits::Denied;
 
 use crate::auth::Caller;
 use crate::digest::digesting;
-use crate::App;
+use crate::{history, App};
 
 const MAX_WAIT_SECS: u64 = 25;
 
@@ -36,6 +36,9 @@ pub async fn append_log(
 }
 
 pub async fn get_log(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<u64>) -> Result<Bytes, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Task(id)).await?;
+    history::recall_log(&app, &caller.cluster, id).await?;
+
     app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_TASK)?.log(id)
 }
 
@@ -45,6 +48,9 @@ pub async fn history_log(
     Path((job, id)): Path<(String, u64)>,
     Query(query): Query<ChunkQuery>,
 ) -> Result<Json<LogChunk>, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Job(job.clone())).await?;
+    history::recall_log(&app, &caller.cluster, id).await?;
+
     let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(0).min(MAX_WAIT_SECS));
 
     let (readers, wake) = {

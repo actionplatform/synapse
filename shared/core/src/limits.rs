@@ -34,6 +34,8 @@ pub struct Limits {
     pub connections: usize,
     pub dashboards: Vec<IpAddr>,
     pub retention: Duration,
+    /// How long the tasks of a finished job stay in memory after somebody used them, when a database has them.
+    pub rest: Duration,
     pub grace: Duration,
     pub retry_delay: Duration,
 }
@@ -55,6 +57,7 @@ impl Default for Limits {
             connections: 10_000,
             dashboards: Vec::new(),
             retention: Duration::from_secs(24 * 3600),
+            rest: Duration::from_secs(300),
             grace: Duration::from_secs(GRACE_SECS),
             retry_delay: Duration::from_secs(2),
         }

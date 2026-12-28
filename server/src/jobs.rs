@@ -4,13 +4,13 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
-use synapse_core::jobs::{JobDetail, JobPage, JobQuery, TaskPage, TaskQuery, NO_JOB, NO_TASK};
+use synapse_core::jobs::{JobDetail, JobPage, JobQuery, TaskPage, TaskQuery, Wanted, NO_JOB, NO_TASK};
 use synapse_core::limits::Denied;
 use synapse_core::state::{millis, Cluster};
 use synapse_protocol::{FreedStorage, JobInfo, TaskInfo};
 
 use crate::auth::Caller;
-use crate::App;
+use crate::{history, App};
 
 #[derive(Deserialize)]
 pub struct JobView {
@@ -34,7 +34,9 @@ pub async fn job(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
     Query(view): Query<JobView>,
-) -> Json<Listing> {
+) -> Result<Json<Listing>, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Job(id.clone())).await?;
+
     let slot = app.cluster(&caller.cluster);
     let store = slot.lock();
 
@@ -51,7 +53,7 @@ pub async fn job(
         info.tasks.clear();
     }
 
-    Json(Listing { info, now })
+    Ok(Json(Listing { info, now }))
 }
 
 pub async fn cancel(
@@ -70,6 +72,8 @@ pub async fn free(
     Extension(caller): Extension<Caller>,
     Path(id): Path<String>,
 ) -> Result<Json<FreedStorage>, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Job(id.clone())).await?;
+
     let freed_bytes = app.cluster(&caller.cluster).lock().free_job(&caller.cluster, &id)?;
 
     app.journal.saved().await?;
@@ -77,12 +81,23 @@ pub async fn free(
     Ok(Json(FreedStorage { freed_bytes }))
 }
 
-pub async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<JobInfo>> {
+pub async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) -> Result<Json<Vec<JobInfo>>, Denied> {
+    let sender = caller.application.as_deref();
+    let recent =
+        app.cluster(&caller.cluster).lock().get(&caller.cluster).map(|cluster| cluster.recent(sender)).unwrap_or_default();
+
+    for id in &recent {
+        history::recall(&app, &caller.cluster, Wanted::Job(id.clone())).await?;
+    }
+
     let slot = app.cluster(&caller.cluster);
     let store = slot.lock();
-    let sender = caller.application.as_deref();
 
-    Json(store.get(&caller.cluster).map(|cluster| cluster.recent_jobs(sender)).unwrap_or_default())
+    let Some(cluster) = store.get(&caller.cluster) else {
+        return Ok(Json(Vec::new()));
+    };
+
+    Ok(Json(recent.iter().filter(|id| cluster.jobs.contains(id)).map(|id| cluster.job_info(id)).collect()))
 }
 
 pub async fn history_jobs(
@@ -115,6 +130,8 @@ pub async fn history_tasks(
     Path(job): Path<String>,
     Query(query): Query<TaskQuery>,
 ) -> Result<Json<TaskPage>, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Job(job.clone())).await?;
+
     app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_JOB)?.task_page(&job, &query).map(Json)
 }
 
@@ -123,6 +140,8 @@ pub async fn history_task(
     Extension(caller): Extension<Caller>,
     Path((job, id)): Path<(String, u64)>,
 ) -> Result<Json<TaskInfo>, Denied> {
+    history::recall(&app, &caller.cluster, Wanted::Job(job.clone())).await?;
+
     app.cluster(&caller.cluster)
         .lock()
         .get(&caller.cluster)
