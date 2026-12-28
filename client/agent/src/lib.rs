@@ -58,6 +58,7 @@ const LOOK: Duration = Duration::from_millis(100);
 const END_LIMIT: Duration = Duration::from_secs(if cfg!(windows) { 4 } else { 8 });
 /// The part of the memory, in percent, that must be free for a busy node to take one more task.
 const SPARE_MEMORY: u64 = 15;
+const MIN_OUTPUT_BYTES: u64 = 64 << 20;
 
 pub struct Config {
     pub server: String,
@@ -121,6 +122,13 @@ fn finish(signal: &Signal, threads: &[JoinHandle<()>]) {
 
         thread::sleep(LOOK);
     }
+}
+
+/// What a module may keep in its output directory: never more than half of the free disk, unless that is very little.
+fn output_limit(free: Option<u64>) -> u64 {
+    let most = Limits::default().output_bytes;
+
+    free.map_or(most, |free| (free / 2).clamp(MIN_OUTPUT_BYTES, most))
 }
 
 fn short_of_memory(available: u64, total: u64) -> bool {
@@ -619,6 +627,7 @@ impl Agent {
                         memory_bytes: usize::try_from(assignment.limits.memory_mb.saturating_mul(1 << 20)).unwrap_or(usize::MAX),
                         fuel: assignment.limits.fuel,
                         timeout: Duration::from_secs(assignment.limits.timeout_secs),
+                        output_bytes: output_limit(usage::disk(output).map(|(free, _)| free)),
                     },
                     signal: self.control.signal.clone(),
                     lost: lost.clone(),
@@ -734,6 +743,14 @@ impl Agent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_output_of_a_module_leaves_half_of_the_free_disk() {
+        assert_eq!(output_limit(None), 4 << 30);
+        assert_eq!(output_limit(Some(100 << 30)), 4 << 30);
+        assert_eq!(output_limit(Some(2 << 30)), 1 << 30);
+        assert_eq!(output_limit(Some(0)), MIN_OUTPUT_BYTES);
+    }
 
     #[test]
     fn memory_is_short_below_the_spare_part() {

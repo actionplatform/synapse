@@ -1,14 +1,16 @@
+use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 use http::StatusCode;
-use synapse_protocol::{Assignment, LimitsSpec, NewTask, NodeLimits, RegisterRequest};
+use synapse_protocol::workflow::{NewStage, NewWorkflow};
+use synapse_protocol::{Assignment, Completion, LimitsSpec, NewTask, NodeLimits, RegisterRequest};
 
-use super::Store;
-use crate::jobs::{backoff, Status, Task, MAX_LOSSES};
+use super::{Cluster, Store, Weighed};
+use crate::jobs::{backoff, Sender, Status, Task, LOG_NAME, MAX_LOSSES};
 use crate::journal::Journal;
 use crate::limits::Limits;
-use crate::nodes::{spared, Rules, TRUSTED};
+use crate::nodes::{spared, yields, Load, Rules, TRUSTED};
 
 const NODE: &str = "key";
 
@@ -259,6 +261,43 @@ fn a_node_that_joins_again_replaces_itself() {
     assert!(matches!(task(&mut store, id).status, Status::Pending));
 }
 
+async fn wakes(store: &mut Store, agent: &str, completed: bool) -> bool {
+    let assignment = claim(store, agent).unwrap();
+    let notify = store.get("c").unwrap().notify.clone();
+    let woken = notify.notified();
+
+    let completion = Completion {
+        agent_id: agent.into(),
+        attempt_id: assignment.attempt_id,
+        completed,
+        outcome: "ended".into(),
+        fuel_used: 0,
+        elapsed_ms: 1,
+    };
+
+    store.complete("c", Some(NODE), assignment.task_id, &completion).unwrap();
+
+    tokio::time::timeout(Duration::ZERO, woken).await.is_ok()
+}
+
+#[tokio::test]
+async fn a_completion_wakes_the_idle_nodes_only_when_a_task_waits() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+
+    store.limits.retry_delay = Duration::ZERO;
+    queue(&mut store, None);
+
+    assert!(wakes(&mut store, &node, false).await);
+    assert!(!wakes(&mut store, &node, true).await);
+
+    queue(&mut store, None);
+    queue(&mut store, None);
+
+    assert!(wakes(&mut store, &node, true).await);
+    assert!(!wakes(&mut store, &node, true).await);
+}
+
 #[test]
 fn a_full_cluster_takes_a_node_back() {
     let mut store = store();
@@ -310,4 +349,182 @@ fn a_dispute_without_a_third_node_ends_after_the_grace_window() {
     store.reap();
 
     assert!(task(&mut store, id).quarantined);
+}
+
+fn walked_bytes(cluster: &Cluster) -> u64 {
+    let modules: u64 = cluster.modules.values().map(Weighed::weight).sum();
+    let workflows: u64 = cluster.workflows.values().map(Weighed::weight).sum();
+
+    modules + workflows + cluster.tasks.values().map(Weighed::weight).sum::<u64>()
+}
+
+/// The task a node takes when every task of the cluster is looked at.
+fn walked_claim(cluster: &Cluster, agent_id: &str) -> Option<u64> {
+    let mut loads: HashMap<String, Load> = HashMap::new();
+
+    for task in cluster.tasks.values() {
+        if let Status::Leased { agent, .. } = &task.status {
+            loads.entry(agent.clone()).or_default().add(&task.spec);
+        }
+    }
+
+    let agent = cluster.agents.get(agent_id)?;
+    let load = loads.get(agent_id).copied().unwrap_or_default();
+
+    if !agent.open(load) {
+        return None;
+    }
+
+    let fits = |task: &Task| {
+        task.claimable()
+            && !task.voted(&agent.key)
+            && agent.accepts(&task.spec)
+            && agent.powered(&task.spec)
+            && agent.holds(&task.spec, load)
+            && !yields(&cluster.agents, &loads, agent_id, &task.spec, task.waited())
+    };
+
+    cluster.tasks.iter().find(|(_, task)| fits(task)).map(|(id, _)| *id)
+}
+
+#[test]
+fn the_totals_and_the_next_task_are_those_of_a_full_walk_after_any_change() {
+    let mut store = store();
+    let mut nodes: Vec<(String, String)> = Vec::new();
+    let mut leases: Vec<(String, String, Assignment)> = Vec::new();
+    let mut seed = 7u64;
+    let mut claimed = 0;
+
+    let mut draw = |most: usize| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+
+        (seed >> 33) as usize % most
+    };
+
+    store.limits.retry_delay = Duration::ZERO;
+
+    for step in 0..4000 {
+        let ids: Vec<u64> = store.get("c").unwrap().tasks.keys().copied().collect();
+        let any = ids.get(draw(ids.len().max(1))).copied().unwrap_or_default();
+
+        match draw(16) {
+            0..=2 => {
+                let spec = NewTask {
+                    job_id: format!("job-{}", draw(40)),
+                    module_sha: "sha".into(),
+                    input_names: vec!["in".into()],
+                    limits: LimitsSpec {
+                        memory_mb: [100, 400, 900][draw(3)],
+                        fuel: 1,
+                        timeout_secs: 1,
+                    },
+                    command: (draw(2) == 0).then(|| "true".into()),
+                    validate: false,
+                    ..NewTask::default()
+                };
+
+                if let Ok((id, _)) = store.create_task("c", spec, draw(500) as u64) {
+                    store.put_input("c", id, "in".into(), Bytes::from(vec![0; draw(300)])).unwrap();
+
+                    if draw(4) > 0 {
+                        store.get_mut("c").unwrap().send_task(id).unwrap();
+                    }
+                }
+            }
+            3..=4 => {
+                let _ = store.put_input("c", any, "in".into(), Bytes::from(vec![0; draw(300)]));
+                let _ = store.get_mut("c").unwrap().send_task(any);
+            }
+            5 if nodes.len() < 5 => {
+                let key = format!("key-{step}");
+                let id = join(&mut store, &key);
+
+                nodes.push((id, key));
+            }
+            5..=8 if !nodes.is_empty() => {
+                let (agent, key) = nodes[draw(nodes.len())].clone();
+                let expected = walked_claim(store.get("c").unwrap(), &agent);
+                let assignment = claim(&mut store, &agent);
+
+                assert_eq!(assignment.as_ref().map(|assignment| assignment.task_id), expected);
+
+                if let Some(assignment) = assignment {
+                    claimed += 1;
+                    leases.push((agent, key, assignment));
+                }
+            }
+            9..=12 if !leases.is_empty() => {
+                let index = draw(leases.len());
+                let (agent, key, assignment) = &leases[index];
+                let (id, attempt) = (assignment.task_id, assignment.attempt_id);
+                let text = vec![b'x'; draw(200)];
+
+                match draw(4) {
+                    0 => {
+                        let _ = store.append_log("c", Some(key), id, (agent, attempt), (0, &text));
+                    }
+                    1 => {
+                        let name = if draw(2) == 0 { LOG_NAME } else { "out" };
+
+                        let _ = store.put_output("c", key, id, &Sender::default(), (name.into(), text.into(), None));
+                    }
+                    _ => {
+                        let completion = Completion {
+                            agent_id: agent.clone(),
+                            attempt_id: attempt,
+                            completed: draw(3) > 0,
+                            outcome: "ended".into(),
+                            fuel_used: 0,
+                            elapsed_ms: 1,
+                        };
+
+                        let _ = store.complete("c", Some(key), id, &completion);
+
+                        leases.swap_remove(index);
+                    }
+                }
+            }
+            13 => {
+                let _ = match draw(4) {
+                    0 => store.cancel_job("c", &format!("job-{}", draw(40))),
+                    _ => store.release_task("c", any),
+                };
+            }
+            14 if draw(8) == 0 && !nodes.is_empty() => {
+                let (agent, key) = nodes.swap_remove(draw(nodes.len()));
+
+                match draw(2) {
+                    0 => store.expel("c", &key),
+                    _ => store.leave("c", Some(&key), &agent).unwrap(),
+                }
+            }
+            15 if draw(4) == 0 => {
+                let stage = NewStage {
+                    name: "build".into(),
+                    command: "true".into(),
+                    shards: 2,
+                    memory_mb: 1,
+                    timeout_secs: 60,
+                    ..NewStage::default()
+                };
+
+                let spec = NewWorkflow {
+                    stages: vec![stage],
+                    ..NewWorkflow::default()
+                };
+
+                let _ = store.submit_workflow("c", None, spec, 100);
+            }
+            _ => store.reap(),
+        }
+
+        let cluster = store.get_mut("c").unwrap();
+
+        cluster.recount();
+
+        assert_eq!(cluster.bytes, walked_bytes(cluster));
+    }
+
+    assert!(claimed > 200, "only {claimed} tasks were claimed");
+    assert!(!store.get("c").unwrap().workflows.is_empty());
 }

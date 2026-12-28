@@ -1,4 +1,5 @@
 mod cluster;
+mod kept;
 mod release;
 mod request;
 mod restore;
@@ -14,6 +15,7 @@ use crate::journal::Journal;
 use crate::limits::{Denied, Limits};
 
 pub use cluster::Cluster;
+pub use kept::{Kept, Weighed};
 pub use restore::SavedTask;
 
 pub(crate) use request::{key, same};
@@ -26,7 +28,7 @@ pub(crate) fn idle(since: SystemTime) -> Duration {
     since.elapsed().unwrap_or_default()
 }
 
-pub(crate) fn millis(time: SystemTime) -> u64 {
+pub fn millis(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
 }
 

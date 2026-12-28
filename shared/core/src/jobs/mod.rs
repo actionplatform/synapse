@@ -18,7 +18,7 @@ pub use history::{chunk, ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, Tas
 pub use lease::Sender;
 pub use settled::settled;
 
-pub(crate) use history::{Jobs, DONE, FAILED};
+pub(crate) use history::{Jobs, DONE, FAILED, RUNNING};
 pub(crate) use live::Readers;
 #[cfg(test)]
 pub(crate) use task::{backoff, MAX_LOSSES};

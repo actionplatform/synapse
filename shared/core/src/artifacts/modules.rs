@@ -4,16 +4,22 @@ use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 
-use crate::jobs::file_size;
+use crate::jobs::{file_size, RUNNING};
 use crate::journal::Change;
 use crate::limits::Denied;
-use crate::state::{idle, Cluster, Store};
+use crate::state::{idle, Cluster, Store, Weighed, ITEM_BYTES};
 
 /// A WebAssembly module, a file of a project or the list of the files of a project, by its digest.
 pub(crate) struct Module {
     pub(crate) bytes: Bytes,
     pub(crate) used: SystemTime,
     pub(crate) files: OnceLock<Option<HashSet<String>>>,
+}
+
+impl Weighed for Module {
+    fn weight(&self) -> u64 {
+        ITEM_BYTES + self.bytes.len() as u64
+    }
 }
 
 impl Cluster {
@@ -36,7 +42,7 @@ impl Cluster {
 
     pub fn module(&self, sha: &str, key: Option<&str>) -> Option<Bytes> {
         let allowed = key.is_none_or(|key| {
-            self.tasks.values().any(|task| {
+            self.tasks.of(RUNNING).any(|(_, task)| {
                 let named = match &task.spec.command {
                     Some(_) => task.spec.project.as_deref() == Some(sha),
                     None => task.spec.module_sha == sha,

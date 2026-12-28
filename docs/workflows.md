@@ -41,7 +41,7 @@ synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 | `requires` | none | Tool or list of tools the machine must have. See [Tools](#tools) |
 | `avoid` | none | Label or list of labels the agent must not have. See [Choosing the nodes](#choosing-the-nodes) |
 | `tolerates` | none | Name or list of names of [taints](#nodes-that-refuse-jobs) the job accepts |
-| `image` | none | Container image. The job runs inside it with `sh -ec`, on an agent with Docker |
+| `image` | none | Container image. The job runs inside it with `sh -ec`, on an agent with Docker, with at most 4096 processes and threads |
 | `shell` | `sh` | `sh`, or `cmd` for commands written for the Windows command interpreter. `cmd` jobs go only to Windows agents and cannot have `image` |
 | `memory` | none | Memory the job needs, `512m` or `8g`. With `image` it is also the container limit. See [Memory and CPU](#memory-and-cpu) |
 | `cpu` | none | CPUs the job needs, such as `0.5` or `2` |

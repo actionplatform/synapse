@@ -3110,6 +3110,8 @@ dependencies = [
  "futures-util",
  "hex",
  "http-body-util",
+ "hyper",
+ "hyper-util",
  "lettre",
  "prost",
  "reqwest",
@@ -3126,6 +3128,7 @@ dependencies = [
  "tokio-postgres",
  "tonic",
  "tower-http",
+ "tower-service",
 ]
 
 [[package]]

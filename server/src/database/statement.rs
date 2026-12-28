@@ -8,6 +8,12 @@ pub struct Statement<'a> {
     pub values: Vec<Value<'a>>,
 }
 
+impl Statement<'_> {
+    pub fn size(&self) -> usize {
+        self.values.iter().map(|value| value.size()).sum()
+    }
+}
+
 macro_rules! statement {
     ($sql:expr $(, $value:expr)* $(,)?) => {
         Statement {

@@ -20,6 +20,16 @@ fn ask(base: &str, forwarded: Option<&str>, visitor: Option<&str>) -> u16 {
     request.send().unwrap().status().as_u16()
 }
 
+fn guess(base: &str, forwarded: Option<&str>) -> u16 {
+    let mut request = Http::new().get(format!("{base}/v1/cluster")).bearer_auth("guess");
+
+    if let Some(address) = forwarded {
+        request = request.header("x-forwarded-for", address);
+    }
+
+    request.send().unwrap().status().as_u16()
+}
+
 fn limited() -> Limits {
     Limits {
         address_requests: 3,
@@ -60,18 +70,16 @@ fn visitors_of_a_dashboard_are_limited_apart() {
 fn a_bad_token_counts_for_its_address() {
     let base = start(limited());
 
-    let guess = || {
-        Http::new()
-            .get(format!("{base}/v1/cluster"))
-            .bearer_auth("guess")
-            .header("x-forwarded-for", "8.8.8.8")
-            .send()
-            .unwrap()
-            .status()
-            .as_u16()
-    };
+    assert_eq!([0; 4].map(|_| guess(&base, Some("8.8.8.8"))), [401, 401, 401, 503]);
+}
 
-    assert_eq!([guess(), guess(), guess(), guess()], [401, 401, 401, 503]);
+#[test]
+fn a_client_without_a_public_address_is_limited_too() {
+    let base = start(limited());
+    let answers: Vec<u16> = (0..40).map(|_| guess(&base, None)).collect();
+
+    assert_eq!((answers[0], answers[39]), (401, 503));
+    assert_eq!(guess(&base, Some("8.8.8.8")), 401);
 }
 
 #[test]
