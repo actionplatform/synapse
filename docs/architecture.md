@@ -117,7 +117,7 @@ An axum HTTP server, which also answers [gRPC](protocol-api.md#grpc) for agents.
 - **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
 - **Live logs**: the last 64 KiB of output of each running command task, kept in memory only.
 - **Notifier**: when a task becomes available, wakes one long-polling agent that can take it.
-- **Journal**: sends each change in order to the SQLite file, or to PostgreSQL with `DATABASE_URL` set. Both share the same statements. A request that changes the state is answered after its changes are saved.
+- **Journal**: sends each change in order to the SQLite file, or to PostgreSQL with `DATABASE_URL` set. Both share the same statements, except that PostgreSQL takes the new tasks of a job as one list. The rows that many changes of a transaction share are written once. A request that changes the state is answered after its changes are saved.
 
 The server loads the state back when it restarts, unless it was told to [keep it in memory](deployment.md#where-the-state-is-kept): see [Server restarts](scheduling-and-reliability.md#server-restarts). An agent with a saved running task keeps its id and its lease. The others notice the restart (the server answers `404` for their unknown id) and register again.
 

@@ -204,13 +204,25 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    /// Waits for messages as the channel does. What the call before returned counts as saved.
-    pub async fn receive(&mut self, messages: &mut Vec<Message>, most: usize) -> usize {
+    /// Waits for a message, then takes those that came with it, up to `most` messages or until they hold `bytes`. What the
+    /// call before returned counts as saved.
+    pub async fn receive(&mut self, messages: &mut Vec<Message>, most: usize, bytes: u64) -> usize {
         self.waiting.fetch_sub(std::mem::take(&mut self.taken), Ordering::Relaxed);
 
-        let received = self.receive.recv_many(messages, most).await;
+        let mut next = self.receive.recv().await;
+        let mut received = 0;
 
-        self.taken = messages.iter().rev().take(received).map(Message::size).sum();
+        while let Some(message) = next {
+            self.taken += message.size();
+            received += 1;
+            messages.push(message);
+
+            if received >= most || self.taken >= bytes {
+                break;
+            }
+
+            next = self.receive.try_recv().ok();
+        }
 
         received
     }
@@ -327,14 +339,32 @@ mod tests {
 
         let mut messages = Vec::new();
 
-        assert_eq!(inbox.receive(&mut messages, 10).await, 1);
+        assert_eq!(inbox.receive(&mut messages, 10, u64::MAX).await, 1);
         assert_eq!(journal.room(1000, PATIENCE).await, Err(BUSY));
 
         messages.clear();
         journal.record(|| module(10));
 
-        assert_eq!(inbox.receive(&mut messages, 10).await, 1);
+        assert_eq!(inbox.receive(&mut messages, 10, u64::MAX).await, 1);
         assert_eq!(journal.room(1000, PATIENCE).await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn large_changes_are_taken_in_smaller_groups() {
+        let (journal, mut inbox) = Journal::open();
+        let mut messages = Vec::new();
+
+        for _ in 0..5 {
+            journal.record(|| module(1000));
+        }
+
+        assert_eq!(inbox.receive(&mut messages, 10, 2000).await, 2);
+        assert_eq!(inbox.receive(&mut messages, 2, u64::MAX).await, 2);
+        assert_eq!(inbox.receive(&mut messages, 10, u64::MAX).await, 1);
+
+        drop(journal);
+
+        assert_eq!(inbox.receive(&mut messages, 10, u64::MAX).await, 0);
     }
 
     #[tokio::test]
