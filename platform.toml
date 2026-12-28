@@ -56,7 +56,7 @@ workflow = "desktop.yml"
 component = "client"
 repository = "synapseclouddev/synapse"
 tag_prefix = "client/v"
-assets = ["Synapse-Desktop-macos-aarch64.dmg", "Synapse-Desktop-macos-x86_64.dmg", "Synapse-Desktop-linux-x86_64.deb", "Synapse-Desktop-linux-x86_64.AppImage", "Synapse-Desktop-windows-x86_64-setup.exe", "SHA256SUMS"]
+assets = ["Synapse-Desktop-linux-x86_64.deb", "Synapse-Desktop-linux-x86_64.AppImage", "Synapse-Desktop-windows-x86_64-setup.exe", "SHA256SUMS"]
 stages = ["release-production"]
 
 [services]
