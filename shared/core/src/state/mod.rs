@@ -1,4 +1,5 @@
 mod cluster;
+mod kept;
 mod release;
 mod request;
 mod restore;
@@ -14,6 +15,7 @@ use crate::journal::Journal;
 use crate::limits::{Denied, Limits};
 
 pub use cluster::Cluster;
+pub use kept::{Kept, Weighed};
 pub use restore::SavedTask;
 
 pub(crate) use request::{key, same};

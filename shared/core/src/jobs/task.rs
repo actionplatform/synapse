@@ -10,7 +10,7 @@ use synapse_protocol::{NewTask, TaskEvent};
 use super::history;
 use super::live::LiveLog;
 use crate::accounts::cost;
-use crate::state::{idle, millis, ITEM_BYTES};
+use crate::state::{idle, millis, Weighed, ITEM_BYTES};
 
 pub(crate) const MODULE_RETRIES: u32 = 2;
 pub(crate) const MAX_LOSSES: u32 = 3;
@@ -279,8 +279,10 @@ impl Task {
     pub(crate) fn claimable(&self) -> bool {
         matches!(self.status, Status::Pending) && self.waiting().is_none()
     }
+}
 
-    pub(crate) fn size(&self) -> u64 {
+impl Weighed for Task {
+    fn weight(&self) -> u64 {
         let files: u64 = self.inputs.iter().chain(&self.outputs).map(|(name, bytes)| file_size(name, bytes)).sum();
 
         let events: u64 = self
@@ -299,6 +301,10 @@ impl Task {
             + events
             + self.live.len() as u64
             + self.outcome.as_ref().map_or(0, |outcome| outcome.len() as u64)
+    }
+
+    fn group(&self) -> Option<usize> {
+        (!self.finished()).then(|| self.status.bucket())
     }
 }
 

@@ -8,7 +8,7 @@ use synapse_protocol::workflow::{NewStage, NewWorkflow};
 use synapse_protocol::NewTask;
 
 use super::sessions::digest;
-use crate::jobs::Status;
+use crate::jobs::RUNNING;
 use crate::journal::Change;
 use crate::limits::{refused, Denied, Refused};
 use crate::state::{millis, Cluster, Store};
@@ -157,7 +157,7 @@ impl Cluster {
     fn active(&self) -> HashMap<&str, Active> {
         let mut active: HashMap<&str, Active> = HashMap::new();
 
-        for task in self.tasks.values().filter(|task| matches!(task.status, Status::Leased { .. })) {
+        for (_, task) in self.tasks.of(RUNNING) {
             let Some(name) = task.spec.application.as_deref() else {
                 continue;
             };

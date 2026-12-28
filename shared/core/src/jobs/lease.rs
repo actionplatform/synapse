@@ -4,6 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 use bytes::Bytes;
 use synapse_protocol::{Assignment, Completion, NewTask, LEASE_SECS};
 
+use super::history::{PENDING, RUNNING};
 use super::task::{file_size, Status, Task};
 use super::{LOG_NAME, NOT_LEASED, NO_TASK};
 use crate::limits::{Denied, Limits};
@@ -35,7 +36,9 @@ impl Sender {
 
 impl Cluster {
     pub fn running(&self, agent_id: &str) -> usize {
-        self.tasks.values().filter(|task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id)).count()
+        let held = |task: &Task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id);
+
+        self.tasks.of(RUNNING).filter(|(_, task)| held(task)).count()
     }
 
     pub fn leased_to(&self, task: &Task, key: &str) -> bool {
@@ -45,7 +48,7 @@ impl Cluster {
     pub(crate) fn loads(&self) -> HashMap<String, Load> {
         let mut loads: HashMap<String, Load> = HashMap::new();
 
-        for task in self.tasks.values() {
+        for (_, task) in self.tasks.of(RUNNING) {
             if let Status::Leased { agent, .. } = &task.status {
                 loads.entry(agent.clone()).or_default().add(&task.spec);
             }
@@ -56,6 +59,7 @@ impl Cluster {
 
     pub fn claim(&mut self, agent_id: &str) -> Option<Assignment> {
         self.agents.get_mut(agent_id)?.last_seen = Instant::now();
+        self.tasks.settle();
 
         let agent = &self.agents[agent_id];
 
@@ -71,7 +75,7 @@ impl Cluster {
         let held = self.held();
         let waits = |spec: &NewTask| spec.application.as_ref().is_some_and(|name| held.contains_key(name));
 
-        let (id, task) = self.tasks.iter_mut().find(|(_, task)| {
+        let ready = |task: &Task| {
             task.claimable()
                 && !waits(&task.spec)
                 && !task.voted(&agent.key)
@@ -79,7 +83,10 @@ impl Cluster {
                 && agent.powered(&task.spec)
                 && agent.holds(&task.spec, load)
                 && !yields(&self.agents, &loads, agent_id, &task.spec, task.waited())
-        })?;
+        };
+
+        let id = self.tasks.of(PENDING).find(|(_, task)| ready(task)).map(|(id, _)| *id)?;
+        let task = self.tasks.get_mut(&id)?;
 
         task.attempts += 1;
         task.retry_at = None;
@@ -94,7 +101,6 @@ impl Cluster {
             expires: Instant::now() + Duration::from_secs(LEASE_SECS),
         });
 
-        let id = *id;
         let spec = task.spec.clone();
         let limited = spec.application.as_ref().and_then(|name| self.applications.get(name));
         let max_cpu_millis = limited.and_then(|application| application.rules.max_cpu_millis).map(|most| match spec.cpu_millis {
@@ -125,16 +131,14 @@ impl Cluster {
 
     /// Queues again the tasks that these agents run.
     pub(crate) fn take_back(&mut self, agents: &[String], reason: &str, delay: Duration) {
-        let mut changed = Vec::new();
+        let held = |task: &Task| matches!(&task.status, Status::Leased { agent, .. } if agents.contains(agent));
+        let lost: Vec<u64> = self.tasks.of(RUNNING).filter(|(_, task)| held(task)).map(|(id, _)| *id).collect();
 
-        for (id, task) in &mut self.tasks {
-            if matches!(&task.status, Status::Leased { agent, .. } if agents.contains(agent)) {
+        for id in lost {
+            if let Some(task) = self.tasks.get_mut(&id) {
                 task.lose(reason, delay);
-                changed.push(*id);
             }
-        }
 
-        for id in changed {
             self.record_task(id);
         }
     }
@@ -146,11 +150,23 @@ impl Cluster {
         let patience = Duration::from_secs(LEASE_SECS) + limits.grace;
         let mut changed = Vec::new();
 
-        for (id, task) in &mut self.tasks {
+        let late = |task: &Task| match task.status {
+            Status::Leased { expires, .. } => expires + limits.grace < now,
+            Status::Staging | Status::Pending => idle(task.changed) >= patience.min(limits.retention),
+            Status::Done | Status::Failed => false,
+        };
+
+        let overdue: Vec<u64> = self.tasks.iter().filter(|(_, task)| late(task)).map(|(id, _)| *id).collect();
+
+        for id in overdue {
+            let Some(task) = self.tasks.get_mut(&id) else {
+                continue;
+            };
+
             match task.status {
                 Status::Leased { expires, .. } if expires + limits.grace < now => {
                     task.lose("lease expired, the node was lost", limits.retry_delay);
-                    changed.push(*id);
+                    changed.push(id);
                 }
                 Status::Pending
                     if judging
@@ -164,13 +180,13 @@ impl Cluster {
                     task.quarantined = true;
                     task.log("failed", Some("two nodes returned different results and no third node can decide"));
                     task.set(Status::Failed);
-                    changed.push(*id);
+                    changed.push(id);
                 }
                 Status::Staging | Status::Pending if idle(task.changed) >= limits.retention => {
                     task.outcome = Some("expired before an agent took it".into());
                     task.log("failed", Some("expired before an agent took it"));
                     task.set(Status::Failed);
-                    changed.push(*id);
+                    changed.push(id);
                 }
                 _ => {}
             }
