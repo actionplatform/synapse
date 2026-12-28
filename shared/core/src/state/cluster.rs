@@ -36,6 +36,8 @@ pub struct Cluster {
     pub(crate) workflow_keys: HashMap<Sent, String>,
     /// The workflows that may go on: a job of theirs ended, or a stage waits for room.
     pub(crate) moving: BTreeSet<String>,
+    /// When a client last asked which files it must send.
+    pub(crate) asked: Option<Instant>,
     /// How many times unused modules were dropped.
     pub(crate) drops: u64,
     pub(crate) swept: Option<Instant>,

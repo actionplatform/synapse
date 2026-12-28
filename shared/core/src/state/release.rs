@@ -32,6 +32,34 @@ impl Cluster {
 }
 
 impl Store {
+    /// Deletes something of a cluster, lets the stages that waited for the room start, and answers the bytes it held.
+    pub(crate) fn freeing(&mut self, id: &str, delete: impl FnOnce(&mut Cluster)) -> u64 {
+        let Some(cluster) = self.get_mut(id) else {
+            return 0;
+        };
+
+        cluster.recount();
+
+        let before = cluster.bytes;
+
+        delete(cluster);
+        cluster.recount();
+
+        let freed = before.saturating_sub(cluster.bytes);
+
+        self.advance(id);
+
+        freed
+    }
+
+    /// The bytes that a cluster can still keep, when that is less than a tenth of its storage.
+    pub fn storage_left(&self, id: &str) -> Option<u64> {
+        let most = self.limits.cluster_bytes;
+        let left = most.saturating_sub(self.get(id).map_or(0, |cluster| cluster.bytes));
+
+        (left < most / 10).then_some(left)
+    }
+
     pub fn cluster_ids(&self) -> Vec<String> {
         self.clusters.keys().cloned().collect()
     }

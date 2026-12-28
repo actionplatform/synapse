@@ -128,6 +128,7 @@ impl Store {
             return shas;
         };
 
+        cluster.asked = Some(Instant::now());
         cluster.use_files(shas.iter());
 
         shas.into_iter().filter(|sha| !cluster.modules.contains_key(sha)).collect()

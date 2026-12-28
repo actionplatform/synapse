@@ -5,6 +5,7 @@ use axum::Json;
 use synapse_core::limits::{refused, Denied, Refused};
 use synapse_core::workflows::{ReadyWorkflow, NO_WORKFLOW};
 use synapse_protocol::workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
+use synapse_protocol::FreedStorage;
 
 use crate::auth::Caller;
 use crate::digest::digesting;
@@ -27,11 +28,20 @@ pub async fn create(
     .await
     .map_err(refused)??;
 
-    let (id, repeated) = app.lock().submit_workflow(&caller.cluster, workflow)?;
+    let (id, repeated, storage_left_bytes) = {
+        let mut store = app.lock();
+        let (id, repeated) = store.submit_workflow(&caller.cluster, workflow)?;
+
+        (id, repeated, store.storage_left(&caller.cluster))
+    };
 
     app.journal.saved().await.map_err(refused)?;
 
-    Ok(Json(NewWorkflowResponse { id, repeated }))
+    Ok(Json(NewWorkflowResponse {
+        id,
+        repeated,
+        storage_left_bytes,
+    }))
 }
 
 pub async fn list(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<WorkflowSummary>> {
@@ -58,4 +68,16 @@ pub async fn cancel(
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
+}
+
+pub async fn free(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+) -> Result<Json<FreedStorage>, Denied> {
+    let freed_bytes = app.lock().free_workflow(&caller.cluster, &id)?;
+
+    app.journal.saved().await?;
+
+    Ok(Json(FreedStorage { freed_bytes }))
 }

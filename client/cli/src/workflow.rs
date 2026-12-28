@@ -94,9 +94,11 @@ pub fn run(client: &Client, path: &Path, pipeline: Pipeline, detach: bool) -> Re
         ..NewWorkflow::default()
     };
 
-    let id = client.create_workflow(&workflow).map_err(too_old)?.id;
+    let sent = client.create_workflow(&workflow).map_err(too_old)?;
+    let id = sent.id;
 
     println!("sent {id}");
+    crate::warn_storage(sent.storage_left_bytes);
 
     if detach {
         return Ok(());

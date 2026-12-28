@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use synapse_core::jobs::{JobDetail, JobPage, JobQuery, TaskPage, TaskQuery, NO_JOB, NO_TASK};
 use synapse_core::limits::Denied;
 use synapse_core::state::{millis, Cluster};
-use synapse_protocol::{JobInfo, TaskInfo};
+use synapse_protocol::{FreedStorage, JobInfo, TaskInfo};
 
 use crate::auth::Caller;
 use crate::App;
@@ -62,6 +62,18 @@ pub async fn cancel(
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
+}
+
+pub async fn free(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+) -> Result<Json<FreedStorage>, Denied> {
+    let freed_bytes = app.lock().free_job(&caller.cluster, &id)?;
+
+    app.journal.saved().await?;
+
+    Ok(Json(FreedStorage { freed_bytes }))
 }
 
 pub async fn jobs(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<JobInfo>> {
