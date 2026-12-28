@@ -305,6 +305,7 @@ impl Postgres {
         })
     }
 
+    #[cfg(test)]
     pub async fn read(&self, sql: &str, each: impl FnMut(&dyn Row) -> Result<(), String>) -> Result<(), String> {
         self.find(sql, Vec::new(), each).await
     }
