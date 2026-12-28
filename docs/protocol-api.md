@@ -540,6 +540,32 @@ Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quar
 
 A client that waits asks for less. `?compact=true` answers the counts with no task. `?since=<ms>` adds `now`, the time of the server in milliseconds, and lists only the tasks that ended at or after `since`. Start with `since=0` and then send the last `now`.
 
+### `POST /v1/jobs`
+
+Creates many tasks of one job in one request: all of them, or none.
+
+```json
+{
+  "request_key": "nightly-42",
+  "tasks": [
+    { "job_id": "nightly", "module_sha": "", "args": [], "input_names": [], "command": "make part-1", "limits": { "memory_mb": 512, "fuel": 0, "timeout_secs": 300 } },
+    { "job_id": "nightly", "module_sha": "", "args": [], "input_names": [], "command": "make part-2", "limits": { "memory_mb": 512, "fuel": 0, "timeout_secs": 300 } }
+  ]
+}
+```
+
+Response: `{ "task_ids": [7, 8] }`, in the order of the request.
+
+Each task has the fields of [`POST /v1/tasks`](#post-v1tasks), and all have the same `job_id`. A request holds at most 10,000 tasks and 8 MiB. A task without `input_names` is queued at once. One with inputs waits in `staging` for them and for its `ready`, as usual.
+
+`request_key` is optional and names the whole request: [sent again](#sending-a-request-again), it answers the same ids with `"repeated": true`. The key of a single task is not used here.
+
+| Status | Meaning |
+|---|---|
+| `409` | The key was used for another request, or the job belongs to another application |
+| `422` | The list is empty or too long, has more than one job, or has a task that cannot run. The answer names the first such task, counted from 1 |
+| `429` | The tasks do not fit in the [limits](deployment.md#limits) of the cluster |
+
 ### `GET /v1/jobs`
 
 Returns the 10 most recent jobs in the same format.
@@ -694,7 +720,7 @@ The owner gives a program, such as a build server or an assistant, a key of its 
 
 | Request | With the key of an application |
 |---|---|
-| `POST /v1/tasks`, `POST /v1/workflows`, `POST /v1/workflows/translate`, `PUT /v1/modules`, `PUT /v1/files`, `POST /v1/files/missing`, `PUT /v1/projects` | Yes, within its limits |
+| `POST /v1/tasks`, `POST /v1/jobs`, `POST /v1/workflows`, `POST /v1/workflows/translate`, `PUT /v1/modules`, `PUT /v1/files`, `POST /v1/files/missing`, `PUT /v1/projects` | Yes, within its limits |
 | `GET /v1/jobs`, `GET /v1/history`, `GET /v1/workflows` | Only its own work |
 | Requests about one task, job or workflow, `cancel` included | Its own. `404` for the others |
 | `GET /v1/nodes`, `GET /v1/cluster` | Yes, without the email and the join token |
