@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.18.1 — 2026-12-28
+
+### Refactoring
+- **core:** move the business rules into one crate (#146) (#254)
+
+### Docs
+- **security:** ask to update the agents to 0.17.2 (#240) (#250)
+
+### Tests
+- run a server and an agent end to end on Linux and Windows (#238) (#242)
+
 ## v0.18.0 — 2026-12-27
 
 ### Features
