@@ -21,6 +21,8 @@ const FIRST_POLL: Duration = Duration::from_millis(1);
 const POLL: Duration = Duration::from_millis(100);
 /// Docker reads no line of an environment file longer than 64 KiB.
 const MAX_LINE: usize = 32 << 10;
+/// Processes and threads that one container may have.
+const MAX_PROCESSES: &str = "4096";
 /// How the names begin under which the Docker client passes on the variables that a file cannot hold.
 const PASSED: &str = "SYNAPSE_PASSED_";
 
@@ -158,6 +160,8 @@ fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result
     if let Some(cache) = script.cache {
         command.arg("-v").arg(format!("{}:{CACHE_DIR}", cache.display()));
     }
+
+    command.args(["--pids-limit", MAX_PROCESSES]);
 
     if script.memory_mb > 0 {
         command.arg("--memory").arg(format!("{}m", script.memory_mb));
@@ -651,6 +655,7 @@ mod tests {
         assert!(!args.iter().any(|arg| arg.contains("s3cret") || arg.contains("lines")));
         assert_eq!(given, ["SYNAPSE_PASSED_0", "SYNAPSE_PASSED_1"]);
         assert_eq!(fs::read_to_string(&file).unwrap(), "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\n");
+        assert!(args.windows(2).any(|pair| pair == ["--pids-limit", MAX_PROCESSES]));
 
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_file(&file);
