@@ -13,7 +13,6 @@ use crate::digest::digesting;
 use crate::App;
 
 const MAX_WAIT_SECS: u64 = 25;
-const RECHECK: Duration = Duration::from_secs(1);
 
 #[derive(Deserialize)]
 pub struct LogQuery {
@@ -47,11 +46,18 @@ pub async fn history_log(
     Query(query): Query<ChunkQuery>,
 ) -> Result<Json<LogChunk>, Denied> {
     let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(0).min(MAX_WAIT_SECS));
-    let readers = app.lock().get(&caller.cluster).ok_or(NO_TASK)?.readers.clone();
+
+    let (readers, wake) = {
+        let store = app.lock();
+        let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
+
+        (cluster.readers.clone(), cluster.log_wake(&job, id)?)
+    };
+
     let seat = readers.seats.try_acquire();
 
     let (data, first, total) = loop {
-        let woken = readers.wake.notified();
+        let woken = wake.notified();
         tokio::pin!(woken);
         woken.as_mut().enable();
 
@@ -72,7 +78,7 @@ pub async fn history_log(
             }
         }
 
-        let _ = tokio::time::timeout(remaining.min(RECHECK), woken).await;
+        let _ = tokio::time::timeout(remaining, woken).await;
     };
 
     let lines = data.clone();

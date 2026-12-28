@@ -1,10 +1,10 @@
 use std::collections::HashSet;
-use std::sync::OnceLock;
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 
-use crate::jobs::{file_size, RUNNING};
+use crate::jobs::{file_size, Task, PENDING, RUNNING, SET_ASIDE, STAGING};
 use crate::journal::Change;
 use crate::limits::Denied;
 use crate::state::{idle, Cluster, Store, Weighed, ITEM_BYTES};
@@ -13,16 +13,30 @@ use crate::state::{idle, Cluster, Store, Weighed, ITEM_BYTES};
 pub(crate) struct Module {
     pub(crate) bytes: Bytes,
     pub(crate) used: SystemTime,
-    pub(crate) files: OnceLock<Option<HashSet<String>>>,
+    pub(crate) files: OnceLock<Option<Arc<HashSet<String>>>>,
+    /// When all the files of the project were last found and marked, and how many drops of modules there were by then.
+    pub(crate) checked: Option<(Instant, u64)>,
 }
 
 impl Weighed for Module {
+    type Moment = SystemTime;
+    type Kind = ();
+
     fn weight(&self) -> u64 {
         ITEM_BYTES + self.bytes.len() as u64
+    }
+
+    fn aging(&self) -> Option<(usize, SystemTime)> {
+        Some((0, self.used))
     }
 }
 
 impl Cluster {
+    /// The tasks whose modules and files must stay: the open ones, and those in quarantine.
+    pub(crate) fn needing(&self) -> impl Iterator<Item = &Task> {
+        [STAGING, PENDING, RUNNING, SET_ASIDE].into_iter().flat_map(move |group| self.tasks.of(group)).map(|(_, task)| task)
+    }
+
     pub(crate) fn use_module(&mut self, sha: &str) -> bool {
         let Some(module) = self.modules.get_mut(sha) else {
             return false;
@@ -57,29 +71,34 @@ impl Cluster {
 
     /// Drops the unused modules and files that were last used together, longest ago.
     pub(crate) fn drop_unused_module(&mut self, age: Duration) -> bool {
-        let used: HashSet<&str> = self
-            .tasks
-            .values()
-            .filter(|task| !task.finished() || task.quarantined)
-            .map(|task| task.spec.module_sha.as_str())
-            .chain(self.needed_files())
-            .collect();
+        self.modules.settle();
 
-        let unused: Vec<(&String, SystemTime)> = self
-            .modules
-            .iter()
-            .filter(|(sha, module)| !used.contains(sha.as_str()) && idle(module.used) >= age)
-            .map(|(sha, module)| (sha, module.used))
-            .collect();
+        let mut old = self.modules.oldest(0).take_while(|(used, _)| idle(*used) >= age).peekable();
 
-        let Some(oldest) = unused.iter().map(|(_, used)| *used).min() else {
+        if old.peek().is_none() {
+            return false;
+        }
+
+        let needed: HashSet<&str> = self.needing().map(|task| task.spec.module_sha.as_str()).chain(self.needed_files()).collect();
+
+        let mut unused = old.filter(|(_, sha)| !needed.contains(sha.as_str())).peekable();
+
+        let Some(oldest) = unused.peek().map(|(used, _)| *used) else {
             return false;
         };
 
-        let gone: HashSet<String> = unused.into_iter().filter(|(_, used)| *used == oldest).map(|(sha, _)| sha.clone()).collect();
+        let gone: HashSet<String> = unused.take_while(|(used, _)| *used == oldest).map(|(_, sha)| sha.clone()).collect();
 
-        self.modules.retain(|sha, _| !gone.contains(sha));
-        self.trust.retain(|(_, module), _| !gone.contains(module));
+        for sha in &gone {
+            self.modules.remove(sha);
+        }
+
+        for modules in self.trust.values_mut() {
+            modules.retain(|module, _| !gone.contains(module));
+        }
+
+        self.trust.retain(|_, modules| !modules.is_empty());
+        self.drops += 1;
         self.recount();
 
         for sha in gone {

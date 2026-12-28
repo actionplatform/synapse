@@ -3,6 +3,9 @@ use serde::Serialize;
 
 use crate::limits::{refused, Denied, Refused, MAX_NAME};
 
+/// The application and the key of a request.
+pub(crate) type Sent = (Option<String>, String);
+
 const BAD_KEY: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "a request key has 1 to 255 bytes");
 const OTHER: Denied = (StatusCode::CONFLICT, "this request key was used for something else");
 
@@ -13,6 +16,10 @@ pub(crate) fn same<T: Serialize>(sent: &T, kept: &T) -> Result<(), Refused> {
     }
 
     Err(refused(OTHER))
+}
+
+pub(crate) fn sent(application: &Option<String>, key: &Option<String>) -> Option<Sent> {
+    key.as_ref().map(|key| (application.clone(), key.clone()))
 }
 
 /// Checks the key that makes a repeated request answer what the first one did.

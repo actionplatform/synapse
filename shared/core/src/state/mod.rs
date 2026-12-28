@@ -5,20 +5,23 @@ mod request;
 mod restore;
 #[cfg(test)]
 mod tests;
+mod totals;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use http::StatusCode;
 
 use crate::journal::Journal;
 use crate::limits::{Denied, Limits};
+use totals::Totals;
 
 pub use cluster::Cluster;
 pub use kept::{Kept, Weighed};
 pub use restore::SavedTask;
 
-pub(crate) use request::{key, same};
+pub(crate) use request::{key, same, sent};
 
 /// What each thing the server keeps costs besides its own bytes.
 pub(crate) const ITEM_BYTES: u64 = 1024;
@@ -36,6 +39,9 @@ pub struct Store {
     pub limits: Limits,
     journal: Journal,
     pub(crate) clusters: HashMap<String, Cluster>,
+    /// The cluster and the name of each application, by the digest of its key.
+    pub(crate) applications: HashMap<String, (String, String)>,
+    pub(crate) totals: Arc<Totals>,
 }
 
 impl Store {
@@ -44,11 +50,13 @@ impl Store {
             limits,
             journal,
             clusters: HashMap::new(),
+            applications: HashMap::new(),
+            totals: Arc::default(),
         }
     }
 
     pub fn open(&mut self, id: &str) -> &mut Cluster {
-        self.clusters.entry(id.to_string()).or_insert_with(|| Cluster::new(id, &self.journal))
+        self.clusters.entry(id.to_string()).or_insert_with(|| Cluster::new(id, &self.journal, &self.totals))
     }
 
     pub fn get(&self, cluster: &str) -> Option<&Cluster> {
@@ -66,7 +74,9 @@ impl Store {
     pub fn make_room(&mut self, id: &str, extra: u64) -> Result<(), Denied> {
         loop {
             let used = self.get(id).map_or(0, |cluster| cluster.bytes);
-            let total: u64 = self.clusters.values().map(|cluster| cluster.bytes).sum();
+            let total = self.totals.bytes();
+
+            debug_assert_eq!(total, self.clusters.values().map(|cluster| cluster.bytes).sum::<u64>());
 
             let full = if used + extra > self.limits.cluster_bytes {
                 "the storage of this cluster is full"

@@ -5,6 +5,7 @@ mod members;
 mod placement;
 mod plan;
 mod portable;
+mod seats;
 mod trust;
 mod usage;
 
@@ -21,7 +22,8 @@ pub use placement::Rules;
 pub use plan::{plan, Rights, Step};
 pub use portable::{dirs, root, steps, PORTABLE};
 
-pub(crate) use placement::{yields, Agent, Load};
+pub(crate) use placement::{yields, Agent, Load, PATIENCE};
+pub(crate) use seats::Seats;
 #[cfg(test)]
 pub(crate) use trust::{spared, TRUSTED};
 pub(crate) use trust::{Trust, QUORUM};

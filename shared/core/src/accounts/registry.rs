@@ -54,6 +54,9 @@ pub(crate) struct Nodes {
     /// The open sessions by the digest of their token.
     #[serde(default)]
     pub(crate) sessions: BTreeMap<String, Session>,
+    /// The cluster of each owner by email.
+    #[serde(skip)]
+    emails: HashMap<String, String>,
 }
 
 impl Nodes {
@@ -61,6 +64,20 @@ impl Nodes {
         for cluster in self.clusters.keys() {
             self.owners.entry(cluster.clone()).or_default();
         }
+
+        for (cluster, owner) in &self.owners {
+            if let Some(owner) = owner {
+                self.emails.entry(owner.email.clone()).or_insert_with(|| cluster.clone());
+            }
+        }
+    }
+
+    fn own(&mut self, cluster: String, owner: Option<Owner>) {
+        if let Some(owner) = &owner {
+            self.emails.entry(owner.email.clone()).or_insert_with(|| cluster.clone());
+        }
+
+        self.owners.insert(cluster, owner);
     }
 
     pub(crate) fn forget_old(&mut self, now: u64) {
@@ -196,7 +213,7 @@ impl Registry {
     }
 
     pub fn restore_cluster(&self, cluster: String, owner: Option<Owner>) {
-        self.lock().owners.insert(cluster, owner);
+        self.lock().own(cluster, owner);
     }
 
     pub fn restore_session(&self, cluster: String, id: String, expires: u64) {
@@ -234,9 +251,10 @@ impl Registry {
 
     pub fn find(&self, email: &str) -> Option<(String, Owner)> {
         let nodes = self.lock();
-        let (cluster, owner) = nodes.owners.iter().find(|(_, owner)| owner.as_ref().is_some_and(|owner| owner.email == email))?;
+        let cluster = nodes.emails.get(email)?;
+        let owner = nodes.owners.get(cluster)?.clone()?;
 
-        Some((cluster.clone(), owner.clone()?))
+        Some((cluster.clone(), owner))
     }
 
     /// Creates a cluster, or gives an owner to one that has none.
@@ -254,7 +272,7 @@ impl Registry {
             return Err(OWNED);
         }
 
-        if nodes.owners.values().flatten().any(|other| other.email == owner.email) {
+        if nodes.emails.contains_key(&owner.email) {
             return Err((StatusCode::CONFLICT, "this email already has a cluster on this server"));
         }
 
@@ -275,7 +293,7 @@ impl Registry {
         }
 
         self.record_cluster(cluster, Some(&owner));
-        nodes.owners.insert(cluster.to_string(), Some(owner));
+        nodes.own(cluster.to_string(), Some(owner));
 
         Ok(())
     }

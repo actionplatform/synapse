@@ -7,7 +7,7 @@ use super::task::{file_size, spec_size, Status, Task};
 use super::{NO_INPUT, NO_TASK};
 use crate::journal::Change;
 use crate::limits::{refused, Denied, Refused, MAX_NAME};
-use crate::state::{key, millis, same, Cluster, Store, ITEM_BYTES, KEEP_FINISHED};
+use crate::state::{key, millis, same, sent, Cluster, Store, ITEM_BYTES, KEEP_FINISHED};
 
 const BAD_JOB: Denied = (StatusCode::BAD_REQUEST, "bad job id");
 const BAD_INPUT: Denied = (StatusCode::BAD_REQUEST, "bad input name");
@@ -51,28 +51,48 @@ impl Cluster {
         task.log("queued", None);
         task.set(Status::Pending);
         self.record_task(id);
-        self.notify.notify_waiters();
+        self.offer();
 
         Ok(())
+    }
+
+    pub(crate) fn add_task(&mut self, id: u64, task: Task) {
+        if let Some(sent) = sent(&task.spec.application, &task.spec.request_key) {
+            self.task_keys.entry(sent).or_insert(id);
+        }
+
+        self.jobs.add(&task.spec.job_id, id, millis(task.changed), task.spec.application.as_deref());
+        self.tasks.insert(id, task);
+        self.count(id);
+    }
+
+    pub(crate) fn drop_task(&mut self, id: u64) {
+        let Some(sent) = self.tasks.remove(&id).and_then(|task| sent(&task.spec.application, &task.spec.request_key)) else {
+            return;
+        };
+
+        if self.task_keys.get(&sent) == Some(&id) {
+            self.task_keys.remove(&sent);
+        }
     }
 }
 
 impl Store {
     /// The task that an earlier request with the same key created.
     pub(crate) fn task_of_request(&self, id: &str, spec: &NewTask) -> Result<Option<u64>, Refused> {
-        let Some((key, cluster)) = key(spec.request_key.as_deref())?.zip(self.get(id)) else {
+        key(spec.request_key.as_deref())?;
+
+        let kept = sent(&spec.application, &spec.request_key).zip(self.get(id)).and_then(|(sent, cluster)| {
+            let task_id = *cluster.task_keys.get(&sent)?;
+
+            Some((task_id, cluster.tasks.get(&task_id)?))
+        });
+
+        let Some((task_id, task)) = kept else {
             return Ok(None);
         };
 
-        let Some((task_id, task)) = cluster
-            .tasks
-            .iter()
-            .find(|(_, task)| task.spec.request_key.as_deref() == Some(key) && task.spec.application == spec.application)
-        else {
-            return Ok(None);
-        };
-
-        same(spec, &task.spec).map(|()| Some(*task_id))
+        same(spec, &task.spec).map(|()| Some(task_id))
     }
 
     /// Creates a task, or finds the one that the same request created before. The flag tells which.
@@ -152,15 +172,15 @@ impl Store {
 
         let task_id = cluster.next_task;
 
-        cluster.jobs.add(&task.spec.job_id, task_id, millis(task.changed), task.spec.application.as_deref());
-        cluster.tasks.insert(task_id, task);
-        cluster.count(task_id);
+        cluster.add_task(task_id, task);
 
         task_id
     }
 
     /// Deletes old jobs until `count` more tasks of `job` stay within the limits.
     fn make_place(&mut self, id: &str, job: &str, count: usize) -> Result<(), Denied> {
+        debug_assert_eq!(self.totals.tasks(), self.total(|cluster| cluster.tasks.len()));
+
         loop {
             let (jobs, tasks) = self.get(id).map_or((0, 0), |cluster| {
                 let new = !cluster.jobs.contains(job);
@@ -172,7 +192,7 @@ impl Store {
                 "this cluster has reached its job limit"
             } else if tasks > self.limits.cluster_tasks {
                 "this cluster has reached its task limit"
-            } else if self.total(|cluster| cluster.tasks.len()) + count > self.limits.total_tasks {
+            } else if self.totals.tasks() + count > self.limits.total_tasks {
                 "this server has reached its task limit, try again later"
             } else {
                 return Ok(());

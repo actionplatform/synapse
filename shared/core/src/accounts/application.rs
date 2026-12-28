@@ -12,6 +12,7 @@ use crate::jobs::RUNNING;
 use crate::journal::Change;
 use crate::limits::{refused, Denied, Refused};
 use crate::state::{millis, Cluster, Store};
+use crate::workflows::OPEN;
 
 const MAX_APPLICATIONS: usize = 100;
 const DAY_MS: u64 = 24 * 3600 * 1000;
@@ -259,11 +260,7 @@ impl Cluster {
 impl Store {
     /// The cluster and the name of the application that holds a key.
     pub fn application_of(&self, digest: &str) -> Option<(String, String)> {
-        self.clusters.iter().find_map(|(id, cluster)| {
-            let (name, _) = cluster.applications.iter().find(|(_, application)| application.digest == digest)?;
-
-            Some((id.clone(), name.clone()))
-        })
+        self.applications.get(digest).cloned()
     }
 
     /// Creates an application and its key, which nobody can read again.
@@ -292,7 +289,7 @@ impl Store {
         }
 
         let application = Application {
-            digest,
+            digest: digest.clone(),
             rules,
             created: SystemTime::now(),
             day: today(),
@@ -302,7 +299,11 @@ impl Store {
         cluster.applications.insert(name.to_string(), application);
         cluster.record_application(name);
 
-        cluster.describe_application(name).ok_or(NO_APPLICATION)
+        let described = cluster.describe_application(name).ok_or(NO_APPLICATION);
+
+        self.applications.insert(digest, (id.to_string(), name.to_string()));
+
+        described
     }
 
     pub fn set_rules(&mut self, id: &str, name: &str, rules: Rules) -> Result<ApplicationInfo, Refused> {
@@ -313,7 +314,7 @@ impl Store {
 
         cluster.applications.get_mut(name).ok_or_else(missing)?.rules = rules;
         cluster.record_application(name);
-        cluster.notify.notify_waiters();
+        cluster.offer();
 
         cluster.describe_application(name).ok_or_else(missing)
     }
@@ -322,7 +323,8 @@ impl Store {
     pub fn revoke_application(&mut self, id: &str, name: &str) -> Result<(), Denied> {
         let cluster = self.get_mut(id).ok_or(NO_APPLICATION)?;
 
-        cluster.applications.remove(name).ok_or(NO_APPLICATION)?;
+        let revoked = cluster.applications.remove(name).ok_or(NO_APPLICATION)?;
+
         cluster.journal.record(|| Change::DropApplication {
             cluster: id.to_string(),
             name: name.to_string(),
@@ -330,10 +332,12 @@ impl Store {
 
         let workflows: Vec<String> = cluster
             .workflows
-            .iter()
-            .filter(|(workflow, held)| !held.finished() && cluster.owns_workflow(name, workflow))
+            .of(OPEN)
+            .filter(|(workflow, _)| cluster.owns_workflow(name, workflow))
             .map(|(workflow, _)| workflow.clone())
             .collect();
+
+        self.applications.remove(&revoked.digest);
 
         for workflow in workflows {
             self.cancel_workflow(id, &workflow)?;
@@ -351,6 +355,7 @@ impl Store {
     }
 
     pub fn restore_application(&mut self, id: &str, name: String, application: Application) {
+        self.applications.insert(application.digest.clone(), (id.to_string(), name.clone()));
         self.open(id).applications.insert(name, application);
     }
 
