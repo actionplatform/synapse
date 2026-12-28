@@ -6,6 +6,8 @@ use crate::shell::hide;
 
 const RETRY: Duration = Duration::from_secs(2);
 const PERIOD_MICROS: u64 = 100_000;
+/// The variable that tells the processes of one command from all the others.
+pub const MARK: &str = "SYNAPSE_COMMAND";
 
 /// The part of each period that a container may use, in microseconds, or no limit.
 pub fn quota(pace: Option<u64>) -> String {
@@ -60,17 +62,30 @@ pub use unix::Throttle;
 
 #[cfg(unix)]
 mod unix {
-    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    use std::ffi::OsString;
+    use std::thread;
+
+    use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
 
     use super::*;
 
     const LOOK: Duration = Duration::from_millis(200);
+    const KILL_ROUNDS: usize = 20;
+    const KILL_PAUSE: Duration = Duration::from_millis(10);
 
-    /// Keeps the process group of a command within its pace. The group stops while it is ahead and then goes on, because
-    /// these systems give a user without privileges no limit for a group.
+    fn alive(process: &Process) -> bool {
+        !matches!(process.status(), ProcessStatus::Zombie | ProcessStatus::Dead)
+    }
+
+    /// Keeps the processes of a command within its pace. They stop while they are ahead and then go on, because these
+    /// systems give a user without privileges no limit for a group.
     pub struct Throttle {
         group: i32,
+        /// Nothing for the client of a container.
+        mark: Option<OsString>,
         system: System,
+        /// The processes of the command at the last look, with the time they started.
+        known: HashMap<Pid, u64>,
         used: HashMap<Pid, u64>,
         since: Option<Instant>,
         ahead: f64,
@@ -78,10 +93,12 @@ mod unix {
     }
 
     impl Throttle {
-        pub fn new(child: &Child) -> Self {
+        pub fn new(child: &Child, mark: Option<&str>) -> Self {
             Self {
                 group: child.id() as i32,
+                mark: mark.map(|mark| format!("{MARK}={mark}").into()),
                 system: System::new(),
+                known: HashMap::new(),
                 used: HashMap::new(),
                 since: None,
                 ahead: 0.0,
@@ -96,22 +113,80 @@ mod unix {
 
             let signal = if stop { libc::SIGSTOP } else { libc::SIGCONT };
 
-            unsafe { libc::kill(-self.group, signal) };
-
+            self.send(signal);
             self.stopped = stop;
         }
 
-        /// Milliseconds of processor time the group used since the last call.
-        fn worked(&mut self) -> u64 {
-            let kind = ProcessRefreshKind::nothing().with_cpu();
+        fn send(&self, signal: i32) {
+            unsafe { libc::kill(-self.group, signal) };
+
+            for pid in self.known.keys() {
+                unsafe { libc::kill(pid.as_u32() as i32, signal) };
+            }
+        }
+
+        /// Finds the group of the command, the processes that carry its mark, those known before and all their children.
+        fn look(&mut self) {
+            let kind = ProcessRefreshKind::nothing().with_cpu().with_environ(UpdateKind::OnlyIfNotSet);
 
             self.system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+
+            let own = |pid: &Pid, process: &Process| {
+                let marked = |mark| self.known.get(pid) == Some(&process.start_time()) || process.environ().contains(mark);
+
+                let group = unsafe { libc::getpgid(pid.as_u32() as i32) };
+
+                group == self.group || self.mark.as_ref().is_some_and(marked)
+            };
+            let running: Vec<(&Pid, &Process)> = self.system.processes().iter().filter(|(_, process)| alive(process)).collect();
+            let mut found: HashMap<Pid, u64> = running
+                .iter()
+                .filter(|(pid, process)| own(pid, process))
+                .map(|(pid, process)| (**pid, process.start_time()))
+                .collect();
+
+            while self.mark.is_some() {
+                let children: Vec<(Pid, u64)> = running
+                    .iter()
+                    .filter(|(pid, process)| {
+                        !found.contains_key(*pid) && process.parent().is_some_and(|parent| found.contains_key(&parent))
+                    })
+                    .map(|(pid, process)| (**pid, process.start_time()))
+                    .collect();
+
+                if children.is_empty() {
+                    break;
+                }
+
+                found.extend(children);
+            }
+
+            self.known = found;
+        }
+
+        /// Kills the processes of the command, also those that started a group or a session of their own.
+        pub fn kill(&mut self) {
+            for _ in 0..KILL_ROUNDS {
+                self.look();
+                self.send(libc::SIGKILL);
+
+                if self.known.is_empty() {
+                    return;
+                }
+
+                thread::sleep(KILL_PAUSE);
+            }
+        }
+
+        /// Milliseconds of processor time the command used since the last call.
+        fn worked(&mut self) -> u64 {
+            self.look();
 
             let used: HashMap<Pid, u64> = self
                 .system
                 .processes()
                 .iter()
-                .filter(|(pid, _)| unsafe { libc::getpgid(pid.as_u32() as i32) } == self.group)
+                .filter(|(pid, _)| self.known.contains_key(*pid))
                 .map(|(pid, process)| (*pid, process.accumulated_cpu_time()))
                 .collect();
 
