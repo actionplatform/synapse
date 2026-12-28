@@ -182,8 +182,7 @@ mod unix {
             }
         }
 
-        /// Kills the processes of the command, also those that started a group or a session of their own. They stop first:
-        /// a shell that still runs goes on to its next command when the one it waits for is killed.
+        /// Kills the processes of the command, also those that started a group or a session of their own.
         pub fn kill(&mut self) {
             self.freeze();
 
