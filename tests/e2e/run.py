@@ -404,7 +404,7 @@ def test_the_files_of_a_task_stay_out_of_memory(cluster):
 
             try:
                 done = cluster.cli("run", "--runs-on", name, f"{line}; true")
-                folder, scratch, in_memory = done.stdout.split()[:3]
+                folder, scratch, in_memory = done.stdout.split()[-3:]
                 assert folder.startswith(parent) and scratch.startswith(parent), done.stdout
                 assert in_memory == "0", done.stdout
             finally:
