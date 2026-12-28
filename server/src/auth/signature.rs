@@ -57,5 +57,5 @@ pub(super) fn check_signature(app: &App, parts: &Parts, cluster: &str, key: &str
         return Err(BAD_NODE);
     }
 
-    app.nonces.accept(key, nonce, time)
+    app.nonces.accept(cluster, key, nonce, time)
 }
