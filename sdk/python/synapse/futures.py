@@ -226,6 +226,7 @@ def _read(cluster: "Cluster", job_id: str, group: List[Future]) -> Iterator[Futu
 
         return
 
+    asked = {id(future): future.task_id for future in group}
     answer = cluster.tasks.job(job_id, min(future._since for future in group))
     now = answer.get("now")
     tasks = {task["task_id"]: task for task in answer["tasks"]}
@@ -238,11 +239,12 @@ def _read(cluster: "Cluster", job_id: str, group: List[Future]) -> Iterator[Futu
             tasks = {task["task_id"]: task for task in cluster.tasks.job(job_id)["tasks"]}
 
     for future in group:
-        if now is not None and future.task_id not in tasks:
-            future._since = now
+        if not future.finished() and future.task_id == asked[id(future)]:
+            if now is not None and future.task_id not in tasks:
+                future._since = now
 
-        else:
-            future.update(tasks.get(future.task_id))
+            else:
+                future.update(tasks.get(future.task_id))
 
         yield future
 

@@ -302,15 +302,16 @@ class Cluster:
 
     def trim(self) -> None:
         """Forgets the oldest finished tasks while the remembered outputs take too much memory."""
-        total = sum(future.size for future in self._sent.values())
+        kept = list(self._sent.items())
+        total = sum(future.size for _, future in kept)
 
-        for key, future in list(self._sent.items()):
+        for key, future in kept:
             if total <= REMEMBERED_BYTES:
                 return
 
             if future.size:
                 total -= future.size
-                del self._sent[key]
+                self._sent.pop(key, None)
 
     def _send(
         self,

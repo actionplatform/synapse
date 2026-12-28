@@ -58,6 +58,7 @@ def record(task):
 
 class Answering(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
 
     def do_GET(self):
         state = self.server.state
@@ -172,6 +173,18 @@ class PollTest(unittest.TestCase):
 
         self.assertLess(many_polls, few_polls * 1.2)
         self.assertLess(many_polls, 2000 * 200)
+
+    def test_a_future_read_while_iterating_is_not_given_an_old_answer(self):
+        job = self.cluster.map_run("true", [{}] * 3, check=False, retries=1)
+        self.state.step = 3
+        first, second, third = job
+        seen = []
+
+        for future in job.as_completed(timeout=5):
+            seen.append(future.result().task_id)
+            third.done()
+
+        self.assertEqual(sorted(seen), [first.task_id, second.task_id, third.task_id])
 
     def test_one_task_is_read_alone(self):
         future = self.cluster.run("true", check=False)
