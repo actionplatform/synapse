@@ -7,6 +7,7 @@ use http::StatusCode;
 use synapse_protocol::project::Project;
 
 use super::modules::Module;
+use super::Content;
 use crate::jobs::{file_size, RUNNING};
 use crate::journal::Change;
 use crate::limits::Denied;
@@ -19,9 +20,9 @@ const NO_PROJECT: Denied =
 const INCOMPLETE: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "a file of the project was not uploaded");
 
 impl Module {
-    pub(crate) fn new(bytes: Bytes, used: SystemTime) -> Self {
+    pub(crate) fn new(content: impl Into<Content>, used: SystemTime) -> Self {
         Self {
-            bytes,
+            content: content.into(),
             used,
             files: OnceLock::new(),
             checked: None,
@@ -30,8 +31,12 @@ impl Module {
 
     /// The digests a project names, or nothing when this is not a project.
     fn files(&self) -> Option<&Arc<HashSet<String>>> {
+        if self.files.get().is_none() {
+            self.content.here()?;
+        }
+
         let read = || {
-            let project: Project = serde_json::from_slice(&self.bytes).ok()?;
+            let project: Project = serde_json::from_slice(self.content.here()?).ok()?;
 
             project.check().ok()?;
 
@@ -93,13 +98,18 @@ impl Cluster {
         true
     }
 
-    /// The projects that open work needs, with their files.
-    pub(crate) fn needed_files(&self) -> HashSet<&str> {
+    /// The projects that open work needs.
+    pub(crate) fn needed_projects(&self) -> HashSet<&str> {
         let tasks = self.needing().map(|task| &task.spec.project);
 
         let stages = self.workflows.of(OPEN).flat_map(|(_, workflow)| workflow.spec.stages.iter().map(|stage| &stage.project));
 
-        let projects: HashSet<&str> = tasks.chain(stages).flatten().map(String::as_str).collect();
+        tasks.chain(stages).flatten().map(String::as_str).collect()
+    }
+
+    /// The projects that open work needs, with their files.
+    pub(crate) fn needed_files(&self) -> HashSet<&str> {
+        let projects = self.needed_projects();
 
         let files: HashSet<&str> = projects
             .iter()
@@ -111,14 +121,16 @@ impl Cluster {
     }
 
     /// Reads files of a project. An agent reads only those of the task it runs.
-    pub fn project_files(&self, project: &str, key: Option<&str>, shas: &[String]) -> Option<Vec<Bytes>> {
+    pub fn project_files(&self, project: &str, key: Option<&str>, shas: &[String]) -> Option<Vec<Content>> {
         let allowed = key.is_none_or(|key| {
             self.tasks.of(RUNNING).any(|(_, task)| task.spec.project.as_deref() == Some(project) && self.leased_to(task, key))
         });
 
         let files = self.modules.get(project).filter(|_| allowed)?.files()?;
 
-        shas.iter().map(|sha| self.modules.get(sha).filter(|_| files.contains(sha)).map(|module| module.bytes.clone())).collect()
+        shas.iter()
+            .map(|sha| self.modules.get(sha).filter(|_| files.contains(sha)).map(|module| module.content.clone()))
+            .collect()
     }
 }
 
@@ -147,7 +159,7 @@ impl Store {
             return Ok(());
         }
 
-        self.make_room(id, new.iter().map(|(_, bytes)| file_size("", bytes)).sum())?;
+        self.make_room(id, new.iter().map(|(_, bytes)| file_size("", bytes.len() as u64)).sum())?;
 
         let cluster = self.open(id);
         let used = SystemTime::now();
@@ -175,9 +187,10 @@ impl Store {
             return Err(INCOMPLETE);
         }
 
-        self.put_files(id, vec![(sha.to_string(), body)])?;
+        self.put_files(id, vec![(sha.to_string(), body.clone())])?;
 
-        if let Some(module) = self.get(id).and_then(|cluster| cluster.modules.get(sha)) {
+        if let Some(module) = self.get_mut(id).and_then(|cluster| cluster.modules.get_mut(sha)) {
+            module.content = body.into();
             module.files.get_or_init(|| Some(Arc::new(project.files.iter().map(|file| file.sha.clone()).collect())));
         }
 

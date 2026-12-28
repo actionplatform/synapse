@@ -4,6 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 
+use super::Content;
 use crate::jobs::{file_size, Task, PENDING, RUNNING, SET_ASIDE, STAGING};
 use crate::journal::Change;
 use crate::limits::Denied;
@@ -11,7 +12,7 @@ use crate::state::{idle, Cluster, Store, Weighed, ITEM_BYTES};
 
 /// A WebAssembly module, a file of a project or the list of the files of a project, by its digest.
 pub(crate) struct Module {
-    pub(crate) bytes: Bytes,
+    pub(crate) content: Content,
     pub(crate) used: SystemTime,
     pub(crate) files: OnceLock<Option<Arc<HashSet<String>>>>,
     /// When all the files of the project were last found and marked, and how many drops of modules there were by then.
@@ -23,7 +24,7 @@ impl Weighed for Module {
     type Kind = ();
 
     fn weight(&self) -> u64 {
-        ITEM_BYTES + self.bytes.len() as u64
+        ITEM_BYTES + self.content.size()
     }
 
     fn aging(&self) -> Option<(usize, SystemTime)> {
@@ -54,7 +55,7 @@ impl Cluster {
         true
     }
 
-    pub fn module(&self, sha: &str, key: Option<&str>) -> Option<Bytes> {
+    pub fn module(&self, sha: &str, key: Option<&str>) -> Option<Content> {
         let allowed = key.is_none_or(|key| {
             self.tasks.of(RUNNING).any(|(_, task)| {
                 let named = match &task.spec.command {
@@ -66,7 +67,14 @@ impl Cluster {
             })
         });
 
-        self.modules.get(sha).filter(|_| allowed).map(|module| module.bytes.clone())
+        self.modules.get(sha).filter(|_| allowed).map(|module| module.content.clone())
+    }
+
+    /// Keeps the bytes of a module that only the database held.
+    pub fn warm(&mut self, sha: &str, bytes: &Bytes) {
+        if let Some(module) = self.modules.get_mut(sha) {
+            module.content = bytes.clone().into();
+        }
     }
 
     /// Drops the unused modules and files that were last used together, longest ago.
@@ -122,7 +130,7 @@ impl Store {
             return Ok(());
         }
 
-        self.make_room(id, file_size("", &bytes))?;
+        self.make_room(id, file_size("", bytes.len() as u64))?;
 
         let cluster = self.open(id);
         let used = SystemTime::now();

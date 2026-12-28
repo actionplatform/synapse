@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use synapse_protocol::RegisterRequest;
 
 use super::{millis, Cluster, Store};
-use crate::artifacts::{digest, Module};
+use crate::artifacts::{digest, Content, Module, Place};
 use crate::jobs::{Status, Task, RUNNING};
 use crate::nodes::{Agent, Rules, Trust};
 use crate::workflows::OPEN;
@@ -42,6 +42,37 @@ pub(crate) struct Holder<'a> {
 }
 
 impl Cluster {
+    fn absent(&self) -> Vec<Place> {
+        let awaited = self.awaited_jobs();
+        let mut absent = Vec::new();
+
+        for (id, task) in self.tasks.iter() {
+            let read = awaited.contains(&task.spec.job_id);
+
+            for (name, content) in &task.outputs {
+                if content.here().is_none() && (read || (!task.finished() && self.compares(*id, name))) {
+                    absent.push(Place::Task {
+                        cluster: self.id.clone(),
+                        task: *id,
+                        output: true,
+                        name: name.clone(),
+                    });
+                }
+            }
+        }
+
+        for sha in self.needed_projects() {
+            if self.modules.get(sha).is_some_and(|module| module.content.here().is_none()) {
+                absent.push(Place::Module {
+                    cluster: self.id.clone(),
+                    sha: sha.to_string(),
+                });
+            }
+        }
+
+        absent
+    }
+
     /// Puts back the node of a running task under the id that it knows.
     fn restore_agent(&mut self, holder: Holder) -> String {
         let id = holder.agent.into_owned();
@@ -68,8 +99,8 @@ impl Store {
         cluster.settles = Some(Instant::now() + SETTLE);
     }
 
-    pub fn restore_module(&mut self, id: &str, sha: String, bytes: Bytes, used: SystemTime) {
-        self.open(id).modules.insert(sha, Module::new(bytes, used));
+    pub fn restore_module(&mut self, id: &str, sha: String, content: Content, used: SystemTime) {
+        self.open(id).modules.insert(sha, Module::new(content, used));
     }
 
     pub fn restore_task(&mut self, id: &str, task_id: u64, saved: SavedTask) {
@@ -134,7 +165,7 @@ impl Store {
         self.open(id).trust.entry(node).or_default().insert(module, Trust { valid, invalid });
     }
 
-    pub fn restore_file(&mut self, id: &str, task_id: u64, output: bool, name: String, bytes: Bytes) {
+    pub fn restore_file(&mut self, id: &str, task_id: u64, output: bool, name: String, content: Content) {
         let cluster = self.open(id);
         let compared = output && cluster.compares(task_id, &name);
 
@@ -143,11 +174,33 @@ impl Store {
         };
 
         if output {
-            let digest = (compared && !task.finished()).then(|| digest(&bytes));
+            let digest = content.here().filter(|_| compared && !task.finished()).map(|bytes| digest(bytes));
 
-            task.keep(name, bytes, digest);
+            task.keep(name, content, digest);
         } else {
-            task.inputs.insert(name, bytes);
+            task.inputs.insert(name, content);
+        }
+    }
+
+    /// The files that open work reads or compares while the state is locked, and that only the database holds.
+    pub fn absent(&self) -> Vec<Place> {
+        self.clusters.values().flat_map(Cluster::absent).collect()
+    }
+
+    /// Takes the bytes of a file that was restored without them.
+    pub fn fill(&mut self, place: Place, bytes: Bytes) {
+        match place {
+            Place::Task {
+                cluster,
+                task,
+                output,
+                name,
+            } => self.restore_file(&cluster, task, output, name, bytes.into()),
+            Place::Module { cluster, sha } => {
+                if let Some(cluster) = self.get_mut(&cluster) {
+                    cluster.warm(&sha, &bytes);
+                }
+            }
         }
     }
 

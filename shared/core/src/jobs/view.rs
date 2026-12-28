@@ -9,6 +9,7 @@ use tokio::sync::Notify;
 use super::history::{JobDetail, JobPage, JobQuery, JobStat, JobSummary, TaskPage, TaskQuery};
 use super::task::{Status, Task};
 use super::{LOG_NAME, NO_JOB, NO_TASK};
+use crate::artifacts::Content;
 use crate::limits::Denied;
 use crate::nodes::{yields, QUORUM};
 use crate::state::{millis, Cluster};
@@ -198,7 +199,7 @@ impl Cluster {
     pub fn log(&self, id: u64) -> Result<Bytes, Denied> {
         let task = self.tasks.get(&id).ok_or(NO_TASK)?;
 
-        Ok(match task.outputs.get(LOG_NAME) {
+        Ok(match task.outputs.get(LOG_NAME).and_then(Content::here) {
             Some(log) => log.clone(),
             None => Bytes::copy_from_slice(task.live.bytes()),
         })
@@ -216,7 +217,7 @@ impl Cluster {
         let task = self.tasks.get(&id).filter(|task| task.spec.job_id == job).ok_or(NO_TASK)?;
         let running = matches!(task.status, Status::Leased { .. });
 
-        Ok(match task.outputs.get(LOG_NAME) {
+        Ok(match task.outputs.get(LOG_NAME).and_then(Content::here) {
             Some(log) => (log, 0, running),
             None => (task.live.bytes(), task.live.start(), running),
         })

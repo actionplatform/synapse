@@ -8,10 +8,12 @@ use http::StatusCode;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{sleep, timeout, Instant};
 
+use crate::artifacts::Place;
 use crate::limits::Denied;
 
 const NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "the state could not be saved");
 const BUSY: Denied = (StatusCode::SERVICE_UNAVAILABLE, "too many changes wait to be saved, try again");
+const NOT_READ: Denied = (StatusCode::SERVICE_UNAVAILABLE, "the database does not answer, try again");
 const PAUSE: Duration = Duration::from_millis(50);
 /// What a change takes besides its texts and files.
 const CHANGE_BYTES: u64 = 512;
@@ -221,20 +223,22 @@ pub enum Message {
     Flush(oneshot::Sender<bool>, Origin),
     /// Asks whether the database answers.
     Check(oneshot::Sender<bool>),
+    /// Asks for the bytes of a file.
+    Read(Place, oneshot::Sender<Option<Bytes>>),
 }
 
 impl Message {
     fn size(&self) -> u64 {
         match self {
             Self::Change { change, .. } => change.size(),
-            Self::Flush(..) | Self::Check(_) => 0,
+            Self::Flush(..) | Self::Check(_) | Self::Read(..) => 0,
         }
     }
 
     fn at(&self) -> Option<Instant> {
         match self {
             Self::Change { at, .. } => Some(*at),
-            Self::Flush(..) | Self::Check(_) => None,
+            Self::Flush(..) | Self::Check(_) | Self::Read(..) => None,
         }
     }
 }
@@ -415,6 +419,21 @@ impl Journal {
         let _ = queue.send.send(Message::Check(done));
 
         matches!(timeout(patience, wait).await, Ok(Ok(true)))
+    }
+
+    /// Reads a file that only the database holds, or nothing when it is gone.
+    pub async fn read(&self, place: Place, patience: Duration) -> Result<Option<Bytes>, Denied> {
+        let Some(queue) = &self.0 else {
+            return Ok(None);
+        };
+
+        let (done, wait) = oneshot::channel();
+        let _ = queue.send.send(Message::Read(place, done));
+
+        match timeout(patience, wait).await {
+            Ok(Ok(found)) => Ok(found),
+            _ => Err(NOT_READ),
+        }
     }
 
     /// Waits until every change recorded so far is written. It fails when the database refused one of this request.

@@ -362,7 +362,7 @@ impl Store {
 
         let replaced = if name == LOG_NAME { task.live.len() as u64 } else { 0 };
 
-        self.make_room(cluster, file_size(&name, &bytes).saturating_sub(replaced))?;
+        self.make_room(cluster, file_size(&name, bytes.len() as u64).saturating_sub(replaced))?;
 
         let held = self.get_mut(cluster).ok_or(NO_TASK)?;
         held.record_file(id, "out", &name, &bytes);

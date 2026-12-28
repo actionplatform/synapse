@@ -20,7 +20,7 @@ impl Store {
                 });
 
                 for (direction, files) in [("in", &task.inputs), ("out", &task.outputs)] {
-                    for (name, bytes) in files {
+                    for (name, bytes) in files.iter().filter_map(|(name, content)| Some((name, content.here()?))) {
                         cluster.record_file(*id, direction, name, bytes);
                     }
                 }
@@ -31,11 +31,12 @@ impl Store {
                 )
             }),
             Item::Module(sha) => {
-                if let Some(module) = cluster.modules.get(sha) {
+                if let Some((module, bytes)) = cluster.modules.get(sha).and_then(|module| Some((module, module.content.here()?)))
+                {
                     cluster.journal.record(|| Change::Module {
                         cluster: cluster.id.clone(),
                         sha: sha.clone(),
-                        bytes: module.bytes.clone(),
+                        bytes: bytes.clone(),
                         used: module.used,
                     });
                 }

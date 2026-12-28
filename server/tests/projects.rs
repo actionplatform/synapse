@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use common::machine::{ended, send, shell, wait, Machine};
-use common::{admin, agent, database, report, spec, start, status, Server};
+use common::{admin, agent, database, report, spec, start, status, submit, Server};
 use synapse_protocol::project::{Project, ProjectFile, FILES_FEATURE, PATCH_NAME};
 use synapse_protocol::workflow::{NewStage, NewWorkflow, When, WorkflowInfo};
 use synapse_protocol::{Client, NewTask};
@@ -29,6 +29,11 @@ fn upload(owner: &Client, files: &[(&str, &str)]) -> (String, Vec<String>) {
             .unwrap(),
         shas,
     )
+}
+
+/// More than the server loads when it starts.
+fn large(byte: u8) -> Vec<u8> {
+    vec![byte; 100_000]
 }
 
 fn enroll_with_files(worker: &Client) -> String {
@@ -385,7 +390,7 @@ fn the_files_of_a_stage_survive_a_restart() {
 
     let first = worker.next(&id).unwrap().unwrap();
 
-    worker.put_output(first.task_id, None, "a", b"left".to_vec()).unwrap();
+    worker.put_output(first.task_id, None, "a", large(b'l')).unwrap();
     report(&worker, &id, &first, true).unwrap();
     server.kill();
 
@@ -402,8 +407,47 @@ fn the_files_of_a_stage_survive_a_restart() {
     let project: Project = serde_json::from_slice(&worker.get_module(&sha).unwrap()).unwrap();
 
     assert_eq!(project.files[0].path, "needs/build/1/a");
-    assert_eq!(worker.read_files(&sha, &[project.files[0].sha.clone()]).unwrap(), [b"left"]);
+    assert_eq!(worker.read_files(&sha, &[project.files[0].sha.clone()]).unwrap(), [large(b'l')]);
     assert_eq!(owner.workflow(&workflow).unwrap().stages[2].state, "running");
+    server.stop();
+}
+
+#[test]
+fn large_files_are_read_after_a_restart() {
+    let database = database();
+    let server = Server::start(database.clone(), Limits::default());
+    let owner = admin(&server.base);
+    let worker = common::node(&server.base, &synapse_protocol::cluster::join_token(owner.token()));
+    let id = enroll_with_files(&worker);
+
+    let (ended, _) = submit(&owner, "ended", b"small");
+    let assignment = worker.next(&id).unwrap().unwrap();
+
+    worker.put_output(ended, None, "out", large(b'o')).unwrap();
+    worker.put_output(ended, None, "output.log", large(b'g')).unwrap();
+    report(&worker, &id, &assignment, true).unwrap();
+
+    let (waiting, module) = submit(&owner, "waiting", &large(b'i'));
+    let text = String::from_utf8(large(b'p')).unwrap();
+    let (project, shas) = upload(&owner, &[("large.txt", &text), ("small.txt", "small")]);
+
+    send(&owner, &on_project("project", "true", &project));
+    server.kill();
+
+    let server = Server::start(database, Limits::default());
+    let owner = Client::new(&server.base, owner.token()).unwrap();
+
+    for _ in 0..2 {
+        assert_eq!(owner.get_output(ended, "out").unwrap(), large(b'o'));
+        assert_eq!(owner.get_log(ended).unwrap(), large(b'g'));
+        assert_eq!(owner.get_input(waiting, "in.txt").unwrap(), large(b'i'));
+        assert_eq!(owner.get_module(&module).unwrap(), large(b'i'));
+        assert_eq!(owner.read_files(&project, &shas).unwrap(), [large(b'p'), b"small".to_vec()]);
+    }
+
+    owner.cancel_job("waiting").unwrap();
+
+    assert_eq!(status(owner.get_input(waiting, "in.txt")), 404);
     server.stop();
 }
 

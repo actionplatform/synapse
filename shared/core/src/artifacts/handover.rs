@@ -35,7 +35,9 @@ impl Cluster {
             let task = self.tasks.get(id).ok_or_else(gone)?;
             let shard = task.spec.env.get("SYNAPSE_SHARD").map_or("1", String::as_str);
 
-            for (name, bytes) in task.outputs.iter().filter(|(name, _)| *name != LOG_NAME) {
+            for (name, content) in task.outputs.iter().filter(|(name, _)| *name != LOG_NAME) {
+                let bytes = content.here().ok_or_else(gone)?;
+
                 let file = ProjectFile {
                     path: format!("{FOLDER}/{need}/{shard}/{name}"),
                     sha: task.digest_of(name).cloned().unwrap_or_else(|| digest(bytes)),
@@ -91,7 +93,7 @@ impl Cluster {
     }
 
     fn project(&self, sha: &str) -> Option<Project> {
-        self.modules.get(sha).and_then(|module| serde_json::from_slice(&module.bytes).ok())
+        self.modules.get(sha).and_then(|module| serde_json::from_slice(module.content.here()?).ok())
     }
 
     /// The files a stage takes from the stages before it, and last the project that names them. Empty when there are none.

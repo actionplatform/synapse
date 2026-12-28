@@ -4,23 +4,27 @@ mod statement;
 mod tls;
 mod value;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use axum::body::Bytes;
 use synapse_core::accounts::{Application, Owner, Registry};
+use synapse_core::artifacts::{Content, Place};
 use synapse_core::journal::{is_repair, Change, Inbox, Lost, Message};
 use synapse_core::nodes::Rules;
 use synapse_core::state::{SavedTask, Store};
 use synapse_protocol::NodeLimits;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::oneshot::Sender;
 use tokio::task::block_in_place;
 use tokio::time::{timeout, Instant};
 
 use postgres::Postgres;
 use sqlite::Sqlite;
+use statement::{reading, Statement};
 use value::Row;
 
 use crate::metrics::Metrics;
@@ -30,6 +34,8 @@ const BATCH: usize = 256;
 const BATCH_BYTES: u64 = 16 << 20;
 const PATIENCE: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_millis(500);
+/// How long files are read before the next changes are saved.
+const READING: Duration = Duration::from_millis(50);
 /// How long the database has to answer a check.
 const CHECK: Duration = Duration::from_secs(3);
 
@@ -43,6 +49,34 @@ pub enum Storage {
     Sqlite(PathBuf),
     /// The address of a PostgreSQL database.
     Postgres(String),
+}
+
+type Readers = Vec<Sender<Option<Bytes>>>;
+
+/// The files that requests wait for, in the order they were asked.
+#[derive(Default)]
+struct Reads(VecDeque<(Place, Readers)>);
+
+impl Reads {
+    fn add(&mut self, place: Place, done: Sender<Option<Bytes>>) {
+        match self.0.iter_mut().find(|(asked, _)| *asked == place) {
+            Some((_, readers)) => readers.push(done),
+            None => self.0.push_back((place, vec![done])),
+        }
+    }
+
+    /// The next file that somebody still waits for.
+    fn take(&mut self) -> Option<(Place, Readers)> {
+        while let Some((place, mut readers)) = self.0.pop_front() {
+            readers.retain(|done| !done.is_closed());
+
+            if !readers.is_empty() {
+                return Some((place, readers));
+            }
+        }
+
+        None
+    }
 }
 
 pub enum Database {
@@ -115,13 +149,17 @@ const READS: [(&str, Restore); 10] = [
 
         Ok(())
     }),
-    ("SELECT cluster_id, sha, data, used_at FROM modules", |row, _, store| {
-        let cluster: String = row.read("cluster_id")?;
+    (
+        "SELECT cluster_id, sha, used_at, length(data) AS size, \
+         CASE WHEN length(data) <= 65536 OR CAST(substr(data, 1, 1) AS TEXT) IN ('{', '\\x7b') THEN data END AS data FROM modules",
+        |row, _, store| {
+            let cluster: String = row.read("cluster_id")?;
 
-        store.restore_module(&cluster, row.read("sha")?, row.read("data")?, row.read("used_at")?);
+            store.restore_module(&cluster, row.read("sha")?, content(row)?, row.read("used_at")?);
 
-        Ok(())
-    }),
+            Ok(())
+        },
+    ),
     ("SELECT cluster_id, node, module, valid, invalid FROM trust", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
 
@@ -175,15 +213,27 @@ const READS: [(&str, Restore); 10] = [
 
         Ok(())
     }),
-    ("SELECT cluster_id, task_id, direction, name, data FROM blobs", |row, _, store| {
-        let cluster: String = row.read("cluster_id")?;
-        let direction: String = row.read("direction")?;
+    (
+        "SELECT cluster_id, task_id, direction, name, length(data) AS size, \
+         CASE WHEN length(data) <= 65536 OR name = 'output.log' THEN data END AS data FROM blobs",
+        |row, _, store| {
+            let cluster: String = row.read("cluster_id")?;
+            let direction: String = row.read("direction")?;
 
-        store.restore_file(&cluster, row.read("task_id")?, direction == "out", row.read("name")?, row.read("data")?);
+            store.restore_file(&cluster, row.read("task_id")?, direction == "out", row.read("name")?, content(row)?);
 
-        Ok(())
-    }),
+            Ok(())
+        },
+    ),
 ];
+
+/// A file with its bytes, or with its size when the query left them in the database.
+fn content(row: &dyn Row) -> Result<Content, String> {
+    Ok(match row.read::<Option<Bytes>>("data")? {
+        Some(bytes) => Content::Here(bytes),
+        None => Content::Saved(row.read("size")?),
+    })
+}
 
 fn seconds(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
@@ -212,9 +262,68 @@ impl Database {
             }
         }
 
+        for place in store.absent() {
+            if let Some(bytes) = self.fetch(&place).await.map_err(failed)? {
+                store.fill(place, bytes);
+            }
+        }
+
         store.resume(|cluster, key| registry.admitted(cluster, key));
 
         Ok(())
+    }
+
+    async fn fetch(&mut self, place: &Place) -> Result<Option<Bytes>, String> {
+        let Statement { sql, values } = reading(place);
+        let mut found = None;
+
+        let take = |row: &dyn Row| {
+            found = Some(row.read("data")?);
+
+            Ok(())
+        };
+
+        match self {
+            Self::Sqlite(sqlite) => block_in_place(|| sqlite.find(sql, values, take))?,
+            Self::Postgres(postgres) => postgres.find(sql, values, take).await?,
+        }
+
+        Ok(found)
+    }
+
+    /// Reads a file, and once more when the connection had ended.
+    async fn reread(&mut self, place: &Place) -> Option<Option<Bytes>> {
+        let error = match self.fetch(place).await {
+            Ok(found) => return Some(found),
+            Err(error) => error,
+        };
+
+        if self.answers().await {
+            return self.fetch(place).await.ok();
+        }
+
+        tracing::error!("database: a file was not read: {error}");
+
+        None
+    }
+
+    /// Sends the files that somebody still waits for, for a short time. The others wait for the next call.
+    async fn answer(&mut self, reads: &mut Reads) {
+        let started = Instant::now();
+
+        while started.elapsed() < READING {
+            let Some((place, readers)) = reads.take() else {
+                return;
+            };
+
+            let Some(found) = self.reread(&place).await else {
+                continue;
+            };
+
+            for done in readers {
+                let _ = done.send(found.clone());
+            }
+        }
     }
 
     /// Writes the changes in order until the journal closes, and tells `lost` which rows were refused. Returns the error when the
@@ -222,8 +331,15 @@ impl Database {
     pub async fn write_all(mut self, mut inbox: Inbox, lost: UnboundedSender<Lost>, metrics: Arc<Metrics>) -> io::Result<()> {
         let mut messages = Vec::new();
         let mut refused: HashSet<u64> = HashSet::new();
+        let mut reads = Reads::default();
 
-        while inbox.receive(&mut messages, BATCH, BATCH_BYTES).await > 0 {
+        loop {
+            let patience = if reads.0.is_empty() { Duration::MAX } else { Duration::ZERO };
+
+            if timeout(patience, inbox.receive(&mut messages, BATCH, BATCH_BYTES)).await == Ok(0) {
+                break;
+            }
+
             let mut changes = Vec::new();
             let mut origins = Vec::new();
             let mut waiting = Vec::new();
@@ -237,6 +353,7 @@ impl Database {
                     }
                     Message::Flush(done, origin) => waiting.push((done, origin)),
                     Message::Check(done) => checks.push(done),
+                    Message::Read(place, done) => reads.add(place, done),
                 }
             }
 
@@ -271,6 +388,8 @@ impl Database {
                     let _ = done.send(answers);
                 }
             }
+
+            self.answer(&mut reads).await;
         }
 
         Ok(())
@@ -340,12 +459,13 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
+    use sha2::{Digest, Sha256};
     use synapse_core::journal::{scoped, Item, Journal};
     use synapse_core::limits::Limits;
     use synapse_protocol::NewTask;
     use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
-    use tokio::sync::mpsc;
+    use tokio::sync::{mpsc, oneshot};
 
     use super::statement::tests::new_task;
     use super::*;
@@ -539,7 +659,7 @@ mod tests {
             .into_iter()
             .filter_map(|message| match message {
                 Message::Change { change, .. } => Some(*change),
-                Message::Flush(..) | Message::Check(_) => None,
+                Message::Flush(..) | Message::Check(_) | Message::Read(..) => None,
             })
             .collect();
         let refused = database.save(&changes).await.unwrap();
@@ -587,7 +707,61 @@ mod tests {
         let cluster = restored.get("one").unwrap();
 
         assert_eq!(cluster.tasks[&task].status.label(), "pending");
-        assert_eq!(cluster.input(task, "in.txt", None).unwrap(), "input");
+        assert_eq!(cluster.input(task, "in.txt", None).unwrap().here().unwrap(), "input");
+
+        drop(database);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_file_is_read_once_for_all_who_still_wait() {
+        let module = |sha: &str| Place::Module {
+            cluster: "one".into(),
+            sha: sha.into(),
+        };
+        let mut reads = Reads::default();
+        let (gone, _) = oneshot::channel();
+        let (first, _first) = oneshot::channel();
+        let (second, _second) = oneshot::channel();
+
+        reads.add(module("left"), gone);
+        reads.add(module("asked"), first);
+        reads.add(module("asked"), second);
+
+        let (place, readers) = reads.take().unwrap();
+
+        assert_eq!((place, readers.len()), (module("asked"), 2));
+        assert!(reads.take().is_none());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_the_large_files_nobody_reads_yet_stay_in_the_database() {
+        let path = std::env::temp_dir().join(format!("synapse-files-{}.db", std::process::id()));
+        let mut database = Database::Sqlite(Sqlite::open(&path).unwrap());
+        let (journal, mut inbox) = Journal::open();
+        let mut store = Store::new(Limits::default(), journal);
+        let large = Bytes::from(vec![b'x'; 100_000]);
+
+        store.put_module("one", "large", large.clone()).unwrap();
+        store.put_module("one", "small", "small".into()).unwrap();
+
+        assert_eq!(write_waiting(&mut database, &mut inbox).await, []);
+
+        let mut restored = Store::new(Limits::default(), Journal::default());
+
+        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+
+        let cluster = restored.get("one").unwrap();
+
+        assert_eq!(cluster.module("large", None), Some(Content::Saved(100_000)));
+        assert_eq!(cluster.module("small", None), Some(Content::Here("small".into())));
+
+        let place = Place::Module {
+            cluster: "one".into(),
+            sha: "large".into(),
+        };
+
+        assert_eq!(database.fetch(&place).await, Ok(Some(large)));
 
         drop(database);
         std::fs::remove_file(path).unwrap();
@@ -641,6 +815,57 @@ mod tests {
         });
 
         port
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "measures the time to delete a job with up to 2,000 files"]
+    async fn drop_time() {
+        let url = std::env::var("SYNAPSE_TEST_DATABASE_URL").unwrap();
+        let schema = format!("drop_{}", std::process::id());
+        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls).await.unwrap();
+
+        tokio::spawn(connection);
+        client.batch_execute(&format!("CREATE SCHEMA {schema}")).await.unwrap();
+
+        let postgres = Postgres::open(&format!("{url}?options=-c%20search_path%3D{schema}"), None).await.unwrap();
+        let mut database = Database::Postgres(Box::new(postgres));
+        let noise: Bytes = (0..8192u32).flat_map(|block| Sha256::digest(block.to_le_bytes())).collect();
+
+        for (task, files) in [(1, 1), (2, 100), (3, 2000)] {
+            let job = format!("job {task}");
+
+            database.save(&[new_task("one", task, &job)]).await.unwrap();
+
+            for number in 0..files {
+                let file = Change::File {
+                    cluster: "one".into(),
+                    task,
+                    direction: "out",
+                    name: number.to_string(),
+                    bytes: noise.clone(),
+                };
+
+                assert_eq!(database.save(&[file]).await.unwrap(), [0; 0]);
+            }
+
+            let position: String = client.query_one("SELECT pg_current_wal_lsn()::text", &[]).await.unwrap().get(0);
+            let started = Instant::now();
+
+            let drop = Change::DropJob {
+                cluster: "one".into(),
+                job,
+            };
+
+            assert_eq!(database.save(&[drop]).await.unwrap(), [0; 0]);
+
+            let elapsed = started.elapsed();
+            let sql = format!("SELECT (pg_current_wal_lsn() - '{position}'::pg_lsn)::bigint");
+            let log: i64 = client.query_one(&sql, &[]).await.unwrap().get(0);
+
+            println!("delete a job with {files} files of 256 KiB: {elapsed:?}, {} KiB of WAL", log >> 10);
+        }
+
+        client.batch_execute(&format!("DROP SCHEMA {schema} CASCADE")).await.unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -124,9 +124,18 @@ impl Sqlite {
         })
     }
 
-    pub fn read(&self, sql: &str, mut each: impl FnMut(&dyn Row) -> Result<(), String>) -> Result<(), String> {
-        let mut statement = self.connection.prepare(sql).map_err(|error| error.to_string())?;
-        let mut rows = statement.query([]).map_err(|error| error.to_string())?;
+    pub fn read(&self, sql: &str, each: impl FnMut(&dyn Row) -> Result<(), String>) -> Result<(), String> {
+        self.find(sql, Vec::new(), each)
+    }
+
+    pub fn find(
+        &self,
+        sql: &str,
+        values: Vec<Value<'_>>,
+        mut each: impl FnMut(&dyn Row) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut statement = self.connection.prepare(&sql.replace('$', "?")).map_err(|error| error.to_string())?;
+        let mut rows = statement.query(params_from_iter(values)).map_err(|error| error.to_string())?;
 
         while let Some(row) = rows.next().map_err(|error| error.to_string())? {
             each(row)?;
