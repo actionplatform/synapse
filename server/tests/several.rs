@@ -167,11 +167,18 @@ fn every_server_answers_for_every_cluster() {
     two.stop();
 }
 
-/// What the agents of a test were given and what they finished.
+/// What the agents of a test were given, what they finished and what they were refused.
 #[derive(Default)]
 struct Ledger {
     given: HashMap<(usize, u64), Vec<u64>>,
     finished: HashSet<(usize, u64)>,
+    refused: HashMap<String, usize>,
+}
+
+impl Ledger {
+    fn refuse(&mut self, call: &str, error: &anyhow::Error) {
+        *self.refused.entry(format!("{call}: {error:#}")).or_default() += 1;
+    }
 }
 
 #[test]
@@ -217,6 +224,8 @@ fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
                         Ok(Some(assignment)) => assignment,
                         Ok(None) => continue,
                         Err(error) => {
+                            ledger.lock().unwrap().refuse("next", &error);
+
                             let forgotten = error.downcast_ref::<Rejected>().is_some_and(|refusal| refusal.status == 404);
 
                             if let Some(registered) = forgotten.then(|| worker.register(&machine("node")).ok()).flatten() {
@@ -238,8 +247,9 @@ fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
                         ledger.given.entry(place).or_default().push(assignment.attempt_id);
                     }
 
-                    if finish(&worker, &id, &assignment).is_ok() {
-                        assert!(ledger.lock().unwrap().finished.insert(place), "{place:?} was finished twice");
+                    match finish(&worker, &id, &assignment) {
+                        Ok(()) => assert!(ledger.lock().unwrap().finished.insert(place), "{place:?} was finished twice"),
+                        Err(error) => ledger.lock().unwrap().refuse("complete", &error),
                     }
                 }
             }));
@@ -293,7 +303,25 @@ fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
         at(&two.base, &owners[*cluster]).task(*task).is_ok_and(|detail| detail.task.status == "done")
     };
 
-    until("a task was lost", || tasks.iter().all(done));
+    let deadline = Instant::now() + PATIENCE;
+
+    while !tasks.iter().all(done) {
+        if Instant::now() >= deadline {
+            let ledger = ledger.lock().unwrap();
+
+            for place in tasks.iter().filter(|place| !done(place)) {
+                let detail = at(&two.base, &owners[place.0]).task(place.1);
+                let shown = detail.map_or_else(|error| format!("{error:#}"), |detail| serde_json::to_string(&detail).unwrap());
+
+                eprintln!("{place:?} given {:?}, finished {}: {shown}", ledger.given.get(place), ledger.finished.contains(place));
+            }
+
+            panic!("tasks did not end; refused: {:#?}", ledger.refused);
+        }
+
+        thread::sleep(PAUSE);
+    }
+
     over.store(true, Ordering::Relaxed);
 
     for agent in agents {
