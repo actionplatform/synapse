@@ -138,3 +138,26 @@ fn a_pause_does_not_count_as_running_time() {
     assert!(started.elapsed() >= Duration::from_millis(900));
     resuming.join().unwrap();
 }
+
+#[test]
+fn a_runtime_runs_one_task_after_another() {
+    let dir = std::env::temp_dir().join(format!("synapse-control-{}-again", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let runtime = Runtime::new().unwrap();
+    let module = runtime.compile(br#"(module (memory (export "memory") 1) (func (export "_start")))"#).unwrap();
+    let spec = TaskSpec {
+        args: Vec::new(),
+        input_dir: dir.clone(),
+        output_dir: dir.clone(),
+        limits: Limits::default(),
+        signal: Arc::default(),
+        lost: Arc::default(),
+    };
+
+    for _ in 0..3 {
+        assert_eq!(runtime.run(&module, &spec).unwrap().outcome, Outcome::Completed);
+    }
+
+    std::fs::remove_dir_all(dir).unwrap();
+}

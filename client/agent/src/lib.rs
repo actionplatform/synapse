@@ -366,16 +366,11 @@ impl Agent {
     }
 
     fn module(&self, sha: &str) -> Result<Module> {
-        if let Some(module) = self.modules.get(sha) {
-            return Ok(module);
-        }
+        self.modules.get_or_make(sha, || {
+            let bytes = self.server.get_module(sha)?;
 
-        let bytes = self.server.get_module(sha)?;
-        let module = self.runtime.compile(&bytes).map_err(|e| anyhow!("{e}"))?;
-
-        self.modules.keep(sha, module.clone());
-
-        Ok(module)
+            self.runtime.compile(&bytes).map_err(|e| anyhow!("{e}"))
+        })
     }
 
     fn execute(&self, assignment: &Assignment) -> Result<bool> {
