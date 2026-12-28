@@ -25,7 +25,6 @@ const MAX_LINE: usize = 32 << 10;
 /// Processes and threads that one container may have.
 const MAX_PROCESSES: &str = "4096";
 /// How much sooner than the agent Linux ends a command when the memory runs out, from 0 to 1000.
-#[cfg(any(unix, test))]
 const EXPENDABLE: &str = "500";
 /// How far below the agent the commands are in the queue for the processors.
 #[cfg(unix)]
