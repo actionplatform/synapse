@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::value::Value;
@@ -31,8 +32,80 @@ fn at(seconds: u64) -> Value<'static> {
     Value::Time(UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
-/// What a change writes, in SQL that PostgreSQL and SQLite share.
-pub fn statements(change: &Change) -> Vec<Statement<'_>> {
+/// Creates a task. PostgreSQL takes many of them at once.
+pub const NEW_TASK: &str = "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at, max_attempts, events) \
+                            VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING";
+
+/// The cluster whose row a change needs first.
+fn owner(change: &Change) -> Option<&str> {
+    match change {
+        Change::Application { cluster, .. }
+        | Change::NewWorkflow { cluster, .. }
+        | Change::Node { cluster, .. }
+        | Change::Module { cluster, .. } => Some(cluster),
+        _ => None,
+    }
+}
+
+/// What a transaction with these changes writes. The rows that several changes share are written once.
+pub fn plan(changes: &[Change]) -> Vec<Statement<'_>> {
+    let mut counters: HashMap<&str, u64> = HashMap::new();
+    let mut clusters: HashSet<&str> = HashSet::new();
+    let mut jobs: HashSet<(&str, &str)> = HashSet::new();
+    let mut plan = Vec::new();
+
+    for change in changes.iter().flat_map(Change::parts) {
+        if let Change::NewTask { cluster, id, .. } = change {
+            let last = counters.entry(cluster).or_default();
+            *last = (*last).max(*id);
+        }
+    }
+
+    for change in changes.iter().flat_map(Change::parts) {
+        if let Some(cluster) = owner(change).filter(|cluster| clusters.insert(*cluster)) {
+            plan.push(ensure_cluster(cluster));
+        }
+
+        match change {
+            Change::NewTask {
+                cluster,
+                job,
+                changed,
+                ..
+            } => {
+                if let Some(last) = counters.remove(cluster.as_str()) {
+                    clusters.insert(cluster);
+                    plan.push(statement!(
+                        "INSERT INTO clusters (id, next_task) VALUES ($1, $2) \
+                         ON CONFLICT (id) DO UPDATE SET next_task = excluded.next_task",
+                        cluster,
+                        last,
+                    ));
+                }
+
+                if jobs.insert((cluster.as_str(), job.as_str())) {
+                    plan.push(statement!(
+                        "INSERT INTO jobs (cluster_id, id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+                        cluster,
+                        job,
+                        *changed,
+                    ));
+                }
+            }
+            Change::DropJob { cluster, job } => {
+                jobs.remove(&(cluster.as_str(), job.as_str()));
+            }
+            _ => {}
+        }
+
+        plan.extend(statements(change));
+    }
+
+    plan
+}
+
+/// What one change writes, in SQL that PostgreSQL and SQLite share.
+fn statements(change: &Change) -> Vec<Statement<'_>> {
     match change {
         Change::Together(_) => Vec::new(),
         Change::Cluster {
@@ -73,21 +146,18 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
             created,
             day,
             spent_ms,
-        } => vec![
-            ensure_cluster(cluster),
-            statement!(
-                "INSERT INTO applications (cluster_id, name, digest, rules, created_at, day, spent_ms) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (cluster_id, name) DO UPDATE \
-                 SET rules = excluded.rules, day = excluded.day, spent_ms = excluded.spent_ms",
-                cluster,
-                name,
-                digest,
-                rules,
-                *created,
-                *day,
-                *spent_ms,
-            ),
-        ],
+        } => vec![statement!(
+            "INSERT INTO applications (cluster_id, name, digest, rules, created_at, day, spent_ms) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (cluster_id, name) DO UPDATE \
+             SET rules = excluded.rules, day = excluded.day, spent_ms = excluded.spent_ms",
+            cluster,
+            name,
+            digest,
+            rules,
+            *created,
+            *day,
+            *spent_ms,
+        )],
         Change::DropApplication { cluster, name } => {
             vec![statement!("DELETE FROM applications WHERE cluster_id = $1 AND name = $2", cluster, name)]
         }
@@ -97,18 +167,15 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
             spec,
             progress,
             created,
-        } => vec![
-            ensure_cluster(cluster),
-            statement!(
-                "INSERT INTO workflows (cluster_id, id, spec, progress, created_at, changed_at) \
-                 VALUES ($1, $2, $3, $4, $5, $5) ON CONFLICT DO NOTHING",
-                cluster,
-                id,
-                spec,
-                progress,
-                *created,
-            ),
-        ],
+        } => vec![statement!(
+            "INSERT INTO workflows (cluster_id, id, spec, progress, created_at, changed_at) \
+             VALUES ($1, $2, $3, $4, $5, $5) ON CONFLICT DO NOTHING",
+            cluster,
+            id,
+            spec,
+            progress,
+            *created,
+        )],
         Change::Workflow {
             cluster,
             id,
@@ -132,23 +199,20 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
             limits,
             installs,
             seen,
-        } => vec![
-            ensure_cluster(cluster),
-            statement!(
-                "INSERT INTO nodes (cluster_id, key, revoked, seen_at, drained, limits, installs) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7) \
-                 ON CONFLICT (cluster_id, key) DO UPDATE \
-                 SET revoked = excluded.revoked, seen_at = excluded.seen_at, drained = excluded.drained, \
-                 limits = excluded.limits, installs = excluded.installs",
-                cluster,
-                key,
-                *revoked,
-                at(*seen),
-                *drained,
-                limits.as_deref(),
-                installs.as_deref(),
-            ),
-        ],
+        } => vec![statement!(
+            "INSERT INTO nodes (cluster_id, key, revoked, seen_at, drained, limits, installs) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) \
+             ON CONFLICT (cluster_id, key) DO UPDATE \
+             SET revoked = excluded.revoked, seen_at = excluded.seen_at, drained = excluded.drained, \
+             limits = excluded.limits, installs = excluded.installs",
+            cluster,
+            key,
+            *revoked,
+            at(*seen),
+            *drained,
+            limits.as_deref(),
+            installs.as_deref(),
+        )],
         Change::ForgetNodes { before } => {
             vec![statement!("DELETE FROM nodes WHERE seen_at <= $1", at(*before))]
         }
@@ -157,17 +221,14 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
             sha,
             bytes,
             used,
-        } => vec![
-            ensure_cluster(cluster),
-            statement!(
-                "INSERT INTO modules (cluster_id, sha, used_at, data) VALUES ($1, $2, $3, $4) \
-                 ON CONFLICT (cluster_id, sha) DO UPDATE SET used_at = excluded.used_at",
-                cluster,
-                sha,
-                *used,
-                bytes,
-            ),
-        ],
+        } => vec![statement!(
+            "INSERT INTO modules (cluster_id, sha, used_at, data) VALUES ($1, $2, $3, $4) \
+             ON CONFLICT (cluster_id, sha) DO UPDATE SET used_at = excluded.used_at",
+            cluster,
+            sha,
+            *used,
+            bytes,
+        )],
         Change::UseModule { cluster, sha, used } => {
             vec![statement!("UPDATE modules SET used_at = $3 WHERE cluster_id = $1 AND sha = $2", cluster, sha, *used,)]
         }
@@ -183,32 +244,7 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
             max_attempts,
             changed,
             events,
-        } => vec![
-            statement!(
-                "INSERT INTO clusters (id, next_task) VALUES ($1, $2) \
-                 ON CONFLICT (id) DO UPDATE SET next_task = excluded.next_task",
-                cluster,
-                *id,
-            ),
-            statement!(
-                "INSERT INTO jobs (cluster_id, id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
-                cluster,
-                job,
-                *changed,
-            ),
-            statement!(
-                "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at, max_attempts, events) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING",
-                cluster,
-                *id,
-                job,
-                spec,
-                *status,
-                *changed,
-                *max_attempts,
-                events,
-            ),
-        ],
+        } => vec![statement!(NEW_TASK, cluster, *id, job, spec, *status, *changed, *max_attempts, events)],
         Change::Task {
             cluster,
             id,
@@ -296,5 +332,63 @@ pub fn statements(change: &Change) -> Vec<Statement<'_>> {
         Change::DropJob { cluster, job } => {
             vec![statement!("DELETE FROM jobs WHERE cluster_id = $1 AND id = $2", cluster, job)]
         }
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub fn new_task(cluster: &str, id: u64, job: &str) -> Change {
+        Change::NewTask {
+            cluster: cluster.into(),
+            id,
+            job: job.into(),
+            spec: "{}".into(),
+            status: "pending",
+            max_attempts: 1,
+            changed: UNIX_EPOCH,
+            events: "[]".into(),
+        }
+    }
+
+    fn tables(changes: &[Change]) -> Vec<&'static str> {
+        plan(changes).iter().map(|statement| statement.sql.split(' ').nth(2).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_job_of_many_tasks_writes_its_shared_rows_once() {
+        let tasks = Change::Together((1..=2000).map(|id| new_task("one", id, "job")).collect());
+        let changes = [tasks];
+        let plan = plan(&changes);
+
+        assert_eq!(plan.len(), 2002);
+        assert_eq!(plan[0].values, [Value::Text("one"), Value::Number(2000)]);
+        assert!(plan[1].sql.starts_with("INSERT INTO jobs"));
+        assert!(plan[2..].iter().all(|statement| statement.sql == NEW_TASK));
+    }
+
+    #[test]
+    fn each_cluster_and_each_job_that_comes_back_gets_its_rows() {
+        let drop = Change::DropJob {
+            cluster: "one".into(),
+            job: "job".into(),
+        };
+        let workflow = |cluster: &str| Change::NewWorkflow {
+            cluster: cluster.into(),
+            id: "workflow".into(),
+            spec: "{}".into(),
+            progress: "{}".into(),
+            created: UNIX_EPOCH,
+        };
+
+        assert_eq!(
+            tables(&[new_task("one", 1, "job"), workflow("one"), drop, new_task("one", 2, "job"), new_task("two", 1, "job")]),
+            ["clusters", "jobs", "tasks", "workflows", "jobs", "jobs", "tasks", "clusters", "jobs", "tasks"]
+        );
+        assert_eq!(
+            tables(&[workflow("one"), workflow("one"), workflow("two")]),
+            ["clusters", "workflows", "workflows", "clusters", "workflows"]
+        );
     }
 }
