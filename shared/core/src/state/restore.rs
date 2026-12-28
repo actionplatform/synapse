@@ -142,6 +142,7 @@ impl Store {
         task.changed = saved.changed;
         task.started = saved.started;
         task.events = serde_json::from_str(&saved.events).unwrap_or_default();
+        task.saved_events = task.next_event();
 
         let cluster = self.open(id);
 
@@ -153,6 +154,17 @@ impl Store {
         }
 
         cluster.add_task(task_id, task);
+    }
+
+    pub fn restore_event(&mut self, id: &str, task_id: u64, number: u64, event: &str) {
+        let Some(task) = self.get_mut(id).and_then(|cluster| cluster.tasks.get_mut(&task_id)) else {
+            return;
+        };
+
+        match serde_json::from_str(event) {
+            Ok(event) => task.restore_event(number, event),
+            Err(error) => tracing::warn!("database: an event of task {task_id} was skipped: {error}"),
+        }
     }
 
     pub fn restore_job(&mut self, id: &str, job: &str, created: SystemTime) {

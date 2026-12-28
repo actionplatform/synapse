@@ -16,7 +16,7 @@ impl Store {
                 };
 
                 cluster.journal.record(|| {
-                    Change::Together(cluster.new_task_change(*id).into_iter().chain(cluster.task_change(*id)).collect())
+                    Change::Together(cluster.new_task_change(*id).into_iter().chain(cluster.whole_task_change(*id)).collect())
                 });
 
                 for (direction, files) in [("in", &task.inputs), ("out", &task.outputs)] {

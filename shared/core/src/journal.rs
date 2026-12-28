@@ -126,7 +126,7 @@ pub enum Change {
         outcome: Option<String>,
         changed: SystemTime,
         started: Option<SystemTime>,
-        events: String,
+        events: Events,
         /// JSON of the node that runs the task, or nothing for a task that does not run.
         lease: Option<String>,
     },
@@ -157,6 +157,17 @@ pub enum Change {
         cluster: String,
         job: String,
     },
+}
+
+/// The events of a task that the database may not have yet. Each one has a number that does not change.
+#[derive(Default)]
+pub struct Events {
+    /// The oldest event that the task still has.
+    pub first: u64,
+    /// The number of the first of `new`.
+    pub from: u64,
+    /// JSON of one event each.
+    pub new: Vec<String>,
 }
 
 /// A row that memory holds in full and can send to the database again.
@@ -232,7 +243,7 @@ impl Change {
                 events,
                 lease,
                 ..
-            } => votes.len() + events.len() + lease.as_ref().map_or(0, String::len),
+            } => votes.len() + events.new.iter().map(String::len).sum::<usize>() + lease.as_ref().map_or(0, String::len),
             Self::NewWorkflow { spec, progress, .. } => spec.len() + progress.len(),
             Self::Workflow { progress, .. } => progress.len(),
             _ => 0,

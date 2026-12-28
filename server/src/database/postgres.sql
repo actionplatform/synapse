@@ -116,6 +116,15 @@ CREATE TABLE IF NOT EXISTS trust (
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS installs TEXT;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS lease TEXT;
 
+CREATE TABLE IF NOT EXISTS task_events (
+    cluster_id TEXT NOT NULL,
+    task_id BIGINT NOT NULL,
+    number BIGINT NOT NULL,
+    event TEXT NOT NULL,
+    PRIMARY KEY (cluster_id, task_id, number),
+    FOREIGN KEY (cluster_id, task_id) REFERENCES tasks (cluster_id, id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires_at);
 CREATE INDEX IF NOT EXISTS sessions_cluster ON sessions (cluster_id);
 CREATE INDEX IF NOT EXISTS nodes_seen ON nodes (seen_at);
