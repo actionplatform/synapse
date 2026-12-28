@@ -81,6 +81,12 @@ fn delete(dir: &Path) -> Result<(), String> {
     }
 }
 
+fn already_installed(program: &str, code: Option<i32>) -> bool {
+    let known = [0x8a15_002b_u32 as i32, 0x8a15_0061_u32 as i32];
+
+    program == "winget" && code.is_some_and(|code| known.contains(&code))
+}
+
 /// Runs the steps one after the other, and calls `progress` while a program runs.
 fn run(steps: &[Step], log: &Path, limit: Duration, stopped: impl Fn() -> bool, progress: impl Fn()) -> Result<(), String> {
     let output = File::create(log).map_err(|error| format!("could not write the log: {error}"))?;
@@ -124,7 +130,7 @@ fn run(steps: &[Step], log: &Path, limit: Duration, stopped: impl Fn() -> bool, 
 
         loop {
             match child.try_wait().map_err(|error| error.to_string())? {
-                Some(status) if status.success() => break,
+                Some(status) if status.success() || already_installed(program, status.code()) => break,
                 Some(status) => return Err(format!("{program} ended with {status}")),
                 None => {}
             }
@@ -214,6 +220,13 @@ mod tests {
     use synapse_core::nodes::{dirs, steps, PORTABLE};
 
     use super::*;
+
+    #[test]
+    fn a_package_that_winget_already_has_is_not_a_failure() {
+        assert!(already_installed("winget", Some(0x8a15_002b_u32 as i32)));
+        assert!(!already_installed("winget", Some(0x8a15_0010_u32 as i32)));
+        assert!(!already_installed("apt-get", Some(0x8a15_002b_u32 as i32)));
+    }
 
     #[test]
     fn a_download_with_another_checksum_is_refused() {

@@ -12,17 +12,32 @@ pub struct Winget {
     pub id: &'static str,
     /// Installs for one user, so it needs no administrator.
     pub per_user: bool,
+    /// Whether the package declares a scope that winget can be asked for.
+    pub scoped: bool,
 }
 
 const fn machine(id: &'static str) -> Option<Winget> {
     Some(Winget {
         id,
         per_user: false,
+        scoped: false,
     })
 }
 
 const fn user(id: &'static str) -> Option<Winget> {
-    Some(Winget { id, per_user: true })
+    Some(Winget {
+        id,
+        per_user: true,
+        scoped: true,
+    })
+}
+
+const fn unscoped(id: &'static str) -> Option<Winget> {
+    Some(Winget {
+        id,
+        per_user: true,
+        scoped: false,
+    })
 }
 
 const fn entry(name: &'static str, winget: Option<Winget>, apt: Option<&'static str>) -> Entry {
@@ -30,7 +45,7 @@ const fn entry(name: &'static str, winget: Option<Winget>, apt: Option<&'static 
 }
 
 pub const CATALOG: &[Entry] = &[
-    entry("cargo", user("Rustlang.Rustup"), Some("cargo")),
+    entry("cargo", unscoped("Rustlang.Rustup"), Some("cargo")),
     entry("cmake", machine("Kitware.CMake"), Some("cmake")),
     entry("dotnet", machine("Microsoft.DotNet.SDK.8"), Some("dotnet-sdk-8.0")),
     entry("gcc", None, Some("gcc")),

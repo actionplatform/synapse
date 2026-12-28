@@ -59,7 +59,7 @@ pub fn plan(os: &str, tool: &str, rights: Rights) -> Result<Vec<Step>, String> {
                 "--accept-source-agreements",
             ]);
 
-            if package.per_user {
+            if package.scoped {
                 install.extend(command(&["--scope", "user"]));
             }
 
@@ -118,6 +118,13 @@ mod tests {
     fn missing_rights_fail_before_anything_runs() {
         assert!(plan("linux", "go", NOBODY).unwrap_err().contains("needs root"));
         assert!(command(&plan("windows", "python", NOBODY).unwrap()[0]).ends_with(&["--scope".to_string(), "user".to_string()]));
+    }
+
+    #[test]
+    fn rustup_is_installed_for_the_user_without_naming_a_scope() {
+        let steps = plan("windows", "cargo", NOBODY).unwrap();
+
+        assert!(!command(&steps[0]).contains(&"--scope".to_string()));
     }
 
     #[cfg(not(target_arch = "x86"))]
