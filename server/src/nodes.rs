@@ -63,11 +63,27 @@ pub async fn register(
     }))
 }
 
-pub async fn nodes(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<NodeInfo>> {
+#[derive(Deserialize)]
+pub struct NodesView {
+    /// False to leave out the past samples of each node, most of the size of the list.
+    history: Option<bool>,
+}
+
+pub async fn nodes(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Query(view): Query<NodesView>,
+) -> Json<Vec<NodeInfo>> {
     let store = app.lock();
     let owner = caller.application.is_none();
 
-    Json(store.get(&caller.cluster).map(|cluster| cluster.nodes(app.limits.grace, owner)).unwrap_or_default())
+    let mut nodes = store.get(&caller.cluster).map(|cluster| cluster.nodes(app.limits.grace, owner)).unwrap_or_default();
+
+    if view.history == Some(false) {
+        nodes.iter_mut().for_each(|node| node.history.clear());
+    }
+
+    Json(nodes)
 }
 
 pub async fn revoke(

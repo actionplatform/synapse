@@ -1,6 +1,7 @@
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
+use serde::Deserialize;
 use synapse_core::jobs::{JobDetail, JobPage, JobQuery, TaskPage, TaskQuery, NO_JOB, NO_TASK};
 use synapse_core::limits::Denied;
 use synapse_core::state::Cluster;
@@ -9,13 +10,31 @@ use synapse_protocol::{JobInfo, TaskInfo};
 use crate::auth::Caller;
 use crate::App;
 
-pub async fn job(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<String>) -> Json<JobInfo> {
+#[derive(Deserialize)]
+pub struct JobView {
+    /// The counts alone, for a caller that asks again and again.
+    #[serde(default)]
+    compact: bool,
+}
+
+pub async fn job(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+    Query(view): Query<JobView>,
+) -> Json<JobInfo> {
     let store = app.lock();
 
-    Json(match store.get(&caller.cluster) {
+    let mut info = match store.get(&caller.cluster) {
         Some(cluster) => cluster.job_info(&id),
         None => Cluster::default().job_info(&id),
-    })
+    };
+
+    if view.compact {
+        info.tasks.clear();
+    }
+
+    Json(info)
 }
 
 pub async fn cancel(

@@ -864,10 +864,8 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     println!("sent ({job_id}), waiting...");
 
     let info = loop {
-        let info = client.job(&job_id)?;
-
-        if settled(&info, 1)? {
-            break info;
+        if settled(&client.job_counts(&job_id)?, 1)? {
+            break client.job(&job_id)?;
         }
 
         thread::sleep(Duration::from_millis(500));
@@ -955,7 +953,7 @@ fn submit(options: &SubmitArgs) -> Result<()> {
     println!("submitted {} files as {} tasks of up to {} ({job_id}, module {})", files.len(), sent, batch, &sha[..12]);
 
     let info = loop {
-        let info = client.job(&job_id)?;
+        let info = client.job_counts(&job_id)?;
 
         print!("\r{}/{} done, {} running, {} failed   ", info.done, info.total, info.running, info.failed);
 
@@ -963,7 +961,7 @@ fn submit(options: &SubmitArgs) -> Result<()> {
 
         if settled(&info, sent)? {
             println!();
-            break info;
+            break client.job(&job_id)?;
         }
 
         thread::sleep(Duration::from_millis(500));
