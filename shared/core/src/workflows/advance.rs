@@ -103,6 +103,7 @@ impl Store {
             Change::Together(tasks.chain(cluster.workflow_change(name)).collect())
         });
 
+        cluster.drop_copies(name);
         cluster.recount();
 
         if !queued.is_empty() {

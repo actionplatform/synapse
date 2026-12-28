@@ -107,6 +107,9 @@ pub struct NewWorkflowResponse {
     /// The request was sent before with the same key, and nothing new was created.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub repeated: bool,
+    /// Bytes left in the storage of the cluster, only when it is almost full.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_left_bytes: Option<u64>,
 }
 
 /// One stage as it stands now.

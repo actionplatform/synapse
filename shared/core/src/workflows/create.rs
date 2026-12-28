@@ -12,6 +12,7 @@ const RECENT: usize = 50;
 
 pub const NO_WORKFLOW: Denied = (StatusCode::NOT_FOUND, "no such workflow");
 const ENDED: Denied = (StatusCode::CONFLICT, "the workflow already ended");
+pub(crate) const NOT_ENDED: Denied = (StatusCode::CONFLICT, "the workflow has not ended: cancel it, or wait for its end");
 const TOO_MANY: Denied = (StatusCode::TOO_MANY_REQUESTS, "this cluster has reached its workflow limit");
 
 impl Cluster {
@@ -154,6 +155,7 @@ impl Store {
             Change::Together(tasks.chain(cluster.workflow_change(name)).collect())
         });
 
+        cluster.drop_copies(name);
         cluster.recount();
 
         Ok(())

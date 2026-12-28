@@ -132,6 +132,11 @@ pub enum Change {
         name: String,
         bytes: Bytes,
     },
+    /// Deletes what a task returned, except its log.
+    DropOutputs {
+        cluster: String,
+        task: u64,
+    },
     Trust {
         cluster: String,
         node: String,

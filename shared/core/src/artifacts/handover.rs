@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+use std::time::Duration;
+
 use bytes::Bytes;
 use http::StatusCode;
 use sha2::{Digest, Sha256};
@@ -10,6 +13,8 @@ use crate::state::{Cluster, Store};
 use crate::workflows::{job, State, Workflow};
 
 const FOLDER: &str = "needs";
+/// How long a client may take to send a project after it asked which files are missing.
+const SENDING: Duration = Duration::from_secs(120);
 
 fn failed(reason: String) -> Refused {
     (StatusCode::UNPROCESSABLE_ENTITY, reason)
@@ -43,6 +48,46 @@ impl Cluster {
         }
 
         Ok(files)
+    }
+
+    /// Deletes the copies of files that only moved between the stages of a workflow that ended. While a client asks which
+    /// files it must send they stay, because the answer may name one of them.
+    pub(crate) fn drop_copies(&mut self, name: &str) {
+        let Some(workflow) = self.workflows.get(name).filter(|workflow| workflow.finished()) else {
+            return;
+        };
+
+        if self.asked.is_some_and(|asked| asked.elapsed() < SENDING) {
+            return;
+        }
+
+        let readers = workflow.spec.stages.iter().filter(|stage| !stage.files_from.is_empty());
+
+        let projects: HashSet<&str> = readers
+            .filter_map(|stage| self.jobs.get(&job(name, &stage.name)))
+            .flat_map(|stat| &stat.tasks)
+            .filter_map(|id| self.tasks.get(id)?.spec.project.as_deref())
+            .collect();
+
+        if projects.is_empty() {
+            return;
+        }
+
+        let needed = self.needed_files();
+        let mut gone = HashSet::new();
+
+        for sha in projects.into_iter().filter(|sha| !needed.contains(sha)) {
+            let Some(project) = self.project(sha) else {
+                continue;
+            };
+
+            let moved = project.files.into_iter().filter(|file| file.path.split('/').next() == Some(FOLDER));
+
+            gone.extend(moved.map(|file| file.sha).filter(|sha| !needed.contains(sha.as_str())));
+            gone.insert(sha.to_string());
+        }
+
+        self.drop_modules(gone);
     }
 
     fn project(&self, sha: &str) -> Option<Project> {

@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::value::Value;
+use synapse_core::jobs::LOG_NAME;
 use synapse_core::journal::Change;
 
 pub struct Statement<'a> {
@@ -309,6 +310,13 @@ fn statements(change: &Change) -> Vec<Statement<'_>> {
             *direction,
             name,
             bytes,
+        )],
+        Change::DropOutputs { cluster, task } => vec![statement!(
+            "DELETE FROM blobs WHERE cluster_id = $1 AND task_id = $2 AND direction = $3 AND name <> $4",
+            cluster,
+            *task,
+            "out",
+            LOG_NAME,
         )],
         Change::Trust {
             cluster,
