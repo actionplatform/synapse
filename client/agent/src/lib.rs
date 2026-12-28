@@ -61,6 +61,8 @@ const END_LIMIT: Duration = Duration::from_secs(if cfg!(windows) { 4 } else { 8 
 /// The part of the memory, in percent, that must be free for a busy node to take one more task.
 const SPARE_MEMORY: u64 = 15;
 const MIN_OUTPUT_BYTES: u64 = 64 << 20;
+/// The largest file to send to a server that accepts more, or that does not tell its limit.
+const MAX_UPLOAD_BYTES: u64 = 1 << 30;
 
 pub struct Config {
     pub server: String,
@@ -230,7 +232,7 @@ pub fn run(config: Config) -> Result<()> {
         projects: Projects::new(work_dir.join("files")),
         caches: Caches::new(cache_dir),
         work_dir,
-        max_upload: AtomicU64::new(files::MAX_OUTPUT_BYTES),
+        max_upload: AtomicU64::new(MAX_UPLOAD_BYTES),
         control: config.control.clone(),
     });
 
@@ -310,7 +312,7 @@ impl Agent {
                     *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
                     self.labels().told(has);
 
-                    let max_upload = response.max_upload_bytes.unwrap_or(u64::MAX).min(files::MAX_OUTPUT_BYTES);
+                    let max_upload = response.max_upload_bytes.unwrap_or(u64::MAX).min(MAX_UPLOAD_BYTES);
 
                     self.max_upload.store(max_upload, Ordering::Relaxed);
 

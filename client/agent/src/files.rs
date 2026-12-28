@@ -6,7 +6,7 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Result};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
-pub const MAX_OUTPUT_BYTES: u64 = 1 << 30;
+const MAX_OUTPUT_BYTES: u64 = 1 << 30;
 const MAX_WORK_DIRS: u32 = 10_000;
 const MAX_DENIED: u32 = 16;
 const PREFIX: &str = "synapse-agent-";
