@@ -26,6 +26,7 @@ class Spec:
     wait_for_node: bool = False
     validate: bool = False
     requires: tuple = ()
+    disk_mb: int = 0
 
     def payload(self, job_id, input_names):
         content = {
@@ -51,6 +52,9 @@ class Spec:
         if self.requires:
             content["requires"] = list(self.requires)
 
+        if self.disk_mb:
+            content["disk_mb"] = self.disk_mb
+
         return content
 
     def key(self, inputs):
@@ -66,6 +70,7 @@ class Spec:
             node["state"] != "lost"
             and node["memory_mb"] >= self.memory_mb
             and node["cpus"] >= self.cpu
+            and ((node.get("usage") or {}).get("disk_total_mb") or self.disk_mb) >= self.disk_mb
             and set(self.runs_on) <= set(node.get("labels", []))
             and set(self.requires) <= {tool["name"] for tool in node.get("tools", [])}
             and (self.command is None or node.get("shell", False))
@@ -82,6 +87,9 @@ class Spec:
 
         needs = [f"{self.memory_mb} MB of memory", f"{self.cpu} cpu"]
 
+        if self.disk_mb:
+            needs.append(f"{self.disk_mb} MB of disk")
+
         if self.runs_on:
             needs.append(f"labels {list(self.runs_on)}")
 
@@ -94,7 +102,7 @@ class Spec:
         raise Unschedulable(f"no node can run this task: it needs {', '.join(needs)}")
 
 
-def memory_mb(value):
+def memory_mb(value, name="memory"):
     if value is None:
         return 0
 
@@ -102,12 +110,12 @@ def memory_mb(value):
         match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:([kmgt])i?b?|(b))?\s*", value.lower())
 
         if not match:
-            raise ValueError(f"bad memory {value!r}, use '256MB' or '8g'")
+            raise ValueError(f"bad {name} {value!r}, use '256MB' or '8g'")
 
         value = float(match[1]) * UNITS[match[2] or match[3] or ""]
 
     if value <= 0:
-        raise ValueError("memory must be positive")
+        raise ValueError(f"{name} must be positive")
 
     return math.ceil(value)
 

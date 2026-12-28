@@ -102,7 +102,7 @@ pub(crate) fn spec_size(spec: &NewTask, sent: u64) -> u64 {
 fn needs(spec: &NewTask) -> [u8; 32] {
     let command = (spec.command.is_some(), spec.image.is_some(), spec.features());
     let labels = (&spec.runs_on, &spec.avoid, &spec.tolerates, &spec.requires);
-    let rest = (spec.limits.memory_mb, spec.cpu_millis, &spec.application);
+    let rest = (spec.limits.memory_mb, spec.cpu_millis, spec.disk_mb, &spec.application);
 
     Sha256::digest(serde_json::to_vec(&(command, labels, rest)).unwrap_or_default()).into()
 }

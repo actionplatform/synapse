@@ -15,7 +15,7 @@ use crate::translation::yaml;
 pattern!(NAME, r"^[0-9A-Za-z_-]+$");
 pattern!(MEMORY, r"^([0-9]+)\s*([mMgG]?)$");
 
-const KEYS: [&str; 16] = [
+const KEYS: [&str; 17] = [
     "steps",
     "needs",
     "runs-on",
@@ -26,6 +26,7 @@ const KEYS: [&str; 16] = [
     "shell",
     "memory",
     "cpu",
+    "disk",
     "shards",
     "timeout-secs",
     "retries",
@@ -188,7 +189,8 @@ fn stage(name: &str, job: &Json, jobs: &Object) -> Checked<NewStage> {
         tolerates: many(job, "tolerates"),
         image,
         shell,
-        memory_mb: job.some("memory").map_or(Ok(0), |memory| megabytes(&memory.coerced()))?,
+        memory_mb: job.some("memory").map_or(Ok(0), |memory| megabytes("memory", &memory.coerced()))?,
+        disk_mb: job.some("disk").map_or(Ok(0), |disk| megabytes("disk", &disk.coerced()))?,
         cpu_millis,
         timeout_secs: timeout_secs as u64,
         retries: (retries > 0).then_some(retries),
@@ -237,7 +239,7 @@ fn many(job: &Object, key: &str) -> Vec<String> {
     }
 }
 
-fn megabytes(text: &str) -> Checked<u64> {
+fn megabytes(key: &'static str, text: &str) -> Checked<u64> {
     let read = || {
         let found = MEMORY.captures(trim(text))?;
         let factor = if found[2].eq_ignore_ascii_case("g") { 1024 } else { 1 };
@@ -246,8 +248,8 @@ fn megabytes(text: &str) -> Checked<u64> {
     };
 
     read().ok_or_else(|| Refusal {
-        key: "memory",
-        message: format!("invalid memory \"{text}\", use 512m or 8g"),
+        key,
+        message: format!("invalid {key} \"{text}\", use 512m or 8g"),
     })
 }
 
@@ -373,11 +375,12 @@ mod tests {
 
     #[test]
     fn reads_every_key_of_a_job() {
-        let text = "jobs:\n  z:\n    image: alpine\n    memory: 1g\n    cpu: 1.5\n    shards: 3\n    retries: 2\n    cache: rust\n    artifacts: dist/*\n    runs-on: [linux, docker]\n    requires: [go, git]\n    avoid: [on-battery, node:old]\n    tolerates: gpu\n    timeout-secs: 60\n    steps:\n      - run: ls\n  b:\n    needs: z\n    files-from: z\n    shell: cmd\n    steps:\n      - run: dir\n";
+        let text = "jobs:\n  z:\n    image: alpine\n    memory: 1g\n    cpu: 1.5\n    disk: 20g\n    shards: 3\n    retries: 2\n    cache: rust\n    artifacts: dist/*\n    runs-on: [linux, docker]\n    requires: [go, git]\n    avoid: [on-battery, node:old]\n    tolerates: gpu\n    timeout-secs: 60\n    steps:\n      - run: ls\n  b:\n    needs: z\n    files-from: z\n    shell: cmd\n    steps:\n      - run: dir\n";
         let found = read(text);
         let (first, second) = (&found[0], &found[1]);
 
         assert_eq!((first.name.as_str(), first.shards, first.memory_mb, first.cpu_millis), ("z", 3, 1024, 1500));
+        assert_eq!(first.disk_mb, 20 << 10);
         assert_eq!((first.retries, first.timeout_secs, first.cache.as_deref()), (Some(2), 60, Some("rust")));
         assert_eq!((first.runs_on.as_slice(), first.requires.len()), (["linux", "docker"].map(String::from).as_slice(), 2));
         assert_eq!((first.avoid.len(), first.tolerates.as_slice()), (2, ["gpu".to_string()].as_slice()));
