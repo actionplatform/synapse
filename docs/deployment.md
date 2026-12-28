@@ -178,11 +178,11 @@ The server works on state held in memory, with or without a database, so it limi
 | `--grace-secs` | `SYNAPSE_GRACE_SECS` | 30 | Time a silent node keeps its tasks after their lease ends |
 | `--retry-delay-secs` | `SYNAPSE_RETRY_DELAY_SECS` | 2 | Wait before the second attempt of a failed task. It doubles on each failure |
 
-A connection must send its first request within 30 seconds. It is closed after 120 seconds without another request, or when its client reads nothing of an answer for that long.
-
 An upload must arrive at 32 KiB per second or more, after the first 30 seconds. Long lists of arguments, labels or environment variables count for the memory they take, not only for their text.
 
 Limits per address need the address of the client. The server takes it from the connection or, when the connection comes from a private address, from the last entry of `X-Forwarded-For`, which the proxy writes. A client with a private address has no such limits.
+
+A connection must send its first request within 30 seconds. It is closed after about 10 minutes without another one, or when it takes no data of an answer for 120 seconds.
 
 People behind the [web interface](https://github.com/synapseclouddev/synapse-cloud) reach the server from one address. The interface sends the address of each visitor in `x-synapse-visitor`, and the server believes it only when the request comes from a private address or from one in `--dashboard-addresses`. Set that option when the interface runs outside the private network of the server, and keep the interface behind a proxy: without one a visitor can name any address. On a private network any machine can send this header.
 

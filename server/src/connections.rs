@@ -2,27 +2,27 @@ use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
 use std::pin::{pin, Pin};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Request};
 use axum::serve::{Listener, ListenerExt, TapIo};
 use axum::Router;
-use hyper::body::Incoming;
+use hyper::body::{Frame, Incoming, SizeHint};
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
-use tokio::time::{sleep, Sleep};
+use tokio::time::{sleep, timeout, Sleep};
 use tower_service::Service;
 
 const FIRST_REQUEST: Duration = Duration::from_secs(30);
-/// Longer than the usual proxies keep an idle connection, so that they are the ones that close it.
-const NEXT_REQUEST: Duration = Duration::from_secs(120);
+const NEXT_REQUEST: Duration = Duration::from_secs(620);
 const STALLED: Duration = Duration::from_secs(120);
 const PING: Duration = Duration::from_secs(60);
 
@@ -87,15 +87,65 @@ impl AsyncWrite for Watched {
     }
 }
 
+/// The requests of one connection.
+#[derive(Default)]
+struct Requests {
+    asked: AtomicUsize,
+    open: AtomicUsize,
+}
+
+/// A request that is open until its answer was sent.
+struct Open(Arc<Requests>);
+
+impl Open {
+    fn new(requests: &Arc<Requests>) -> Self {
+        requests.asked.fetch_add(1, Ordering::Relaxed);
+        requests.open.fetch_add(1, Ordering::Relaxed);
+
+        Self(requests.clone())
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.open.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+struct Answer {
+    body: Body,
+    _open: Open,
+}
+
+impl hyper::body::Body for Answer {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(mut self: Pin<&mut Self>, context: &mut Context) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        Pin::new(&mut self.body).poll_frame(context)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.body.size_hint()
+    }
+}
+
 async fn converse(stream: TcpStream, peer: SocketAddr, router: Router) {
-    let asked = Arc::new(AtomicBool::new(false));
-    let heard = asked.clone();
+    let requests = Arc::new(Requests::default());
+    let heard = requests.clone();
 
     let service = service_fn(move |mut request: Request<Incoming>| {
-        heard.store(true, Ordering::Relaxed);
+        let open = Open::new(&heard);
+
         request.extensions_mut().insert(ConnectInfo(peer));
 
-        router.clone().call(request)
+        let answer = router.clone().call(request);
+
+        async move { answer.await.map(|answer| answer.map(|body| Answer { body, _open: open })) }
     });
 
     let mut builder = Builder::new(TokioExecutor::new());
@@ -114,9 +164,28 @@ async fn converse(stream: TcpStream, peer: SocketAddr, router: Router) {
         () = sleep(FIRST_REQUEST) => {}
     }
 
-    if asked.load(Ordering::Relaxed) {
-        let _ = connection.await;
+    let mut asked = requests.asked.load(Ordering::Relaxed);
+
+    if asked == 0 {
+        return;
     }
+
+    loop {
+        tokio::select! {
+            _ = connection.as_mut() => return,
+            () = sleep(NEXT_REQUEST) => {}
+        }
+
+        let before = std::mem::replace(&mut asked, requests.asked.load(Ordering::Relaxed));
+
+        if asked == before && requests.open.load(Ordering::Relaxed) == 0 {
+            break;
+        }
+    }
+
+    connection.as_mut().graceful_shutdown();
+
+    let _ = timeout(FIRST_REQUEST, connection).await;
 }
 
 /// Answers `most` connections at the same time, or any number for zero. The next ones wait to be accepted.
@@ -140,7 +209,7 @@ pub async fn serve(listener: TcpListener, router: Router, most: usize) {
 mod tests {
     use axum::routing::get;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::time::timeout;
+    use tokio::time::Instant;
 
     use super::*;
 
@@ -199,14 +268,56 @@ mod tests {
     async fn an_answer_that_nobody_reads_is_given_up() {
         let address = start(0).await;
         let mut client = TcpStream::connect(address).await.unwrap();
+        let mut start = [0; 15];
         let mut answer = Vec::new();
 
         client.write_all(b"GET /large HTTP/1.1\r\nHost: test\r\n\r\n").await.unwrap();
+        client.read_exact(&mut start).await.unwrap();
+
+        assert_eq!(&start, b"HTTP/1.1 200 OK");
+
         sleep(STALLED * 3).await;
 
         let _ = client.read_to_end(&mut answer).await;
 
         assert!(answer.len() < LARGE, "{}", answer.len());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_idle_http2_connection_is_closed() {
+        const PING_FRAME: u8 = 6;
+        const GO_AWAY: u8 = 7;
+
+        let address = start(0).await;
+        let mut client = TcpStream::connect(address).await.unwrap();
+        let started = Instant::now();
+        let mut frames = Vec::new();
+
+        client.write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n").await.unwrap();
+        client.write_all(&[0, 0, 0, 4, 0, 0, 0, 0, 0]).await.unwrap();
+        client.write_all(&[0, 0, 3, 1, 5, 0, 0, 0, 1, 0x82, 0x86, 0x84]).await.unwrap();
+
+        loop {
+            let mut head = [0; 9];
+
+            if client.read_exact(&mut head).await.is_err() {
+                break;
+            }
+
+            let mut payload = vec![0; u32::from_be_bytes([0, head[0], head[1], head[2]]) as usize];
+
+            client.read_exact(&mut payload).await.unwrap();
+            frames.push(head[3]);
+
+            if head[3] == PING_FRAME && head[4] == 0 {
+                head[4] = 1;
+
+                let _ = client.write_all(&[&head[..], &payload].concat()).await;
+            }
+        }
+
+        assert!(frames.contains(&PING_FRAME) && frames.contains(&GO_AWAY), "{frames:?}");
+        assert!(started.elapsed() >= NEXT_REQUEST, "{:?}", started.elapsed());
     }
 
     #[tokio::test]
