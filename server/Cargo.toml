@@ -23,13 +23,16 @@ synapse-protocol = { path = "../shared/protocol" }
 synapse-telemetry = { path = "../shared/telemetry" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 tokio-postgres = "0.7"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tonic = { version = "0.14", features = ["gzip"] }
 tower-http = { version = "0.6", features = ["compression-gzip"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+webpki-roots = "1"
 
 [dev-dependencies]
 anyhow = "1"
 flate2 = "1"
+rcgen = "0.13"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json"] }
 synapse-agent = { path = "../client/agent" }
-tokio = { version = "1", features = ["test-util"] }
+tokio = { version = "1", features = ["io-util", "test-util"] }

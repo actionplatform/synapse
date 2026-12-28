@@ -2,6 +2,7 @@ use std::collections::{HashMap, VecDeque};
 use std::error::Error as Reason;
 use std::future::Future;
 use std::io;
+use std::path::Path;
 use std::pin::{pin, Pin};
 use std::time::Duration;
 
@@ -9,10 +10,13 @@ use bytes::BytesMut;
 use futures_util::future::{maybe_done, MaybeDone};
 use futures_util::{FutureExt, TryStreamExt};
 use tokio::time::Instant;
+use tokio_postgres::config::SslMode;
+use tokio_postgres::tls::TlsStream;
 use tokio_postgres::types::{to_sql_checked, FromSql, IsNull, ToSql, Type};
-use tokio_postgres::{Client, Config, Error, NoTls, Statement as Prepared, Transaction};
+use tokio_postgres::{Client, Config, Connection, Error, NoTls, Socket, Statement as Prepared, Transaction};
 
 use super::statement::{statements, Statement};
+use super::tls::Tls;
 use super::value::{Row, Value};
 use super::{failed, Failure, PATIENCE, PAUSE};
 use synapse_core::journal::Change;
@@ -26,6 +30,7 @@ const AHEAD_BYTES: usize = 1 << 20;
 
 pub struct Postgres {
     config: Config,
+    tls: Option<Tls>,
     client: Client,
     generation: i64,
     /// The statements this connection knows, by their text.
@@ -90,20 +95,29 @@ impl From<Error> for Failure {
     }
 }
 
-async fn connect(config: &Config) -> Result<Client, Error> {
-    let (client, connection) = config.connect(NoTls).await?;
-
+/// Keeps the connection going beside its client.
+fn driven<T>((client, connection): (Client, Connection<Socket, T>)) -> Client
+where
+    T: TlsStream + Unpin + Send + 'static,
+{
     tokio::spawn(async move {
         let _ = connection.await;
     });
 
-    Ok(client)
+    client
+}
+
+async fn connect(config: &Config, tls: Option<&Tls>) -> Result<Client, Error> {
+    match tls {
+        Some(tls) => config.connect(tls.clone()).await.map(driven),
+        None => config.connect(NoTls).await.map(driven),
+    }
 }
 
 /// Connects and takes the lock that keeps a second server away from the same state.
-async fn claim(config: &Config, deadline: Instant) -> io::Result<Client> {
+async fn claim(config: &Config, tls: Option<&Tls>, deadline: Instant) -> io::Result<Client> {
     loop {
-        let reason = match connect(config).await {
+        let reason = match connect(config, tls).await {
             Ok(client) => match client.query_one(LOCK, &[]).await {
                 Ok(row) if row.get("held") => return Ok(client),
                 Ok(_) => "another server is using it".to_string(),
@@ -169,7 +183,8 @@ async fn execute_all(
 }
 
 impl Postgres {
-    pub async fn open(url: &str) -> io::Result<Self> {
+    /// Uses TLS when the address has `sslmode=require` or `authority` names the certificates to trust.
+    pub async fn open(url: &str, authority: Option<&Path>) -> io::Result<Self> {
         let mut config: Config = url.parse().map_err(|_| failed("DATABASE_URL is not a valid PostgreSQL address"))?;
 
         config
@@ -178,7 +193,16 @@ impl Postgres {
             .tcp_user_timeout(Duration::from_secs(30))
             .keepalives_idle(Duration::from_secs(30));
 
-        let client = claim(&config, Instant::now() + PATIENCE).await?;
+        if authority.is_some() {
+            config.ssl_mode(SslMode::Require);
+        }
+
+        let tls = match config.get_ssl_mode() {
+            SslMode::Require => Some(Tls::new(authority).map_err(failed)?),
+            _ => None,
+        };
+
+        let client = claim(&config, tls.as_ref(), Instant::now() + PATIENCE).await?;
 
         client.batch_execute(SCHEMA).await.map_err(failed)?;
 
@@ -193,6 +217,7 @@ impl Postgres {
 
         Ok(Self {
             config,
+            tls,
             client,
             generation: row.get("generation"),
             prepared: HashMap::new(),
@@ -241,7 +266,7 @@ impl Postgres {
             return Ok(());
         }
 
-        self.client = claim(&self.config, deadline).await?;
+        self.client = claim(&self.config, self.tls.as_ref(), deadline).await?;
         self.prepared.clear();
 
         let row = self.client.query_one("SELECT generation FROM synapse_server", &[]).await.map_err(failed)?;

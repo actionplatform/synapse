@@ -25,6 +25,7 @@ synapse server --bind 0.0.0.0:7878
 | `--nodes-file` | `~/.synapse/nodes.json` | Where accepted and revoked node keys are kept with `--state memory`. A new SQLite file starts with the keys of this file. Not used with PostgreSQL. Also `SYNAPSE_NODES_FILE` |
 | `--state` | `~/.synapse/synapse.db` | SQLite file that [keeps the state](deployment.md#where-the-state-is-kept), or `memory` to lose it when the server ends. Also `SYNAPSE_STATE`. For a file called `memory`, write `./memory` |
 | `--database-url` | none | PostgreSQL address that [keeps the state](deployment.md#keeping-the-state-in-postgresql) instead of the SQLite file. It wins over `--state`. Prefer the `DATABASE_URL` environment variable, because options are visible in the process list. |
+| `--database-ca` | none | PEM file with the certificates to trust for [PostgreSQL over TLS](deployment.md#keeping-the-state-in-postgresql). Also `SYNAPSE_DATABASE_CA` |
 | `--hosts` | none | Names by which agents reach the server, separated by commas. Also `SYNAPSE_HOSTS`. See [Behind a proxy](deployment.md#behind-a-proxy) |
 
 The options that limit what a cluster can use are in [Deployment](deployment.md#limits).

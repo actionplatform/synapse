@@ -175,6 +175,10 @@ enum Command {
         #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
         database_url: Option<String>,
 
+        /// PEM file with the certificates to trust for PostgreSQL. With it the connection always uses TLS
+        #[arg(long, env = "SYNAPSE_DATABASE_CA")]
+        database_ca: Option<PathBuf>,
+
         /// Names agents reach the server by, separated by commas. Without them the name in each request is trusted
         #[arg(long, env = "SYNAPSE_HOSTS", value_delimiter = ',')]
         hosts: Vec<String>,
@@ -466,6 +470,7 @@ fn main() -> Result<()> {
             nodes_file,
             state,
             database_url,
+            database_ca,
             hosts,
             limits,
         } => {
@@ -479,6 +484,7 @@ fn main() -> Result<()> {
                 synapse_server::Options {
                     registry,
                     storage,
+                    database_ca,
                     hosts: hosts.into_iter().filter(|host| !host.is_empty()).collect(),
                     limits: limits.into(),
                     mail,

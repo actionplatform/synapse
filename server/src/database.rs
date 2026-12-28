@@ -1,11 +1,12 @@
 mod postgres;
 mod sqlite;
 mod statement;
+mod tls;
 mod value;
 
 use std::collections::HashSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use synapse_core::accounts::{Application, Owner, Registry};
@@ -185,11 +186,11 @@ fn failed(reason: impl std::fmt::Display) -> io::Error {
 }
 
 impl Database {
-    pub async fn open(storage: &Storage) -> io::Result<Option<Self>> {
+    pub async fn open(storage: &Storage, authority: Option<&Path>) -> io::Result<Option<Self>> {
         Ok(match storage {
             Storage::Memory => None,
             Storage::Sqlite(path) => Some(Self::Sqlite(Sqlite::open(path)?)),
-            Storage::Postgres(url) => Some(Self::Postgres(Box::new(Postgres::open(url).await?))),
+            Storage::Postgres(url) => Some(Self::Postgres(Box::new(Postgres::open(url, authority).await?))),
         })
     }
 
@@ -385,7 +386,7 @@ mod tests {
         tokio::spawn(connection);
         client.batch_execute(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}")).await.unwrap();
 
-        let postgres = Postgres::open(&format!("{url}{separator}options=-c%20search_path%3D{schema}")).await.unwrap();
+        let postgres = Postgres::open(&format!("{url}{separator}options=-c%20search_path%3D{schema}"), None).await.unwrap();
         let mut database = Database::Postgres(Box::new(postgres));
 
         let many: Vec<Change> = (0..300).map(|number| named("one", format!("password {number}"))).collect();

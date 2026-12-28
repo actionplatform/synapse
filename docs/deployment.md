@@ -123,7 +123,9 @@ docker run -d -p 7878:7878 \
 
 - The server creates its tables on startup. Use a database of its own: table names such as `jobs` and `nodes` are generic.
 - `~/.synapse/nodes.json` is neither read nor written. Clusters that were only there must be created again with `synapse token --email EMAIL --token ADMIN_TOKEN`. Their agents then enroll on their own, but a node revoked before the change must be revoked again.
-- The connection is not encrypted. Keep the database on the same private network as the server.
+- The connection is not encrypted by default. Keep the database on the same private network as the server, or add `?sslmode=require` to the address to use TLS. The server then checks the certificate and the name against the public authorities.
+- For a certificate of your own authority, give its PEM file with `--database-ca` or `SYNAPSE_DATABASE_CA`. The server then trusts only that file and always uses TLS.
+- `sslmode=prefer`, the default, never uses TLS here. `verify-ca` and `verify-full` are not accepted: `require` already checks both.
 - Connect directly, not through a pooler in transaction mode. The server holds a lock on its connection so that two servers never share one state. During an upgrade the new server waits up to 60 seconds for the old one to stop.
 - If the database is unreachable for more than 60 seconds, the server stops with an error. Run it under something that restarts it.
 - The database holds what clients send, including commands, environment variables and files. The admin token and the password are never stored. See [Security](security.md).
