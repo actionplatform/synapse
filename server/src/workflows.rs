@@ -3,10 +3,11 @@ use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use synapse_core::limits::{refused, Denied, Refused};
-use synapse_core::workflows::NO_WORKFLOW;
+use synapse_core::workflows::{ReadyWorkflow, NO_WORKFLOW};
 use synapse_protocol::workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
 use crate::auth::Caller;
+use crate::digest::digesting;
 use crate::App;
 
 pub async fn create(
@@ -14,10 +15,19 @@ pub async fn create(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Result<Json<NewWorkflowResponse>, Refused> {
-    let spec: NewWorkflow = serde_json::from_slice(&body)
-        .map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, format!("not a valid workflow: {error}")))?;
+    let signatory = app.lock().signatory(&caller.cluster, caller.application.as_deref())?;
+    let text = body.clone();
 
-    let (id, repeated) = app.lock().submit_workflow(&caller.cluster, caller.application.as_deref(), spec, body.len() as u64)?;
+    let workflow = digesting(&body, move || {
+        let spec: NewWorkflow = serde_json::from_slice(&text)
+            .map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, format!("not a valid workflow: {error}")))?;
+
+        ReadyWorkflow::new(spec, signatory.as_ref(), text.len() as u64)
+    })
+    .await
+    .map_err(refused)??;
+
+    let (id, repeated) = app.lock().submit_workflow(&caller.cluster, workflow)?;
 
     app.journal.saved().await.map_err(refused)?;
 

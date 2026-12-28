@@ -13,7 +13,7 @@ use synapse_protocol::NODE_REVOKED;
 
 use crate::limits::Denied;
 
-pub use application::Application;
+pub use application::{Application, Signatory};
 pub use nonces::Nonces;
 pub use password::{new_owner, write_local_key, Accounts};
 pub use rate::Rates;
