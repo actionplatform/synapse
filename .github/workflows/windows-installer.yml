@@ -14,42 +14,33 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     env:
       TAG: ${{ inputs.version }}
-      SYNAPSE_SENTRY_DSN: ${{ inputs.version != '' && github.repository == 'synapseclouddev/synapse' && 'https://32ce35cc2627c29515cd2bffe17c7594@o4512676958371840.ingest.us.sentry.io/4512676964663296' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.ref }}
           persist-credentials: false
 
-      - name: Client version
-        if: inputs.version != ''
-        shell: bash
-        env:
-          TAG: ${{ inputs.version }}
-        run: |
-          sed -i.bak "s|^version = \".*\"|version = \"${TAG#client/v}\"|" Cargo.toml
-          cargo update --workspace
-
       - name: Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64 nsis
-          rustup target add x86_64-pc-windows-gnu wasm32-wasip1
+          sudo apt-get install -y nsis
 
-      - name: Build
-        run: |
-          cargo build --release --locked --target x86_64-pc-windows-gnu -p synapse-cli
-          cargo build --release --locked --target wasm32-wasip1 --manifest-path examples/image-resize/Cargo.toml
+      - uses: actions/download-artifact@v4
+        with:
+          name: synapse-windows-x86_64
+          path: archive
+
+      - name: Program of the archive
+        run: unzip archive/synapse-windows-x86_64.zip synapse.exe -d program
 
       - name: Installer
         run: |
           makensis \
             -DOUTFILE="$GITHUB_WORKSPACE/Synapse-Setup.exe" \
-            -DBINARY="$GITHUB_WORKSPACE/target/x86_64-pc-windows-gnu/release/synapse.exe" \
-            -DMODULE="$GITHUB_WORKSPACE/examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm" \
+            -DBINARY="$GITHUB_WORKSPACE/program/synapse.exe" \
             packaging/windows/synapse.nsi
 
       - uses: actions/upload-artifact@v4
