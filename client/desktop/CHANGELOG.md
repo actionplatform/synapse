@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.20.0 — 2026-12-28
+
+### Features
+- **server:** metrics for the operator, a readiness check and logs with levels (#323) (#377)
+
+### Bug Fixes
+- **desktop:** no slow work under the session lock, time limits and cached assets (#328) (#363)
+
+### Build
+- smaller release, one toolchain, arm64 image and a small machine profile (#333) (#368)
+
 ## v0.19.0 — 2026-12-28
 
 ### Features
