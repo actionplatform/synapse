@@ -85,7 +85,7 @@ Passing the token on the command line exposes it in the process list. Prefer the
 
 ## Running the server in a container
 
-Every release publishes `ghcr.io/synapseclouddev/synapse:<version>` for `linux/amd64`. The container listens on port `7878` and needs no configuration:
+Every release publishes `ghcr.io/synapseclouddev/synapse:<version>` for `linux/amd64` and `linux/arm64`. The container listens on port `7878` and needs no configuration:
 
 ```bash
 docker run -d -p 7878:7878 \
@@ -193,6 +193,20 @@ A request over the limit gets `503`, which agents, the CLI and the Python SDK tr
 The files of projects that are being sent to agents have a limit of the same size as `--max-inflight-mb`. A download over it waits for its turn.
 
 When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
+
+### A small machine
+
+The defaults do not fit a machine with 1 GB of memory. These limits keep the server under 512 MB when its storage is full:
+
+```bash
+docker run -d --name synapse --restart unless-stopped -p 7878:7878 \
+  --memory 512m --log-opt max-size=10m --log-opt max-file=3 \
+  -e SYNAPSE_MAX_UPLOAD_MB=16 -e SYNAPSE_MAX_INFLIGHT_MB=32 \
+  -e SYNAPSE_MAX_CLUSTER_MB=128 -e SYNAPSE_MAX_TOTAL_MB=128 -e SYNAPSE_MAX_TOTAL_TASKS=5000 \
+  -v synapse-nodes:/home/synapse/.synapse ghcr.io/synapseclouddev/synapse:<version>
+```
+
+With systemd, set the same variables and `MemoryMax=512M` in the service. A file above `SYNAPSE_MAX_UPLOAD_MB` is refused, and a cluster that is full deletes its old jobs or answers `507`.
 
 ## Dashboard
 
