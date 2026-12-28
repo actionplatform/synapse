@@ -10,10 +10,19 @@ use anyhow::{Context, Result};
 use walkdir::WalkDir;
 
 use crate::leftovers::remove;
+use crate::project;
 use crate::shell::CACHE_DIR;
+use crate::usage::disk;
 
 const LIMIT_BYTES: u64 = 20 << 30;
 const TRIM_EVERY: Duration = Duration::from_secs(3600);
+/// With less free disk than `SHORT_BYTES` the caches are looked at this often.
+const TRIM_SHORT: Duration = Duration::from_secs(300);
+const SHORT_BYTES: u64 = 2 << 30;
+/// The caches of a cluster that this machine left are deleted when nothing used them for so long.
+const LEFT: Duration = Duration::from_secs(30 * 24 * 3600);
+/// The folder of a cluster with the files of its projects.
+const PROJECTS: &str = "files";
 const VARIABLE: &str = "SYNAPSE_CACHE";
 /// The file whose time is the last use of a cache. It holds the image of the container that used it.
 const MARK: &str = "used";
@@ -44,11 +53,33 @@ pub fn place(root: &Path, cluster: &str) -> PathBuf {
     short
 }
 
+/// The folder for the files of projects: the one that stays, or the one of this run when that cannot be written.
+pub fn projects(cluster: &Path, run: &Path) -> PathBuf {
+    let kept = cluster.join(PROJECTS);
+    let probe = kept.join(format!("part-{}", std::process::id()));
+
+    match private(&kept).and_then(|()| fs::write(&probe, "")).and_then(|()| fs::remove_file(probe)) {
+        Ok(()) => kept,
+        Err(_) => run.join(PROJECTS),
+    }
+}
+
+/// What a cache that holds `held` bytes may take: never more than half of the disk that is free without it.
+pub fn share(limit: u64, free: Option<u64>, held: u64) -> u64 {
+    free.map_or(limit, |free| limit.min(free.saturating_add(held) / 2))
+}
+
+pub fn unused_for(used: SystemTime, age: Duration) -> bool {
+    used.elapsed().is_ok_and(|elapsed| elapsed >= age)
+}
+
 #[derive(Default)]
 struct Use {
     /// How many tasks have each cache open.
     open: HashMap<PathBuf, usize>,
     trimmed: Option<Instant>,
+    /// The size of each cache, with the last use it was measured after.
+    sizes: HashMap<PathBuf, (SystemTime, u64)>,
 }
 
 struct Shared {
@@ -71,24 +102,66 @@ pub struct Cache {
     image: Option<String>,
 }
 
+fn list(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()).collect()
+}
+
+/// Every cache of a cluster with the time of its last use, the oldest first.
+fn folders(cluster: &Path) -> Vec<(SystemTime, PathBuf)> {
+    let mut folders: Vec<_> = list(cluster)
+        .into_iter()
+        .filter(|kind| !kind.ends_with(TRASH) && !kind.ends_with(PROJECTS))
+        .flat_map(|kind| list(&kind))
+        .filter_map(|folder| Some((fs::metadata(folder.join(MARK)).ok()?.modified().ok()?, folder)))
+        .collect();
+
+    folders.sort();
+
+    folders
+}
+
 impl Shared {
     fn used(&self) -> MutexGuard<'_, Use> {
         self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Every cache with the time of its last use, the oldest first.
-    fn folders(&self) -> Vec<(SystemTime, PathBuf)> {
-        let list = |dir: &Path| fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path());
+    /// The size of a cache, which is measured again only after a task used it.
+    fn measured(&self, used: SystemTime, folder: &Path) -> u64 {
+        let known = self.used().sizes.get(folder).copied();
 
-        let mut folders: Vec<_> = list(&self.dir)
-            .filter(|kind| !kind.ends_with(TRASH))
-            .flat_map(|kind| list(&kind).collect::<Vec<_>>())
-            .filter_map(|folder| Some((fs::metadata(folder.join(MARK)).ok()?.modified().ok()?, folder)))
-            .collect();
+        if let Some((_, size)) = known.filter(|(measured, _)| *measured == used) {
+            return size;
+        }
 
-        folders.sort();
+        let size = size(folder);
+        let mut state = self.used();
 
-        folders
+        if state.open.contains_key(folder) {
+            state.sizes.remove(folder);
+        } else {
+            state.sizes.insert(folder.to_path_buf(), (used, size));
+        }
+
+        size
+    }
+
+    /// Deletes what the other clusters of this machine no longer use. Answers the size of the rest.
+    fn elsewhere(&self) -> u64 {
+        let mut total = 0;
+
+        for cluster in self.dir.parent().map(list).unwrap_or_default() {
+            if cluster == self.dir {
+                continue;
+            }
+
+            for (used, folder) in folders(&cluster) {
+                total += if unused_for(used, LEFT) { destroy(&folder) } else { self.measured(used, &folder) };
+            }
+
+            project::forget(&cluster.join(PROJECTS), LEFT);
+        }
+
+        total
     }
 
     /// Moves a cache out of the way, unless a task has it open. Answers where it went.
@@ -117,9 +190,16 @@ impl Shared {
             destroy(&entry.path());
         }
 
-        let folders: Vec<_> = self.folders().into_iter().map(|(_, folder)| (size(&folder), folder)).collect();
+        let elsewhere = self.elsewhere();
+        let folders: Vec<_> =
+            folders(&self.dir).into_iter().map(|(used, folder)| (self.measured(used, &folder), folder)).collect();
         let mut total: u64 = folders.iter().map(|(size, _)| size).sum();
-        let limit = self.limit.saturating_sub(size(&trash)).max(self.limit / 2);
+
+        self.used().sizes.retain(|folder, _| folder.exists());
+
+        let whole = share(self.limit, disk(&self.dir).map(|(free, _)| free), total + elsewhere);
+        let own = whole.saturating_sub(elsewhere).max(whole / 4);
+        let limit = own.saturating_sub(size(&trash)).max(own / 2);
 
         for (number, (size, folder)) in folders.iter().enumerate() {
             if total <= limit {
@@ -135,9 +215,11 @@ impl Shared {
     }
 
     fn trim_is_due(&self) -> bool {
+        let short = disk(&self.dir).is_some_and(|(free, _)| free < SHORT_BYTES);
+        let pause = if short { TRIM_SHORT } else { TRIM_EVERY };
         let mut used = self.used();
 
-        if used.trimmed.is_some_and(|last| last.elapsed() < TRIM_EVERY) {
+        if used.trimmed.is_some_and(|last| last.elapsed() < pause) {
             return false;
         }
 
@@ -328,6 +410,39 @@ mod tests {
         assert!(!folder("old").exists());
         assert!(folder("new").exists());
         assert!(!dir.join("cache").join(TRASH).exists());
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn caches_take_at_most_half_of_the_free_disk() {
+        assert_eq!(share(20, None, 0), 20);
+        assert_eq!(share(20, Some(100), 0), 20);
+        assert_eq!(share(20, Some(6), 10), 8);
+    }
+
+    #[test]
+    fn another_cluster_counts_and_loses_what_it_left() {
+        let dir = private_dir(&std::env::temp_dir()).unwrap();
+        let caches = caches(&dir, 8);
+        let left = |name: &str, age: Duration| {
+            let folder = dir.join("other").join("commands").join(name);
+
+            fs::create_dir_all(folder.join(DATA)).unwrap();
+            fs::write(folder.join(DATA).join("a"), "sixsix").unwrap();
+            fs::write(folder.join(MARK), "").unwrap();
+            fs::File::options().append(true).open(folder.join(MARK)).unwrap().set_modified(SystemTime::now() - age).unwrap();
+
+            folder
+        };
+        let (old, recent) = (left("old", LEFT * 2), left("recent", Duration::ZERO));
+
+        fs::write(caches.open("own", None).unwrap().dir().join("a"), "four").unwrap();
+        caches.0.trim();
+
+        assert!(!old.exists());
+        assert!(recent.exists());
+        assert!(!dir.join("cache").join("commands").join("own").exists());
 
         fs::remove_dir_all(dir).unwrap();
     }
