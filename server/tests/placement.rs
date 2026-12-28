@@ -235,6 +235,49 @@ fn a_machine_that_cannot_tell_its_cpu_use_still_counts_as_having_room() {
     assert_eq!(phone.next(&phone_id).unwrap().unwrap().task_id, task);
 }
 
+fn roomy(owner: &Client, disk_mb: u64) -> NewTask {
+    NewTask {
+        disk_mb,
+        ..sized(owner, "job", 1)
+    }
+}
+
+fn disk(disk_free_mb: u64) -> Usage {
+    Usage {
+        disk_free_mb: Some(disk_free_mb),
+        disk_total_mb: Some(1000),
+        ..usage(1.0, 1)
+    }
+}
+
+#[test]
+fn a_task_waits_for_the_free_disk_it_asks_for() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let (worker, id) = agent(&base, &owner);
+
+    let large = queue(&owner, &roomy(&owner, 600));
+    let lacks = || owner.task(large).unwrap().nodes[0].lacks.clone();
+
+    assert_eq!(lacks(), ["disk: 600 MB asked, and the node does not report its free disk"]);
+
+    worker.report_usage(&id, &disk(500)).unwrap();
+
+    let small = queue(&owner, &roomy(&owner, 400));
+
+    assert_eq!(lacks(), ["disk: 600 MB asked, 500 MB free and not reserved"]);
+    assert_eq!(worker.next(&id).unwrap().unwrap().task_id, small);
+
+    worker.report_usage(&id, &disk(900)).unwrap();
+
+    assert_eq!(lacks(), ["disk: 600 MB asked, 500 MB free and not reserved"]);
+
+    worker.report_usage(&id, &disk(1000)).unwrap();
+
+    assert_eq!(worker.next(&id).unwrap().unwrap().task_id, large);
+    assert!(reason(owner.create_task(&roomy(&owner, 1001))).contains("disk"));
+}
+
 fn picky(owner: &Client, avoid: &[&str], tolerates: &[&str]) -> NewTask {
     let texts = |list: &[&str]| list.iter().map(|text| text.to_string()).collect();
 
