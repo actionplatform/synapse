@@ -82,16 +82,17 @@ fn many_tasks_are_created_and_queued_by_one_request() {
 }
 
 #[test]
-#[ignore = "measures the time to submit 2,000 tasks"]
+#[ignore = "measures the time to submit many tasks"]
 fn submit_time() {
     const DELAY: Duration = Duration::from_millis(20);
 
     let server = Server::start(database(), Limits::default());
     let owner = admin(&server.base);
-    let tasks = |job: &str| -> Vec<NewTask> { (0..2000).map(|part| shell(job, &format!("echo {part}"))).collect() };
+    let tasks =
+        |job: &str, count: usize| -> Vec<NewTask> { (0..count).map(|part| shell(job, &format!("echo {part}"))).collect() };
     let started = Instant::now();
 
-    for task in tasks("alone") {
+    for task in tasks("alone", 250) {
         sleep(DELAY);
 
         let id = owner.create_task(&task).unwrap().task_id;
@@ -100,7 +101,7 @@ fn submit_time() {
         owner.ready(id).unwrap();
     }
 
-    println!("one task in each request: {:?}", started.elapsed());
+    println!("250 tasks, one in each request: {:?}", started.elapsed());
 
     let started = Instant::now();
 
@@ -108,11 +109,11 @@ fn submit_time() {
 
     let job = NewJob {
         request_key: None,
-        tasks: tasks("together"),
+        tasks: tasks("together", 2000),
     };
 
     owner.create_job(&job).unwrap();
-    println!("all the tasks in one request: {:?}", started.elapsed());
+    println!("2000 tasks in one request: {:?}", started.elapsed());
     server.stop();
 }
 
