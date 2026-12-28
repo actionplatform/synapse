@@ -259,10 +259,13 @@ impl Task {
             self.first_event = number;
         }
 
-        match number.checked_sub(self.first_event).and_then(|at| self.events.get_mut(at as usize)) {
+        let Some(at) = number.checked_sub(self.first_event).map(|at| at as usize) else {
+            return;
+        };
+
+        match self.events.get_mut(at) {
             Some(held) => *held = event,
-            None if number == self.next_event() => self.events.push(event),
-            None => return,
+            None => self.events.push(event),
         }
 
         self.forget_events(MAX_EVENTS);
