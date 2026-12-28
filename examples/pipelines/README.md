@@ -39,7 +39,7 @@ Every job with `image` also runs without Docker if you delete its `image` line. 
 
 ## Call Synapse from your CI
 
-Synapse does not read GitHub Actions files or Jenkinsfiles. Your CI stays in charge of triggers and calls `synapse workflow`, which runs the jobs on your machines.
+`synapse workflow` can [read a GitHub Actions workflow or a Jenkinsfile](../../docs/tutorial-import-pipelines.md) and run its jobs. The files below are the other way around: your CI stays in charge of triggers and calls `synapse workflow`, which runs the jobs on your machines.
 
 | File | Copy it to |
 |---|---|
@@ -66,13 +66,6 @@ Setup:
 
 The admin token can run any command on your agents, and Synapse has no TLS. Keep the server on a trusted network, and never run these pipelines for pull requests from forks.
 
-## What the workflow format does not support
+## Workflow format
 
-The fields are `jobs`, `needs`, `runs-on`, `avoid`, `tolerates`, `image`, `shell`, `memory`, `cpu`, `shards`, `timeout-secs`, `retries` and `steps[].run`. Any other key is an error.
-
-- No `on`, `name`, `uses`, `env`, `if`, `shell`, `working-directory` or `continue-on-error`.
-- No `strategy.matrix`. Write one job per variant and share the steps with a YAML anchor, as in the matrix examples.
-- No artifacts or cache. Each job starts in an empty directory, so each one clones again. To keep a file, upload it from the job that creates it.
-- No secrets. A value written into a workflow file is visible in the task.
-- No services, retries or job outputs.
-- All `run` lines of a job are trimmed and joined with `&&`. Heredocs, `if` blocks over several lines, lines ending in `\` and `#` comments inside `run` do not work.
+The fields of a Synapse workflow file, such as `shards`, `artifacts`, `files-from`, `cache` and `retries`, are listed in [Workflows](../../docs/workflows.md). A value written into a workflow file is visible in the task: do not put secrets there.

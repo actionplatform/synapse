@@ -9,6 +9,16 @@
       { "slug": "architecture", "title": "Architecture", "description": "Components, data flow and the state model of a Synapse cluster." },
       { "slug": "cli-reference", "title": "CLI reference", "description": "Every synapse command and flag." }
     ]},
+    { "title": "Tutorials", "pages": [
+      { "slug": "tutorials", "title": "All tutorials", "description": "Step-by-step guides for Synapse, from the first cluster to self-hosting." },
+      { "slug": "tutorial-first-cluster", "title": "First cluster", "description": "Run a server, add an agent and run your first command." },
+      { "slug": "tutorial-add-machines", "title": "Add machines", "description": "Join Windows, Linux, macOS and Android machines to a cluster." },
+      { "slug": "tutorial-run-work", "title": "Run work", "description": "Run commands, parallel test suites, WebAssembly jobs and workflows." },
+      { "slug": "tutorial-import-pipelines", "title": "Import a pipeline", "description": "Run a GitHub Actions workflow or a Jenkinsfile on your own machines." },
+      { "slug": "tutorial-connect-assistant", "title": "Connect an assistant", "description": "Connect Claude, ChatGPT, Codex, Gemini, Cursor or VS Code to a cluster." },
+      { "slug": "tutorial-self-host", "title": "Self-host the server", "description": "Run a Synapse server that keeps its state and can be upgraded." },
+      { "slug": "troubleshooting", "title": "Troubleshooting", "description": "Problems by symptom and how to fix them." }
+    ]},
     { "title": "Using Synapse", "pages": [
       { "slug": "deployment", "title": "Deployment", "description": "Multi-machine setup, firewall rules, Windows and cross-compiling." },
       { "slug": "android", "title": "Android agent", "description": "Run tasks on an Android phone under battery, temperature and network rules." },
@@ -16,8 +26,7 @@
       { "slug": "browser-worker", "title": "Browser worker", "description": "Join a cluster from a web page and run WebAssembly tasks while it is open." },
       { "slug": "workflows", "title": "Workflows", "description": "Run multi-job pipelines across your agents." },
       { "slug": "writing-tasks", "title": "Writing tasks", "description": "The task contract and how to build a WebAssembly task." },
-      { "slug": "python-sdk", "title": "Python SDK", "description": "Submit tasks from Python and read the results as futures." },
-      { "slug": "troubleshooting", "title": "Troubleshooting", "description": "Common failures and how to fix them." }
+      { "slug": "python-sdk", "title": "Python SDK", "description": "Submit tasks from Python and read the results as futures." }
     ]},
     { "title": "Internals", "pages": [
       { "slug": "protocol-api", "title": "Protocol and API", "description": "Every HTTP endpoint, payload and status code." },
