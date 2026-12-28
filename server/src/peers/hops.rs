@@ -85,7 +85,7 @@ async fn connect(address: &str) -> io::Result<Road> {
 }
 
 fn large(parts: &Parts) -> bool {
-    let size = parts.headers.get(header::CONTENT_LENGTH).and_then(|size| size.to_str().ok()?.parse().ok());
+    let size: Option<u64> = parts.headers.get(header::CONTENT_LENGTH).and_then(|size| size.to_str().ok()?.parse().ok());
     let path = parts.uri.path();
 
     match size {

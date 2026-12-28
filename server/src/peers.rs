@@ -195,7 +195,10 @@ fn router(fleet: &Fleet) -> Router {
 }
 
 async fn read_ready(State(fleet): State<Fleet>) -> (StatusCode, Json<serde_json::Value>) {
-    ready::answer(*fleet.stopping.borrow(), fleet.verdict().await)
+    let verdict = fleet.verdict().await;
+    let stopping = *fleet.stopping.borrow();
+
+    ready::answer(stopping, verdict)
 }
 
 async fn read_metrics(State(fleet): State<Fleet>, headers: HeaderMap) -> Response {
