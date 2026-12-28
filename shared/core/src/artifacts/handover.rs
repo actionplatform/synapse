@@ -15,7 +15,7 @@ fn failed(reason: String) -> Refused {
     (StatusCode::UNPROCESSABLE_ENTITY, reason)
 }
 
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 

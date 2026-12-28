@@ -20,9 +20,11 @@ mod translation;
 mod worker;
 mod workflows;
 
+use std::convert::Infallible;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use synapse_core::accounts::{write_local_key, Accounts, Nonces, Rates, Registry};
 use synapse_core::journal::Journal;
@@ -30,7 +32,7 @@ use synapse_core::limits::Uploads;
 use synapse_core::state::Store;
 use synapse_protocol::identity::now;
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 use database::Database;
 use translation::Translations;
@@ -52,13 +54,39 @@ struct Shared {
     translations: Translations,
     hosts: Vec<String>,
     store: Mutex<Store>,
+    /// Becomes true when the server stops, so that what waits for an event ends.
+    stopping: watch::Sender<bool>,
 }
 
 type App = Arc<Shared>;
 
+/// Waits until the server stops.
+async fn told(mut stopping: watch::Receiver<bool>) {
+    if stopping.wait_for(|stopping| *stopping).await.is_err() {
+        std::future::pending().await
+    }
+}
+
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn stopping(&self) -> bool {
+        *self.stopping.borrow()
+    }
+
+    async fn stopped(&self) {
+        told(self.stopping.subscribe()).await;
+    }
+
+    /// Waits for an event, until a time or the stop of the server.
+    async fn wait_until(&self, deadline: Instant, event: impl Future<Output = ()>) {
+        tokio::select! {
+            () = event => {}
+            () = tokio::time::sleep_until(deadline.into()) => {}
+            () = self.stopped() => {}
+        }
     }
 }
 
@@ -116,7 +144,7 @@ async fn terminated() {
     std::future::pending().await
 }
 
-/// Serves until `stop` receives a message, then waits for the last changes to be saved.
+/// Serves until `stop` receives a message, then lets the open requests end and waits for the last changes to be saved.
 pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
     let database = Database::open(&options.storage, options.database_ca.as_deref()).await?;
 
@@ -168,6 +196,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
         store: Mutex::new(store),
         limits: options.limits,
+        stopping: watch::Sender::default(),
     });
 
     let connections = shared.limits.connections;
@@ -198,17 +227,28 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         }
     });
 
+    let stopping = shared.stopping.clone();
+
+    let stopped = async {
+        if stop.await.is_ok() {
+            stopping.send_replace(true);
+        }
+
+        std::future::pending::<Infallible>().await
+    };
+
+    let ending = shared.stopping.subscribe();
     let app = routes::router(shared);
 
     let ended = tokio::select! {
-        () = connections::serve(listener, app, connections) => Ok(()),
-        written = writing => written,
-        reaped = &mut reaper => reaped.map_err(std::io::Error::other),
-        Ok(()) = stop => {
+        () = connections::serve(listener, app, connections, ending) => {
             let _ = journal.saved().await;
 
             Ok(())
         }
+        written = writing => written,
+        reaped = &mut reaper => reaped.map_err(std::io::Error::other),
+        never = stopped => match never {},
     };
 
     reaper.abort();

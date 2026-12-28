@@ -6,7 +6,7 @@ use bytes::Bytes;
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use synapse_protocol::{NewTask, TaskEvent};
+use synapse_protocol::{NewTask, TaskEvent, LEASE_SECS};
 use tokio::sync::Notify;
 
 use super::history;
@@ -21,6 +21,7 @@ const MAX_DELAY: Duration = Duration::from_secs(60);
 const TEXT_BYTES: u64 = 64;
 const MAX_EVENTS: usize = 32;
 const MAX_DETAIL: usize = 256;
+const UNDELIVERED: &str = "the task did not reach the node";
 
 pub(crate) const LEASED: usize = 0;
 pub(crate) const WAITING: usize = 1;
@@ -136,7 +137,9 @@ pub struct Task {
     pub(crate) started: Option<SystemTime>,
     pub(crate) counted: Option<usize>,
     pub(crate) events: Vec<TaskEvent>,
-    leased: Option<Instant>,
+    pub(crate) leased: Option<Instant>,
+    /// Whether the node said something about the attempt in progress.
+    heard: bool,
     /// CPU time of the attempts that ended and were not charged yet.
     pub(crate) spent_ms: u64,
 }
@@ -172,6 +175,7 @@ impl Task {
             counted: None,
             events: Vec::new(),
             leased: None,
+            heard: false,
             spent_ms: 0,
         }
     }
@@ -230,6 +234,7 @@ impl Task {
     pub fn set(&mut self, status: Status) {
         self.spent_ms += self.spending_ms();
         self.leased = matches!(status, Status::Leased { .. }).then(Instant::now);
+        self.heard = false;
         self.status = status;
         self.changed = SystemTime::now();
 
@@ -238,6 +243,26 @@ impl Task {
         }
 
         self.wake.notify_waiters();
+    }
+
+    pub(crate) fn hear(&mut self) {
+        self.heard = true;
+    }
+
+    /// How long the attempt in progress runs without a word of its node.
+    pub(crate) fn unheard(&self) -> Option<Duration> {
+        self.leased.filter(|_| !self.heard).map(|since| since.elapsed())
+    }
+
+    /// Goes on with the attempt that ran when the server stopped. It counts as heard, because its node may have started it.
+    pub(crate) fn resume(&mut self, agent: String) {
+        self.status = Status::Leased {
+            agent,
+            attempt: u64::from(self.attempts),
+            expires: Instant::now() + Duration::from_secs(LEASE_SECS),
+        };
+        self.leased = Some(Instant::now());
+        self.heard = true;
     }
 
     pub(crate) fn requeue(&mut self, wait: Duration) {
@@ -283,6 +308,14 @@ impl Task {
         self.outcome = Some(format!("{reason}; set aside after {} lost nodes", self.losses));
         self.quarantined = true;
         self.set(Status::Failed);
+    }
+
+    /// Ends an attempt that never reached its node. It counts neither as an attempt nor as a lost node.
+    pub(crate) fn give_back(&mut self) {
+        self.max_attempts += 1;
+        self.log("returned", Some(UNDELIVERED));
+        self.outcome = Some(UNDELIVERED.into());
+        self.requeue(Duration::ZERO);
     }
 
     /// Keeps an output. Its digest is kept when something will compare or pass on the file.

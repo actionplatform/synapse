@@ -167,6 +167,19 @@ pub struct Agent {
 }
 
 impl Agent {
+    pub(crate) fn new(key: String, request: RegisterRequest, rules: Rules) -> Self {
+        Self {
+            request,
+            key,
+            rules,
+            last_seen: Instant::now(),
+            completed: 0,
+            meter: Meter::default(),
+            paused: false,
+            lost: watch::Sender::default(),
+        }
+    }
+
     fn has(&self, label: &str) -> bool {
         self.request.labels.iter().any(|known| known == label) || label.strip_prefix(NODE_PREFIX) == Some(&self.request.name)
     }

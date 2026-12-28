@@ -94,6 +94,11 @@ impl Registry {
         self.lock().clusters.get(cluster).and_then(|keys| keys.get(key)).map_or_else(Rules::default, |node| node.rules.clone())
     }
 
+    /// The rules of a node that may still join, after a restart of the server.
+    pub fn admitted(&self, cluster: &str, key: &str) -> Option<Rules> {
+        self.lock().clusters.get(cluster)?.get(key).filter(|node| !node.revoked).map(|node| node.rules.clone())
+    }
+
     pub async fn revoke(&self, cluster: &str, prefix: &str) -> Result<String, Denied> {
         let key = self.change(cluster, prefix, |node| {
             node.revoked = true;

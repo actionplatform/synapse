@@ -26,7 +26,7 @@ use tonic::codec::CompressionEncoding;
 use tonic::{Code, Status, Streaming};
 
 use crate::auth::{self, Caller, Signed};
-use crate::leases::{self, HeartbeatQuery, OutputQuery};
+use crate::leases::{self, Delivery, HeartbeatQuery, OutputQuery};
 use crate::logs::{self, LogQuery};
 use crate::{files, tasks, App};
 
@@ -46,6 +46,8 @@ const SILENT: Denied = (StatusCode::REQUEST_TIMEOUT, "the agent was silent for t
 const TOO_LARGE: Denied = (StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large");
 const TOO_MANY: Denied = (StatusCode::TOO_MANY_REQUESTS, "too many requests on one stream");
 
+/// A reply, with the lease of the assignment it carries.
+type Reply = (Result<WorkReply, Status>, Option<Delivery>);
 type Replies<T> = Pin<Box<dyn Stream<Item = Result<T, Status>> + Send>>;
 
 fn refused((status, reason): Denied) -> Status {
@@ -122,29 +124,38 @@ struct Work {
     caller: Caller,
     agent_id: String,
     watched: HashSet<(u64, u64)>,
-    takes: JoinSet<Offer>,
+    takes: JoinSet<(Offer, Option<Delivery>)>,
     losses: watch::Receiver<()>,
-    replies: mpsc::Sender<Result<WorkReply, Status>>,
+    replies: mpsc::Sender<Reply>,
 }
 
-async fn offer(app: App, caller: Caller, agent_id: String, take: Take) -> Offer {
+async fn offer(app: App, caller: Caller, agent_id: String, take: Take) -> (Offer, Option<Delivery>) {
     let taken = journal::scoped(leases::next(&app, &caller, &agent_id, take.wait_secs.min(POLL_SECS))).await;
 
-    let (answered, assignment) = match taken {
-        Ok(assignment) => (Ok(StatusCode::OK), assignment.and_then(|assignment| serde_json::to_vec(&assignment).ok())),
+    let (answered, taken) = match taken {
+        Ok(taken) => (Ok(StatusCode::OK), taken),
         Err(denied) => (Err(auth::still_admitted(&app, &caller).err().unwrap_or(denied)), None),
     };
 
-    Offer {
+    let (assignment, delivery) =
+        taken.and_then(|(assignment, delivery)| Some((serde_json::to_vec(&assignment).ok()?, delivery))).unzip();
+
+    let offer = Offer {
         number: take.number,
         answer: Some(answer(answered)),
         assignment: assignment.unwrap_or_default().into(),
-    }
+    };
+
+    (offer, delivery)
 }
 
 impl Work {
     async fn reply(&self, kind: work_reply::Kind) {
-        let _ = self.replies.send(Ok(WorkReply { kind: Some(kind) })).await;
+        self.send(kind, None).await;
+    }
+
+    async fn send(&self, kind: work_reply::Kind, delivery: Option<Delivery>) {
+        let _ = self.replies.send((Ok(WorkReply { kind: Some(kind) }), delivery)).await;
     }
 
     async fn tell(&self, (task_id, attempt_id): (u64, u64), result: Result<StatusCode, Denied>) {
@@ -232,6 +243,7 @@ impl Work {
     }
 
     async fn run(mut self, mut frames: Frames) -> Result<(), Status> {
+        let app = self.app.clone();
         let opened = Instant::now();
         let mut heard = opened;
         let mut look = tokio::time::interval(LOOK);
@@ -249,7 +261,7 @@ impl Work {
                         None => return Ok(()),
                     }
                 }
-                Some(Ok(offer)) = self.takes.join_next() => self.reply(work_reply::Kind::Offer(offer)).await,
+                Some(Ok((offer, delivery))) = self.takes.join_next() => self.send(work_reply::Kind::Offer(offer), delivery).await,
                 told = self.losses.changed(), if here => {
                     here = told.is_ok();
                     self.look().await.map_err(refused)?;
@@ -262,8 +274,17 @@ impl Work {
                     }
                 }
                 () = self.replies.closed() => return Ok(()),
+                () = app.stopped() => break,
             }
         }
+
+        while let Some(taken) = self.takes.join_next().await {
+            if let Ok((offer, delivery)) = taken {
+                self.send(work_reply::Kind::Offer(offer), delivery).await;
+            }
+        }
+
+        Ok(())
     }
 }
 
@@ -311,7 +332,7 @@ impl Agent for Service {
     async fn work(&self, request: tonic::Request<Streaming<Frame>>) -> Result<tonic::Response<Self::WorkStream>, Status> {
         let app = self.0.clone();
         let (caller, mut frames) = opened(request)?;
-        let (replies, answers) = channel();
+        let (replies, answers) = mpsc::channel(REPLIES_AHEAD);
 
         tokio::spawn(async move {
             let refusals = replies.clone();
@@ -325,13 +346,18 @@ impl Agent for Service {
 
                 let losses = leases::losses(&app, &caller, &hello.agent_id).map_err(refused)?;
 
-                let running = hello.running.into_iter().map(|attempt| (attempt.task_id, attempt.attempt_id));
+                let running: Vec<(u64, u64)> =
+                    hello.running.into_iter().take(MAX_WATCHED).map(|attempt| (attempt.task_id, attempt.attempt_id)).collect();
+
+                if let Some(cluster) = app.lock().get_mut(&caller.cluster) {
+                    cluster.compare(&hello.agent_id, &running);
+                }
 
                 let work = Work {
                     app,
                     caller,
                     agent_id: hello.agent_id,
-                    watched: running.take(MAX_WATCHED).collect(),
+                    watched: running.into_iter().collect(),
                     takes: JoinSet::new(),
                     losses,
                     replies,
@@ -342,11 +368,19 @@ impl Agent for Service {
             };
 
             if let Err(status) = worked.await {
-                let _ = refusals.send(Err(status)).await;
+                let _ = refusals.send((Err(status), None)).await;
             }
         });
 
-        Ok(tonic::Response::new(answers))
+        Ok(tonic::Response::new(Box::pin(stream::unfold(answers, |mut answers| async {
+            let (reply, delivery) = answers.recv().await?;
+
+            if let Some(mut delivery) = delivery {
+                delivery.sent();
+            }
+
+            Some((reply, answers))
+        }))))
     }
 
     async fn log(&self, request: tonic::Request<Streaming<Frame>>) -> Result<tonic::Response<Self::LogStream>, Status> {
@@ -358,7 +392,12 @@ impl Agent for Service {
             let opened = Instant::now();
 
             while opened.elapsed() < STREAM_LIFE {
-                let reply = match tokio::time::timeout(SILENCE, frames.next::<LogPart>()).await {
+                let next = tokio::select! {
+                    next = tokio::time::timeout(SILENCE, frames.next::<LogPart>()) => next,
+                    () = app.stopped() => return,
+                };
+
+                let reply = match next {
                     Ok(Ok(Some(part))) => Ok(answer(append(&app, &caller, part).await)),
                     Ok(Ok(None)) | Err(_) => return,
                     Ok(Err(status)) => Err(status),

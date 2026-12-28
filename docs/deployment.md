@@ -98,8 +98,8 @@ The image sets `SYNAPSE_STATE=memory`, so jobs and results are lost on a restart
 
 | State | When | What a restart loses |
 |---|---|---|
-| SQLite file | The default of `synapse server` and of the [desktop app](desktop.md) | Only the running attempts |
-| PostgreSQL | With `DATABASE_URL` or `--database-url`. It wins over the others | Only the running attempts |
+| SQLite file | The default of `synapse server` and of the [desktop app](desktop.md) | The live logs, and the attempts of nodes that do not come back in time |
+| PostgreSQL | With `DATABASE_URL` or `--database-url`. It wins over the others | The live logs, and the attempts of nodes that do not come back in time |
 | Memory | With `--state memory` or `SYNAPSE_STATE=memory`, as in the container image | Everything except the clusters, their owners and the node keys |
 
 The SQLite file is `~/.synapse/synapse.db`. Change it with `--state FILE` or `SYNAPSE_STATE`. SQLite is part of the binary, so there is nothing to install.

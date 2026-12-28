@@ -69,7 +69,7 @@ pub async fn history_log(
             let total = first + data.len() as u64;
             let seen = query.reached() == Some(total);
 
-            if !seen || !running || remaining.is_zero() || seat.is_err() {
+            if !seen || !running || remaining.is_zero() || seat.is_err() || app.stopping() {
                 if !query.errors {
                     return Ok(Json(chunk(data, first, &query)));
                 }
@@ -78,7 +78,7 @@ pub async fn history_log(
             }
         }
 
-        let _ = tokio::time::timeout(remaining, woken).await;
+        app.wait_until(deadline, woken).await;
     };
 
     let lines = data.clone();

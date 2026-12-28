@@ -128,7 +128,7 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 
 - **Lease expiry:** start a job with a long task, kill one agent with `kill -9`, and watch the task return to `pending` after about 60 seconds and finish on the other agent.
 - **Grace window:** suspend an agent with `kill -STOP` for 40 seconds and resume it with `kill -CONT`. The task finishes in its first attempt.
-- **Server restart:** stop and restart the server while agents run. Agents re-register on their next poll. The jobs are still there, unless the server runs with `--state memory`.
+- **Server restart:** stop and restart the server while agents run. Idle agents re-register on their next poll, and a running task ends once. The jobs are still there, unless the server runs with `--state memory`.
 - **Limits:** run `synapse-bench limits` to see fuel, time and memory enforcement.
 
 ## Conventions
