@@ -40,6 +40,19 @@ impl Cluster {
         Some((State::Failed, reason))
     }
 
+    /// Lets the workflow of a job that ended go on.
+    pub(crate) fn job_ended(&mut self, job: &str) {
+        let number = job.strip_prefix("wf-").and_then(|rest| rest.split_once('-')).map(|(number, _)| number);
+
+        let Some(name) = number.map(|number| format!("wf-{number}")) else {
+            return;
+        };
+
+        if self.workflows.get(&name).is_some_and(|workflow| !workflow.finished()) {
+            self.moving.insert(name);
+        }
+    }
+
     pub(crate) fn workflow_change(&self, id: &str) -> Option<Change> {
         self.workflows.get(id).map(|workflow| Change::Workflow {
             cluster: self.id.clone(),
@@ -51,29 +64,13 @@ impl Cluster {
 }
 
 impl Store {
-    pub(crate) fn advance_all(&mut self) {
-        let open: Vec<String> = self
-            .clusters
-            .iter()
-            .filter(|(_, cluster)| cluster.workflows.values().any(|workflow| !workflow.finished()))
-            .map(|(id, _)| id.clone())
-            .collect();
-
-        for id in open {
-            self.advance(&id);
-        }
-    }
-
-    /// Moves every open workflow of a cluster as far as it can go now.
+    /// Moves the workflows of a cluster that have a reason to go on as far as they can go now.
     pub fn advance(&mut self, id: &str) {
-        let Some(cluster) = self.get(id) else {
+        let Some(cluster) = self.get_mut(id) else {
             return;
         };
 
-        let open: Vec<String> =
-            cluster.workflows.iter().filter(|(_, workflow)| !workflow.finished()).map(|(name, _)| name.clone()).collect();
-
-        for name in open {
+        for name in std::mem::take(&mut cluster.moving) {
             self.advance_workflow(id, &name);
         }
     }
@@ -109,7 +106,7 @@ impl Store {
         cluster.recount();
 
         if !queued.is_empty() {
-            cluster.notify.notify_waiters();
+            cluster.offer();
         }
     }
 
@@ -171,6 +168,7 @@ impl Store {
             }
             Err((_, reason)) => {
                 workflow.explain(&stage.name, &reason);
+                self.open(id).moving.insert(name.to_string());
 
                 None
             }

@@ -18,11 +18,11 @@ pub use history::{chunk, ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, Tas
 pub use lease::Sender;
 pub use settled::settled;
 
-pub(crate) use history::{Jobs, DONE, FAILED, RUNNING};
+pub(crate) use history::{Jobs, DONE, FAILED, PENDING, RUNNING, STAGING};
 pub(crate) use live::Readers;
 #[cfg(test)]
 pub(crate) use task::{backoff, MAX_LOSSES};
-pub(crate) use task::{chance, file_size, Status, Task, Vote};
+pub(crate) use task::{chance, file_size, Status, Task, Vote, SET_ASIDE};
 
 pub const LOG_NAME: &str = "output.log";
 

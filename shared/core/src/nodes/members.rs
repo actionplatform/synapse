@@ -1,13 +1,16 @@
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use http::StatusCode;
 use synapse_protocol::identity::valid_device;
 use synapse_protocol::tools::{installable, Tool, CATALOG};
 use synapse_protocol::{incompatible, NodeInfo, NodeLabels, RegisterRequest, LEASE_SECS};
+use tokio::sync::watch;
 
 use super::placement::{Agent, Rules, ONLINE};
 use super::usage::Meter;
 use super::{NO_AGENT, REPLACED};
+use crate::jobs::{Status, RUNNING};
 use crate::journal::Change;
 use crate::limits::{Denied, MAX_NAME};
 use crate::state::{Cluster, Store};
@@ -71,7 +74,7 @@ impl Cluster {
             agent.rules = rules.clone();
         }
 
-        self.notify.notify_waiters();
+        self.offer();
     }
 
     /// Forgets the agents, the reputation and the unconfirmed results of a revoked key, and gives the tasks it holds to other nodes.
@@ -91,7 +94,7 @@ impl Cluster {
             self.record_task(id);
         }
 
-        self.trust.retain(|(node, _), _| node != key);
+        self.trust.remove(key);
         self.journal.record(|| Change::DropTrust {
             cluster: self.id.clone(),
             node: key.to_string(),
@@ -99,10 +102,11 @@ impl Cluster {
 
         for id in gone {
             self.agents.remove(&id);
+            self.dismiss(&id);
         }
 
         self.recount();
-        self.notify.notify_waiters();
+        self.offer();
     }
 
     /// Takes an agent out of the cluster.
@@ -111,8 +115,9 @@ impl Cluster {
 
         let agent = self.agents.remove(agent_id);
 
+        self.dismiss(agent_id);
         self.recount();
-        self.notify.notify_waiters();
+        self.offer();
 
         agent
     }
@@ -165,6 +170,7 @@ impl Cluster {
 
         if paused {
             agent.last_seen = Instant::now();
+            self.dismiss(agent_id);
         }
 
         Ok(())
@@ -189,10 +195,20 @@ impl Cluster {
 
     /// The nodes that are here, or left a moment ago. Only the owner sees who asked for an installation.
     pub fn nodes(&self, grace: Duration, owner: bool) -> Vec<NodeInfo> {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+
+        for (_, task) in self.tasks.of(RUNNING) {
+            if let Status::Leased { agent, .. } = &task.status {
+                *counts.entry(agent).or_default() += 1;
+            }
+        }
+
+        let running = |id: &str| counts.get(id).copied().unwrap_or_default();
+
         let mut list: Vec<NodeInfo> = self
             .agents
             .iter()
-            .map(|(id, agent)| (id, agent, agent.last_seen.elapsed().as_secs(), self.running(id)))
+            .map(|(id, agent)| (id, agent, agent.last_seen.elapsed().as_secs(), running(id)))
             .filter(|(_, agent, idle, running)| {
                 let listed = if agent.paused { FORGET_PAUSED.as_secs() } else { GONE_SECS };
 
@@ -291,6 +307,7 @@ impl Store {
                 meter: Meter::default(),
                 rules: rules.clone(),
                 paused: false,
+                lost: watch::Sender::default(),
             },
         );
 
@@ -323,7 +340,7 @@ impl Store {
         agent.request.labels = update.labels;
         agent.request.tools = update.tools;
         agent.request.remote_install = update.remote_install;
-        cluster.notify.notify_waiters();
+        cluster.offer();
         self.advance(id);
 
         Ok(())

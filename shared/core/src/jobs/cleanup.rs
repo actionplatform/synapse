@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, UNIX_EPOCH};
 
 use super::task::{budget, Status};
 use super::{ENDED, NOT_SET_ASIDE, NO_JOB, NO_TASK};
@@ -12,11 +11,16 @@ impl Cluster {
     pub(crate) fn end_job(&mut self, job: &str) -> Vec<u64> {
         let ids: Vec<u64> = self.jobs.get(job).map_or_else(Vec::new, |stat| stat.tasks.iter().copied().collect());
         let mut cancelled = Vec::new();
+        let mut losers = Vec::new();
 
         for id in ids {
             let Some(task) = self.tasks.get_mut(&id).filter(|task| !task.finished()) else {
                 continue;
             };
+
+            if let Status::Leased { agent, .. } = &task.status {
+                losers.push(agent.clone());
+            }
 
             task.keep_attempt();
             task.outcome = Some("cancelled".into());
@@ -28,32 +32,31 @@ impl Cluster {
             cancelled.push(id);
         }
 
+        for agent in losers {
+            self.tell_lost(&agent);
+        }
+
         cancelled
     }
 
     pub(crate) fn drop_finished_job(&mut self, age: Duration) -> bool {
-        let awaited = self.awaited_jobs();
-        let mut jobs: HashMap<&str, (bool, SystemTime)> = HashMap::new();
+        let old = |updated: u64| idle(UNIX_EPOCH + Duration::from_millis(updated)) >= age;
+        let mut finished = self.jobs.finished().take_while(|(updated, _)| old(*updated)).peekable();
 
-        for task in self.tasks.values() {
-            let entry = jobs.entry(&task.spec.job_id).or_insert((true, task.changed));
-
-            entry.0 &= task.finished();
-            entry.1 = entry.1.max(task.changed);
+        if finished.peek().is_none() {
+            return false;
         }
 
-        let oldest = jobs
-            .into_iter()
-            .filter(|(job, (finished, changed))| *finished && idle(*changed) >= age && !awaited.contains(*job))
-            .min_by_key(|(_, (_, changed))| *changed)
-            .map(|(job_id, _)| job_id.to_string());
+        let awaited = self.awaited_jobs();
 
-        let Some(job_id) = oldest else {
+        let Some(job_id) = finished.map(|(_, job)| job).find(|job| !awaited.contains(*job)).map(str::to_string) else {
             return false;
         };
 
-        self.tasks.retain(|_, task| task.spec.job_id != job_id);
-        self.jobs.remove(&job_id);
+        for id in self.jobs.remove(&job_id).map(|stat| stat.tasks).unwrap_or_default() {
+            self.drop_task(id);
+        }
+
         self.recount();
 
         self.journal.record(|| Change::DropJob {
@@ -79,7 +82,7 @@ impl Cluster {
 
         self.record_task(id);
         self.recount();
-        self.notify.notify_waiters();
+        self.offer();
 
         true
     }

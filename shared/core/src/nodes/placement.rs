@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use synapse_protocol::identity::now;
 use synapse_protocol::tools::{Install, InstallOrder, InstallState};
 use synapse_protocol::{NewTask, NodeLimits, RegisterRequest, NODE_PREFIX, ON_BATTERY};
+use tokio::sync::watch;
 
 use super::trust::QUORUM;
 use super::usage::Meter;
@@ -161,6 +162,8 @@ pub struct Agent {
     pub rules: Rules,
     /// Takes no task until a rule of its owner allows it, and may be silent for long.
     pub paused: bool,
+    /// Tells the streams of the agent that an attempt stopped counting.
+    pub lost: watch::Sender<()>,
 }
 
 impl Agent {
@@ -373,6 +376,7 @@ mod tests {
             meter: Meter::default(),
             rules: Rules::default(),
             paused: false,
+            lost: watch::Sender::default(),
         }
     }
 

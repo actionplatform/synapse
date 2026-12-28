@@ -93,6 +93,10 @@ impl JobStat {
 pub struct Jobs {
     stats: HashMap<String, JobStat>,
     order: BTreeSet<(u64, String)>,
+    /// The jobs whose tasks all ended, by the time of the last change.
+    finished: BTreeSet<(u64, String)>,
+    /// The jobs by their newest task.
+    newest: BTreeSet<(u64, String)>,
 }
 
 impl Jobs {
@@ -113,6 +117,19 @@ impl Jobs {
         self.stats.iter().filter(move |(_, stat)| stat.application.as_deref() == Some(application)).map(|(id, _)| id.as_str())
     }
 
+    pub fn finished(&self) -> impl Iterator<Item = (u64, &str)> {
+        self.finished.iter().map(|(updated, job)| (*updated, job.as_str()))
+    }
+
+    /// The jobs that got a task last, those of one application when it asks.
+    pub fn recent<'a>(&'a self, application: Option<&'a str>) -> impl Iterator<Item = &'a str> {
+        self.newest
+            .iter()
+            .rev()
+            .map(|(_, job)| job.as_str())
+            .filter(move |job| application.is_none() || self.stats[*job].application.as_deref() == application)
+    }
+
     pub fn add(&mut self, job: &str, task: u64, created: u64, application: Option<&str>) {
         let stat = self.stats.entry(job.to_string()).or_insert_with(|| {
             self.order.insert((created, job.to_string()));
@@ -120,7 +137,15 @@ impl Jobs {
             JobStat::new(created, application)
         });
 
+        if let Some(newest) = stat.tasks.last() {
+            self.newest.remove(&(*newest, job.to_string()));
+        }
+
         stat.tasks.insert(task);
+
+        if let Some(newest) = stat.tasks.last() {
+            self.newest.insert((*newest, job.to_string()));
+        }
     }
 
     pub fn created_at(&mut self, job: &str, created: u64) {
@@ -133,10 +158,13 @@ impl Jobs {
         self.order.insert((created, job.to_string()));
     }
 
-    pub fn moved(&mut self, job: &str, from: Option<usize>, to: usize, started: Option<u64>, changed: u64) {
+    /// Counts a task in its new state, and answers whether every task of the job ended.
+    pub fn moved(&mut self, job: &str, from: Option<usize>, to: usize, started: Option<u64>, changed: u64) -> bool {
         let Some(stat) = self.stats.get_mut(job) else {
-            return;
+            return false;
         };
+
+        self.finished.remove(&(stat.updated, job.to_string()));
 
         if let Some(from) = from {
             stat.counts[from] = stat.counts[from].saturating_sub(1);
@@ -145,12 +173,25 @@ impl Jobs {
         stat.counts[to] += 1;
         stat.started = stat.started.into_iter().chain(started).min();
         stat.updated = stat.updated.max(changed);
+
+        let Some(updated) = stat.finished() else {
+            return false;
+        };
+
+        self.finished.insert((updated, job.to_string()))
     }
 
-    pub fn remove(&mut self, job: &str) {
-        if let Some(stat) = self.stats.remove(job) {
-            self.order.remove(&(stat.created, job.to_string()));
+    pub fn remove(&mut self, job: &str) -> Option<JobStat> {
+        let stat = self.stats.remove(job)?;
+
+        self.order.remove(&(stat.created, job.to_string()));
+        self.finished.remove(&(stat.updated, job.to_string()));
+
+        if let Some(newest) = stat.tasks.last() {
+            self.newest.remove(&(*newest, job.to_string()));
         }
+
+        Some(stat)
     }
 
     /// One page of jobs, newest first unless `order=asc`. `nodes` tells whether a job ran on the asked node.

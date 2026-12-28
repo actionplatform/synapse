@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
@@ -6,10 +7,12 @@ use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use synapse_protocol::{NewTask, TaskEvent};
+use tokio::sync::Notify;
 
 use super::history;
 use super::live::LiveLog;
 use crate::accounts::cost;
+use crate::nodes::QUORUM;
 use crate::state::{idle, millis, Weighed, ITEM_BYTES};
 
 pub(crate) const MODULE_RETRIES: u32 = 2;
@@ -18,6 +21,20 @@ const MAX_DELAY: Duration = Duration::from_secs(60);
 const TEXT_BYTES: u64 = 64;
 const MAX_EVENTS: usize = 32;
 const MAX_DETAIL: usize = 256;
+
+pub(crate) const LEASED: usize = 0;
+pub(crate) const WAITING: usize = 1;
+pub(crate) const DISPUTED: usize = 2;
+
+/// The group of the tasks that ended in quarantine, next to those of the open states.
+pub(crate) const SET_ASIDE: usize = 3;
+
+/// When a task may need the attention of the server.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Moment {
+    Expires(Instant),
+    Changed(SystemTime),
+}
 
 /// A number from 0 to 1 that nobody can predict.
 pub(crate) fn chance() -> f64 {
@@ -81,6 +98,15 @@ pub(crate) fn spec_size(spec: &NewTask, sent: u64) -> u64 {
     sent + TEXT_BYTES * texts as u64
 }
 
+/// A digest of everything that decides which nodes take a task.
+fn needs(spec: &NewTask) -> [u8; 32] {
+    let command = (spec.command.is_some(), spec.image.is_some(), spec.features());
+    let labels = (&spec.runs_on, &spec.avoid, &spec.tolerates, &spec.requires);
+    let rest = (spec.limits.memory_mb, spec.cpu_millis, &spec.application);
+
+    Sha256::digest(serde_json::to_vec(&(command, labels, rest)).unwrap_or_default()).into()
+}
+
 /// The attempts a task gets when it is sent, and again each time it is released.
 pub(crate) fn budget(spec: &NewTask) -> u32 {
     1 + spec.retries.unwrap_or(if spec.command.is_some() { 0 } else { MODULE_RETRIES })
@@ -101,6 +127,9 @@ pub struct Task {
     pub(crate) retry_at: Option<SystemTime>,
     pub(crate) quarantined: bool,
     pub(crate) votes: Vec<Vote>,
+    /// Wakes the readers of the log.
+    pub(crate) wake: Arc<Notify>,
+    needs: [u8; 32],
     digests: BTreeMap<String, String>,
     spec_bytes: u64,
     pub(crate) changed: SystemTime,
@@ -126,6 +155,8 @@ impl Task {
             retry_at: None,
             quarantined: false,
             votes: Vec::new(),
+            wake: Arc::default(),
+            needs: needs(&spec),
             digests: BTreeMap::new(),
             spec,
             inputs: HashMap::new(),
@@ -205,6 +236,8 @@ impl Task {
         if self.finished() && !self.quarantined {
             self.inputs = HashMap::new();
         }
+
+        self.wake.notify_waiters();
     }
 
     pub(crate) fn requeue(&mut self, wait: Duration) {
@@ -296,6 +329,9 @@ impl Task {
 }
 
 impl Weighed for Task {
+    type Moment = Moment;
+    type Kind = [u8; 32];
+
     fn weight(&self) -> u64 {
         let files: u64 = self.inputs.iter().chain(&self.outputs).map(|(name, bytes)| file_size(name, bytes)).sum();
 
@@ -318,7 +354,24 @@ impl Weighed for Task {
     }
 
     fn group(&self) -> Option<usize> {
-        (!self.finished()).then(|| self.status.bucket())
+        if self.finished() {
+            return self.quarantined.then_some(SET_ASIDE);
+        }
+
+        Some(self.status.bucket())
+    }
+
+    fn aging(&self) -> Option<(usize, Moment)> {
+        match self.status {
+            Status::Leased { expires, .. } => Some((LEASED, Moment::Expires(expires))),
+            Status::Pending if self.votes.len() >= QUORUM => Some((DISPUTED, Moment::Changed(self.changed))),
+            Status::Staging | Status::Pending => Some((WAITING, Moment::Changed(self.changed))),
+            Status::Done | Status::Failed => None,
+        }
+    }
+
+    fn kind(&self) -> Option<[u8; 32]> {
+        matches!(self.status, Status::Pending).then_some(self.needs)
     }
 }
 
