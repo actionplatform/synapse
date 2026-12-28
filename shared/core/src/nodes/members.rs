@@ -307,6 +307,7 @@ impl Store {
                 meter: Meter::default(),
                 rules: rules.clone(),
                 paused: false,
+                started: None,
                 lost: watch::Sender::default(),
             },
         );
