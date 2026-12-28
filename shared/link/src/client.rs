@@ -1,5 +1,6 @@
 use std::future::Future;
-use std::io::{Cursor, Read};
+use std::io::{self, Cursor, Read};
+use std::sync::mpsc as threads;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, ensure, Result};
@@ -126,8 +127,13 @@ pub(crate) fn received(frames: mpsc::Receiver<Frame>) -> impl Stream<Item = Fram
     stream::unfold(frames, |mut frames| async { Some((frames.recv().await?, frames)) })
 }
 
-/// Reads `source` as the call goes on. When it ends before the size of `output`, the server refuses the file.
-fn output_frames(output: Output, mut source: impl Read, mut signer: Signer) -> impl Stream<Item = Frame> {
+/// Reads `source` as the call goes on. A read that fails goes to `failure` and ends the call.
+fn output_frames(
+    output: Output,
+    mut source: impl Read,
+    failure: threads::Sender<io::Error>,
+    mut signer: Signer,
+) -> impl Stream<Item = Frame> {
     let first = signer.sign(&output);
     let mut left = output.size;
 
@@ -138,7 +144,12 @@ fn output_frames(output: Output, mut source: impl Read, mut signer: Signer) -> i
             return None;
         }
 
-        source.read_exact(&mut data).ok()?;
+        if let Err(error) = source.read_exact(&mut data) {
+            let _ = failure.send(error);
+
+            return None;
+        }
+
         left -= data.len() as u64;
 
         Some(signer.sign(&Part { data: data.into() }))
@@ -308,10 +319,15 @@ impl Link {
         };
 
         self.runtime.block_on(within(TRANSFER_SECS, async {
-            let request = self.caller.call("Write", |signer| output_frames(output, source, signer))?;
-            let answer = self.caller.service.clone().write(request).await.map_err(failed)?;
+            let (failure, failures) = threads::channel();
+            let request = self.caller.call("Write", |signer| output_frames(output, source, failure, signer))?;
+            let answer = self.caller.service.clone().write(request).await;
 
-            accepted(answer.into_inner())
+            if let Ok(error) = failures.try_recv() {
+                return Err(error.into());
+            }
+
+            accepted(answer.map_err(failed)?.into_inner())
         }))
     }
 

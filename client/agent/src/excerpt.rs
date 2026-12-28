@@ -2,6 +2,8 @@ use std::fs::{self, File};
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use crate::server::Content;
+
 /// The most that a command sends of its log.
 pub const MAX_LOG: u64 = 16 << 20;
 const NOTE_BYTES: u64 = 256;
@@ -45,17 +47,16 @@ impl Excerpt {
         })
     }
 
-    pub fn size(&self) -> u64 {
-        self.head + self.note.len() as u64 + self.tail
-    }
-
-    pub fn open(&self) -> io::Result<Box<dyn Read + Send>> {
+    pub fn open(&self) -> io::Result<Content> {
         let head = File::open(&self.log)?.take(self.head);
         let mut tail = File::open(&self.log)?;
 
         tail.seek(SeekFrom::Start(self.size - self.tail))?;
 
-        Ok(Box::new(head.chain(Cursor::new(self.note.clone())).chain(tail.take(self.tail))))
+        let size = self.head + self.note.len() as u64 + self.tail;
+        let content = head.chain(Cursor::new(self.note.clone())).chain(tail.take(self.tail));
+
+        Ok((size, Box::new(content)))
     }
 }
 
@@ -65,12 +66,12 @@ mod tests {
     use crate::files::private_dir;
 
     fn read(log: &Path, limit: u64) -> String {
-        let excerpt = Excerpt::of(log, limit).unwrap();
+        let (size, mut content) = Excerpt::of(log, limit).unwrap().open().unwrap();
         let mut text = String::new();
 
-        excerpt.open().unwrap().read_to_string(&mut text).unwrap();
+        content.read_to_string(&mut text).unwrap();
 
-        assert_eq!(excerpt.size(), text.len() as u64);
+        assert_eq!(size, text.len() as u64);
 
         text
     }

@@ -3,13 +3,16 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use anyhow::{ensure, Result};
+use anyhow::Result;
 use synapse_link::{Link, Watch};
 use synapse_protocol::{Assignment, Attempt, Client, Rejected};
 
 /// How long HTTP does the work after gRPC broke, and after it never worked.
 const PAUSE: Duration = Duration::from_secs(10);
 const LONG_PAUSE: Duration = Duration::from_secs(600);
+
+/// The size of an output and its bytes.
+pub type Content = (u64, Box<dyn Read + Send>);
 
 #[derive(Default)]
 struct Way {
@@ -159,22 +162,19 @@ impl Server {
         self.call(|link| link.read_files(project, shas), |http| http.read_files(project, shas))
     }
 
-    /// Sends the `size` bytes that each call of `open` gives from the start. HTTP signs a body as a whole, so it holds them.
-    pub fn put_output(
-        &self,
-        task_id: u64,
-        attempt: &Attempt,
-        name: &str,
-        size: u64,
-        open: impl Fn() -> io::Result<Box<dyn Read + Send>>,
-    ) -> Result<()> {
+    /// Sends what each call of `open` gives, with its size. HTTP signs a body as a whole, so it holds all of it.
+    pub fn put_output(&self, task_id: u64, attempt: &Attempt, name: &str, open: impl Fn() -> io::Result<Content>) -> Result<()> {
         self.call(
-            |link| link.send_output(task_id, attempt, name, size, open()?),
+            |link| {
+                let (size, content) = open()?;
+
+                link.send_output(task_id, attempt, name, size, content)
+            },
             |http| {
+                let (size, content) = open()?;
                 let mut bytes = Vec::with_capacity(usize::try_from(size)?);
 
-                open()?.take(size).read_to_end(&mut bytes)?;
-                ensure!(bytes.len() as u64 == size, "the file became smaller while it was read");
+                content.take(size).read_to_end(&mut bytes)?;
 
                 http.put_output(task_id, Some(attempt), name, bytes)
             },

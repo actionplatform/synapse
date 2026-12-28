@@ -20,7 +20,7 @@ mod tools;
 mod usage;
 
 use std::fs::{self, File};
-use std::io::{self, Cursor, Read};
+use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -47,7 +47,7 @@ use heartbeat::Heartbeat;
 use labels::has_docker;
 use modules::Modules;
 use project::Projects;
-use server::Server;
+use server::{Content, Server};
 
 pub use control::{Control, Status};
 pub use docker::{desktop_dir as docker_desktop_dir, state as docker_state, Docker};
@@ -537,7 +537,7 @@ impl Agent {
 
             let uploaded = Excerpt::of(&log, limit)
                 .map_err(Into::into)
-                .and_then(|excerpt| self.send(task_id, &attempt, shell::LOG_NAME, excerpt.size(), || excerpt.open()));
+                .and_then(|excerpt| self.send(task_id, &attempt, shell::LOG_NAME, || excerpt.open()));
 
             if let Err(error) = uploaded {
                 completed = false;
@@ -571,27 +571,22 @@ impl Agent {
         Ok(completed)
     }
 
-    /// Sends one output, unless the server would refuse its size. `open` gives its bytes from the start for each try.
-    fn send(
-        &self,
-        task_id: u64,
-        attempt: &Attempt,
-        name: &str,
-        size: u64,
-        open: impl Fn() -> io::Result<Box<dyn Read + Send>>,
-    ) -> Result<()> {
+    /// Sends one output, unless the server would refuse its size. `open` gives its size and its bytes for each try.
+    fn send(&self, task_id: u64, attempt: &Attempt, name: &str, open: impl Fn() -> io::Result<Content>) -> Result<()> {
         let limit = self.max_upload.load(Ordering::Relaxed);
+        let (size, _) = open()?;
 
         ensure!(size <= limit, "its {size} bytes are more than the {limit} that the server accepts in one file");
-        open()?;
 
-        insist(|| self.server.put_output(task_id, attempt, name, size, &open))
+        insist(|| self.server.put_output(task_id, attempt, name, &open))
     }
 
     fn send_file(&self, task_id: u64, attempt: &Attempt, name: &str, path: &Path) -> Result<()> {
-        let size = fs::symlink_metadata(path)?.len();
+        self.send(task_id, attempt, name, || {
+            let file = File::open(path)?;
 
-        self.send(task_id, attempt, name, size, || Ok(Box::new(File::open(path)?)))
+            Ok((file.metadata()?.len(), Box::new(file)))
+        })
     }
 
     /// Sends the files that the task asked for. One that fails does not keep the others back.
@@ -618,7 +613,7 @@ impl Agent {
                 let patch: Arc<[u8]> = patch.into_bytes().into();
                 let size = patch.len() as u64;
 
-                self.send(assignment.task_id, &attempt, PATCH_NAME, size, || Ok(Box::new(Cursor::new(patch.clone()))))?;
+                self.send(assignment.task_id, &attempt, PATCH_NAME, || Ok((size, Box::new(Cursor::new(patch.clone())))))?;
             }
         }
 
