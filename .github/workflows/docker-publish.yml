@@ -23,12 +23,22 @@ concurrency:
   group: image-${{ inputs.version || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  IMAGE: ghcr.io/synapseclouddev/synapse
+
 jobs:
   image:
-    runs-on: ubuntu-latest
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
-    env:
-      IMAGE: ghcr.io/synapseclouddev/synapse
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name != 'pull_request'
@@ -57,17 +67,38 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
-          platforms: linux/amd64
-          push: ${{ github.event_name != 'pull_request' }}
-          load: ${{ github.event_name == 'pull_request' }}
-          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version || 'check' }}
+          platforms: linux/${{ matrix.arch }}
+          outputs: ${{ github.event_name == 'pull_request' && 'type=docker' || 'type=image,push-by-digest=true,name-canonical=true,push=true' }}
+          tags: ${{ github.event_name == 'pull_request' && format('{0}:check', env.IMAGE) || env.IMAGE }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
-          cache-from: type=gha,scope=dependencies
+          cache-from: type=gha,scope=dependencies-${{ matrix.arch }}
+
+      - name: Keep the digest
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir digests
+          touch "digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+
+      - name: Size of the program
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm --entrypoint cat "$IMAGE:check" /usr/local/bin/synapse > synapse
+          echo "$(stat -c %s synapse) bytes, $(gzip -c synapse | wc -c) compressed"
 
       - name: Smoke test
         if: github.event_name == 'pull_request'
@@ -99,3 +130,54 @@ jobs:
           docker restart synapse
           call http://127.0.0.1:7878/v1/jobs/check | jq -e '.total == 1'
           docker logs synapse
+
+      - name: A small machine with full storage
+        if: github.event_name == 'pull_request'
+        run: |
+          docker rm -f synapse
+          docker run -d --name synapse -p 7878:7878 --memory 512m --memory-swap 512m \
+            -e SYNAPSE_MAX_UPLOAD_MB=16 -e SYNAPSE_MAX_INFLIGHT_MB=32 -e SYNAPSE_MAX_CLUSTER_MB=128 \
+            -e SYNAPSE_MAX_TOTAL_MB=128 -e SYNAPSE_MAX_TOTAL_TASKS=5000 "$IMAGE:check"
+
+          curl -fsS -o /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:7878/
+          token=$(docker exec -e SYNAPSE_PASSWORD=check-password synapse synapse token --email check@example.com | sed -n 's/^admin token *//p')
+          put() { curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $token" -T - http://127.0.0.1:7878/v1/modules; }
+
+          for _ in $(seq 7); do
+            test "$(head -c 16777000 /dev/urandom | put)" = 200
+          done
+
+          for _ in $(seq 20); do
+            head -c 16777000 /dev/urandom | put &
+          done | sort | uniq -c
+
+          wait
+          curl -fsS -o /dev/null http://127.0.0.1:7878/
+          docker stats --no-stream synapse
+          test "$(docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}} {{.State.Running}}' synapse)" = "false 0 true"
+
+  manifest:
+    needs: image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: One tag for both architectures
+        env:
+          VERSION: ${{ needs.image.outputs.version }}
+        working-directory: digests
+        run: |
+          docker buildx imagetools create -t "$IMAGE:$VERSION" $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:$VERSION"

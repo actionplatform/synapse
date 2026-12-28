@@ -7,5 +7,19 @@ license.workspace = true
 
 [dependencies]
 tokio = { version = "1", features = ["rt", "time"] }
-wasmtime = "52.0.1"
-wasmtime-wasi = "52.0.1"
+wasmtime = { version = "52.0.1", default-features = false, features = [
+    "async",
+    "backtrace",
+    "cranelift",
+    "demangle",
+    "gc",
+    "gc-copying",
+    "gc-drc",
+    "gc-null",
+    "parallel-compilation",
+    "runtime",
+    "std",
+    "threads",
+    "wat",
+] }
+wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p1"] }
