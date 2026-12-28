@@ -12,12 +12,17 @@ impl Cluster {
         let bucket = task.status.bucket();
         let before = task.counted.replace(bucket);
 
-        self.jobs.moved(&task.spec.job_id, before, bucket, task.started.map(millis), millis(task.changed));
+        let ended = self.jobs.moved(&task.spec.job_id, before, bucket, task.started.map(millis), millis(task.changed));
 
+        let job = ended.then(|| task.spec.job_id.clone());
         let spent = std::mem::take(&mut task.spent_ms);
 
         if let Some(application) = task.spec.application.clone().filter(|_| spent > 0) {
             self.charge(&application, spent);
+        }
+
+        if let Some(job) = job {
+            self.job_ended(&job);
         }
     }
 

@@ -6,7 +6,7 @@ use synapse_protocol::workflow::{NewWorkflow, When, WorkflowInfo, WorkflowSummar
 use super::workflow::{check, job, task, State, Workflow};
 use crate::journal::Change;
 use crate::limits::{refused, Denied, Refused};
-use crate::state::{key, millis, same, Cluster, Store, KEEP_FINISHED};
+use crate::state::{key, millis, same, sent, Cluster, Store, KEEP_FINISHED};
 
 const RECENT: usize = 50;
 
@@ -29,6 +29,14 @@ impl Cluster {
         found.into_iter().map(|(id, workflow)| workflow.summary(id)).collect()
     }
 
+    fn add_workflow(&mut self, name: String, workflow: Workflow) {
+        if let Some(sent) = sent(&workflow.spec.application, &workflow.spec.request_key) {
+            self.workflow_keys.entry(sent).or_insert_with(|| name.clone());
+        }
+
+        self.workflows.insert(name, workflow);
+    }
+
     pub fn workflow_info(&self, id: &str) -> Option<WorkflowInfo> {
         self.workflows.get(id).map(|workflow| workflow.info(id, &self.jobs))
     }
@@ -37,13 +45,11 @@ impl Cluster {
 impl Store {
     /// The workflow that an earlier request with the same key created.
     pub fn workflow_of_request(&self, id: &str, spec: &NewWorkflow) -> Result<Option<String>, Refused> {
-        let Some((key, cluster)) = key(spec.request_key.as_deref())?.zip(self.get(id)) else {
-            return Ok(None);
-        };
+        key(spec.request_key.as_deref())?;
 
-        let kept = cluster.workflows.iter().find(|(_, workflow)| {
-            workflow.spec.request_key.as_deref() == Some(key) && workflow.spec.application == spec.application
-        });
+        let kept = sent(&spec.application, &spec.request_key)
+            .zip(self.get(id))
+            .and_then(|(sent, cluster)| cluster.workflows.get_key_value(cluster.workflow_keys.get(&sent)?));
 
         let Some((name, workflow)) = kept else {
             return Ok(None);
@@ -114,7 +120,7 @@ impl Store {
             created: workflow.created,
         });
 
-        cluster.workflows.insert(name.clone(), workflow);
+        cluster.add_workflow(name.clone(), workflow);
         cluster.recount();
 
         self.advance_workflow(id, &name);
@@ -157,9 +163,7 @@ impl Store {
         let [spec, progress] = text;
 
         match Workflow::restore(spec, progress, created, changed) {
-            Ok(workflow) => {
-                self.open(id).workflows.insert(name, workflow);
-            }
+            Ok(workflow) => self.open(id).add_workflow(name, workflow),
             Err(error) => eprintln!("database: workflow {name} was skipped: {error}"),
         }
     }
