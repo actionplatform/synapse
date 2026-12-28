@@ -86,7 +86,11 @@ fn many_tasks_are_created_and_queued_by_one_request() {
 fn submit_time() {
     const DELAY: Duration = Duration::from_millis(20);
 
-    let server = Server::start(database(), Limits::default());
+    let limits = Limits {
+        cluster_tasks: 10_000,
+        ..Limits::default()
+    };
+    let server = Server::start(database(), limits);
     let owner = admin(&server.base);
     let tasks =
         |job: &str, count: usize| -> Vec<NewTask> { (0..count).map(|part| shell(job, &format!("echo {part}"))).collect() };
