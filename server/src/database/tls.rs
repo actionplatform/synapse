@@ -150,11 +150,11 @@ mod tests {
     }
 
     /// Connects to a server that accepts TLS and returns what it read after the handshake, or nothing without one.
-    async fn received(tls: Tls, acceptor: TlsAcceptor) -> Option<Vec<u8>> {
+    async fn received(tls: Tls, acceptor: TlsAcceptor, host: &str) -> Option<Vec<u8>> {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
 
-        let config: Config = format!("host=localhost hostaddr=127.0.0.1 port={port} user=ana sslmode=require").parse().unwrap();
+        let config: Config = format!("host={host} hostaddr=127.0.0.1 port={port} user=ana sslmode=require").parse().unwrap();
 
         let serving = async {
             let (mut stream, _) = listener.accept().await.unwrap();
@@ -182,7 +182,7 @@ mod tests {
     #[tokio::test]
     async fn the_startup_goes_over_tls_to_a_server_that_is_trusted() {
         let (path, acceptor) = certificate("trusted");
-        let startup = received(Tls::new(Some(&path)).unwrap(), acceptor).await.unwrap();
+        let startup = received(Tls::new(Some(&path)).unwrap(), acceptor, "localhost").await.unwrap();
 
         assert!(startup.windows(3).any(|part| part == b"ana"));
 
@@ -193,7 +193,16 @@ mod tests {
     async fn a_server_that_is_not_trusted_gets_nothing() {
         let (path, acceptor) = certificate("unknown");
 
-        assert_eq!(received(Tls::new(None).unwrap(), acceptor).await, None);
+        assert_eq!(received(Tls::new(None).unwrap(), acceptor, "localhost").await, None);
+
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_server_with_another_name_gets_nothing() {
+        let (path, acceptor) = certificate("name");
+
+        assert_eq!(received(Tls::new(Some(&path)).unwrap(), acceptor, "database.example").await, None);
 
         std::fs::remove_file(path).unwrap();
     }

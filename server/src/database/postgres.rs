@@ -123,7 +123,7 @@ async fn claim(config: &Config, tls: Option<&Tls>, deadline: Instant) -> io::Res
                 Ok(_) => "another server is using it".to_string(),
                 Err(error) => error.to_string(),
             },
-            Err(error) => error.to_string(),
+            Err(error) => error.source().map_or_else(|| error.to_string(), |source| format!("{error}: {source}")),
         };
 
         if Instant::now() >= deadline {
