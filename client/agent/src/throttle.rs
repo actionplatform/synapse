@@ -127,7 +127,7 @@ mod unix {
 
         /// Finds the group of the command, the processes that carry its mark, those known before and all their children.
         fn look(&mut self) {
-            let kind = ProcessRefreshKind::nothing().with_cpu().with_environ(UpdateKind::OnlyIfNotSet);
+            let kind = ProcessRefreshKind::nothing().without_tasks().with_cpu().with_environ(UpdateKind::OnlyIfNotSet);
 
             self.system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
 

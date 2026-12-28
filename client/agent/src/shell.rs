@@ -5,6 +5,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(any(windows, test))]
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,6 +21,9 @@ pub const CACHE_DIR: &str = "/cache";
 const STOPPED: &str = "Stopped";
 const FIRST_POLL: Duration = Duration::from_millis(1);
 const POLL: Duration = Duration::from_millis(100);
+const SLOW_POLL: Duration = Duration::from_millis(500);
+/// A command without a limit is looked at once in this part of the time it has run.
+const PATIENCE: u32 = 50;
 /// Docker reads no line of an environment file longer than 64 KiB.
 const MAX_LINE: usize = 32 << 10;
 /// Processes and threads that one container may have.
@@ -122,8 +126,13 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
             return Ok(outcome.to_string());
         }
 
-        thread::sleep(wait);
-        wait = (wait * 2).min(POLL);
+        let most = match paced() {
+            Some(_) => POLL,
+            None => (started.elapsed() / PATIENCE).clamp(POLL, SLOW_POLL),
+        };
+
+        signal.idle(wait);
+        wait = (wait * 2).min(most);
     }
 }
 

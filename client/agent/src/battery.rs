@@ -1,16 +1,17 @@
+#[cfg(target_os = "macos")]
+#[link(name = "IOKit", kind = "framework")]
+unsafe extern "C" {
+    fn IOPSGetTimeRemainingEstimate() -> f64;
+}
+
+/// What macOS answers while a power source without an end feeds the machine.
+#[cfg(target_os = "macos")]
+const UNLIMITED: f64 = -2.0;
+
 /// Whether the machine runs on its battery now, or nothing when it cannot tell.
 #[cfg(target_os = "macos")]
 pub fn on_battery() -> Option<bool> {
-    let output = std::process::Command::new("pmset").args(["-g", "batt"]).output().ok()?;
-
-    source(&String::from_utf8_lossy(&output.stdout))
-}
-
-#[cfg(target_os = "macos")]
-fn source(report: &str) -> Option<bool> {
-    let line = report.lines().next()?;
-
-    line.contains("drawing from").then(|| line.contains("Battery Power"))
+    Some(unsafe { IOPSGetTimeRemainingEstimate() } != UNLIMITED)
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -65,12 +66,13 @@ pub fn on_battery() -> Option<bool> {
 mod tests {
     #[cfg(target_os = "macos")]
     #[test]
-    fn reads_the_source_of_power() {
-        use super::source;
+    fn agrees_with_what_the_system_shows() {
+        let shown = std::process::Command::new("pmset").args(["-g", "batt"]).output().unwrap();
+        let shown = String::from_utf8_lossy(&shown.stdout).into_owned();
 
-        assert_eq!(source("Now drawing from 'Battery Power'\n -InternalBattery-0\t80%"), Some(true));
-        assert_eq!(source("Now drawing from 'AC Power'\n"), Some(false));
-        assert_eq!(source(""), None);
+        if shown.contains("drawing from") {
+            assert_eq!(super::on_battery(), Some(!shown.contains("'AC Power'")));
+        }
     }
 
     #[cfg(target_os = "linux")]

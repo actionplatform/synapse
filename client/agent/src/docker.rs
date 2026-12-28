@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use crate::shell;
 
 const ANSWER_LIMIT: Duration = Duration::from_secs(20);
+/// How long the registration waits for the engine, and for the tools. What takes longer is told after it.
+pub(crate) const SOON: Duration = Duration::from_secs(2);
 const STEP: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,13 +20,21 @@ pub enum Docker {
 }
 
 pub fn state() -> Docker {
+    state_within(ANSWER_LIMIT)
+}
+
+pub(crate) fn answers_soon() -> bool {
+    state_within(SOON) == Docker::Running
+}
+
+fn state_within(limit: Duration) -> Docker {
     adopt_path();
 
     let mut command = Command::new("docker");
     shell::hide(&mut command);
     command.arg("version");
 
-    probe(command, ANSWER_LIMIT)
+    probe(command, limit)
 }
 
 fn probe(mut command: Command, limit: Duration) -> Docker {
