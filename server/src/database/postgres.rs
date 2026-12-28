@@ -18,11 +18,20 @@ use tokio_postgres::{Client, Config, Connection, Error, NoTls, Socket, Statement
 use super::statement::{plan, Statement, NEW_TASK};
 use super::tls::Tls;
 use super::value::{Row, Value};
-use super::{failed, Failure, PATIENCE, PAUSE};
+use super::{failed, part_lost, Failure, PATIENCE, PAUSE};
+use crate::part::Part;
 use synapse_core::journal::Change;
 
-const SCHEMA: &str = include_str!("postgres.sql");
+pub const SCHEMA: &str = include_str!("postgres.sql");
 const LOCK: &str = "SELECT pg_try_advisory_lock(hashtext('synapse ' || coalesce(current_schema(), ''))::bigint) AS held";
+/// Many servers may hold this one together, and none of them while a server holds it alone.
+const JOIN: &str = "SELECT pg_try_advisory_lock_shared(hashtext('synapse ' || coalesce(current_schema(), ''))::bigint) AS held";
+const PART: &str = "SELECT pg_try_advisory_lock(hashtext('synapse part ' || coalesce(current_schema(), '')), $1) AS held";
+/// PostgreSQL ends the session of a machine that disappeared after half a minute, and with it its locks.
+const PRESENCE: &str = "SET tcp_keepalives_idle = 10; SET tcp_keepalives_interval = 5; SET tcp_keepalives_count = 4; \
+                        SET tcp_user_timeout = 30000";
+const NEXT_GENERATION: &str = "INSERT INTO synapse_server (id, generation) VALUES (1, 1) \
+                               ON CONFLICT (id) DO UPDATE SET generation = synapse_server.generation + 1 RETURNING generation";
 const PASSING: [&str; 7] = ["08", "25", "40", "53", "55", "57", "58"];
 /// What is sent at most before the first answer is read, so a batch of large files is not in memory twice.
 const AHEAD: usize = 64;
@@ -52,6 +61,8 @@ pub struct Postgres {
     tls: Option<Tls>,
     client: Client,
     generation: i64,
+    /// The part that this connection holds, or nothing for a server that runs alone.
+    part: Option<Part>,
     /// The statements this connection knows, by their text.
     prepared: HashMap<&'static str, Prepared>,
 }
@@ -215,6 +226,44 @@ async fn claim(config: &Config, tls: Option<&Tls>, deadline: Instant) -> io::Res
     }
 }
 
+/// The address with what the server sets for each connection. It uses TLS when the address has `sslmode=require` or `authority`
+/// names the certificates to trust.
+pub fn settings(url: &str, authority: Option<&Path>) -> io::Result<(Config, Option<Tls>)> {
+    let mut config: Config = url.parse().map_err(|_| failed("DATABASE_URL is not a valid PostgreSQL address"))?;
+
+    config
+        .application_name("synapse")
+        .connect_timeout(Duration::from_secs(5))
+        .tcp_user_timeout(Duration::from_secs(30))
+        .keepalives_idle(Duration::from_secs(30));
+
+    if authority.is_some() {
+        config.ssl_mode(SslMode::Require);
+    }
+
+    let tls = match config.get_ssl_mode() {
+        SslMode::Require => Some(Tls::new(authority).map_err(failed)?),
+        _ => None,
+    };
+
+    Ok((config, tls))
+}
+
+/// Connects beside other servers, unless one runs alone.
+pub async fn join(config: &Config, tls: Option<&Tls>) -> io::Result<Client> {
+    let client = connect(config, tls).await.map_err(failed)?;
+
+    if client.batch_execute(PRESENCE).await.is_err() {
+        tracing::warn!("database: a server that disappears may keep its clusters for long");
+    }
+
+    if !client.query_one(JOIN, &[]).await.map_err(failed)?.get::<_, bool>("held") {
+        return Err(failed("another server is using it alone"));
+    }
+
+    Ok(client)
+}
+
 async fn execute(transaction: &Transaction<'_>, prepared: &Prepared, values: &[Parameter<'_>]) -> Result<u64, Error> {
     let values: Vec<&(dyn ToSql + Sync)> = values.iter().map(|value| value as _).collect();
 
@@ -264,43 +313,37 @@ async fn execute_all(
 }
 
 impl Postgres {
-    /// Uses TLS when the address has `sslmode=require` or `authority` names the certificates to trust.
     pub async fn open(url: &str, authority: Option<&Path>) -> io::Result<Self> {
-        let mut config: Config = url.parse().map_err(|_| failed("DATABASE_URL is not a valid PostgreSQL address"))?;
-
-        config
-            .application_name("synapse")
-            .connect_timeout(Duration::from_secs(5))
-            .tcp_user_timeout(Duration::from_secs(30))
-            .keepalives_idle(Duration::from_secs(30));
-
-        if authority.is_some() {
-            config.ssl_mode(SslMode::Require);
-        }
-
-        let tls = match config.get_ssl_mode() {
-            SslMode::Require => Some(Tls::new(authority).map_err(failed)?),
-            _ => None,
-        };
-
+        let (config, tls) = settings(url, authority)?;
         let client = claim(&config, tls.as_ref(), Instant::now() + PATIENCE).await?;
 
         client.batch_execute(SCHEMA).await.map_err(failed)?;
 
-        let row = client
-            .query_one(
-                "INSERT INTO synapse_server (id, generation) VALUES (1, 1) \
-                 ON CONFLICT (id) DO UPDATE SET generation = synapse_server.generation + 1 RETURNING generation",
-                &[],
-            )
-            .await
-            .map_err(failed)?;
+        Self::new((config, tls), client, None).await
+    }
+
+    /// Takes a part, or nothing when another server has it. The tables must be there.
+    pub async fn open_part(url: &str, authority: Option<&Path>, part: Part) -> io::Result<Option<Self>> {
+        let (config, tls) = settings(url, authority)?;
+        let client = join(&config, tls.as_ref()).await?;
+
+        if !client.query_one(PART, &[&part.number()]).await.map_err(failed)?.get::<_, bool>("held") {
+            return Ok(None);
+        }
+
+        Self::new((config, tls), client, Some(part)).await.map(Some)
+    }
+
+    /// Tells a server that lost its connection that it is not alone any more.
+    async fn new((config, tls): (Config, Option<Tls>), client: Client, part: Option<Part>) -> io::Result<Self> {
+        let row = client.query_one(NEXT_GENERATION, &[]).await.map_err(failed)?;
 
         Ok(Self {
             config,
             tls,
             client,
             generation: row.get("generation"),
+            part,
             prepared: HashMap::new(),
         })
     }
@@ -352,9 +395,17 @@ impl Postgres {
         Ok(transaction.commit().await?)
     }
 
+    pub fn lost_part(&self) -> Option<Part> {
+        self.part.filter(|_| self.client.is_closed())
+    }
+
     pub async fn recover(&mut self, deadline: Instant) -> io::Result<()> {
         if !self.client.is_closed() {
             return Ok(());
+        }
+
+        if let Some(part) = self.part {
+            return Err(part_lost(part));
         }
 
         let client = claim(&self.config, self.tls.as_ref(), deadline).await?;
