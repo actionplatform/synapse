@@ -126,7 +126,7 @@ const READS: [(&str, Restore); 10] = [
     }),
     (
         "SELECT cluster_id, id, spec, status, attempts, node, elapsed_ms, outcome, changed_at, \
-         max_attempts, retry_at, quarantined, votes, started_at, events, losses FROM tasks",
+         max_attempts, retry_at, quarantined, votes, started_at, events, losses, lease FROM tasks",
         |row, _, store| {
             let cluster: String = row.read("cluster_id")?;
 
@@ -145,6 +145,7 @@ const READS: [(&str, Restore); 10] = [
                 votes: row.read("votes")?,
                 started: row.read("started_at")?,
                 events: row.read("events")?,
+                lease: row.read("lease")?,
             };
 
             store.restore_task(&cluster, row.read("id")?, saved);
@@ -206,7 +207,7 @@ impl Database {
             }
         }
 
-        store.requeue_interrupted();
+        store.resume(|cluster, key| registry.admitted(cluster, key));
 
         Ok(())
     }

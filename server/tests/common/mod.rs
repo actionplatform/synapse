@@ -165,13 +165,19 @@ impl Server {
     }
 
     pub fn with(options: Options) -> Self {
+        Self::at("127.0.0.1:0", options)
+    }
+
+    /// Takes the place of a server that ended, at the same address.
+    pub fn at(address: &str, options: Options) -> Self {
+        let address = address.to_string();
         let (send, receive) = mpsc::channel();
         let (stop, stopped) = oneshot::channel();
         let (kill, killed) = oneshot::channel();
 
         let thread = std::thread::spawn(move || {
             tokio::runtime::Runtime::new().unwrap().block_on(async {
-                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let listener = tokio::net::TcpListener::bind(address).await.unwrap();
                 send.send(listener.local_addr().unwrap()).unwrap();
 
                 tokio::select! {

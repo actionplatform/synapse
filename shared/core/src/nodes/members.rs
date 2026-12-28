@@ -5,10 +5,8 @@ use http::StatusCode;
 use synapse_protocol::identity::valid_device;
 use synapse_protocol::tools::{installable, Tool, CATALOG};
 use synapse_protocol::{incompatible, NodeInfo, NodeLabels, RegisterRequest, LEASE_SECS};
-use tokio::sync::watch;
 
 use super::placement::{Agent, Rules, ONLINE};
-use super::usage::Meter;
 use super::{NO_AGENT, REPLACED};
 use crate::jobs::{Status, RUNNING};
 use crate::journal::Change;
@@ -300,15 +298,8 @@ impl Store {
         cluster.agents.insert(
             agent_id.clone(),
             Agent {
-                request,
-                key: key.to_string(),
-                last_seen: Instant::now(),
                 completed,
-                meter: Meter::default(),
-                rules: rules.clone(),
-                paused: false,
-                started: None,
-                lost: watch::Sender::default(),
+                ..Agent::new(key.to_string(), request, rules.clone())
             },
         );
 
@@ -341,6 +332,7 @@ impl Store {
         agent.request.labels = update.labels;
         agent.request.tools = update.tools;
         agent.request.remote_install = update.remote_install;
+        cluster.record_held(agent_id);
         cluster.offer();
         self.advance(id);
 

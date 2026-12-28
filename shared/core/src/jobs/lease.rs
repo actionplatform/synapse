@@ -13,6 +13,8 @@ use crate::nodes::{yields, Agent, Load, NOT_YOURS, PATIENCE, QUORUM};
 use crate::state::{idle, Cluster, Store};
 
 const MAX_OUTCOME: usize = 4096;
+/// How long an attempt may be unknown to its node before it counts as one that never arrived.
+const ARRIVAL: Duration = Duration::from_secs(20);
 
 fn text(value: &str) -> String {
     value.chars().filter(|letter| *letter != '\0').take(MAX_OUTCOME).collect()
@@ -159,6 +161,16 @@ impl Cluster {
         })
     }
 
+    /// Saves the tasks that an agent runs, with what the agent is now.
+    pub(crate) fn record_held(&mut self, agent_id: &str) {
+        let held = |task: &Task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id);
+        let held: Vec<u64> = self.tasks.of(RUNNING).filter(|(_, task)| held(task)).map(|(id, _)| *id).collect();
+
+        for id in held {
+            self.record_task(id);
+        }
+    }
+
     /// Queues again the tasks that these agents run.
     pub(crate) fn take_back(&mut self, agents: &[String], reason: &str, delay: Duration) {
         let held = |task: &Task| matches!(&task.status, Status::Leased { agent, .. } if agents.contains(agent));
@@ -253,17 +265,51 @@ impl Cluster {
             agent.last_seen = Instant::now();
         }
 
-        match &mut self.tasks.get_mut(&id).ok_or(NO_TASK)?.status {
+        let task = self.tasks.get_mut(&id).ok_or(NO_TASK)?;
+
+        match &mut task.status {
             Status::Leased {
                 agent,
                 attempt,
                 expires,
             } if agent == agent_id && *attempt == attempt_id => {
                 *expires = Instant::now() + Duration::from_secs(LEASE_SECS);
+                task.hear();
 
                 Ok(())
             }
             _ => Err(NOT_LEASED),
+        }
+    }
+
+    /// Queues again an attempt whose assignment did not reach its node, unless the node already spoke of it.
+    pub fn give_back(&mut self, agent_id: &str, place: (u64, u64)) {
+        let (id, attempt_id) = place;
+
+        let Some(task) = self.tasks.get_mut(&id).filter(|task| task.leased(agent_id, attempt_id) && task.unheard().is_some())
+        else {
+            return;
+        };
+
+        task.give_back();
+
+        self.record_task(id);
+        self.recount();
+        self.offer();
+    }
+
+    /// Queues again the attempts of an agent that it does not run and never spoke of.
+    pub fn compare(&mut self, agent_id: &str, running: &[(u64, u64)]) {
+        let missing: Vec<(u64, u64)> = self
+            .tasks
+            .of(RUNNING)
+            .filter(|(_, task)| task.unheard().is_some_and(|silence| silence >= ARRIVAL))
+            .map(|(id, task)| (*id, u64::from(task.attempts)))
+            .filter(|place| !running.contains(place))
+            .collect();
+
+        for place in missing {
+            self.give_back(agent_id, place);
         }
     }
 
@@ -307,6 +353,7 @@ impl Store {
             task.live = Default::default();
         }
 
+        task.hear();
         task.keep(name, bytes, digest);
         task.wake.notify_waiters();
         held.recount();
@@ -342,6 +389,7 @@ impl Store {
         let held = self.get_mut(cluster).ok_or(NO_TASK)?;
         let task = held.tasks.get_mut(&id).ok_or(NO_TASK)?;
 
+        task.hear();
         task.live.append(offset, bytes);
         task.wake.notify_waiters();
         held.recount();

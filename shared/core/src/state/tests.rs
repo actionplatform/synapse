@@ -890,6 +890,57 @@ fn the_totals_and_the_next_task_are_those_of_a_full_walk_after_any_change() {
 }
 
 #[test]
+fn an_attempt_that_did_not_reach_its_node_costs_nothing() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+    let id = queue(&mut store, Some("true"));
+
+    for attempt in 1..=2 * u64::from(MAX_LOSSES) {
+        assert_eq!(claim(&mut store, &node).unwrap().attempt_id, attempt);
+
+        store.get_mut("c").unwrap().give_back(&node, (id, attempt));
+
+        assert!(task(&mut store, id).claimable());
+    }
+
+    let last = claim(&mut store, &node).unwrap().attempt_id;
+    let cluster = store.get_mut("c").unwrap();
+
+    cluster.give_back(&node, (id, last - 1));
+    cluster.beat(id, Some(NODE), &node, last).unwrap();
+    cluster.give_back(&node, (id, last));
+
+    assert!(task(&mut store, id).leased(&node, last));
+    assert_eq!(task(&mut store, id).losses, 0);
+
+    task(&mut store, id).fail(Duration::ZERO);
+
+    assert!(task(&mut store, id).failed());
+}
+
+#[test]
+fn a_node_that_never_saw_an_attempt_gives_it_back() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+    let id = queue(&mut store, None);
+    let attempt = claim(&mut store, &node).unwrap().attempt_id;
+
+    store.get_mut("c").unwrap().compare(&node, &[]);
+
+    assert!(task(&mut store, id).leased(&node, attempt));
+
+    task(&mut store, id).leased = Instant::now().checked_sub(Duration::from_secs(21));
+    store.get_mut("c").unwrap().compare("a-99", &[]);
+    store.get_mut("c").unwrap().compare(&node, &[(id, attempt)]);
+
+    assert!(task(&mut store, id).leased(&node, attempt));
+
+    store.get_mut("c").unwrap().compare(&node, &[]);
+
+    assert!(task(&mut store, id).claimable());
+}
+
+#[test]
 fn a_cluster_that_was_emptied_goes_on_with_its_numbers() {
     let mut store = store();
     let first = queue(&mut store, Some("true"));

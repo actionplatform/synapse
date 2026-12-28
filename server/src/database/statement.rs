@@ -262,10 +262,11 @@ fn statements(change: &Change) -> Vec<Statement<'_>> {
             changed,
             started,
             events,
+            lease,
         } => {
             let update = statement!(
                 "UPDATE tasks SET status = $3, attempts = $4, node = $5, elapsed_ms = $6, outcome = $7, changed_at = $8, \
-                 max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13, events = $14, losses = $15 \
+                 max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13, events = $14, losses = $15, lease = $16 \
                  WHERE cluster_id = $1 AND id = $2",
                 cluster,
                 *id,
@@ -282,6 +283,7 @@ fn statements(change: &Change) -> Vec<Statement<'_>> {
                 *started,
                 events,
                 *losses,
+                lease.as_ref(),
             );
 
             let stale = match *status {

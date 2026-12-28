@@ -88,6 +88,7 @@ Claiming a task creates a **lease** lasting 30 seconds, bound to the agent and t
 - If the lease expires, the node keeps the task for a **grace window** of 30 more seconds. A heartbeat or a result that arrives in the window counts, and the task goes on as if nothing had happened.
 - After the window the node is lost, and a background reaper (running every second) releases the task.
 - A heartbeat for a task that was released returns `409`.
+- An assignment that does not reach its agent is given back at once when the connection ends before the answer leaves. Over gRPC, an agent that opens a new stream names the attempts it runs: one that it does not name and never spoke of in 20 seconds is given back too. Such an attempt counts neither as an attempt nor as a lost node.
 - During the grace window the task is still `running`, and its `outcome` says that the node is silent.
 
 Commands run with a lower priority than their agent, so a busy machine still sends the heartbeats. When Linux runs out of memory it ends a command before the agent.
@@ -112,13 +113,13 @@ Set it with `retries` in a [workflow](workflows.md), `--retries` in `synapse run
 | Agent reports `completed: true` | Task is `done` |
 | Agent reports a failure, and attempts are left | Task returns to `pending` and waits before the next attempt |
 | Agent reports a failure on the last attempt | Task is `failed`, in quarantine |
-| Node is lost or revoked, or the server restarts | Task returns to `pending` for another node. See [Lost nodes](#lost-nodes) |
+| Node is lost or revoked | Task returns to `pending` for another node. See [Lost nodes](#lost-nodes) |
 
 A command without `retries` that fails is not repeated and does not go to quarantine. The output of a failed attempt is deleted when the task runs again. A failed task keeps the last outcome message so you can see why.
 
 ### Lost nodes
 
-A task whose node crashed, went silent, left, joined again or was revoked goes back to the queue for another node, with or without `retries`. So does a task that was running when the server restarted. The interrupted attempt does not use one of the attempts of the task, and a workflow stage goes on until its tasks end.
+A task whose node crashed, went silent, left, joined again or was revoked goes back to the queue for another node, with or without `retries`. A restart of the server alone does not do this: see [Server restarts](#server-restarts). The interrupted attempt does not use one of the attempts of the task, and a workflow stage goes on until its tasks end.
 
 **A command may therefore run again after its node was lost**, even without `retries`. The first run may have done part of its work, and for a short time both may be running. Write commands that can be repeated, such as a deploy that checks what is already there.
 
@@ -206,18 +207,21 @@ An idle agent counts as seen while its long poll is open, so a healthy idle agen
 
 ## Server restarts
 
-Agents get `404` on their next poll, register again and continue. What happens to the work depends on where the server keeps its state.
+A server that is told to stop (`SIGTERM`, as `docker stop` sends) accepts no new connection, gives no new task, answers the requests that wait and saves its last changes. This takes at most about 5 seconds.
+
+After a restart, an agent without a running task gets `404` on its next poll, registers again and continues. What happens to the work depends on where the server keeps its state.
 
 **In memory (`--state memory`, and the container image by default):** queued and running tasks, modules and results are gone, in every cluster. Clients must resubmit.
 
-**In [SQLite (default) or PostgreSQL](deployment.md#where-the-state-is-kept):** jobs, modules, inputs and results are loaded back. A task that was running loses its lease, as if the lease had expired:
+**In [SQLite (default) or PostgreSQL](deployment.md#where-the-state-is-kept):** jobs, modules, inputs and results are loaded back. A task that was running keeps its attempt, its node and the outputs it already sent:
 
-- It returns to `pending`, without a wait, and its partial outputs are deleted.
-- The restart counts as a [lost node](#lost-nodes), not as an attempt. A command without `retries` runs again too.
+- The lease starts again when the server is back. The node has the lease and the grace window, 60 seconds by default, to send a heartbeat or the result. The task then ends as if nothing had happened, and no loss is counted.
+- A node that does not come back in that time, or that registers again because its agent restarted too, is a [lost node](#lost-nodes).
+- A task that a server older than this rule left running returns to `pending` and counts a lost node.
 
 Workflows continue from the stage where they were. Quarantined tasks, the waits of tasks that failed, results that wait for confirmation and the reputation of nodes continue as they were.
 
-An agent that was still working on the interrupted attempt gets `403` or `409` on its next heartbeat, stops the task and drops its result.
+An agent that was still working on an attempt that the server took back gets `403` or `409` on its next heartbeat, stops the task and drops its result.
 
 ## Failure scenarios
 

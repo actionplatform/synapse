@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
@@ -17,12 +18,16 @@ use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Semaphore;
+use tokio::sync::{mpsc, watch, Semaphore};
 use tokio::time::{sleep, timeout, Sleep};
 use tower_service::Service;
 
+use crate::told;
+
 const FIRST_REQUEST: Duration = Duration::from_secs(30);
 const NEXT_REQUEST: Duration = Duration::from_secs(620);
+/// Shorter than the 10 seconds that Docker waits before it kills a container.
+const LAST_ANSWERS: Duration = Duration::from_secs(5);
 const STALLED: Duration = Duration::from_secs(120);
 const PING: Duration = Duration::from_secs(60);
 
@@ -134,7 +139,28 @@ impl hyper::body::Body for Answer {
     }
 }
 
-async fn converse(stream: TcpStream, peer: SocketAddr, router: Router) {
+/// Waits until a connection has nothing more to do, and answers whether it ever asked for something.
+async fn quiet(requests: &Requests) -> bool {
+    sleep(FIRST_REQUEST).await;
+
+    let mut asked = requests.asked.load(Ordering::Relaxed);
+
+    if asked == 0 {
+        return false;
+    }
+
+    loop {
+        sleep(NEXT_REQUEST).await;
+
+        let before = std::mem::replace(&mut asked, requests.asked.load(Ordering::Relaxed));
+
+        if asked == before && requests.open.load(Ordering::Relaxed) == 0 {
+            return true;
+        }
+    }
+}
+
+async fn converse(stream: TcpStream, peer: SocketAddr, router: Router, stopping: watch::Receiver<bool>) {
     let requests = Arc::new(Requests::default());
     let heard = requests.clone();
 
@@ -159,28 +185,14 @@ async fn converse(stream: TcpStream, peer: SocketAddr, router: Router) {
     };
     let mut connection = pin!(builder.serve_connection(TokioIo::new(stream), service));
 
-    tokio::select! {
+    let asked = tokio::select! {
         _ = connection.as_mut() => return,
-        () = sleep(FIRST_REQUEST) => {}
-    }
+        asked = quiet(&requests) => asked,
+        () = told(stopping) => true,
+    };
 
-    let mut asked = requests.asked.load(Ordering::Relaxed);
-
-    if asked == 0 {
+    if !asked {
         return;
-    }
-
-    loop {
-        tokio::select! {
-            _ = connection.as_mut() => return,
-            () = sleep(NEXT_REQUEST) => {}
-        }
-
-        let before = std::mem::replace(&mut asked, requests.asked.load(Ordering::Relaxed));
-
-        if asked == before && requests.open.load(Ordering::Relaxed) == 0 {
-            break;
-        }
     }
 
     connection.as_mut().graceful_shutdown();
@@ -188,27 +200,41 @@ async fn converse(stream: TcpStream, peer: SocketAddr, router: Router) {
     let _ = timeout(FIRST_REQUEST, connection).await;
 }
 
-/// Answers `most` connections at the same time, or any number for zero. The next ones wait to be accepted.
-pub async fn serve(listener: TcpListener, router: Router, most: usize) {
+/// Answers `most` connections at the same time, or any number for zero. The next ones wait to be accepted. When the server
+/// stops, the open requests have a moment to end.
+pub async fn serve(listener: TcpListener, router: Router, most: usize, stopping: watch::Receiver<bool>) {
     let mut listener = without_delay(listener);
     let most = if most == 0 { Semaphore::MAX_PERMITS } else { most.min(Semaphore::MAX_PERMITS) };
     let slots = Arc::new(Semaphore::new(most));
+    let (open, mut closed) = mpsc::channel::<Infallible>(1);
 
-    while let Ok(slot) = slots.clone().acquire_owned().await {
-        let (stream, peer) = listener.accept().await;
-        let router = router.clone();
+    let accepting = async {
+        while let Ok(slot) = slots.clone().acquire_owned().await {
+            let (stream, peer) = listener.accept().await;
+            let (router, stopping, open) = (router.clone(), stopping.clone(), open.clone());
 
-        tokio::spawn(async move {
-            converse(stream, peer, router).await;
-            drop(slot);
-        });
+            tokio::spawn(async move {
+                converse(stream, peer, router, stopping).await;
+                drop((slot, open));
+            });
+        }
+    };
+
+    tokio::select! {
+        () = accepting => {}
+        () = told(stopping.clone()) => {}
     }
+
+    drop((listener, open));
+
+    let _ = timeout(LAST_ANSWERS, closed.recv()).await;
 }
 
 #[cfg(test)]
 mod tests {
     use axum::routing::get;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::task::JoinHandle;
     use tokio::time::Instant;
 
     use super::*;
@@ -217,13 +243,46 @@ mod tests {
     const LARGE: usize = 64 << 20;
 
     async fn start(most: usize) -> SocketAddr {
+        start_until(most, watch::channel(false).1).await.0
+    }
+
+    async fn start_until(most: usize, stopping: watch::Receiver<bool>) -> (SocketAddr, JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let router = Router::new().route("/", get(|| async { "here" })).route("/large", get(|| async { vec![0u8; LARGE] }));
+        let slow = || async {
+            sleep(Duration::from_millis(500)).await;
 
-        tokio::spawn(serve(listener, router, most));
+            "late"
+        };
 
-        address
+        let router = Router::new()
+            .route("/", get(|| async { "here" }))
+            .route("/slow", get(slow))
+            .route("/large", get(|| async { vec![0u8; LARGE] }));
+
+        (address, tokio::spawn(serve(listener, router, most, stopping)))
+    }
+
+    #[tokio::test]
+    async fn a_stop_lets_the_open_requests_end() {
+        let (stop, stopping) = watch::channel(false);
+        let (address, served) = start_until(0, stopping).await;
+        let mut idle = TcpStream::connect(address).await.unwrap();
+        let mut busy = TcpStream::connect(address).await.unwrap();
+        let mut answer = String::new();
+
+        assert!(ask(&mut idle).await.ends_with("here"));
+
+        busy.write_all(b"GET /slow HTTP/1.1\r\nHost: test\r\n\r\n").await.unwrap();
+        sleep(Duration::from_millis(100)).await;
+        stop.send(true).unwrap();
+        busy.read_to_string(&mut answer).await.unwrap();
+
+        assert!(answer.ends_with("late"), "{answer}");
+
+        timeout(Duration::from_secs(2), served).await.unwrap().unwrap();
+
+        assert!(TcpStream::connect(address).await.is_err());
     }
 
     async fn ask(client: &mut TcpStream) -> String {

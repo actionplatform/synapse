@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS trust (
 );
 
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS installs TEXT;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS lease TEXT;
 
 CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires_at);
 CREATE INDEX IF NOT EXISTS sessions_cluster ON sessions (cluster_id);
