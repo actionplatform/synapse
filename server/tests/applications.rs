@@ -42,6 +42,18 @@ fn stage(command: &str, image: Option<&str>) -> NewWorkflow {
 }
 
 #[test]
+fn an_application_sends_a_module_once() {
+    let base = start(Limits::default());
+    let owner = admin(&base);
+    let ci = application(&owner, &base, "ci", Rules::default());
+
+    let sha = ci.keep_module(b"module").unwrap();
+
+    assert_eq!(ci.keep_module(b"module").unwrap(), sha);
+    assert_eq!(status(ci.get_module(&sha)), 403);
+}
+
+#[test]
 fn an_application_reads_only_its_own_work() {
     let base = start(Limits::default());
     let owner = admin(&base);

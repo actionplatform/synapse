@@ -30,6 +30,8 @@ pub struct Limits {
     pub total_tasks: usize,
     pub address_requests: u32,
     pub cluster_requests: u32,
+    /// Connections open at the same time. Zero for no limit.
+    pub connections: usize,
     pub dashboards: Vec<IpAddr>,
     pub retention: Duration,
     pub grace: Duration,
@@ -50,6 +52,7 @@ impl Default for Limits {
             total_tasks: 50_000,
             address_requests: 12_000,
             cluster_requests: 60_000,
+            connections: 10_000,
             dashboards: Vec::new(),
             retention: Duration::from_secs(24 * 3600),
             grace: Duration::from_secs(GRACE_SECS),

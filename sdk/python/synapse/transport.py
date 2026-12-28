@@ -40,7 +40,10 @@ class Transport:
         self._local = threading.local()
         self._gzip = False
 
-    def request(self, method: str, path: str, body: Optional[bytes] = None, content_type: str = "") -> bytes:
+    def request(
+        self, method: str, path: str, body: Optional[bytes] = None, content_type: str = "", repeatable: bool = False
+    ) -> bytes:
+        """Sends a request. `repeatable` says the server takes it twice as one."""
         headers = {"Authorization": f"Bearer {self.token}", "Accept-Encoding": "gzip"}
 
         if content_type:
@@ -54,13 +57,14 @@ class Transport:
                 headers["Content-Encoding"] = "gzip"
 
         url = f"{self.url}{path}"
+        repeatable = repeatable or method in REPEATABLE
 
         for attempt in range(1, ATTEMPTS + 1):
             try:
-                response, data = self._exchange(method, url, body, headers)
+                response, data = self._exchange(method, url, body, headers, repeatable)
 
             except ServerError:
-                if method != "GET" or attempt == ATTEMPTS:
+                if not repeatable or attempt == ATTEMPTS:
                     raise
 
             else:
@@ -81,7 +85,7 @@ class Transport:
         return data
 
     def _exchange(
-        self, method: str, url: str, body: Optional[bytes], headers: Dict[str, str]
+        self, method: str, url: str, body: Optional[bytes], headers: Dict[str, str], repeatable: bool
     ) -> Tuple[http.client.HTTPResponse, bytes]:
         parts = urlsplit(url)
         target = f"{parts.path or '/'}?{parts.query}" if parts.query else parts.path or "/"
@@ -98,7 +102,7 @@ class Transport:
             except (OSError, http.client.HTTPException) as error:
                 connection.close()
 
-                if not reused or attempt == 2 or method not in REPEATABLE or isinstance(error, socket.timeout):
+                if not reused or attempt == 2 or not repeatable or isinstance(error, socket.timeout):
                     raise ServerError(None, f"cannot reach {self.url}: {error}") from None
 
         raise AssertionError("unreachable")
@@ -149,7 +153,9 @@ class Transport:
 
         return connection, True, login
 
-    def json(self, method: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Any:
+    def json(
+        self, method: str, path: str, payload: Optional[Dict[str, Any]] = None, repeatable: bool = False
+    ) -> Any:
         body = None if payload is None else json.dumps(payload).encode()
 
-        return json.loads(self.request(method, path, body, "application/json" if body else ""))
+        return json.loads(self.request(method, path, body, "application/json" if body else "", repeatable))

@@ -3133,6 +3133,8 @@ dependencies = [
  "futures-util",
  "hex",
  "http-body-util",
+ "hyper",
+ "hyper-util",
  "lettre",
  "prost",
  "rcgen",
@@ -3151,6 +3153,7 @@ dependencies = [
  "tokio-rustls",
  "tonic",
  "tower-http",
+ "tower-service",
  "webpki-roots",
 ]
 

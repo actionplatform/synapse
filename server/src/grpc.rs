@@ -378,7 +378,7 @@ impl Agent for Service {
             read_request::Kind::Files(asked) => {
                 let digests = Digests { shas: asked.shas };
 
-                files::read_files(app, caller, Path(asked.project), Json(digests)).await.map(Bytes::from)
+                files::read_files(app, caller, Path(asked.project), Json(digests)).await
             }
         };
 
