@@ -14,11 +14,12 @@ pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(900);
 pub(super) const READ_START: Duration = Duration::from_secs(30);
 const READ_BYTES_PER_SEC: u64 = 32 << 10;
 const DISCARD_TIMEOUT: Duration = Duration::from_secs(30);
-const BRIEF_BYTES: u64 = 64 << 10;
+const BRIEF_BYTES: u64 = MIB;
 const BRIEF_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The refused bodies that are read at the same time. The rest are answered at once.
 static DISCARDS: Semaphore = Semaphore::const_new(64);
+static BRIEF_DISCARDS: Semaphore = Semaphore::const_new(64);
 
 pub(super) fn body_limit(limits: &Limits, parts: &Parts) -> u64 {
     match (&parts.method, parts.uri.path()) {
@@ -32,16 +33,16 @@ pub(super) fn body_limit(limits: &Limits, parts: &Parts) -> u64 {
 
 /// Reads a refused body without keeping it, so the client gets the answer and not a closed connection.
 pub(super) async fn discard(body: Body, left: u64) {
-    drain(body, left, DISCARD_TIMEOUT).await;
+    drain(&DISCARDS, body, left, DISCARD_TIMEOUT).await;
 }
 
 /// Reads only a small body, for a caller that sends too much.
 pub(super) async fn discard_brief(body: Body) {
-    drain(body, BRIEF_BYTES, BRIEF_TIMEOUT).await;
+    drain(&BRIEF_DISCARDS, body, BRIEF_BYTES, BRIEF_TIMEOUT).await;
 }
 
-async fn drain(mut body: Body, mut left: u64, patience: Duration) {
-    let Ok(_permit) = DISCARDS.try_acquire() else {
+async fn drain(places: &Semaphore, mut body: Body, mut left: u64, patience: Duration) {
+    let Ok(_place) = places.try_acquire() else {
         return;
     };
 

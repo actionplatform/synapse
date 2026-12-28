@@ -8,7 +8,7 @@ use http::StatusCode;
 
 use crate::limits::{Denied, Limits};
 
-/// How many times the allowance of an address a peer gets, because a proxy may bring many clients without naming them.
+/// How many times the allowance of an address a peer gets.
 const PEER_SHARE: u32 = 10;
 
 const TOO_FAST: Denied = (StatusCode::SERVICE_UNAVAILABLE, "too many requests, try again");
