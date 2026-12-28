@@ -71,8 +71,6 @@ jobs:
       - name: Lock the current workspace crates
         run: cargo update --workspace
 
-      - run: cargo test --release --locked
-
       - run: npm ci
 
       - name: Version

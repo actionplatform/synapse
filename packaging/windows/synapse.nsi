@@ -152,7 +152,6 @@ FunctionEnd
 Section
   SetOutPath "$INSTDIR"
   File "${BINARY}"
-  File "${MODULE}"
   File "busybox\busybox.exe"
   File "busybox\busybox-LICENSE.txt"
   File "busybox\busybox-NOTICE.txt"
