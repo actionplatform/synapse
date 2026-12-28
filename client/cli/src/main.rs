@@ -84,6 +84,10 @@ struct ServerLimits {
     #[arg(long, env = "SYNAPSE_MAX_CLUSTER_REQUESTS", default_value_t = 60_000)]
     max_cluster_requests: u32,
 
+    /// Connections open at the same time. Zero for no limit
+    #[arg(long, env = "SYNAPSE_MAX_CONNECTIONS", default_value_t = 10_000)]
+    max_connections: usize,
+
     /// Public addresses of the dashboards that may name their visitor, separated by commas
     #[arg(long, env = "SYNAPSE_DASHBOARD_ADDRESSES", value_delimiter = ',')]
     dashboard_addresses: Vec<IpAddr>,
@@ -115,6 +119,7 @@ impl From<ServerLimits> for Limits {
             total_tasks: limits.max_total_tasks,
             address_requests: limits.max_address_requests,
             cluster_requests: limits.max_cluster_requests,
+            connections: limits.max_connections,
             dashboards: limits.dashboard_addresses,
             retention: Duration::from_secs(limits.retention_hours * 3600),
             grace: Duration::from_secs(limits.grace_secs),

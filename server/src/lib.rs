@@ -3,6 +3,7 @@ mod address;
 mod applications;
 mod auth;
 mod compression;
+mod connections;
 mod database;
 mod digest;
 mod files;
@@ -19,18 +20,16 @@ mod translation;
 mod worker;
 mod workflows;
 
-use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use axum::serve::{ListenerExt, TapIo};
 use synapse_core::accounts::{write_local_key, Accounts, Nonces, Rates, Registry};
 use synapse_core::journal::Journal;
 use synapse_core::limits::Uploads;
 use synapse_core::state::Store;
 use synapse_protocol::identity::now;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
 use database::Database;
@@ -114,15 +113,6 @@ async fn terminated() {
     std::future::pending().await
 }
 
-/// Sends small answers at once, without waiting for the client to acknowledge the earlier ones.
-fn without_delay(listener: TcpListener) -> TapIo<TcpListener, fn(&mut TcpStream)> {
-    listener.tap_io(|stream| {
-        if let Err(error) = stream.set_nodelay(true) {
-            eprintln!("could not set TCP_NODELAY: {error}");
-        }
-    })
-}
-
 /// Serves until `stop` receives a message, then waits for the last changes to be saved.
 pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
     let database = Database::open(&options.storage).await?;
@@ -176,6 +166,8 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         limits: options.limits,
     });
 
+    let connections = shared.limits.connections;
+
     let writing = async {
         match writer {
             Some(writer) => writer.await.unwrap_or_else(|error| Err(std::io::Error::other(error))),
@@ -198,7 +190,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
     let app = routes::router(shared);
 
     let ended = tokio::select! {
-        served = axum::serve(without_delay(listener), app.into_make_service_with_connect_info::<SocketAddr>()) => served,
+        () = connections::serve(listener, app, connections) => Ok(()),
         written = writing => written,
         reaped = &mut reaper => reaped.map_err(std::io::Error::other),
         Ok(()) = stop => {
@@ -211,23 +203,4 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
     reaper.abort();
 
     ended
-}
-
-#[cfg(test)]
-mod tests {
-    use axum::serve::Listener;
-
-    use super::*;
-
-    #[tokio::test]
-    async fn accepted_connections_have_no_delay() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let mut listener = without_delay(listener);
-
-        let (client, (accepted, _)) = tokio::join!(TcpStream::connect(address), listener.accept());
-
-        assert!(client.is_ok());
-        assert!(accepted.nodelay().unwrap());
-    }
 }
