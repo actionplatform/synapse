@@ -98,7 +98,7 @@ pub(crate) fn spec_size(spec: &NewTask, sent: u64) -> u64 {
     sent + TEXT_BYTES * texts as u64
 }
 
-/// A digest of everything that decides which nodes take a task.
+/// A digest of what a specification asks of a node.
 fn needs(spec: &NewTask) -> [u8; 32] {
     let command = (spec.command.is_some(), spec.image.is_some(), spec.features());
     let labels = (&spec.runs_on, &spec.avoid, &spec.tolerates, &spec.requires);

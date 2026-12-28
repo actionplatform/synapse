@@ -30,6 +30,7 @@ pub fn losses(app: &App, caller: &Caller, agent_id: &str) -> Result<watch::Recei
     let cluster = store.get(&caller.cluster).ok_or(NO_AGENT)?;
 
     cluster.known(caller.key.as_deref(), agent_id)?;
+
     cluster.losses(agent_id)
 }
 

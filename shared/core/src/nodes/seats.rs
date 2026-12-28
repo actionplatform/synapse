@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -9,6 +10,9 @@ use super::NO_AGENT;
 use crate::limits::Denied;
 use crate::state::Cluster;
 
+/// Tickets are never used twice, not even by a cluster that was forgotten and came back.
+static TICKETS: AtomicU64 = AtomicU64::new(0);
+
 struct Seat {
     agent_id: String,
     wake: Arc<Notify>,
@@ -17,7 +21,6 @@ struct Seat {
 /// The requests of nodes that wait for a task, the oldest first.
 #[derive(Default)]
 pub(crate) struct Seats {
-    last: u64,
     waiting: BTreeMap<u64, Seat>,
 }
 
@@ -33,17 +36,17 @@ impl Cluster {
     /// Waits for a task as this agent. The answer is a ticket, and what wakes its holder once.
     pub fn sit(&mut self, agent_id: &str) -> (u64, Arc<Notify>) {
         let wake = Arc::new(Notify::new());
+        let ticket = TICKETS.fetch_add(1, Ordering::Relaxed);
 
-        self.seats.last += 1;
         self.seats.waiting.insert(
-            self.seats.last,
+            ticket,
             Seat {
                 agent_id: agent_id.to_string(),
                 wake: wake.clone(),
             },
         );
 
-        (self.seats.last, wake)
+        (ticket, wake)
     }
 
     /// Ends a wait. When its holder was woken but takes nothing, the next one that can take a task is woken.
