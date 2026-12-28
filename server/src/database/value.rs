@@ -34,6 +34,14 @@ pub fn micros(time: SystemTime) -> i64 {
 }
 
 impl Value<'_> {
+    pub fn size(self) -> usize {
+        match self {
+            Self::Text(text) => text.len(),
+            Self::Bytes(bytes) => bytes.len(),
+            Self::Null | Self::Number(_) | Self::Flag(_) | Self::Time(_) => 0,
+        }
+    }
+
     fn kind(self) -> &'static str {
         match self {
             Self::Null => "nothing",
