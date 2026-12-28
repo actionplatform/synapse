@@ -62,7 +62,7 @@ impl Agent {
     }
 
     pub(crate) fn remote_install(&self) -> bool {
-        self.request.shell && cfg!(any(windows, target_os = "linux")) && self.control.remote_install()
+        self.request.shell && self.control.remote_install() && crate::install::able()
     }
 
     /// Makes the next look ask every tool again, at once.

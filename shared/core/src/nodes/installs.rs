@@ -13,7 +13,10 @@ const GIVEN_UP_MS: u64 = 30 * 60 * 1000;
 
 const UNKNOWN_TOOL: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "this tool is not in the catalog");
 pub const NOT_CONNECTED: Denied = (StatusCode::NOT_FOUND, "no connected node has this key");
-const NOT_ALLOWED: Denied = (StatusCode::CONFLICT, "this machine does not allow remote installation");
+const NOT_ALLOWED: Denied = (
+    StatusCode::CONFLICT,
+    "this machine does not allow remote installation, or its agent cannot install: run it as root, or allow sudo without a password",
+);
 const NOT_HERE: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "Synapse cannot install this tool on the system of this machine");
 const BUSY: Denied = (StatusCode::CONFLICT, "this machine is already installing a tool");
 

@@ -19,7 +19,7 @@ pub use labels::{labels, Labels};
 pub use machine::{declared_memory, pace, slots};
 pub use members::check_registration;
 pub use placement::Rules;
-pub use plan::{plan, Rights, Step};
+pub use plan::{installs_any, plan, Rights, Step};
 pub use portable::{dirs, root, steps, PORTABLE};
 
 pub(crate) use placement::{yields, Agent, Load, PATIENCE};
