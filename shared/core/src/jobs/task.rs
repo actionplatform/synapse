@@ -389,13 +389,26 @@ impl Task {
         self.outputs.insert(name, content.into());
     }
 
-    /// Forgets what a finished task returned, except its log. Answers whether there was something.
-    pub(crate) fn drop_outputs(&mut self) -> bool {
-        let before = self.outputs.len();
+    /// Forgets what a finished task returned, except its log. Answers the bytes it held, or nothing when there was no file.
+    pub(crate) fn drop_outputs(&mut self) -> Option<u64> {
+        let returned = |name: &String| name != LOG_NAME;
 
-        self.outputs.retain(|name, _| name == LOG_NAME);
+        if !self.outputs.keys().any(returned) {
+            return None;
+        }
 
-        self.outputs.len() < before
+        let bytes = self.outputs.iter().filter(|(name, _)| returned(name)).map(|(_, content)| content.size()).sum();
+
+        self.outputs.retain(|name, _| !returned(name));
+
+        Some(bytes)
+    }
+
+    /// The number of its files and the bytes they hold.
+    pub(crate) fn files(&self) -> (u64, u64) {
+        let sizes = self.inputs.values().chain(self.outputs.values()).map(Content::size);
+
+        sizes.fold((0, 0), |(files, bytes), size| (files + 1, bytes + size))
     }
 
     pub(crate) fn digest_of(&self, name: &str) -> Option<&String> {

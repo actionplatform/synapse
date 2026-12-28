@@ -53,16 +53,21 @@ impl Cluster {
             return false;
         };
 
+        let (mut files, mut bytes) = (0, 0);
+
         for id in self.jobs.remove(&job_id).map(|stat| stat.tasks).unwrap_or_default() {
+            let held = self.tasks.get(&id).map(|task| task.files()).unwrap_or_default();
+
+            files += held.0;
+            bytes += held.1;
             self.drop_task(id);
         }
 
         self.recount();
 
-        self.journal.record(|| Change::DropJob {
-            cluster: self.id.clone(),
-            job: job_id,
-        });
+        for change in Change::drop_job(&self.id, &job_id, files, bytes) {
+            self.journal.record(|| change);
+        }
 
         true
     }
@@ -70,26 +75,19 @@ impl Cluster {
     /// Deletes the files that the finished tasks of a job left.
     pub(crate) fn drop_files(&mut self, job: &str) {
         let ids: Vec<u64> = self.jobs.get(job).map_or_else(Vec::new, |stat| stat.tasks.iter().copied().collect());
-        let mut dropped = Vec::new();
 
-        for id in ids {
-            if self.tasks.get_mut(&id).is_some_and(|task| task.finished() && task.drop_outputs()) {
-                dropped.push(id);
-            }
-        }
-
-        if dropped.is_empty() {
-            return;
-        }
-
-        self.journal.record(|| {
-            let change = |task| Change::DropOutputs {
-                cluster: self.id.clone(),
-                task,
+        for task in ids {
+            let Some(bytes) = self.tasks.get_mut(&task).filter(|task| task.finished()).and_then(|task| task.drop_outputs())
+            else {
+                continue;
             };
 
-            Change::Together(dropped.into_iter().map(change).collect())
-        });
+            self.journal.record(|| Change::DropOutputs {
+                cluster: self.id.clone(),
+                task,
+                bytes,
+            });
+        }
     }
 
     /// Queues a quarantined task again, with a new set of attempts.

@@ -18,6 +18,9 @@ const NOT_READ: Denied = (StatusCode::SERVICE_UNAVAILABLE, "the database does no
 const PAUSE: Duration = Duration::from_millis(50);
 /// What a change takes besides its texts and files.
 const CHANGE_BYTES: u64 = 512;
+/// What one transaction deletes of the files of a job.
+const PAGE_BYTES: u64 = 16 << 20;
+const PAGE_FILES: u64 = 256;
 
 pub enum Change {
     /// Changes saved in one transaction.
@@ -141,6 +144,8 @@ pub enum Change {
     DropOutputs {
         cluster: String,
         task: u64,
+        /// What the deleted files hold.
+        bytes: u64,
     },
     Trust {
         cluster: String,
@@ -153,9 +158,19 @@ pub enum Change {
         cluster: String,
         node: String,
     },
+    /// Deletes some of the files of a job that is about to be deleted.
+    DropFiles {
+        cluster: String,
+        job: String,
+        most: u64,
+        /// What the deleted files hold.
+        bytes: u64,
+    },
     DropJob {
         cluster: String,
         job: String,
+        /// What the files that are deleted with it hold.
+        bytes: u64,
     },
 }
 
@@ -196,6 +211,30 @@ impl Change {
         vec![(cluster.clone(), item)]
     }
 
+    /// Deletes a job. Many files go first, in pages, so the changes of other clusters do not wait for all of them.
+    pub fn drop_job(cluster: &str, job: &str, files: u64, bytes: u64) -> Vec<Self> {
+        let pages = bytes.div_ceil(PAGE_BYTES).max(files.div_ceil(PAGE_FILES)).min(files);
+
+        let last = |bytes| Self::DropJob {
+            cluster: cluster.to_string(),
+            job: job.to_string(),
+            bytes,
+        };
+
+        if pages <= 1 {
+            return vec![last(bytes)];
+        }
+
+        let page = |_| Self::DropFiles {
+            cluster: cluster.to_string(),
+            job: job.to_string(),
+            most: files.div_ceil(pages),
+            bytes: bytes / pages,
+        };
+
+        (0..pages).map(page).chain([last(0)]).collect()
+    }
+
     pub fn parts(&self) -> &[Change] {
         match self {
             Self::Together(changes) => changes,
@@ -229,6 +268,7 @@ impl Change {
             | Self::DropOutputs { cluster, .. }
             | Self::Trust { cluster, .. }
             | Self::DropTrust { cluster, .. }
+            | Self::DropFiles { cluster, .. }
             | Self::DropJob { cluster, .. } => Some(cluster),
         }
     }
@@ -250,6 +290,15 @@ impl Change {
         };
 
         held as u64 + CHANGE_BYTES
+    }
+
+    /// The bytes that saving it writes or deletes.
+    fn work(&self) -> u64 {
+        match self {
+            Self::Together(changes) => changes.iter().map(Self::work).sum(),
+            Self::DropOutputs { bytes, .. } | Self::DropFiles { bytes, .. } | Self::DropJob { bytes, .. } => bytes + CHANGE_BYTES,
+            change => change.size(),
+        }
     }
 }
 
@@ -308,6 +357,7 @@ struct Held {
     number: u64,
     lane: Option<String>,
     size: u64,
+    work: u64,
     at: Instant,
     message: Message,
 }
@@ -390,6 +440,7 @@ impl Pending {
             number: self.number,
             lane,
             size: message.size(),
+            work: change.work(),
             at: *at,
             message,
         };
@@ -508,7 +559,7 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    /// Waits for a message, then takes up to `most` changes or until they hold `bytes`, with the messages that no longer wait
+    /// Waits for a message, then takes up to `most` changes or until they write or delete `bytes`, with the messages that no longer wait
     /// for a change. Returns 0 when the journal is closed. What the call before returned counts as saved.
     pub async fn receive(&mut self, messages: &mut Vec<Message>, most: usize, bytes: u64) -> usize {
         let (changes, saved) = std::mem::take(&mut self.taken);
@@ -530,9 +581,10 @@ impl Inbox {
         }
 
         let mut received = 0;
+        let mut work = 0;
         let mut oldest = self.pending.oldest();
 
-        while received < most && self.taken.1 < bytes {
+        while received < most && work < bytes {
             let Some(held) = self.pending.take() else {
                 break;
             };
@@ -540,6 +592,7 @@ impl Inbox {
             oldest = oldest.map(|oldest| oldest.min(held.at));
             self.taken.0 += 1;
             self.taken.1 += held.size;
+            work += held.work;
             received += 1;
             messages.push(held.message);
         }
@@ -771,6 +824,35 @@ mod tests {
         drop(journal);
 
         assert_eq!(inbox.receive(&mut messages, 10, u64::MAX).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_job_with_many_files_is_deleted_in_pages_that_hold_nobody_back() {
+        let (journal, mut inbox) = Journal::open();
+        let mut messages = Vec::new();
+
+        assert_eq!(Change::drop_job("one", "job", 0, 0).len(), 1);
+        assert_eq!(Change::drop_job("one", "job", 200, PAGE_BYTES).len(), 1);
+        assert_eq!(Change::drop_job("one", "job", 1, 4 * PAGE_BYTES).len(), 1);
+        assert_eq!(Change::drop_job("one", "job", 600, 0).len(), 4);
+
+        for change in Change::drop_job("large", "job", 300, 3 * PAGE_BYTES) {
+            journal.record(|| change);
+        }
+
+        journal.record(|| file("small", 1));
+
+        assert!(journal.backlog().bytes < PAGE_BYTES);
+        assert_eq!(inbox.receive(&mut messages, 10, PAGE_BYTES).await, 1);
+        assert_eq!(inbox.receive(&mut messages, 10, PAGE_BYTES).await, 2);
+
+        messages.remove(0);
+
+        assert_eq!(taken(&mut messages), ["small 1", "all"]);
+        assert_eq!(inbox.receive(&mut messages, 10, PAGE_BYTES).await, 1);
+        assert_eq!(inbox.receive(&mut messages, 10, PAGE_BYTES).await, 1);
+        assert_eq!(journal.backlog().changes, 1);
+        assert!(matches!(&messages[1], Message::Change { change, .. } if matches!(**change, Change::DropJob { bytes: 0, .. })));
     }
 
     fn file(cluster: &str, task: u64) -> Change {

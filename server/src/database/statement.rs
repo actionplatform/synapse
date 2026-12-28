@@ -115,7 +115,7 @@ pub fn plan(changes: &[Change]) -> Vec<Statement<'_>> {
                     ));
                 }
             }
-            Change::DropJob { cluster, job } => {
+            Change::DropJob { cluster, job, .. } => {
                 jobs.remove(&(cluster.as_str(), job.as_str()));
             }
             _ => {}
@@ -372,7 +372,7 @@ fn statements(change: &Change) -> Vec<Statement<'_>> {
             name,
             bytes,
         )],
-        Change::DropOutputs { cluster, task } => vec![statement!(
+        Change::DropOutputs { cluster, task, .. } => vec![statement!(
             "DELETE FROM blobs WHERE cluster_id = $1 AND task_id = $2 AND direction = $3 AND name <> $4",
             cluster,
             *task,
@@ -398,7 +398,18 @@ fn statements(change: &Change) -> Vec<Statement<'_>> {
         Change::DropTrust { cluster, node } => {
             vec![statement!("DELETE FROM trust WHERE cluster_id = $1 AND node = $2", cluster, node)]
         }
-        Change::DropJob { cluster, job } => {
+        Change::DropFiles {
+            cluster, job, most, ..
+        } => vec![statement!(
+            "DELETE FROM blobs WHERE cluster_id = $1 AND (task_id, direction, name) IN \
+             (SELECT blobs.task_id, blobs.direction, blobs.name FROM tasks \
+             JOIN blobs ON blobs.cluster_id = tasks.cluster_id AND blobs.task_id = tasks.id \
+             WHERE tasks.cluster_id = $1 AND tasks.job_id = $2 LIMIT $3)",
+            cluster,
+            job,
+            *most,
+        )],
+        Change::DropJob { cluster, job, .. } => {
             vec![statement!("DELETE FROM jobs WHERE cluster_id = $1 AND id = $2", cluster, job)]
         }
     }
@@ -442,6 +453,7 @@ pub mod tests {
         let drop = Change::DropJob {
             cluster: "one".into(),
             job: "job".into(),
+            bytes: 0,
         };
         let workflow = |cluster: &str| Change::NewWorkflow {
             cluster: cluster.into(),
