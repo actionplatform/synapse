@@ -18,6 +18,9 @@ outputs:
   ref:
     description: refs/tags/ and the tag
     value: ${{ steps.tag.outputs.ref }}
+  released:
+    description: false when only the server, without a prefix, was released as this version
+    value: ${{ steps.tag.outputs.released }}
 runs:
   using: composite
   steps:
@@ -31,6 +34,20 @@ runs:
         number="${number#v}"
         tag="${PREFIX}v$number"
         [[ "$number" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::not a release version"; exit 1; }
+        released=true
+
+        if [[ -n "$PREFIX" ]]; then
+          tags="$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$tag" "refs/tags/v$number")"
+
+          if ! grep -qF "refs/tags/$tag" <<< "$tags"; then
+            grep -qF "refs/tags/v$number" <<< "$tags" || { echo "::error::no tag $tag or v$number"; exit 1; }
+
+            released=false
+            echo "::notice::no ${PREFIX%/} release for this version: $number"
+          fi
+        fi
+
+        echo "released=$released" >> "$GITHUB_OUTPUT"
         echo "tag=$tag" >> "$GITHUB_OUTPUT"
         echo "version=$number" >> "$GITHUB_OUTPUT"
         echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"
