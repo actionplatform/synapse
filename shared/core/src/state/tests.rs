@@ -171,6 +171,30 @@ fn a_task_that_loses_three_nodes_is_quarantined_until_released() {
 }
 
 #[test]
+fn a_running_task_tells_a_silent_node_from_a_slow_one() {
+    let mut store = store();
+    let nodes = [join(&mut store, NODE), join(&mut store, "other")];
+    let id = queue(&mut store, Some("true"));
+    let shown = |store: &mut Store| {
+        let info = store.get_mut("c").unwrap().task_of("job", id).unwrap();
+
+        (info.status, info.outcome.unwrap_or_default())
+    };
+
+    claim(&mut store, &nodes[0]).unwrap();
+    assert_eq!(shown(&mut store), ("running".into(), String::new()));
+
+    silence(&mut store, id, Duration::from_secs(1));
+    assert!(shown(&mut store).1.starts_with("the node is silent"));
+
+    store.get_mut("c").unwrap().expel(NODE, Duration::ZERO);
+    assert_eq!(shown(&mut store), ("pending".into(), "node revoked".into()));
+
+    claim(&mut store, &nodes[1]).unwrap();
+    assert_eq!(shown(&mut store), ("running".into(), "the attempt before ended: node revoked".into()));
+}
+
+#[test]
 fn a_command_that_loses_its_node_moves_to_another_and_still_fails_at_once() {
     let mut store = store();
     let nodes = [join(&mut store, NODE), join(&mut store, "other"), join(&mut store, "third")];
