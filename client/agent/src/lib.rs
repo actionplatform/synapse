@@ -486,7 +486,7 @@ impl Agent {
             let attempt = attempt(assignment, &agent_id);
             let uploaded = fs::read(&log)
                 .map_err(Into::into)
-                .and_then(|bytes| insist(|| self.server.put_output(task_id, &attempt, shell::LOG_NAME, bytes.clone())));
+                .and_then(|bytes| insist(|| self.server.put_output(task_id, &attempt, shell::LOG_NAME, &bytes)));
 
             if let Err(error) = uploaded {
                 completed = false;
@@ -524,8 +524,7 @@ impl Agent {
     fn return_files(&self, assignment: &Assignment, agent_id: &str, project: Option<&Project>, work: &Path) -> Result<()> {
         let attempt = attempt(assignment, agent_id);
         let patterns = artifacts::patterns(&assignment.artifacts)?;
-        let send =
-            |name: &str, bytes: Vec<u8>| insist(|| self.server.put_output(assignment.task_id, &attempt, name, bytes.clone()));
+        let send = |name: &str, bytes: &[u8]| insist(|| self.server.put_output(assignment.task_id, &attempt, name, bytes));
         let mut result = Ok(());
 
         for (name, path) in artifacts::matching(work, &patterns)? {
@@ -533,7 +532,7 @@ impl Agent {
                 continue;
             }
 
-            let sent = artifacts::read(&path).and_then(|bytes| send(&name, bytes));
+            let sent = artifacts::read(&path).and_then(|bytes| send(&name, &bytes));
 
             if let Err(error) = sent {
                 result = Err(error.context(name));
@@ -545,7 +544,7 @@ impl Agent {
             let patch = artifacts::patch(work, project, &patterns, |file| self.projects.read(&self.server, sha, file))?;
 
             if let Some(patch) = patch {
-                send(PATCH_NAME, patch.into_bytes())?;
+                send(PATCH_NAME, patch.as_bytes())?;
             }
         }
 
@@ -656,7 +655,7 @@ impl Agent {
         for (name, path) in files::outputs(output)? {
             let bytes = fs::read(&path)?;
 
-            insist(|| self.server.put_output(task_id, attempt, &name, bytes.clone()))?;
+            insist(|| self.server.put_output(task_id, attempt, &name, &bytes))?;
         }
 
         Ok(())
