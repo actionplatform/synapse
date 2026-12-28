@@ -87,7 +87,7 @@ impl Signal {
 
     /// Waits until a stop.
     pub fn until_stop(&self) {
-        let _ = self.changed.wait_while(self.lock(), |state| !state.stopped);
+        drop(self.changed.wait_while(self.lock(), |state| !state.stopped));
     }
 
     /// Waits for `time`, or until a stop, or until the current pause is no longer the `known` one.

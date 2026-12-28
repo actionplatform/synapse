@@ -15,6 +15,7 @@ mod modules;
 mod pause;
 mod project;
 mod retry;
+mod room;
 mod server;
 mod shell;
 mod throttle;
@@ -49,6 +50,7 @@ use heartbeat::Heartbeat;
 use modules::Modules;
 use project::Projects;
 use retry::Retry;
+use room::Room;
 use server::{Content, Server};
 use tools::Scanner;
 
@@ -63,8 +65,6 @@ const PAUSED: Duration = Duration::from_secs(60);
 /// How long a stop waits for the tasks and the server. Docker kills a container that takes 10 seconds to end, and Windows
 /// a program that takes 5 after its console closed.
 const END_LIMIT: Duration = Duration::from_secs(if cfg!(windows) { 4 } else { 8 });
-/// The part of the memory, in percent, that must be free for a busy node to take one more task.
-const SPARE_MEMORY: u64 = 15;
 /// How many folders of ended tasks wait to be deleted before a slot deletes its own.
 const MAX_ENDED: usize = 4;
 const MIN_OUTPUT_BYTES: u64 = 64 << 20;
@@ -108,6 +108,7 @@ struct Agent {
     runtime: Runtime,
     modules: Modules<Module>,
     projects: Projects,
+    room: Room,
     caches: Caches,
     /// Takes the folders of the tasks that ended, and nothing when the agent does.
     ended: SyncSender<Option<Ended>>,
@@ -154,10 +155,6 @@ fn output_limit(free: Option<u64>) -> u64 {
     let most = Limits::default().output_bytes;
 
     free.map_or(most, |free| (free / 2).clamp(MIN_OUTPUT_BYTES, most))
-}
-
-fn short_of_memory(available: u64, total: u64) -> bool {
-    available < total / 100 * SPARE_MEMORY
 }
 
 /// The size of the machine code of a module.
@@ -271,6 +268,7 @@ pub fn run(config: Config) -> Result<()> {
         modules: Modules::new(code_bytes),
         projects: Projects::new(cache::projects(&cache_dir, &work_dir)),
         ended,
+        room: Room::default(),
         caches: Caches::new(cache_dir),
         work_dir,
         max_upload: AtomicU64::new(MAX_UPLOAD_BYTES),
@@ -415,18 +413,6 @@ impl Agent {
         }
     }
 
-    /// Whether tasks run here and left too little memory for one more. An idle node always takes work.
-    fn full(&self) -> bool {
-        if self.control.status().running == 0 {
-            return false;
-        }
-
-        let mut system = System::new();
-        system.refresh_memory();
-
-        short_of_memory(system.available_memory(), system.total_memory())
-    }
-
     fn work(&self) {
         while !self.control.signal.stopped() {
             if self.control.signal.paused() {
@@ -434,10 +420,10 @@ impl Agent {
                 continue;
             }
 
-            if self.full() {
+            let Some(place) = self.room.enter() else {
                 self.control.signal.idle(Duration::from_secs(1));
                 continue;
-            }
+            };
 
             let seen = self.registration();
             let agent_id = self.agent_id();
@@ -447,6 +433,7 @@ impl Agent {
                 Ok(Some(assignment)) => {
                     let task_id = assignment.task_id;
 
+                    place.start(assignment.command.is_some(), assignment.limits.memory_mb);
                     self.retry.passed();
                     self.control.update(|status| status.running += 1);
 
@@ -471,6 +458,8 @@ impl Agent {
                 }
                 Err(error) if self.control.heed(&error) => return,
                 Err(error) => {
+                    drop(place);
+
                     let unknown = error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 404);
 
                     if unknown {
@@ -853,12 +842,5 @@ mod tests {
         assert_eq!(output_limit(Some(100 << 30)), 4 << 30);
         assert_eq!(output_limit(Some(2 << 30)), 1 << 30);
         assert_eq!(output_limit(Some(0)), MIN_OUTPUT_BYTES);
-    }
-
-    #[test]
-    fn memory_is_short_below_the_spare_part() {
-        assert!(short_of_memory(1_900, 16_000));
-        assert!(!short_of_memory(4_000, 16_000));
-        assert!(!short_of_memory(0, 0));
     }
 }
