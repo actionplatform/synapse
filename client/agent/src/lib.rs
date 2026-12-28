@@ -176,7 +176,7 @@ pub fn run(config: Config) -> Result<()> {
         }
     }
 
-    let cpus = thread::available_parallelism().map_or(1, |cores| cores.get());
+    let cpus = usage::cores();
     let mut system = System::new();
     system.refresh_memory();
 
