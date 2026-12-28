@@ -1,4 +1,4 @@
-use std::fs::{self, File, Metadata};
+use std::fs::{self, File, Metadata, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -101,7 +101,15 @@ fn runs(process: u32) -> bool {
     system.process(process).is_some()
 }
 
-/// Whether the agent of a work directory is gone. Earlier versions left no lock, only the number of their process.
+/// Whether the process that a work directory is named after is gone. The number may belong to another one by now.
+fn outlived(path: &Path, metadata: &Metadata) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let process = name.strip_prefix(PREFIX).and_then(|rest| rest.split('-').next()?.parse().ok());
+
+    older(metadata, DAY) && process.is_some_and(|process| !runs(process))
+}
+
+/// Whether the agent of a work directory is gone. Earlier versions left no lock, and Android has none.
 fn abandoned(path: &Path, own: &Metadata) -> io::Result<bool> {
     let metadata = fs::symlink_metadata(path)?;
 
@@ -110,13 +118,13 @@ fn abandoned(path: &Path, own: &Metadata) -> io::Result<bool> {
     }
 
     match File::open(path.join(LOCK)) {
-        Ok(lock) => Ok(older(&lock.metadata()?, LOCK_TIME) && lock.try_lock().is_ok()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            let process = name.strip_prefix(PREFIX).and_then(|rest| rest.split('-').next()?.parse().ok());
-
-            Ok(older(&metadata, DAY) && process.is_some_and(|process| !runs(process)))
-        }
+        Ok(lock) => match lock.try_lock() {
+            Ok(()) => Ok(older(&lock.metadata()?, LOCK_TIME)),
+            Err(TryLockError::WouldBlock) => Ok(false),
+            Err(TryLockError::Error(error)) if error.kind() == io::ErrorKind::Unsupported => Ok(outlived(path, &metadata)),
+            Err(TryLockError::Error(error)) => Err(error),
+        },
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(outlived(path, &metadata)),
         Err(error) => Err(error),
     }
 }
