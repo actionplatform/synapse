@@ -177,6 +177,8 @@ The server works on state held in memory, with or without a database, so it limi
 | `--grace-secs` | `SYNAPSE_GRACE_SECS` | 30 | Time a silent node keeps its tasks after their lease ends |
 | `--retry-delay-secs` | `SYNAPSE_RETRY_DELAY_SECS` | 2 | Wait before the second attempt of a failed task. It doubles on each failure |
 
+The files of projects that are being sent to agents have a limit of the same size as `--max-inflight-mb`. A download over it waits for its turn.
+
 An upload must arrive at 32 KiB per second or more, after the first 30 seconds. Long lists of arguments, labels or environment variables count for the memory they take, not only for their text.
 
 Limits per address need the address of the client. The server takes it from the connection or, when the connection comes from a private address, from the last entry of `X-Forwarded-For`, which the proxy writes. A client with a private address has no such limits.
