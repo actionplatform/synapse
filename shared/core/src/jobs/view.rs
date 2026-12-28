@@ -47,7 +47,7 @@ impl Cluster {
             *count += 1;
 
             info.tasks.push(TaskInfo {
-                agent: self.node_of(task),
+                agent: self.node_of(task).map(str::to_string),
                 ..task_info(*task_id, task)
             });
         }
@@ -62,22 +62,22 @@ impl Cluster {
         });
     }
 
-    fn node_of(&self, task: &Task) -> Option<String> {
+    fn node_of<'a>(&'a self, task: &'a Task) -> Option<&'a str> {
         match &task.status {
-            Status::Leased { agent, .. } => self.agents.get(agent).map(|agent| agent.request.name.clone()),
-            _ => task.agent.clone(),
+            Status::Leased { agent, .. } => self.agents.get(agent).map(|agent| agent.request.name.as_str()),
+            _ => task.agent.as_deref(),
         }
     }
 
     pub fn ran_on(&self, job: &JobStat, node: &str) -> bool {
-        job.tasks.iter().filter_map(|id| self.tasks.get(id)).any(|task| self.node_of(task).as_deref() == Some(node))
+        job.tasks.iter().filter_map(|id| self.tasks.get(id)).any(|task| self.node_of(task) == Some(node))
     }
 
     pub fn task_of(&self, job: &str, id: u64) -> Option<TaskInfo> {
         let task = self.tasks.get(&id).filter(|task| task.spec.job_id == job)?;
         let mut info = task_info(id, task);
 
-        info.agent = self.node_of(task);
+        info.agent = self.node_of(task).map(str::to_string);
 
         Some(info)
     }
@@ -86,7 +86,7 @@ impl Cluster {
         let task = self.tasks.get(&id)?;
         let mut info = task_info(id, task);
 
-        info.agent = self.node_of(task);
+        info.agent = self.node_of(task).map(str::to_string);
 
         Some(TaskDetail {
             task: info,
@@ -184,7 +184,9 @@ impl Cluster {
             summary.command = first.spec.command.as_deref().and_then(first_line);
         }
 
-        summary.nodes = tasks().filter_map(|task| self.node_of(task)).collect::<BTreeSet<_>>().into_iter().collect();
+        let nodes: BTreeSet<&str> = tasks().filter_map(|task| self.node_of(task)).collect();
+
+        summary.nodes = nodes.into_iter().map(str::to_string).collect();
     }
 
     pub fn job_detail(&self, id: &str) -> Result<JobDetail, Denied> {

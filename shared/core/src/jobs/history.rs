@@ -294,17 +294,25 @@ impl Jobs {
         let search = query.search.as_deref().unwrap_or_default().trim().to_lowercase();
         let ascending = query.order.as_deref() == Some("asc");
 
+        let status = query.status.as_deref().unwrap_or_default();
+        let workflow = query.workflow.as_deref().unwrap_or_default();
+        let node = query.node.as_deref().unwrap_or_default();
+        let application = query.application.as_deref().unwrap_or_default();
+        let totals =
+            !status.is_empty() || !application.is_empty() || !node.is_empty() || query.min_ms.is_some() || query.max_ms.is_some();
+
         let matching = |(_, id): &(u64, String)| {
+            let named = (search.is_empty() || holds(id, &search))
+                && (workflow.is_empty() || id == workflow || id.strip_prefix(workflow).is_some_and(|rest| rest.starts_with('-')));
+
+            if !named || !totals {
+                return named;
+            }
+
             let stat = &self.stats[id];
-            let status = query.status.as_deref().unwrap_or_default();
-            let workflow = query.workflow.as_deref().unwrap_or_default();
-            let node = query.node.as_deref().unwrap_or_default();
-            let application = query.application.as_deref().unwrap_or_default();
 
             (status.is_empty() || stat.status() == status)
                 && (application.is_empty() || stat.application.as_deref() == Some(application))
-                && (search.is_empty() || id.to_lowercase().contains(&search))
-                && (workflow.is_empty() || id == workflow || id.strip_prefix(workflow).is_some_and(|rest| rest.starts_with('-')))
                 && query.min_ms.is_none_or(|min| stat.duration(now).is_some_and(|duration| duration >= min))
                 && query.max_ms.is_none_or(|max| stat.duration(now).is_some_and(|duration| duration <= max))
                 && (node.is_empty() || ran_on(stat, node))
@@ -352,6 +360,15 @@ impl Jobs {
             now,
         }
     }
+}
+
+/// Whether `text` has `part`, which is in lower case, when the case of `text` is ignored.
+fn holds(text: &str, part: &str) -> bool {
+    if !text.is_ascii() {
+        return text.to_lowercase().contains(part);
+    }
+
+    part.is_empty() || text.as_bytes().windows(part.len()).any(|window| window.eq_ignore_ascii_case(part.as_bytes()))
 }
 
 fn parse_cursor(cursor: &str) -> Option<(u64, String)> {
@@ -727,6 +744,20 @@ mod tests {
     }
 
     #[test]
+    fn a_search_ignores_the_case_of_every_letter() {
+        for (text, part, found) in [
+            ("Nightly-Build", "ly-bu", true),
+            ("Nightly-Build", "build", true),
+            ("Nightly-Build", "builds", false),
+            ("RELATÓRIO", "tório", true),
+            ("relatorio", "tório", false),
+            ("job", "", true),
+        ] {
+            assert_eq!(holds(text, part), found, "{text} {part}");
+        }
+    }
+
+    #[test]
     fn a_log_is_read_backwards_in_whole_lines() {
         let data = b"one\ntwo\nthree\n";
         let last = chunk(
@@ -806,6 +837,20 @@ mod tests {
                 "status without a match",
                 JobQuery {
                     status: Some("running".into()),
+                    ..JobQuery::default()
+                },
+            ),
+            (
+                "duration without a match",
+                JobQuery {
+                    min_ms: Some(u64::MAX),
+                    ..JobQuery::default()
+                },
+            ),
+            (
+                "search with few matches",
+                JobQuery {
+                    search: Some("JOB-000004".into()),
                     ..JobQuery::default()
                 },
             ),

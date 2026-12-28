@@ -12,7 +12,7 @@ use tokio::sync::Notify;
 
 use super::{Cluster, Store, Weighed};
 use crate::accounts::digest;
-use crate::jobs::{backoff, ReadyJob, Sender, Status, Task, LOG_NAME, MAX_LOSSES};
+use crate::jobs::{backoff, JobQuery, ReadyJob, Sender, Status, Task, LOG_NAME, MAX_LOSSES};
 use crate::journal::Journal;
 use crate::limits::Limits;
 use crate::nodes::{spared, yields, Load, Rules, TRUSTED};
@@ -84,6 +84,36 @@ fn silence(store: &mut Store, id: u64, since: Duration) {
 
 fn skip_wait(store: &mut Store, id: u64) {
     task(store, id).retry_at = None;
+}
+
+#[test]
+#[ignore = "builds a million jobs"]
+fn a_page_of_a_million_jobs_by_node() {
+    let mut store = store();
+    let cluster = store.get_mut("c").unwrap();
+
+    for id in 1..=1_000_000 {
+        let spec = NewTask {
+            job_id: format!("job-{id:07}"),
+            command: Some("true".into()),
+            ..NewTask::default()
+        };
+        let mut task = Task::new(spec, 0);
+
+        task.agent = Some("node".into());
+        task.set(Status::Done);
+        cluster.add_task(id, task);
+    }
+
+    for (name, node) in [("node with every job", "node"), ("node without a match", "nothing")] {
+        let start = Instant::now();
+        let found = cluster.job_page(&JobQuery {
+            node: Some(node.into()),
+            ..JobQuery::default()
+        });
+
+        println!("{name}: {} items, {:?}", found.items.len(), start.elapsed());
+    }
 }
 
 #[test]
