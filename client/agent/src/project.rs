@@ -506,6 +506,7 @@ mod tests {
             let projects = Projects::new(dir.join("files"));
 
             println!("{count} files, {bytes} bytes");
+            std::thread::sleep(SETTLED * 2);
 
             for turn in 0..4 {
                 let work = dir.join(format!("work-{turn}"));
