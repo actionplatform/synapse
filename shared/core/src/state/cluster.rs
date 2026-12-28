@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use tokio::sync::Notify;
 
-use super::ITEM_BYTES;
+use super::Kept;
 use crate::accounts::Application;
 use crate::artifacts::Module;
 use crate::jobs::{Jobs, Readers, Task};
@@ -19,17 +19,17 @@ pub struct Cluster {
     pub journal: Journal,
     pub(crate) next_task: u64,
     pub(crate) next_agent: u64,
-    pub tasks: BTreeMap<u64, Task>,
+    pub tasks: Kept<u64, Task>,
     pub agents: HashMap<String, Agent>,
     pub(crate) replaced: VecDeque<String>,
-    pub(crate) modules: HashMap<String, Module>,
+    pub(crate) modules: Kept<String, Module>,
     pub(crate) trust: HashMap<(String, String), Trust>,
     pub(crate) settles: Option<Instant>,
     pub bytes: u64,
     pub notify: Arc<Notify>,
     pub readers: Arc<Readers>,
     pub jobs: Jobs,
-    pub workflows: HashMap<String, Workflow>,
+    pub workflows: Kept<String, Workflow>,
     pub(crate) applications: BTreeMap<String, Application>,
 }
 
@@ -43,11 +43,7 @@ impl Cluster {
     }
 
     pub fn recount(&mut self) {
-        let modules: u64 = self.modules.values().map(|module| ITEM_BYTES + module.bytes.len() as u64).sum();
-
-        let workflows: u64 = self.workflows.values().map(|workflow| ITEM_BYTES + workflow.size()).sum();
-
-        self.bytes = modules + workflows + self.tasks.values().map(Task::size).sum::<u64>();
+        self.bytes = self.modules.total() + self.workflows.total() + self.tasks.total();
     }
 
     pub(crate) fn settling(&self) -> bool {

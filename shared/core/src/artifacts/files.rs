@@ -7,7 +7,7 @@ use http::StatusCode;
 use synapse_protocol::project::Project;
 
 use super::modules::Module;
-use crate::jobs::file_size;
+use crate::jobs::{file_size, RUNNING};
 use crate::journal::Change;
 use crate::limits::Denied;
 use crate::state::{idle, Cluster, Store};
@@ -46,7 +46,11 @@ impl Cluster {
         let now = SystemTime::now();
 
         for sha in shas {
-            let Some(module) = self.modules.get_mut(sha).filter(|module| idle(module.used) >= FRESH) else {
+            if self.modules.get(sha).is_none_or(|module| idle(module.used) < FRESH) {
+                continue;
+            }
+
+            let Some(module) = self.modules.get_mut(sha) else {
                 continue;
             };
 
@@ -99,7 +103,7 @@ impl Cluster {
     /// Reads files of a project. An agent reads only those of the task it runs.
     pub fn project_files(&self, project: &str, key: Option<&str>, shas: &[String]) -> Option<Vec<Bytes>> {
         let allowed = key.is_none_or(|key| {
-            self.tasks.values().any(|task| task.spec.project.as_deref() == Some(project) && self.leased_to(task, key))
+            self.tasks.of(RUNNING).any(|(_, task)| task.spec.project.as_deref() == Some(project) && self.leased_to(task, key))
         });
 
         let files = self.modules.get(project).filter(|_| allowed)?.files()?;
