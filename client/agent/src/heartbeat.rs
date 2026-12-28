@@ -32,7 +32,7 @@ impl Heartbeat {
         let thread = thread::spawn(move || {
             while stopped.recv_timeout(interval) == Err(RecvTimeoutError::Timeout) {
                 if let Err(error) = beat() {
-                    eprintln!("task {task_id}: heartbeat failed: {error:#}");
+                    tracing::warn!("task {task_id}: heartbeat failed: {error:#}");
                     lost.fetch_or(ended(&error), Ordering::Relaxed);
                 }
             }

@@ -16,7 +16,7 @@ pub fn stop_on_signal(control: Arc<Control>) -> io::Result<()> {
             thread::sleep(LOOK);
         }
 
-        println!("stopping: the running tasks go back to the cluster");
+        tracing::info!("stopping: the running tasks go back to the cluster");
         control.stop();
     });
 

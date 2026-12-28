@@ -247,7 +247,7 @@ pub fn write_local_key(path: &Path) -> Option<String> {
     match written {
         Ok(()) => Some(key),
         Err(error) => {
-            eprintln!("`synapse reset-password` will not work: {}: {error}", path.display());
+            tracing::warn!("`synapse reset-password` will not work: {}: {error}", path.display());
 
             None
         }

@@ -189,7 +189,7 @@ pub fn run(config: Config) -> Result<()> {
 
     if !config.wasm_only && !config.containers_only {
         if let Err(error) = shell::posix("true") {
-            eprintln!("{error:#}");
+            tracing::warn!("{error:#}");
         }
     }
 
@@ -252,8 +252,8 @@ pub fn run(config: Config) -> Result<()> {
         }
     });
 
-    println!("node key {}", &identity.public_key()[..12]);
-    println!("the tasks work in {}", work_dir.display());
+    tracing::info!("node key {}", &identity.public_key()[..12]);
+    tracing::info!("the tasks work in {}", work_dir.display());
 
     let (ended, folders) = mpsc::sync_channel::<Option<Ended>>(MAX_ENDED);
 
@@ -356,9 +356,12 @@ impl Agent {
 
             match self.server.http().register(&request) {
                 Ok(response) => {
-                    println!(
+                    tracing::info!(
                         "registered as {} ({}, {} cpus, {} MB)",
-                        response.agent_id, self.request.name, self.request.cpus, self.request.memory_mb
+                        response.agent_id,
+                        self.request.name,
+                        self.request.cpus,
+                        self.request.memory_mb
                     );
 
                     self.server.speaks_grpc(response.features.iter().any(|feature| feature == GRPC_FEATURE));
@@ -532,7 +535,7 @@ impl Agent {
         let task_id = assignment.task_id;
         let log = output.join(shell::LOG_NAME);
 
-        println!("task {task_id}: running command: {line}");
+        tracing::info!("task {task_id}: running command: {line}");
 
         let lost = Arc::new(AtomicBool::new(false));
         let beat = self.heartbeat(assignment, &agent_id, lost.clone());
@@ -606,7 +609,7 @@ impl Agent {
         let _ = following.join();
 
         if lost.load(Ordering::Relaxed) || self.control.status().revoked {
-            println!("task {task_id}: the server took it back after {elapsed_ms} ms");
+            tracing::info!("task {task_id}: the server took it back after {elapsed_ms} ms");
 
             return Ok(false);
         }
@@ -615,7 +618,7 @@ impl Agent {
         let mut completed = outcome == "Completed";
 
         if !completed && self.control.signal.stopped() {
-            println!("task {task_id}: given back, because the agent stopped");
+            tracing::info!("task {task_id}: given back, because the agent stopped");
 
             return Ok(false);
         }
@@ -654,7 +657,7 @@ impl Agent {
             self.control.signal.call();
         }
 
-        println!("task {task_id}: {outcome} in {elapsed_ms} ms");
+        tracing::info!("task {task_id}: {outcome} in {elapsed_ms} ms");
 
         let completion = Completion {
             agent_id,
@@ -766,13 +769,13 @@ impl Agent {
         };
 
         if lost.load(Ordering::Relaxed) || self.control.status().revoked {
-            println!("task {task_id}: the server took it back after {elapsed_ms} ms");
+            tracing::info!("task {task_id}: the server took it back after {elapsed_ms} ms");
 
             return Ok(false);
         }
 
         if !completed && self.control.signal.stopped() {
-            println!("task {task_id}: given back, because the agent stopped");
+            tracing::info!("task {task_id}: given back, because the agent stopped");
 
             return Ok(false);
         }
@@ -789,7 +792,7 @@ impl Agent {
 
         drop(beat);
 
-        println!("task {task_id} attempt {}: {} in {} ms", assignment.attempt_id, outcome, elapsed_ms);
+        tracing::info!("task {task_id} attempt {}: {} in {} ms", assignment.attempt_id, outcome, elapsed_ms);
 
         let completion = Completion {
             agent_id,

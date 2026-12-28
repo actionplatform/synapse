@@ -96,7 +96,7 @@ impl Server {
         way.closed_until = None;
 
         if !std::mem::replace(&mut way.worked, true) {
-            println!("work, logs and files go over gRPC");
+            tracing::info!("work, logs and files go over gRPC");
         }
     }
 
@@ -110,7 +110,7 @@ impl Server {
         let pause = if std::mem::take(&mut way.worked) { PAUSE } else { LONG_PAUSE };
 
         way.closed_until = Some(Instant::now() + pause);
-        println!("work, logs and files go over HTTP for {}s: {error:#}", pause.as_secs());
+        tracing::info!("work, logs and files go over HTTP for {}s: {error:#}", pause.as_secs());
     }
 
     /// Tries gRPC and then HTTP. Both follow the same rules, so a refusal of the first is the answer.

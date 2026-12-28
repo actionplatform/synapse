@@ -140,7 +140,7 @@ pub async fn forgot(
     let request: Forgotten = read(&body)?;
 
     let Some(place) = mail.place() else {
-        eprintln!("a recovery email was not sent: too many wait to be sent");
+        tracing::warn!("a recovery email was not sent: too many wait to be sent");
 
         return Ok(StatusCode::ACCEPTED);
     };
@@ -160,7 +160,7 @@ pub async fn forgot(
             let token = app.registry.open_recovery(&cluster, identity::now());
 
             if let Err(error) = mail.recover(&email, &token) {
-                eprintln!("a recovery email was not sent: {error}");
+                tracing::warn!("a recovery email was not sent: {error}");
             }
         };
 
