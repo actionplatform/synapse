@@ -289,6 +289,9 @@ impl Waiting {
     }
 }
 
+/// Requests remembered before those with nothing left to save are forgotten.
+const REQUESTS_KEPT: usize = 4096;
+
 /// A change that waits for its turn.
 struct Held {
     number: u64,
@@ -323,8 +326,8 @@ struct Pending {
     segments: VecDeque<Segment>,
     /// The numbers of the changes that wait, by cluster.
     queued: HashMap<Option<String>, VecDeque<u64>>,
-    /// The clusters that each request wrote to.
-    written: HashMap<u64, Vec<Option<String>>>,
+    /// The clusters that each request wrote to, with the number of its last change.
+    written: HashMap<u64, (u64, Vec<Option<String>>)>,
     barriers: Vec<Barrier>,
     number: u64,
 }
@@ -339,7 +342,7 @@ impl Pending {
 
         let lanes = match &message {
             Message::Change { .. } => return self.hold(message),
-            Message::Flush(_, origin) => origin.and_then(|request| self.written.remove(&request)),
+            Message::Flush(_, origin) => origin.and_then(|request| self.written.remove(&request)).map(|(_, lanes)| lanes),
             Message::Read(Place::Task { cluster, .. } | Place::Module { cluster, .. }, _) => {
                 Some(vec![Some(cluster.clone()), None])
             }
@@ -361,7 +364,9 @@ impl Pending {
         let lane = change.lane().map(str::to_string);
 
         if let Some(request) = *origin {
-            let written = self.written.entry(request).or_insert_with(|| vec![None]);
+            let (last, written) = self.written.entry(request).or_insert_with(|| (0, vec![None]));
+
+            *last = self.number;
 
             if !written.contains(&lane) {
                 written.push(lane.clone());
@@ -462,6 +467,10 @@ impl Pending {
 
         if self.segments.is_empty() {
             self.written.clear();
+        } else if self.written.len() > REQUESTS_KEPT {
+            let oldest = self.queued.values().filter_map(VecDeque::front).min().copied().unwrap_or_default();
+
+            self.written.retain(|_, (last, _)| *last >= oldest);
         }
 
         messages.len() - before
