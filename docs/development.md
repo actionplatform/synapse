@@ -118,6 +118,7 @@ Two agents on one machine are enough to exercise scheduling and leases.
 
 ```bash
 synapse-bench limits <task.wasm>
+synapse-bench runtime --json
 synapse-bench run <task.wasm> --native examples/image-resize/target/release/image-resize \
   --images 64 --batch 4 --workers 1,2,4,8
 ```
