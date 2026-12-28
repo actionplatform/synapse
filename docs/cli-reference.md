@@ -95,6 +95,7 @@ synapse agent --server http://192.168.1.10:7878 --token "$JOIN" --name laptop --
 | `--token` | required | Join token, used to register. Given an admin token, the agent derives the join token and sends only that |
 | `--name` | hostname | Name shown in the node list |
 | `--key-file` | `~/.synapse/node.key` | Identity of this node, created on first run |
+| `--work-dir` | temporary folder of the system | Folder for the files of the running tasks, on a disk with room for them. Also `SYNAPSE_WORK_DIR`. On Linux, when the temporary folder is in memory (tmpfs), the default is `work` beside the node key |
 | `--device` | identifier of the machine | Name of this device. Agents with the same one are one node, and the last to join stays |
 | `--label` | none | Extra label for `runs-on`, repeatable |
 | `--taint` | none | Refuse the jobs that do not [tolerate](workflows.md#nodes-that-refuse-jobs) this name, repeatable. `on-battery` counts only while the machine is not plugged in |
@@ -107,7 +108,7 @@ Remote installation is allowed on a machine unless you turn it off.
 
 The agent detects OS, architecture, CPU count and total memory automatically. By default it runs one task per core. Lower `--concurrency` on a machine you also use; roughly half your core count is a reasonable start.
 
-The agent runs until you stop it (Ctrl+C, SIGTERM or a closed terminal). It then ends its commands, gives their tasks back to the cluster and deletes its temporary directory, in 8 seconds at most, or 4 on Windows. An agent that was killed cannot do this: the next one that starts deletes the directory it left, or tells in its log which files of a container it could not delete.
+The agent runs until you stop it (Ctrl+C, SIGTERM or a closed terminal). It then ends its commands, gives their tasks back to the cluster and deletes its temporary directory, in 8 seconds at most, or 4 on Windows. An agent that was killed cannot do this: the next one that starts deletes the directory it left there or in the temporary folder of the system, or tells in its log which files of a container it could not delete.
 
 ## `synapse nodes`
 
