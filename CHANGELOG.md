@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.19.0 — 2026-12-28
+
+### Features
+- report errors and panics to Sentry, with strict privacy (#267) (#268)
+
+### Bug Fixes
+- **agent:** install rustup on Windows without naming a scope (#265) (#266)
+
+### Docs
+- add tutorials and troubleshooting by symptom, fix stale content (#263) (#264)
+
+### CI
+- **desktop:** stop building the macOS installers (#261) (#262)
+
 ## v0.18.2 — 2026-12-28
 
 ### Refactoring
