@@ -94,6 +94,12 @@ jobs:
           path: digests/*
           if-no-files-found: error
 
+      - name: Size of the program
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run --rm --entrypoint cat "$IMAGE:check" /usr/local/bin/synapse > synapse
+          echo "$(stat -c %s synapse) bytes, $(gzip -c synapse | wc -c) compressed"
+
       - name: Smoke test
         if: github.event_name == 'pull_request'
         run: |
