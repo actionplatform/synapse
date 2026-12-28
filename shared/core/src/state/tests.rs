@@ -631,7 +631,7 @@ fn jobs_take_turns_and_the_tasks_of_each_stay_in_order() {
 
     assert_eq!(next(&mut store), 1);
 
-    command(&mut store, "small", &["linux"]);
+    command(&mut store, "small", &[&format!("node:{NODE}")]);
     command(&mut store, "other", &[]);
 
     assert_eq!([(); 5].map(|()| next(&mut store)), [2, 5, 6, 3, 4]);
