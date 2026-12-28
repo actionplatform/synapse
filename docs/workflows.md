@@ -170,7 +170,7 @@ Without `image` each agent picks the shell of its system, with nothing to config
 | macOS | `sh` of the system | The BSD ones of macOS |
 | Windows | `busybox.exe`, installed beside `synapse.exe` | The ones in BusyBox: `sleep`, `grep`, `sed`, `awk`, `find`, `tar`, `gzip` and many more |
 
-Variables, `$(...)`, pipes, loops, redirections, `/dev/null`, `/tmp` and exit codes work the same on all three. On Windows the agent creates `\tmp` on the drive of its temporary directory, normally `C:\tmp`.
+Variables, `$(...)`, pipes, loops, redirections, `/dev/null`, `/tmp` and exit codes work the same on all three. Prefer `$TMPDIR` or `mktemp` for large files: on a Linux machine that keeps `/tmp` in memory, the agent sets `TMPDIR` to a folder on the disk that is deleted with the job, unless the job sets it. On Windows the agent creates `\tmp` on the drive of its temporary directory, normally `C:\tmp`.
 
 What stays different:
 

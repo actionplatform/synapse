@@ -274,6 +274,11 @@ enum Command {
         #[arg(long)]
         key_file: Option<PathBuf>,
 
+        /// Folder for the files of the running tasks. The default is the temporary folder of the system or, when that is
+        /// in memory, a folder beside the node key
+        #[arg(long, env = "SYNAPSE_WORK_DIR")]
+        work_dir: Option<PathBuf>,
+
         /// Do not let the owner of the cluster install tools on this machine
         #[arg(long, env = "SYNAPSE_NO_REMOTE_INSTALL")]
         no_remote_install: bool,
@@ -538,6 +543,7 @@ fn main() -> Result<()> {
             labels,
             taints,
             key_file,
+            work_dir,
             no_remote_install,
             device,
         } => {
@@ -556,7 +562,7 @@ fn main() -> Result<()> {
                 labels,
                 taints,
                 key_file,
-                work_dir: None,
+                work_dir,
                 control,
             })
             .inspect_err(|error| synapse_telemetry::failed("agent", error.as_ref()))
