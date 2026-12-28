@@ -146,9 +146,11 @@ export class Agent {
     const agentId = this.agentId;
     const attemptId = assignment.attempt_id;
 
+    let completing = false;
+
     const beat = setInterval(() => {
       this.client.heartbeat(taskId, agentId, attemptId).catch((error) => {
-        if (error instanceof Rejected && [401, 403, 404, 409].includes(error.status)) {
+        if (!completing && error instanceof Rejected && [401, 403, 404, 409].includes(error.status)) {
           cancel.abort();
         }
       });
@@ -194,6 +196,7 @@ export class Agent {
         elapsed_ms: elapsed,
       };
 
+      completing = true;
       await this.client.complete(taskId, completion, cancel.signal);
     } finally {
       clearInterval(beat);

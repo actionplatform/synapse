@@ -102,7 +102,7 @@ pub(crate) fn spec_size(spec: &NewTask, sent: u64) -> u64 {
 fn needs(spec: &NewTask) -> [u8; 32] {
     let command = (spec.command.is_some(), spec.image.is_some(), spec.features());
     let labels = (&spec.runs_on, &spec.avoid, &spec.tolerates, &spec.requires);
-    let rest = (spec.limits.memory_mb, spec.cpu_millis, &spec.application);
+    let rest = (spec.limits.memory_mb, spec.cpu_millis, spec.disk_mb, &spec.application);
 
     Sha256::digest(serde_json::to_vec(&(command, labels, rest)).unwrap_or_default()).into()
 }
@@ -137,6 +137,8 @@ pub struct Task {
     pub(crate) counted: Option<usize>,
     pub(crate) events: Vec<TaskEvent>,
     leased: Option<Instant>,
+    /// The digest of the last completion that was taken.
+    pub(crate) settled: Option<[u8; 32]>,
     /// CPU time of the attempts that ended and were not charged yet.
     pub(crate) spent_ms: u64,
 }
@@ -172,6 +174,7 @@ impl Task {
             counted: None,
             events: Vec::new(),
             leased: None,
+            settled: None,
             spent_ms: 0,
         }
     }

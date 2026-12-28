@@ -52,8 +52,16 @@ impl Store {
 
         cluster.offer();
 
-        if cluster.empty() {
-            self.clusters.remove(id);
+        if !cluster.empty() {
+            return;
+        }
+
+        let numbers = (cluster.next_task, cluster.next_agent);
+
+        self.clusters.remove(id);
+
+        if numbers != (0, 0) {
+            self.numbers.insert(id.to_string(), numbers);
         }
     }
 

@@ -134,6 +134,11 @@ impl Sqlite {
         Ok(())
     }
 
+    #[cfg(test)]
+    pub fn execute(&self, sql: &str) {
+        self.connection.execute_batch(sql).unwrap();
+    }
+
     pub fn write(&mut self, changes: &[Change]) -> Result<(), Failure> {
         let transaction = self.connection.transaction()?;
 

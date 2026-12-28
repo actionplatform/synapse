@@ -175,7 +175,7 @@ pub fn run(config: Config) -> Result<()> {
         }
     }
 
-    let cpus = thread::available_parallelism().map_or(1, |cores| cores.get());
+    let cpus = usage::cores();
     let mut system = System::new();
     system.refresh_memory();
 
@@ -211,15 +211,6 @@ pub fn run(config: Config) -> Result<()> {
         remote_install,
     };
 
-    let parent = config.work_dir.clone().unwrap_or_else(std::env::temp_dir);
-    fs::create_dir_all(&parent)?;
-
-    let folder = files::WorkDir::create(&parent)?;
-    let work_dir = folder.path().to_path_buf();
-    let own = work_dir.clone();
-
-    thread::spawn(move || files::sweep(&own));
-
     let key_file = match &config.key_file {
         Some(path) => path.clone(),
         None => {
@@ -229,7 +220,22 @@ pub fn run(config: Config) -> Result<()> {
     let identity = Identity::load_or_create(&key_file)?;
     let cache_dir = cache::place(&std::path::absolute(&key_file)?.with_file_name("cache"), &cluster::id(&token));
 
+    let folder = files::work_dir(config.work_dir.as_deref(), &key_file)?;
+    let work_dir = folder.path().to_path_buf();
+    let own = work_dir.clone();
+
+    thread::spawn(move || {
+        let mut parents = vec![std::env::temp_dir()];
+
+        parents.extend(own.parent().filter(|parent| *parent != parents[0]).map(Path::to_path_buf));
+
+        for parent in parents {
+            files::sweep(&parent, &own);
+        }
+    });
+
     println!("node key {}", &identity.public_key()[..12]);
+    println!("the tasks work in {}", work_dir.display());
 
     let agent = Arc::new(Agent {
         server: Server::new(Client::new(&config.server, &token)?.with_identity(identity))?,
@@ -493,6 +499,15 @@ impl Agent {
             cache.fill(&mut variables);
         }
 
+        let work = output.with_file_name("work");
+        let temporary = std::env::temp_dir();
+        let scratch = output.with_file_name("tmp");
+        let moved = image.is_none() && files::in_memory(&temporary) && !files::in_memory(output);
+
+        if moved && fs::create_dir_all(&scratch).is_ok() {
+            variables.entry("TMPDIR".into()).or_insert_with(|| scratch.display().to_string());
+        }
+
         let posix = self.control.shell();
         let script = shell::Script {
             line,
@@ -505,7 +520,6 @@ impl Agent {
             memory_mb: assignment.limits.memory_mb,
             container: format!("synapse-{}-{}-{}", std::process::id(), task_id, assignment.attempt_id),
         };
-        let work = output.with_file_name("work");
 
         let (ran, stopped) = mpsc::channel::<()>();
         let following = self.follow(
@@ -555,6 +569,12 @@ impl Agent {
             println!("task {task_id}: given back, because the agent stopped");
 
             return Ok(false);
+        }
+
+        if !completed {
+            if let Some(folder) = files::full(&[&work, &temporary]) {
+                outcome = format!("{outcome}; no space is left in {}", folder.display());
+            }
         }
 
         if log.is_file() {

@@ -841,3 +841,45 @@ fn the_totals_and_the_next_task_are_those_of_a_full_walk_after_any_change() {
     assert!(claimed > 200, "only {claimed} tasks were claimed");
     assert!(!store.get("c").unwrap().workflows.is_empty());
 }
+
+#[test]
+fn a_cluster_that_was_emptied_goes_on_with_its_numbers() {
+    let mut store = store();
+    let first = queue(&mut store, Some("true"));
+
+    task(&mut store, first).set(Status::Done);
+    store.get_mut("c").unwrap().record_task(first);
+    store.limits.retention = Duration::ZERO;
+    store.reap();
+
+    assert!(store.get("c").is_none());
+
+    assert_eq!(queue(&mut store, Some("true")), first + 1);
+}
+
+#[test]
+fn a_result_that_is_sent_again_is_taken_once() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+    let id = queue(&mut store, Some("true"));
+    let attempt = claim(&mut store, &node).unwrap().attempt_id;
+
+    let result = |outcome: &str| Completion {
+        agent_id: node.clone(),
+        attempt_id: attempt,
+        outcome: outcome.into(),
+        completed: true,
+        fuel_used: 0,
+        elapsed_ms: 1,
+    };
+
+    store.complete("c", Some(NODE), id, &result("first")).unwrap();
+
+    let events = task(&mut store, id).events.len();
+
+    store.complete("c", Some(NODE), id, &result("first")).unwrap();
+
+    assert_eq!(task(&mut store, id).events.len(), events);
+    assert_eq!(store.complete("c", Some(NODE), id, &result("second")).unwrap_err().0, StatusCode::CONFLICT);
+    assert_eq!(store.get("c").unwrap().agents[&node].completed, 1);
+}
