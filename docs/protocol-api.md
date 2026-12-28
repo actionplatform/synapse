@@ -1,10 +1,10 @@
 # Protocol and API
 
-All endpoints live under `/v1` on the server (default port `7878`). Bodies are JSON unless noted. The shared types are defined in `crates/protocol/src/lib.rs`.
+All endpoints live under `/v1` on the server (default port `7878`). Bodies are JSON unless noted. The shared types are defined in `shared/protocol/src/lib.rs`.
 
 ## Versions
 
-Server and agents update separately. `PROTOCOL_VERSION` in `crates/protocol/src/lib.rs` is the version of what they say to each other, now `1`. It grows only with a change that an older side cannot follow, not with each release.
+Server and agents update separately. `PROTOCOL_VERSION` in `shared/protocol/src/lib.rs` is the version of what they say to each other, now `1`. It grows only with a change that an older side cannot follow, not with each release.
 
 An agent sends it as `protocol` when it registers. The server accepts its own version and the one before. An agent that sends none has version `0`. Any other version gets `426` with a message that says which side to update. A newer agent is refused, so update the server first.
 
@@ -668,7 +668,7 @@ To follow a running task, send the `end` of the last answer as `after` and a `wa
 
 From release 0.17.0 an agent can ask for work, keep its leases, send logs and move files over gRPC, on the port of the HTTP API. The registration answers `"features": ["grpc"]` when the server has it. Everything else, such as the registration, the usage reports and the end of a task, stays on the HTTP API, which goes on answering all of its routes.
 
-[`agent.proto`](https://github.com/synapseclouddev/synapse/blob/master/crates/link/proto/agent.proto) describes the service `synapse.v1.Agent`:
+[`agent.proto`](https://github.com/synapseclouddev/synapse/blob/master/shared/link/proto/agent.proto) describes the service `synapse.v1.Agent`:
 
 | Method | What it does | Same rules as |
 |---|---|---|

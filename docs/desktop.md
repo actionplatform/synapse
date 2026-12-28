@@ -84,16 +84,16 @@ The window loads the dashboard from a server inside the app that listens on a ra
 
 It needs Rust, Node.js 22 and the [system libraries of Tauri](https://tauri.app/start/prerequisites/).
 
-The window shows the dashboard of [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), at the commit in `apps/desktop/dashboard.ref`. Clone it into `synapse-cloud`, at the root of this repository:
+The window shows the dashboard of [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), at the commit in `client/desktop/dashboard.ref`. Clone it into `synapse-cloud`, at the root of this repository:
 
 ```sh
 git clone https://github.com/synapseclouddev/synapse-cloud
-git -C synapse-cloud checkout "$(cat apps/desktop/dashboard.ref)"
+git -C synapse-cloud checkout "$(cat client/desktop/dashboard.ref)"
 (cd synapse-cloud && npm ci && npm run build:desktop)
 
-cd apps/desktop
+cd client/desktop
 cargo test
 npm ci && npm run build
 ```
 
-The installers are in `apps/desktop/target/release/bundle`. The **Desktop** workflow, started by hand, builds them for macOS, Linux and Windows and keeps them as artifacts of the run. Given a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.
+The installers are in `client/desktop/target/release/bundle`. The **Desktop** workflow, started by hand, builds them for macOS, Linux and Windows and keeps them as artifacts of the run. Given a release version, it builds that version from the release tag and attaches them to the release, with their SHA-256 in `SHA256SUMS`.

@@ -3,10 +3,10 @@ name: Tests
 on:
   pull_request:
     branches: [master]
-    paths: [Cargo.toml, Cargo.lock, crates/**, apps/cli/**, .github/workflows/tests.yml]
+    paths: [Cargo.toml, Cargo.lock, client/**, "!client/desktop/**", server/**, shared/**, .github/workflows/tests.yml]
   push:
     branches: [master]
-    paths: [Cargo.toml, Cargo.lock, crates/**, apps/cli/**, .github/workflows/tests.yml]
+    paths: [Cargo.toml, Cargo.lock, client/**, "!client/desktop/**", server/**, shared/**, .github/workflows/tests.yml]
 
 permissions:
   contents: read

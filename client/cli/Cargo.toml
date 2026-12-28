@@ -14,9 +14,9 @@ anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
-synapse-agent = { path = "../../crates/agent" }
-synapse-core = { path = "../../crates/core" }
-synapse-protocol = { path = "../../crates/protocol" }
-synapse-server = { path = "../../crates/server" }
+synapse-agent = { path = "../agent" }
+synapse-core = { path = "../../shared/core" }
+synapse-protocol = { path = "../../shared/protocol" }
+synapse-server = { path = "../../server" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 rpassword = "7"

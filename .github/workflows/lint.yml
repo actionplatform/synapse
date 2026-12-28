@@ -26,7 +26,7 @@ jobs:
       - name: Formatting
         run: |
           cargo fmt --all --check
-          cargo fmt --check --manifest-path apps/desktop/Cargo.toml
+          cargo fmt --check --manifest-path client/desktop/Cargo.toml
 
       - name: Lints
         run: cargo clippy --workspace --all-targets --locked -- -D warnings

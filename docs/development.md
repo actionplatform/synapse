@@ -5,17 +5,17 @@
 ```text
 .
 ├── Cargo.toml              Workspace
-├── apps/
-│   ├── cli/                The `synapse` binary
-│   └── desktop/            Desktop app (Tauri, separate workspace)
-├── crates/
-│   ├── runtime/            Wasmtime sandbox with limits
-│   ├── link/               gRPC between agent and server
-│   ├── protocol/           API types and blocking HTTP client
-│   ├── server/             Queue, leases, API and browser worker (axum)
+├── server/                 API, state on disk and browser worker (axum)
+├── client/
 │   ├── agent/              Long-poll worker
-│   ├── core/               Rules, one folder per feature
+│   ├── runtime/            Wasmtime sandbox with limits
+│   ├── cli/                The `synapse` binary
+│   ├── desktop/            Desktop app (Tauri, separate workspace)
 │   └── bench/              Local benchmark harness (`synapse-bench`)
+├── shared/
+│   ├── core/               Rules, one folder per feature
+│   ├── link/               gRPC between agent and server
+│   └── protocol/           API types and blocking HTTP client
 ├── sdk/
 │   └── python/             Python SDK
 ├── examples/
@@ -28,9 +28,9 @@
 
 The web dashboard and the website are in [synapse-cloud](https://github.com/synapseclouddev/synapse-cloud), the MCP server in [synapse-mcp](https://github.com/synapseclouddev/synapse-mcp) and the mobile apps in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). The Android app uses `synapse-agent` from a release tag of this repository, so a change to `Config` or `Control` reaches it when its tag is raised.
 
-`crates/core` holds the rules, one folder per feature. The server, the agent, the CLI and the desktop app take input, call it and show the answer:
+`shared/core` holds the rules, one folder per feature. The server, the agent, the CLI and the desktop app take input, call it and show the answer:
 
-| Folder of `crates/core/src` | Rules |
+| Folder of `shared/core/src` | Rules |
 |---|---|
 | `nodes` | Who may join, placement, reputation, machine limits, tools to install |
 | `jobs` | Queue, leases, retries, results, logs and history |
@@ -143,11 +143,11 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 
 | Task | Where |
 |---|---|
-| New API endpoint | Route in `crates/server/src/routes.rs`, handler in the module of its subject, rule in the feature of `crates/core/src`, client method and types in `crates/protocol/src/lib.rs` |
-| New CLI command | `Command` enum and function in `apps/cli/src/main.rs` |
-| New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `crates/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
-| Browser worker | `crates/server/src/worker/`. List new files in `crates/server/src/worker.rs` |
-| Agent behaviour | `crates/agent/src/lib.rs` |
+| New API endpoint | Route in `server/src/routes.rs`, handler in the module of its subject, rule in the feature of `shared/core/src`, client method and types in `shared/protocol/src/lib.rs` |
+| New CLI command | `Command` enum and function in `client/cli/src/main.rs` |
+| New sandbox limit | `Limits`, `TaskSpec` and `Runtime::run` in `client/runtime/src/lib.rs`, plus `LimitsSpec` in the protocol |
+| Browser worker | `server/src/worker/`. List new files in `server/src/worker.rs` |
+| Agent behaviour | `client/agent/src/lib.rs` |
 
 ## Tests
 
@@ -155,13 +155,13 @@ synapse-bench run <task.wasm> --native examples/image-resize/target/release/imag
 cargo test --workspace
 ```
 
-The tests in `crates/server/tests` run a real server and speak to it as clients and agents. Leases, waits and quarantine are tested in `crates/core/src/state/tests.rs`. Set `SYNAPSE_TEST_DATABASE_URL` to a PostgreSQL address to run the same tests against PostgreSQL. Without it, the tests that restart the server use SQLite and the others keep the state in memory. The [Python SDK](python-sdk.md) has its own tests, which run real agents.
+The tests in `server/tests` run a real server and speak to it as clients and agents. Leases, waits and quarantine are tested in `shared/core/src/state/tests.rs`. Set `SYNAPSE_TEST_DATABASE_URL` to a PostgreSQL address to run the same tests against PostgreSQL. Without it, the tests that restart the server use SQLite and the others keep the state in memory. The [Python SDK](python-sdk.md) has its own tests, which run real agents.
 
 The browser worker is tested with Node 24, without a browser. The tests compile a small task with `rustc`, run it under every limit, and join a real server:
 
 ```bash
 cargo build -p synapse-cli
-SYNAPSE_BIN=target/debug/synapse node --test crates/server/tests/worker/*.test.mjs
+SYNAPSE_BIN=target/debug/synapse node --test server/tests/worker/*.test.mjs
 ```
 
 The page itself (`index.html` and `page.js`) has no automated test. After changing it, open `/join` and run a job.
