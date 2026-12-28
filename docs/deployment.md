@@ -128,11 +128,41 @@ docker run -d -p 7878:7878 \
 - The connection is not encrypted by default. Keep the database on the same private network as the server, or add `?sslmode=require` to the address to use TLS. The server then checks the certificate and the name against the public authorities.
 - For a certificate of your own authority, give its PEM file with `--database-ca` or `SYNAPSE_DATABASE_CA`. The server then trusts only that file and always uses TLS.
 - `sslmode=prefer`, the default, never uses TLS here. `verify-ca` and `verify-full` are not accepted: `require` already checks both.
-- Connect directly, not through a pooler in transaction mode. The server holds a lock on its connection so that two servers never share one state. During an upgrade the new server waits up to 60 seconds for the old one to stop.
+- Connect directly, not through a pooler in transaction mode. The server holds a lock on its connection so that no other server uses the state, unless both were told to [share it](#several-servers). During an upgrade the new server waits up to 60 seconds for the old one to stop.
 - If the database is unreachable for more than 60 seconds, the server stops with an error. Run it under something that restarts it.
 - The database holds what clients send, including commands, environment variables and files. The admin token and the password are never stored. See [Security](security.md).
 
 What happens to running tasks is in [Server restarts](scheduling-and-reliability.md#server-restarts).
+
+## Several servers
+
+By default one server uses a state. Several servers can share one in PostgreSQL, so that the work goes on when one of them stops. Give each server the address by which the others reach it:
+
+```bash
+export DATABASE_URL=postgres://USER:PASSWORD@HOST:5432/DATABASE
+synapse server --peer-address http://10.0.0.2:7878
+```
+
+`SYNAPSE_PEER_ADDRESS` does the same. The address needs a port and is different for each server. Put a load balancer that asks `/ready` in front of them. Any server takes any request.
+
+How it works:
+
+- The clusters are split into 16 parts. Each part belongs to one server, which alone reads and writes it. A server passes a request for another part on to its owner.
+- The servers share the parts evenly, also after a server joins or leaves, which takes some seconds. More than 16 servers do not help.
+- When a server stops, it saves its changes and the others take its parts at once. When it dies, they take them after about 5 seconds, or about half a minute when its whole machine disappears without closing its connections.
+- For the clusters of a part, the move is a [server restart](scheduling-and-reliability.md#server-restarts): running tasks go on, and a request waits up to 15 seconds or gets `503`.
+
+What to know before:
+
+- The servers talk over HTTP without encryption. Use a private network for the peer addresses. A signature with a secret from the database proves that a request comes from another server.
+- The clocks of the servers may differ by at most a minute.
+- A server opens up to 17 connections to PostgreSQL. Allow for them in `max_connections`.
+- The limits for all clusters and those of an address count for each server on its own, not for all together.
+- `synapse reset-password` works on the machine of any of the servers.
+- The codes that share a session and the links of a password recovery are kept in memory, as always. They end when their part moves.
+- A server that hangs without ending keeps its parts. `/ready` tells, so let the orchestrator restart it.
+
+A server without the option, of this or an older version, and servers with it never use the state together: the second kind waits for the first to stop, for up to 60 seconds. To change from one to the other, start the new servers and stop the old ones. The way back is the same, also to the previous version. Between servers that share the state no one waits, so `start-first` works with a health check.
 
 ## Health
 
@@ -152,7 +182,7 @@ docker run -d -p 7878:7878 \
 
 The `-server` image has no shell, so its check cannot be a `--health-cmd`. Name the program directly, as in `test: ["CMD", "synapse", "health"]` of a Compose file.
 
-With PostgreSQL, do not add it to an orchestrator that starts the new container before it stops the old one, such as Docker Swarm with `--update-order start-first`. The new server is not ready until the old one stops, and the orchestrator does not stop the old one until the new one is healthy, so the upgrade never ends. Use `--update-order stop-first` with a health check. Docker alone does not restart an unhealthy container, but an orchestrator may.
+With PostgreSQL and one server, do not add it to an orchestrator that starts the new container before it stops the old one, such as Docker Swarm with `--update-order start-first`. The new server is not ready until the old one stops, and the orchestrator does not stop the old one until the new one is healthy, so the upgrade never ends. Use `--update-order stop-first` with a health check. Docker alone does not restart an unhealthy container, but an orchestrator may.
 
 ## Metrics
 
@@ -173,6 +203,7 @@ Without `SYNAPSE_METRICS_TOKEN` (or `--metrics-token`, at least 16 characters) t
 | `synapse_journal_waiting_changes`, `synapse_journal_waiting_bytes`, `synapse_journal_oldest_seconds` | Changes that are not saved yet, and the age of the oldest. They grow when the database is slow |
 | `synapse_reap_seconds` | Time of one pass that looks for lost nodes and old state |
 | `synapse_tasks_pending`, `synapse_tasks_running`, `synapse_oldest_pending_seconds` | The queue, and the longest wait of a task that is ready for a node |
+| `synapse_parts` | Parts of the state that this server answers for, only with [several servers](#several-servers). The other metrics then count only those parts |
 | `synapse_clusters`, `synapse_nodes`, `synapse_streams` | Clusters, agents and open gRPC streams |
 | `synapse_refused_requests_total` | HTTP requests answered with 429, 500, 503 or 507. A refusal inside a gRPC stream is not counted |
 | `synapse_dropped_reports_total` | Error reports that were not sent because too many waited |

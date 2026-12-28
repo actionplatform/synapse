@@ -27,6 +27,7 @@ synapse server --bind 0.0.0.0:7878
 | `--database-url` | none | PostgreSQL address that [keeps the state](deployment.md#keeping-the-state-in-postgresql) instead of the SQLite file. It wins over `--state`. Prefer the `DATABASE_URL` environment variable, because options are visible in the process list. |
 | `--database-ca` | none | PEM file with the certificates to trust for [PostgreSQL over TLS](deployment.md#keeping-the-state-in-postgresql). Also `SYNAPSE_DATABASE_CA` |
 | `--hosts` | none | Names by which agents reach the server, separated by commas. Also `SYNAPSE_HOSTS`. See [Behind a proxy](deployment.md#behind-a-proxy) |
+| `--peer-address` | none | Where the other servers of the same PostgreSQL state reach this one, such as `http://10.0.0.2:7878`. With it [several servers](deployment.md#several-servers) share the state. Also `SYNAPSE_PEER_ADDRESS` |
 | `--metrics-token` | none | Token of at least 16 characters that opens the [metrics](deployment.md#metrics). Prefer `SYNAPSE_METRICS_TOKEN`, because options are visible in the process list |
 
 The options that limit what a cluster can use are in [Deployment](deployment.md#limits).
