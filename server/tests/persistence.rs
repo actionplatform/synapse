@@ -3,7 +3,8 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{
-    admin, agent, credentials, database, enroll, finish, machine, node, query, spec, sqlite, status, submit, Server, PASSWORD,
+    admin, agent, credentials, database, enroll, finish, machine, node, query, report, spec, sqlite, status, submit, Server,
+    BEAT, PASSWORD,
 };
 use synapse_protocol::{cluster, Client, Hours, NewTask, NodeLimits};
 use synapse_server::{Limits, Options, Storage};
@@ -79,7 +80,7 @@ fn results_and_queued_work_survive_a_crash() {
 }
 
 #[test]
-fn running_tasks_go_back_to_the_queue_after_a_restart() {
+fn running_tasks_go_back_to_the_queue_when_their_node_joins_again_after_a_restart() {
     let database = database();
     let mut server = start(&database);
     let owner = admin(&server.base);
@@ -101,6 +102,10 @@ fn running_tasks_go_back_to_the_queue_after_a_restart() {
 
         let owner = at(&server.base, &owner);
         let worker = at(&server.base, &worker);
+
+        assert_eq!(owner.job("job").unwrap().running, 1);
+
+        let id = enroll(&worker, "node");
         let job = owner.job("job").unwrap();
 
         assert_eq!(job.running, 0);
@@ -111,7 +116,6 @@ fn running_tasks_go_back_to_the_queue_after_a_restart() {
             assert!(job.tasks[0].outputs.is_empty());
         }
 
-        let id = enroll(&worker, "node");
         assert_eq!(status(finish(&worker, &id, &assignment)), 409);
     }
 
@@ -131,9 +135,50 @@ fn an_interrupted_command_goes_back_to_the_queue() {
     server.kill();
 
     let server = start(&database);
+
+    enroll(&at(&server.base, &worker), "node");
+
     let job = at(&server.base, &owner).job("job").unwrap();
 
     assert_eq!((job.failed, job.pending), (0, 1));
+    server.stop();
+}
+
+#[test]
+fn an_attempt_goes_on_after_a_restart_and_ends_once() {
+    let database = database();
+    let server = start(&database);
+    let owner = admin(&server.base);
+    let (worker, id) = agent(&server.base, &owner);
+    let (task, _) = submit(&owner, "job", b"payload");
+    let assignment = worker.next(&id).unwrap().unwrap();
+
+    worker.put_output(task, None, "early.txt", b"early".to_vec()).unwrap();
+    server.kill();
+
+    let server = start(&database);
+    let owner = at(&server.base, &owner);
+    let worker = at(&server.base, &worker);
+    let (_, other) = agent(&server.base, &owner);
+
+    assert_ne!(other, id);
+    assert_eq!(owner.job("job").unwrap().running, 1);
+
+    worker.heartbeat(task, &id, assignment.attempt_id, BEAT).unwrap();
+    worker.put_output(task, None, "late.txt", b"late".to_vec()).unwrap();
+    finish(&worker, &id, &assignment).unwrap();
+
+    let job = owner.job("job").unwrap();
+
+    assert_eq!((job.done, job.tasks[0].attempts), (1, 1));
+    assert_eq!(owner.get_output(task, "early.txt").unwrap(), b"early");
+    assert_eq!(owner.get_output(task, "late.txt").unwrap(), b"late");
+    assert_eq!(status(finish(&worker, &id, &assignment)), 200);
+    assert_eq!(status(report(&worker, &id, &assignment, false)), 409);
+
+    let job = owner.job("job").unwrap();
+
+    assert_eq!((job.done, job.failed, job.tasks[0].attempts), (1, 0, 1));
     server.stop();
 }
 

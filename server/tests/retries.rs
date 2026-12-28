@@ -180,7 +180,7 @@ fn the_count_of_lost_nodes_survives_a_restart() {
     let info = &owner.job("job").unwrap().tasks[0];
 
     assert_eq!((info.status.as_str(), info.quarantined), ("failed", true));
-    assert_eq!(info.outcome.as_deref(), Some("the server restarted while the task was running; set aside after 3 lost nodes"));
+    assert_eq!(info.outcome.as_deref(), Some("the node joined again; set aside after 3 lost nodes"));
 
     owner.release(task).unwrap();
 

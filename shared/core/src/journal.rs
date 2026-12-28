@@ -124,6 +124,8 @@ pub enum Change {
         changed: SystemTime,
         started: Option<SystemTime>,
         events: String,
+        /// JSON of the node that runs the task, or nothing for a task that does not run.
+        lease: Option<String>,
     },
     File {
         cluster: String,
@@ -192,7 +194,12 @@ impl Change {
             Self::Together(changes) => return changes.iter().map(Self::size).sum(),
             Self::Module { bytes, .. } | Self::File { bytes, .. } => bytes.len(),
             Self::NewTask { spec, events, .. } => spec.len() + events.len(),
-            Self::Task { votes, events, .. } => votes.len() + events.len(),
+            Self::Task {
+                votes,
+                events,
+                lease,
+                ..
+            } => votes.len() + events.len() + lease.as_ref().map_or(0, String::len),
             Self::NewWorkflow { spec, progress, .. } => spec.len() + progress.len(),
             Self::Workflow { progress, .. } => progress.len(),
             _ => 0,

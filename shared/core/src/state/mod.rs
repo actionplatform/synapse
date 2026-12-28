@@ -23,6 +23,7 @@ pub use kept::{Kept, Weighed};
 pub use restore::SavedTask;
 
 pub(crate) use request::{key, same, sent, OTHER};
+pub(crate) use restore::Holder;
 
 /// What each thing the server keeps costs besides its own bytes.
 pub(crate) const ITEM_BYTES: u64 = 1024;

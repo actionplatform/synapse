@@ -1,7 +1,10 @@
+use std::borrow::Cow;
+
 use bytes::Bytes;
 
+use super::task::{Status, Task};
 use crate::journal::Change;
-use crate::state::{millis, Cluster};
+use crate::state::{millis, Cluster, Holder};
 
 impl Cluster {
     pub(crate) fn count(&mut self, id: u64) {
@@ -35,6 +38,23 @@ impl Cluster {
         }
     }
 
+    /// The node of a running task, as JSON, so that a restarted server knows it.
+    fn lease(&self, task: &Task) -> Option<String> {
+        let Status::Leased { agent: id, .. } = &task.status else {
+            return None;
+        };
+
+        let agent = self.agents.get(id)?;
+
+        serde_json::to_string(&Holder {
+            agent: id.into(),
+            key: agent.key.as_str().into(),
+            completed: agent.completed,
+            request: Cow::Borrowed(&agent.request),
+        })
+        .ok()
+    }
+
     pub fn task_change(&self, id: u64) -> Option<Change> {
         self.tasks.get(&id).map(|task| Change::Task {
             cluster: self.id.clone(),
@@ -52,6 +72,7 @@ impl Cluster {
             changed: task.changed,
             started: task.started,
             events: task.events_json(),
+            lease: self.lease(task),
         })
     }
 

@@ -443,7 +443,7 @@ Returns one task to the cluster admin, in the [format of a job](#get-v1jobsid) p
 }
 ```
 
-`kind` is `queued`, `started`, `failed`, `lost`, `released`, `cancelled` or `finished`. The server keeps the last 32 events of a task. `nodes` is filled only while the task is `pending`; an empty `lacks` means the node can take it. `held` says why a `pending` task of an [application](#applications) waits for its limits, whatever the nodes have.
+`kind` is `queued`, `started`, `failed`, `lost`, `returned`, `released`, `cancelled` or `finished`. `returned` is an attempt that [did not reach its node](scheduling-and-reliability.md#leases). The server keeps the last 32 events of a task. `nodes` is filled only while the task is `pending`; an empty `lacks` means the node can take it. `held` says why a `pending` task of an [application](#applications) waits for its limits, whatever the nodes have.
 
 ### `GET /v1/tasks/next?agent_id={id}&wait={seconds}`
 
