@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{admin, agent, credentials, enroll, finish, node, spec, start, status, submit, BEAT};
+use common::{admin, agent, credentials, enroll, finish, node, report, spec, start, status, submit, BEAT};
 use reqwest::blocking::Client as Http;
 use synapse_protocol::{cluster, identity, Client, NewTask, RegisterRequest};
 use synapse_server::Limits;
@@ -157,7 +157,9 @@ fn an_agent_only_touches_the_tasks_it_holds() {
     finish(&worker, &id, &assignment).unwrap();
 
     assert_eq!(status(worker.put_output(task, None, "late.txt", b"x".to_vec())), 409);
-    assert_eq!(status(finish(&worker, &id, &assignment)), 409);
+    assert!(finish(&worker, &id, &assignment).is_ok());
+    assert_eq!(status(report(&worker, &id, &assignment, false)), 409);
+    assert_eq!(status(finish(&neighbour, &id, &assignment)), 403);
 }
 
 #[test]
