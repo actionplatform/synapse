@@ -13,6 +13,8 @@ use crate::Agent;
 const UNSUPPORTED_PAUSE: Duration = Duration::from_secs(60);
 /// A phone reports less often, to save its battery.
 const PAUSE: Duration = Duration::from_secs(if cfg!(target_os = "android") { IDLE_USAGE_SECS } else { USAGE_SECS });
+/// How soon a node tells about its machine after it joins. The processor needs a moment to be measured.
+const FIRST_PAUSE: Duration = Duration::from_secs(1);
 const IDLE_PAUSE: Duration = Duration::from_secs(IDLE_USAGE_SECS);
 /// The change of the processor, in points, that an idle node reports at once.
 const CPU_STEP: f32 = 20.0;
@@ -21,6 +23,29 @@ const SIZE_STEP: u64 = 20;
 
 fn megabytes(bytes: u64) -> u64 {
     bytes / (1024 * 1024)
+}
+
+/// The processors of the machine, whatever part of them the system gives to this program now.
+#[cfg(unix)]
+fn installed_cores() -> usize {
+    usize::try_from(unsafe { libc::sysconf(libc::_SC_NPROCESSORS_CONF) }).unwrap_or_default()
+}
+
+#[cfg(not(unix))]
+fn installed_cores() -> usize {
+    0
+}
+
+/// The processors that tasks can use. Android gives an app fewer of them while it is in the background, and more again
+/// when it runs work, so all of them count there.
+pub(crate) fn cores() -> usize {
+    let allowed = thread::available_parallelism().map_or(1, |cores| cores.get());
+
+    if cfg!(target_os = "android") {
+        return allowed.max(installed_cores());
+    }
+
+    allowed
 }
 
 /// Free and total bytes of the file system that holds `path`. The system is asked about the folder itself, because the
@@ -111,11 +136,11 @@ fn differs(before: &Usage, now: &Usage) -> bool {
 impl Agent {
     pub(crate) fn report_usage(self: &Arc<Self>, slots: usize) {
         let mut sampler = Sampler::new(slots);
-        let mut pause = PAUSE;
+        let mut pause = FIRST_PAUSE;
         let mut last: Option<(Instant, Usage)> = None;
 
         while !self.control.signal.stopped() {
-            thread::sleep(pause);
+            thread::sleep(std::mem::replace(&mut pause, PAUSE));
 
             if cfg!(target_os = "android") && self.control.signal.paused() {
                 continue;
@@ -150,7 +175,9 @@ impl Agent {
                 }
             };
 
-            pause = if unsupported { UNSUPPORTED_PAUSE } else { PAUSE };
+            if unsupported {
+                pause = UNSUPPORTED_PAUSE;
+            }
         }
     }
 }
@@ -174,6 +201,12 @@ mod tests {
         assert!(usage.disk_total_mb.is_some_and(|total| total > 0));
         assert_eq!(usage.slots, 3);
         assert_eq!(usage.on_battery, Some(true));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_machine_has_at_least_the_processors_that_tasks_can_use() {
+        assert!(installed_cores() >= cores());
     }
 
     #[test]

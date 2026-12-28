@@ -51,6 +51,7 @@ The app lets the phone sleep and wakes it every 15 minutes, or a little later, t
 
 - It runs no containers. Shell commands run in a companion app, [Synapse Linux](https://github.com/synapseclouddev/synapse-mobile/blob/main/docs/linux.md), which does not hold the node key. Install `Synapse-Android-Linux.apk` from the same release beside the app. Without it, the phone runs only WebAssembly.
 - It shares 512 MB by default, not the whole memory. A cluster that has only phones refuses a larger task when it is submitted, so lower `--memory-mb` in `synapse submit`.
+- `synapse nodes` shows all the processors of the phone, and the memory you share. The use of the memory and of the disk is that of the whole phone.
 - Wasmtime runs with explicit bounds checks instead of signal handlers, which share the process with the Android runtime. Tasks are somewhat slower.
 - The node key and the settings are in the private storage of the app and are left out of backups.
 - The app asks to be excluded from battery optimization when you press **Start worker**. If you refused, allow it in the system settings. Some brands have one more setting of their own that stops background apps.
