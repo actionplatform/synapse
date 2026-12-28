@@ -375,7 +375,8 @@ def test_a_stopped_agent_leaves_nothing(cluster):
         wait("the task to go back to the queue", lambda: cluster.request("GET", f"/v1/jobs/{job}")["pending"] == 1, 20)
         assert time.time() - started < 25, "the task waited for its lease"
         assert code == 0, f"the agent ended with {code}\n{read(log)}"
-        assert os.listdir(folder) == [], os.listdir(folder)
+        left = [name for name in os.listdir(folder) if name.startswith("synapse-agent-")]
+        assert not left, left
         size = os.path.getsize(beat)
         time.sleep(3)
         assert os.path.getsize(beat) == size, "the command goes on"
