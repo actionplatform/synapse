@@ -188,6 +188,8 @@ People behind the [web interface](https://github.com/synapseclouddev/synapse-clo
 
 A request over the limit gets `503`, which agents, the CLI and the Python SDK try again. The full minute can be used at once and comes back little by little. Nodes already in the cluster can go on for as much again after the other requests are refused, so that an admin who goes over the limit does not cost them their tasks. An agent waits for work with one request every 25 seconds per task slot, and sends a heartbeat every 10 seconds per running task.
 
+The files of projects that are being sent to agents have a limit of the same size as `--max-inflight-mb`. A download over it waits for its turn.
+
 When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
 
 ## Dashboard

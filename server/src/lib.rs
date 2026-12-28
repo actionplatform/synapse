@@ -44,6 +44,7 @@ struct Shared {
     registry: Registry,
     journal: Journal,
     uploads: Uploads,
+    downloads: Uploads,
     rates: Rates,
     nonces: Nonces,
     accounts: Accounts,
@@ -156,6 +157,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         registry,
         journal: journal.clone(),
         uploads: Uploads::default(),
+        downloads: Uploads::default(),
         rates: Rates::new(&options.limits),
         nonces: Nonces::default(),
         accounts: Accounts::new(local_key),
@@ -180,7 +182,14 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
     let mut reaper = tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            cleaned.lock().reap();
+
+            let clusters = cleaned.lock().cluster_ids();
+
+            for cluster in clusters {
+                cleaned.lock().reap_cluster(&cluster);
+                tokio::task::yield_now().await;
+            }
+
             cleaned.rates.forget_full();
             cleaned.accounts.forget_old();
             cleaned.nonces.forget_expired(now());

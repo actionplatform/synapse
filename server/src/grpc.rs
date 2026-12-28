@@ -20,7 +20,7 @@ use synapse_link::wire::{
 use synapse_link::{Checker, MAX_FRAME_BYTES, PART_BYTES, SERVICE_PATH, STATUS_HEADER};
 use synapse_protocol::project::Digests;
 use synapse_protocol::POLL_SECS;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tonic::codec::CompressionEncoding;
 use tonic::{Code, Status, Streaming};
@@ -34,7 +34,8 @@ use crate::{files, tasks, App};
 const STREAM_LIFE: Duration = Duration::from_secs(300);
 /// A working agent sends a frame every few seconds.
 const SILENCE: Duration = Duration::from_secs(60);
-const LOOK: Duration = Duration::from_secs(1);
+/// How often a stream checks its age, and what no event told it.
+const LOOK: Duration = Duration::from_secs(10);
 const REPLIES_AHEAD: usize = 64;
 const MAX_WATCHED: usize = 4096;
 const MAX_TAKES: usize = 1024;
@@ -122,6 +123,7 @@ struct Work {
     agent_id: String,
     watched: HashSet<(u64, u64)>,
     takes: JoinSet<Offer>,
+    losses: watch::Receiver<()>,
     replies: mpsc::Sender<Result<WorkReply, Status>>,
 }
 
@@ -233,6 +235,7 @@ impl Work {
         let opened = Instant::now();
         let mut heard = opened;
         let mut look = tokio::time::interval(LOOK);
+        let mut here = true;
 
         loop {
             tokio::select! {
@@ -247,6 +250,10 @@ impl Work {
                     }
                 }
                 Some(Ok(offer)) = self.takes.join_next() => self.reply(work_reply::Kind::Offer(offer)).await,
+                told = self.losses.changed(), if here => {
+                    here = told.is_ok();
+                    self.look().await.map_err(refused)?;
+                }
                 _ = look.tick() => {
                     self.look().await.map_err(refused)?;
 
@@ -316,7 +323,7 @@ impl Agent for Service {
                     return Err(refused(BAD_ORDER));
                 };
 
-                leases::known(&app, &caller, &hello.agent_id).map_err(refused)?;
+                let losses = leases::losses(&app, &caller, &hello.agent_id).map_err(refused)?;
 
                 let running = hello.running.into_iter().map(|attempt| (attempt.task_id, attempt.attempt_id));
 
@@ -326,6 +333,7 @@ impl Agent for Service {
                     agent_id: hello.agent_id,
                     watched: running.take(MAX_WATCHED).collect(),
                     takes: JoinSet::new(),
+                    losses,
                     replies,
                 };
 
@@ -378,7 +386,7 @@ impl Agent for Service {
             read_request::Kind::Files(asked) => {
                 let digests = Digests { shas: asked.shas };
 
-                files::read_files(app, caller, Path(asked.project), Json(digests)).await.map(Bytes::from)
+                files::read_files(app, caller, Path(asked.project), Json(digests)).await
             }
         };
 

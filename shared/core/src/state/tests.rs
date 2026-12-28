@@ -3,10 +3,14 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 use http::StatusCode;
+use synapse_protocol::application::NewApplication;
+use synapse_protocol::project::{Project, ProjectFile};
 use synapse_protocol::workflow::{NewStage, NewWorkflow};
 use synapse_protocol::{Assignment, Completion, LimitsSpec, NewTask, NodeLimits, RegisterRequest};
+use tokio::sync::Notify;
 
 use super::{Cluster, Store, Weighed};
+use crate::accounts::digest;
 use crate::jobs::{backoff, Sender, Status, Task, LOG_NAME, MAX_LOSSES};
 use crate::journal::Journal;
 use crate::limits::Limits;
@@ -261,10 +265,13 @@ fn a_node_that_joins_again_replaces_itself() {
     assert!(matches!(task(&mut store, id).status, Status::Pending));
 }
 
+async fn woken(wake: &Notify) -> bool {
+    tokio::time::timeout(Duration::ZERO, wake.notified()).await.is_ok()
+}
+
 async fn wakes(store: &mut Store, agent: &str, completed: bool) -> bool {
     let assignment = claim(store, agent).unwrap();
-    let notify = store.get("c").unwrap().notify.clone();
-    let woken = notify.notified();
+    let (ticket, wake) = store.get_mut("c").unwrap().sit(agent);
 
     let completion = Completion {
         agent_id: agent.into(),
@@ -277,7 +284,11 @@ async fn wakes(store: &mut Store, agent: &str, completed: bool) -> bool {
 
     store.complete("c", Some(NODE), assignment.task_id, &completion).unwrap();
 
-    tokio::time::timeout(Duration::ZERO, woken).await.is_ok()
+    let woken = woken(&wake).await;
+
+    store.get_mut("c").unwrap().stand(ticket);
+
+    woken
 }
 
 #[tokio::test]
@@ -296,6 +307,205 @@ async fn a_completion_wakes_the_idle_nodes_only_when_a_task_waits() {
 
     assert!(wakes(&mut store, &node, true).await);
     assert!(!wakes(&mut store, &node, true).await);
+}
+
+fn command(store: &mut Store, job: &str, runs_on: &[&str]) -> u64 {
+    let spec = NewTask {
+        job_id: job.into(),
+        command: Some("true".into()),
+        runs_on: runs_on.iter().map(|label| label.to_string()).collect(),
+        wait_for_node: true,
+        ..NewTask::default()
+    };
+
+    let (id, _) = store.create_task("c", spec, 0).unwrap();
+
+    store.get_mut("c").unwrap().send_task(id).unwrap();
+
+    id
+}
+
+#[tokio::test]
+async fn a_task_wakes_one_node_that_can_take_it() {
+    let mut store = store();
+    let nodes = ["one", "two", "three"].map(|key| join(&mut store, key));
+    let cluster = store.get_mut("c").unwrap();
+    let seats = nodes.each_ref().map(|agent| cluster.sit(agent));
+
+    command(&mut store, "job", &["node:two"]);
+    command(&mut store, "job", &["node:nobody"]);
+
+    let mut told = Vec::new();
+
+    for (_, wake) in &seats {
+        told.push(woken(wake).await);
+    }
+
+    assert_eq!(told, [false, true, false]);
+}
+
+#[tokio::test]
+async fn a_woken_node_that_goes_away_passes_the_task_on() {
+    let mut store = store();
+    let nodes = [NODE, "other"].map(|key| join(&mut store, key));
+    let cluster = store.get_mut("c").unwrap();
+    let (first, second) = (cluster.sit(&nodes[0]), cluster.sit(&nodes[1]));
+
+    let id = command(&mut store, "job", &[]);
+
+    assert!(woken(&first.1).await);
+    assert!(!woken(&second.1).await);
+
+    let cluster = store.get_mut("c").unwrap();
+
+    cluster.stand(first.0);
+
+    assert!(woken(&second.1).await);
+    assert_eq!(cluster.take(&nodes[1], Some(second.0)).unwrap().task_id, id);
+}
+
+#[tokio::test]
+async fn each_task_taken_offers_the_next_one() {
+    let mut store = store();
+    let nodes = [NODE, "other"].map(|key| join(&mut store, key));
+
+    for _ in 0..2 {
+        command(&mut store, "job", &[]);
+    }
+
+    let cluster = store.get_mut("c").unwrap();
+    let (_, wake) = cluster.sit(&nodes[1]);
+
+    assert!(cluster.take(&nodes[0], None).is_some());
+    assert!(woken(&wake).await);
+}
+
+#[tokio::test]
+async fn a_delayed_task_wakes_a_node_when_its_delay_ends() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+    let id = command(&mut store, "job", &[]);
+
+    task(&mut store, id).retry_at = Some(SystemTime::now() + Duration::from_secs(60));
+
+    let (_, wake) = store.get_mut("c").unwrap().sit(&node);
+
+    store.reap();
+
+    assert!(!woken(&wake).await);
+
+    skip_wait(&mut store, id);
+    store.reap();
+
+    assert!(woken(&wake).await);
+}
+
+#[tokio::test]
+async fn an_agent_that_is_paused_or_leaves_stops_waiting() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+    let cluster = store.get_mut("c").unwrap();
+    let (_, paused) = cluster.sit(&node);
+
+    cluster.set_paused(Some(NODE), &node, true).unwrap();
+
+    let (_, gone) = cluster.sit(&node);
+
+    store.leave("c", Some(NODE), &node).unwrap();
+
+    assert!(woken(&paused).await);
+    assert!(woken(&gone).await);
+}
+
+#[test]
+fn a_node_that_waits_is_online_and_one_that_lost_an_attempt_is_told() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+
+    command(&mut store, "job", &[]);
+    claim(&mut store, &node).unwrap();
+
+    let cluster = store.get_mut("c").unwrap();
+    let losses = cluster.losses(&node).unwrap();
+
+    cluster.sit(&node);
+    cluster.agents.get_mut(&node).unwrap().last_seen = Instant::now().checked_sub(Duration::from_secs(20)).unwrap();
+    store.reap();
+
+    assert!(store.get("c").unwrap().agents[&node].last_seen.elapsed() < Duration::from_secs(5));
+    assert!(!losses.has_changed().unwrap());
+
+    store.cancel_job("c", "job").unwrap();
+
+    assert!(losses.has_changed().unwrap());
+}
+
+#[test]
+fn a_repeated_key_finds_its_task_until_the_job_is_dropped() {
+    let mut store = store();
+    let spec = NewTask {
+        job_id: "job".into(),
+        command: Some("true".into()),
+        request_key: Some("again".into()),
+        ..NewTask::default()
+    };
+
+    let (id, repeated) = store.create_task("c", spec.clone(), 0).unwrap();
+
+    assert!(!repeated);
+    assert_eq!(store.create_task("c", spec.clone(), 0).unwrap(), (id, true));
+
+    let other = NewTask {
+        command: Some("false".into()),
+        ..spec.clone()
+    };
+
+    assert_eq!(store.create_task("c", other, 0).unwrap_err().0, StatusCode::CONFLICT);
+
+    store.cancel_job("c", "job").unwrap();
+
+    assert!(store.get_mut("c").unwrap().drop_finished_job(Duration::ZERO));
+    assert!(!store.create_task("c", spec, 0).unwrap().1);
+}
+
+#[test]
+fn the_key_of_an_application_works_until_it_is_revoked() {
+    let mut store = store();
+    let request = NewApplication {
+        name: "ci".into(),
+        rules: Default::default(),
+    };
+
+    let digest = digest(&store.create_application("c", request).unwrap().key);
+
+    assert_eq!(store.application_of(&digest), Some(("c".into(), "ci".into())));
+
+    store.revoke_application("c", "ci").unwrap();
+
+    assert_eq!(store.application_of(&digest), None);
+}
+
+#[test]
+fn a_project_checked_a_moment_ago_is_checked_again_after_a_drop() {
+    let mut store = store();
+    let file = Bytes::from_static(b"file");
+    let project = Project {
+        files: vec![ProjectFile {
+            path: "file".into(),
+            sha: "f".repeat(64),
+            size: 4,
+            executable: false,
+        }],
+    };
+
+    store.put_files("c", vec![("f".repeat(64), file)]).unwrap();
+    store.put_project("c", "project", Bytes::from(serde_json::to_vec(&project).unwrap()), &project).unwrap();
+    store.require_project("c", "project").unwrap();
+
+    store.get_mut("c").unwrap().modules.get_mut(&"f".repeat(64)).unwrap().used = SystemTime::UNIX_EPOCH;
+
+    assert!(store.get_mut("c").unwrap().drop_unused_module(Duration::from_secs(60)));
+    assert!(store.require_project("c", "project").is_err());
 }
 
 #[test]

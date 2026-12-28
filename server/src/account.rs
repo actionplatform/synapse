@@ -139,20 +139,32 @@ pub async fn forgot(
     let mail = app.mail.clone().ok_or(NO_MAIL)?;
     let request: Forgotten = read(&body)?;
 
+    let Some(place) = mail.place() else {
+        eprintln!("a recovery email was not sent: too many wait to be sent");
+
+        return Ok(StatusCode::ACCEPTED);
+    };
+
     let Some(email) = app.accounts.forgot(&request.email, address)? else {
         return Ok(StatusCode::ACCEPTED);
     };
 
-    tokio::task::spawn_blocking(move || {
-        let Some((cluster, _)) = app.registry.find(&email) else {
-            return;
+    tokio::spawn(async move {
+        let sender = mail.clone();
+
+        let work = move || {
+            let Some((cluster, _)) = app.registry.find(&email) else {
+                return;
+            };
+
+            let token = app.registry.open_recovery(&cluster, identity::now());
+
+            if let Err(error) = mail.recover(&email, &token) {
+                eprintln!("a recovery email was not sent: {error}");
+            }
         };
 
-        let token = app.registry.open_recovery(&cluster, identity::now());
-
-        if let Err(error) = mail.recover(&email, &token) {
-            eprintln!("a recovery email was not sent: {error}");
-        }
+        sender.deliver(place, work).await;
     });
 
     Ok(StatusCode::ACCEPTED)
