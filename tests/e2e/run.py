@@ -403,7 +403,15 @@ jobs:
 def install(cluster, name, tool):
     key = cluster.node(name)["key"]
     print(f"    tools before installing {tool}:", cluster.node(name).get("tools"))
-    done = cluster.cli("install", key, tool, timeout=1500, check=False)
+
+    try:
+        done = cluster.cli("install", key, tool, timeout=480, check=False)
+    except subprocess.TimeoutExpired:
+        for told in cluster.node(name).get("installs", []):
+            print(f"    install of {told['tool']}, {told['state']}:", told.get("log", "")[-4000:])
+
+        raise AssertionError(f"install of {tool} did not end in 8 minutes")
+
     print(done.stdout[-4000:], done.stderr)
     assert done.returncode == 0, f"install of {tool} failed"
     time.sleep(20)
