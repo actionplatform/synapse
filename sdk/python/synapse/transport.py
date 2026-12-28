@@ -6,6 +6,7 @@ import os
 import select
 import socket
 import threading
+import time
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import unquote, urlsplit
 from urllib.request import getproxies, proxy_bypass
@@ -14,8 +15,7 @@ from .errors import ServerError
 
 COMPRESS_FROM = 4096
 REPEATABLE = ("GET", "PUT")
-REDIRECTS = (301, 302, 303, 307, 308)
-MAX_REDIRECTS = 5
+ATTEMPTS = 6
 
 
 def closed(connection: http.client.HTTPConnection) -> bool:
@@ -55,17 +55,19 @@ class Transport:
 
         url = f"{self.url}{path}"
 
-        for _ in range(MAX_REDIRECTS):
-            response, data = self._exchange(method, url, body, headers)
-            location = response.getheader("Location")
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                response, data = self._exchange(method, url, body, headers)
 
-            if method != "GET" or response.status not in REDIRECTS or not location:
-                break
+            except ServerError:
+                if method != "GET" or attempt == ATTEMPTS:
+                    raise
 
-            if urlsplit(location).netloc not in ("", urlsplit(url).netloc):
-                headers.pop("Authorization", None)
+            else:
+                if response.status != 503 or attempt == ATTEMPTS:
+                    break
 
-            url = location if urlsplit(location).netloc else f"{urlsplit(url).scheme}://{urlsplit(url).netloc}{location}"
+            time.sleep(min(attempt, 5))
 
         if response.getheader("Accept-Encoding") == "gzip":
             self._gzip = True

@@ -1,6 +1,7 @@
 import gzip
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from synapse import ServerError
@@ -20,6 +21,12 @@ class Answering(BaseHTTPRequestHandler):
         if self.path == "/missing":
             self._answer(404, b"no such thing", {})
 
+        elif self.path == "/moved":
+            self._answer(302, b"", {"Location": "/elsewhere"})
+
+        elif self.path == "/busy" or (self.path == "/busy-once" and len(self.peers) == 1):
+            self._answer(503, b"try again", {})
+
         else:
             self._answer(200, gzip.compress(TEXT), {"Content-Encoding": "gzip", "Accept-Encoding": "gzip"})
 
@@ -30,6 +37,10 @@ class Answering(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         self.received.append((self.headers.get("Content-Encoding"), body))
         self._answer(200, b"", {})
+
+    def do_POST(self):
+        self.peers.append(self.client_address)
+        self._answer(503, b"try again", {})
 
     def _answer(self, status, body, headers):
         self.send_response(status)
@@ -76,6 +87,29 @@ class TransportTest(unittest.TestCase):
 
         self.assertEqual(self.transport.request("GET", "/"), TEXT)
         self.assertEqual(len(set(Answering.peers)), 2)
+
+    def test_refuses_a_redirect(self):
+        with self.assertRaises(ServerError) as refused:
+            self.transport.request("GET", "/moved")
+
+        self.assertEqual(refused.exception.status, 302)
+        self.assertEqual(len(Answering.peers), 1)
+
+    def test_tries_again_after_a_503(self):
+        with mock.patch("synapse.transport.time.sleep"):
+            self.assertEqual(self.transport.request("GET", "/busy-once"), TEXT)
+
+        self.assertEqual(len(Answering.peers), 2)
+
+    def test_gives_up_after_six_503(self):
+        for method in ("GET", "POST"):
+            Answering.peers = []
+
+            with mock.patch("synapse.transport.time.sleep"), self.assertRaises(ServerError) as refused:
+                self.transport.request(method, "/busy")
+
+            self.assertEqual(refused.exception.status, 503)
+            self.assertEqual(len(Answering.peers), 6)
 
     def test_compresses_only_after_the_server_accepts_it(self):
         self.transport.request("PUT", "/", TEXT)
