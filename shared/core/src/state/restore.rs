@@ -3,13 +3,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
-use synapse_protocol::RegisterRequest;
+use synapse_protocol::{NewTask, RegisterRequest};
 
 use super::{millis, Cluster, Store};
 use crate::artifacts::{digest, Content, Module, Place};
 use crate::jobs::{Status, Task, RUNNING};
 use crate::nodes::{Agent, Rules, Trust};
-use crate::workflows::OPEN;
+use crate::workflows::{OPEN, SHARD};
 
 /// How long the nodes of a restored cluster have to come back.
 const SETTLE: Duration = Duration::from_secs(60);
@@ -104,7 +104,7 @@ impl Store {
     }
 
     pub fn restore_task(&mut self, id: &str, task_id: u64, saved: SavedTask) {
-        let spec = match serde_json::from_str(&saved.spec) {
+        let mut spec: NewTask = match serde_json::from_str(&saved.spec) {
             Ok(spec) => spec,
             Err(error) => {
                 tracing::warn!("database: task {task_id} was skipped: {error}");
@@ -112,6 +112,13 @@ impl Store {
                 return;
             }
         };
+
+        let sibling = self
+            .get(id)
+            .and_then(|cluster| cluster.tasks.get(cluster.jobs.get(&spec.job_id)?.tasks.last()?))
+            .map(|task| &task.spec.env);
+
+        spec.env = std::mem::take(&mut spec.env).shared_with(SHARD, sibling);
 
         let mut task = Task::new(spec, saved.spec.len() as u64);
 

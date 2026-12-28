@@ -7,4 +7,4 @@ mod workflow;
 pub use create::{ReadyWorkflow, NO_WORKFLOW};
 pub use order::needs_first;
 
-pub(crate) use workflow::{job, Contents, State, Workflow, OPEN};
+pub(crate) use workflow::{job, Contents, State, Workflow, OPEN, SHARD};

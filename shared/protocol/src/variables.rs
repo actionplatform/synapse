@@ -21,6 +21,19 @@ impl Variables {
         }
     }
 
+    /// Keeps the variable `own` apart, and takes the others from `known` when it has the same ones.
+    pub fn shared_with(self, own: &str, known: Option<&Self>) -> Self {
+        let mut shared = self.joined();
+        let own = shared.remove_entry(own).into_iter().collect();
+
+        let shared = match known.filter(|known| *known.shared == shared) {
+            Some(known) => known.shared.clone(),
+            None => Arc::new(shared),
+        };
+
+        Self { shared, own }
+    }
+
     pub fn insert(&mut self, name: impl Into<String>, value: impl Into<String>) {
         self.own.insert(name.into(), value.into());
     }
@@ -103,5 +116,18 @@ mod tests {
         assert_eq!(serde_json::from_str::<Variables>(&text).unwrap().joined(), joined);
         assert_eq!(variables.joined(), joined);
         assert_eq!(shared["SHARD"], "none");
+    }
+
+    #[test]
+    fn variables_that_were_read_apart_are_shared_again() {
+        let read = |shard: &str, a: &str| Variables::from(map(&[("A", a), ("SHARD", shard)]));
+        let first = read("1", "1").shared_with("SHARD", None);
+        let second = read("2", "1").shared_with("SHARD", Some(&first));
+        let other = read("3", "2").shared_with("SHARD", Some(&second));
+
+        assert!(Arc::ptr_eq(&first.shared, &second.shared));
+        assert!(!Arc::ptr_eq(&second.shared, &other.shared));
+        assert_eq!(second.joined(), read("2", "1").joined());
+        assert_eq!(other.joined(), read("3", "2").joined());
     }
 }
