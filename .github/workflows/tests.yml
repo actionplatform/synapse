@@ -54,6 +54,9 @@ jobs:
         env:
           SYNAPSE_TEST_DATABASE_URL: postgres://postgres:check@127.0.0.1:5432/postgres
 
+      - name: Time of a page of a million jobs
+        run: cargo test -p synapse-core --lib --locked a_page_of_a_million_jobs -- --ignored --nocapture
+
       - name: Time to submit a job
         run: cargo test -p synapse-server --test requests --locked submit_time -- --ignored --nocapture
 

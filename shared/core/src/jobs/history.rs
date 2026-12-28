@@ -91,11 +91,18 @@ impl JobStat {
     }
 }
 
+/// Jobs by the time of their creation.
+type Order = BTreeSet<(u64, String)>;
+
 /// The jobs of a cluster, ordered by creation.
 #[derive(Default)]
 pub struct Jobs {
     stats: HashMap<String, JobStat>,
-    order: BTreeSet<(u64, String)>,
+    order: Order,
+    /// The jobs in each status.
+    statuses: HashMap<&'static str, Order>,
+    /// The jobs that each application sent.
+    senders: HashMap<String, Order>,
     /// The jobs whose tasks all ended, by the time of the last change.
     finished: BTreeSet<(u64, String)>,
     /// The jobs by their newest task.
@@ -136,9 +143,17 @@ impl Jobs {
 
     pub fn add(&mut self, job: &str, task: u64, created: u64, application: Option<&str>) {
         let stat = self.stats.entry(job.to_string()).or_insert_with(|| {
-            self.order.insert((created, job.to_string()));
+            let stat = JobStat::new(created, application, self.turn);
+            let place = (created, job.to_string());
 
-            JobStat::new(created, application, self.turn)
+            self.order.insert(place.clone());
+            self.statuses.entry(stat.status()).or_default().insert(place.clone());
+
+            if let Some(application) = application {
+                self.senders.entry(application.to_string()).or_default().insert(place);
+            }
+
+            stat
         });
 
         if let Some(newest) = stat.tasks.last() {
@@ -170,9 +185,19 @@ impl Jobs {
             return;
         };
 
-        self.order.remove(&(stat.created, job.to_string()));
+        let old = (stat.created, job.to_string());
+        let new = (created, job.to_string());
+        let sender = match &stat.application {
+            Some(application) => self.senders.get_mut(application),
+            None => None,
+        };
+
         stat.created = created;
-        self.order.insert((created, job.to_string()));
+
+        for order in [Some(&mut self.order), self.statuses.get_mut(stat.status()), sender].into_iter().flatten() {
+            order.remove(&old);
+            order.insert(new.clone());
+        }
     }
 
     /// Counts a task in its new state, and answers whether every task of the job ended.
@@ -183,6 +208,8 @@ impl Jobs {
 
         self.finished.remove(&(stat.updated, job.to_string()));
 
+        let before = stat.status();
+
         if let Some(from) = from {
             stat.counts[from] = stat.counts[from].saturating_sub(1);
         }
@@ -190,6 +217,18 @@ impl Jobs {
         stat.counts[to] += 1;
         stat.started = stat.started.into_iter().chain(started).min();
         stat.updated = stat.updated.max(changed);
+
+        let after = stat.status();
+
+        if before != after {
+            let place = (stat.created, job.to_string());
+
+            if let Some(order) = self.statuses.get_mut(before) {
+                order.remove(&place);
+            }
+
+            self.statuses.entry(after).or_default().insert(place);
+        }
 
         let Some(updated) = stat.finished() else {
             return false;
@@ -200,8 +239,24 @@ impl Jobs {
 
     pub fn remove(&mut self, job: &str) -> Option<JobStat> {
         let stat = self.stats.remove(job)?;
+        let place = (stat.created, job.to_string());
 
-        self.order.remove(&(stat.created, job.to_string()));
+        self.order.remove(&place);
+
+        if let Some(order) = self.statuses.get_mut(stat.status()) {
+            order.remove(&place);
+        }
+
+        if let Some(application) = &stat.application {
+            if let Some(order) = self.senders.get_mut(application) {
+                order.remove(&place);
+
+                if order.is_empty() {
+                    self.senders.remove(application);
+                }
+            }
+        }
+
         self.finished.remove(&(stat.updated, job.to_string()));
 
         if let Some(newest) = stat.tasks.last() {
@@ -209,6 +264,27 @@ impl Jobs {
         }
 
         Some(stat)
+    }
+
+    /// The shortest list that has every job a query may find, or nothing when there is no such job.
+    fn candidates(&self, query: &JobQuery) -> Option<&Order> {
+        let status = query.status.as_deref().filter(|status| !status.is_empty());
+        let application = query.application.as_deref().filter(|application| !application.is_empty());
+        let mut shortest = &self.order;
+
+        if let Some(status) = status {
+            shortest = self.statuses.get(status)?;
+        }
+
+        if let Some(application) = application {
+            let sent = self.senders.get(application)?;
+
+            if sent.len() < shortest.len() {
+                shortest = sent;
+            }
+        }
+
+        Some(shortest)
     }
 
     /// One page of jobs, newest first unless `order=asc`. `nodes` tells whether a job ran on the asked node.
@@ -234,6 +310,9 @@ impl Jobs {
                 && (node.is_empty() || ran_on(stat, node))
         };
 
+        let none = Order::new();
+        let order = self.candidates(query).unwrap_or(&none);
+
         let low = Bound::Included((query.from.unwrap_or(0), String::new()));
         let high = match query.to {
             Some(to) => Bound::Excluded((to.saturating_add(1), String::new())),
@@ -250,9 +329,9 @@ impl Jobs {
         let mut found: Vec<&(u64, String)> = if empty(&low_page, &high_page) {
             Vec::new()
         } else if ascending {
-            self.order.range((low_page, high_page)).filter(|key| matching(key)).take(limit + 1).collect()
+            order.range((low_page, high_page)).filter(|key| matching(key)).take(limit + 1).collect()
         } else {
-            self.order.range((low_page, high_page)).rev().filter(|key| matching(key)).take(limit + 1).collect()
+            order.range((low_page, high_page)).rev().filter(|key| matching(key)).take(limit + 1).collect()
         };
 
         let more = found.len() > limit;
@@ -262,7 +341,7 @@ impl Jobs {
         let next_cursor = found.last().filter(|_| more).map(|(created, id)| format!("{created}:{id}"));
 
         let newer = query.since.as_deref().and_then(parse_cursor).map_or(0, |since| {
-            self.order.range((Bound::Excluded(since), Bound::Unbounded)).filter(|key| matching(key)).take(MAX_NEWER).count()
+            order.range((Bound::Excluded(since), Bound::Unbounded)).filter(|key| matching(key)).take(MAX_NEWER).count()
         });
 
         JobPage {
@@ -582,6 +661,72 @@ mod tests {
     }
 
     #[test]
+    fn a_filter_finds_what_a_walk_over_every_job_finds() {
+        let statuses = ["running", "queued", "failed", "done", "unknown"];
+        let applications = [None, Some("one"), Some("two")];
+        let mut jobs = Jobs::default();
+        let mut buckets = HashMap::new();
+        let mut seed = 1u64;
+
+        let mut draw = |most: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+
+            (seed >> 33) % most
+        };
+
+        for step in 0..3000 {
+            let task = draw(120);
+            let id = format!("job-{}", task / 2);
+
+            match buckets.get(&task).copied() {
+                None => {
+                    jobs.add(&id, task, step, applications[task as usize / 2 % 3]);
+                    jobs.moved(&id, None, STAGING, None, step);
+                    buckets.insert(task, STAGING);
+                }
+                Some(_) if draw(20) == 0 => {
+                    jobs.remove(&id);
+                    buckets.remove(&(task / 2 * 2));
+                    buckets.remove(&(task / 2 * 2 + 1));
+                }
+                Some(_) if draw(20) == 0 => jobs.created_at(&id, draw(3000)),
+                Some(from) => {
+                    let to = draw(5) as usize;
+
+                    jobs.moved(&id, Some(from), to, None, step);
+                    buckets.insert(task, to);
+                }
+            }
+
+            let status = statuses[draw(5) as usize];
+            let application = applications[draw(3) as usize];
+
+            let walked: Vec<&str> = jobs
+                .order
+                .iter()
+                .rev()
+                .filter(|(_, id)| jobs.stats[id].status() == status)
+                .filter(|(_, id)| application.is_none() || jobs.stats[id].application.as_deref() == application)
+                .map(|(_, id)| id.as_str())
+                .collect();
+
+            let found = page(
+                &jobs,
+                JobQuery {
+                    limit: Some(MAX_PAGE),
+                    status: Some(status.into()),
+                    application: application.map(str::to_string),
+                    ..JobQuery::default()
+                },
+            );
+
+            assert_eq!(found.items.iter().map(|job| job.id.as_str()).collect::<Vec<_>>(), walked);
+        }
+
+        assert_eq!(jobs.statuses.values().map(Order::len).sum::<usize>(), jobs.len());
+    }
+
+    #[test]
     fn a_log_is_read_backwards_in_whole_lines() {
         let data = b"one\ntwo\nthree\n";
         let last = chunk(
@@ -654,6 +799,13 @@ mod tests {
                 "status filter",
                 JobQuery {
                     status: Some("failed".into()),
+                    ..JobQuery::default()
+                },
+            ),
+            (
+                "status without a match",
+                JobQuery {
+                    status: Some("running".into()),
                     ..JobQuery::default()
                 },
             ),
