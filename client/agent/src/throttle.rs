@@ -164,8 +164,28 @@ mod unix {
             self.known = found;
         }
 
+        /// Stops the processes of the command until a look finds no new one.
+        fn freeze(&mut self) {
+            self.look();
+            self.send(libc::SIGSTOP);
+
+            for _ in 0..KILL_ROUNDS {
+                let before = self.known.clone();
+
+                self.look();
+
+                if self.known == before {
+                    return;
+                }
+
+                self.send(libc::SIGSTOP);
+            }
+        }
+
         /// Kills the processes of the command, also those that started a group or a session of their own.
         pub fn kill(&mut self) {
+            self.freeze();
+
             for _ in 0..KILL_ROUNDS {
                 self.look();
                 self.send(libc::SIGKILL);
