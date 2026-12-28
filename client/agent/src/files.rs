@@ -1,12 +1,19 @@
-use std::fs;
+use std::fs::{self, File, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{anyhow, bail, Result};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 const MAX_OUTPUT_BYTES: u64 = 1 << 30;
 const MAX_WORK_DIRS: u32 = 10_000;
 const MAX_DENIED: u32 = 16;
+const PREFIX: &str = "synapse-agent-";
+const LOCK: &str = "lock";
+/// An agent takes the lock of its directory within this time.
+const LOCK_TIME: Duration = Duration::from_secs(60);
+const DAY: Duration = Duration::from_secs(24 * 3600);
 
 /// Creates a directory that only this user can open. A directory that already exists is never used.
 /// Windows denies the name of a directory that is still being deleted, so a few denied names are skipped.
@@ -19,7 +26,7 @@ pub fn private_dir(parent: &Path) -> Result<PathBuf> {
     let mut denied = 0;
 
     for number in 0..MAX_WORK_DIRS {
-        let path = parent.join(format!("synapse-agent-{}-{number}", std::process::id()));
+        let path = parent.join(format!("{PREFIX}{}-{number}", std::process::id()));
 
         match builder.create(&path) {
             Ok(()) => return Ok(path),
@@ -32,6 +39,105 @@ pub fn private_dir(parent: &Path) -> Result<PathBuf> {
     }
 
     bail!("no free work directory in {}", parent.display())
+}
+
+/// The work directory of a running agent, deleted when dropped. Its lock tells the other agents that it is in use.
+pub struct WorkDir {
+    path: PathBuf,
+    lock: Option<File>,
+}
+
+impl WorkDir {
+    pub fn create(parent: &Path) -> Result<Self> {
+        let path = private_dir(parent)?;
+        let lock = File::create(path.join(LOCK))?;
+        let _ = lock.try_lock();
+
+        Ok(Self {
+            path,
+            lock: Some(lock),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for WorkDir {
+    fn drop(&mut self) {
+        drop(self.lock.take());
+
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+fn older(metadata: &Metadata, age: Duration) -> bool {
+    metadata.modified().ok().and_then(|time| time.elapsed().ok()).is_some_and(|elapsed| elapsed >= age)
+}
+
+#[cfg(unix)]
+fn same_owner(one: &Metadata, other: &Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    one.uid() == other.uid()
+}
+
+#[cfg(not(unix))]
+fn same_owner(_one: &Metadata, _other: &Metadata) -> bool {
+    true
+}
+
+fn runs(process: u32) -> bool {
+    let process = Pid::from_u32(process);
+    let mut system = System::new();
+
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[process]), true, ProcessRefreshKind::nothing());
+
+    system.process(process).is_some()
+}
+
+/// Whether the agent of a work directory is gone. Earlier versions left no lock, only the number of their process.
+fn abandoned(path: &Path, own: &Metadata) -> io::Result<bool> {
+    let metadata = fs::symlink_metadata(path)?;
+
+    if !metadata.is_dir() || !same_owner(&metadata, own) {
+        return Ok(false);
+    }
+
+    match File::open(path.join(LOCK)) {
+        Ok(lock) => Ok(older(&lock.metadata()?, LOCK_TIME) && lock.try_lock().is_ok()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let process = name.strip_prefix(PREFIX).and_then(|rest| rest.split('-').next()?.parse().ok());
+
+            Ok(older(&metadata, DAY) && process.is_some_and(|process| !runs(process)))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Deletes the work directories that agents of this user left beside `own` when they were killed.
+pub fn sweep(own: &Path) {
+    let (Some(parent), Ok(metadata)) = (own.parent(), fs::symlink_metadata(own)) else {
+        return;
+    };
+
+    for entry in fs::read_dir(parent).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let named = entry.file_name().to_string_lossy().starts_with(PREFIX);
+
+        if !named || path == own || !abandoned(&path, &metadata).unwrap_or(false) {
+            continue;
+        }
+
+        match fs::remove_dir_all(&path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                eprintln!("files of an earlier agent stay in {}: {error}", path.display());
+            }
+            _ => println!("deleted {}, which an earlier agent left", path.display()),
+        }
+    }
 }
 
 /// The files a task left in its output directory. A link could point outside the sandbox, so it is refused.
@@ -92,6 +198,67 @@ mod tests {
             assert_eq!(fs::metadata(&first).unwrap().permissions().mode() & 0o777, 0o700);
         }
 
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn only_directories_without_an_agent_are_swept() {
+        let parent = private_dir(&std::env::temp_dir()).unwrap();
+        let own = WorkDir::create(&parent).unwrap();
+        let busy = WorkDir::create(&parent).unwrap();
+        let old = std::time::SystemTime::now() - DAY * 2;
+        let age = |path: &Path| File::options().append(true).open(path).unwrap().set_modified(old).unwrap();
+
+        let left = |name: &str| {
+            let path = parent.join(name);
+
+            fs::create_dir(&path).unwrap();
+            fs::write(path.join(LOCK), "").unwrap();
+
+            path
+        };
+        let (killed, fresh, other) = (left("synapse-agent-1-900"), left("synapse-agent-1-901"), left("other"));
+
+        age(&killed.join(LOCK));
+        age(&other.join(LOCK));
+        age(&busy.path().join(LOCK));
+
+        sweep(own.path());
+
+        assert!(!killed.exists());
+        assert!(fresh.exists() && other.exists());
+        assert!(own.path().exists() && busy.path().exists());
+
+        let path = busy.path().to_path_buf();
+
+        drop(busy);
+        assert!(!path.exists());
+
+        drop(own);
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_directory_of_an_earlier_version_goes_with_its_process() {
+        let parent = private_dir(&std::env::temp_dir()).unwrap();
+        let own = WorkDir::create(&parent).unwrap();
+        let left = |process: u32| {
+            let path = parent.join(format!("{PREFIX}{process}-900"));
+
+            fs::create_dir(&path).unwrap();
+            File::open(&path).unwrap().set_modified(std::time::SystemTime::now() - DAY * 2).unwrap();
+
+            path
+        };
+        let (gone, running) = (left(u32::MAX >> 1), left(std::process::id()));
+
+        sweep(own.path());
+
+        assert!(!gone.exists());
+        assert!(running.exists());
+
+        drop(own);
         fs::remove_dir_all(parent).unwrap();
     }
 

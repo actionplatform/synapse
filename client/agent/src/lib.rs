@@ -7,6 +7,7 @@ mod files;
 mod follow;
 mod heartbeat;
 mod install;
+mod interrupt;
 mod labels;
 mod modules;
 mod pause;
@@ -22,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
@@ -35,7 +36,7 @@ use synapse_protocol::{
     Assignment, Attempt, Client, Completion, NodeLabels, RegisterRequest, Rejected, GRACE_SECS, GRPC_FEATURE, HEARTBEAT_SECS,
     LEASE_SECS, PROTOCOL_VERSION,
 };
-use synapse_runtime::{Limits, Module, Outcome, Runtime, TaskSpec};
+use synapse_runtime::{Limits, Module, Outcome, Runtime, Signal, TaskSpec};
 use sysinfo::System;
 
 use cache::Caches;
@@ -47,9 +48,12 @@ use server::Server;
 
 pub use control::{Control, Status};
 pub use docker::{desktop_dir as docker_desktop_dir, state as docker_state, Docker};
+pub use interrupt::stop_on_signal;
 
 const RESEND_PAUSE: Duration = Duration::from_secs(3);
 const LOOK: Duration = Duration::from_millis(100);
+/// How long a stop waits for the tasks and the server. Docker kills a container that takes 10 seconds to end.
+const END_LIMIT: Duration = Duration::from_secs(8);
 /// The part of the memory, in percent, that must be free for a busy node to take one more task.
 const SPARE_MEMORY: u64 = 15;
 
@@ -101,6 +105,19 @@ fn insist(mut call: impl FnMut() -> Result<()>) -> Result<()> {
         }
 
         thread::sleep(RESEND_PAUSE);
+    }
+}
+
+/// Waits until the threads end. After a stop they get no longer than `END_LIMIT`.
+fn finish(signal: &Signal, threads: &[JoinHandle<()>]) {
+    let mut stopped = None;
+
+    while threads.iter().any(|thread| !thread.is_finished()) {
+        if signal.stopped() && stopped.get_or_insert_with(Instant::now).elapsed() >= END_LIMIT {
+            return;
+        }
+
+        thread::sleep(LOOK);
     }
 }
 
@@ -165,7 +182,11 @@ pub fn run(config: Config) -> Result<()> {
     let parent = config.work_dir.clone().unwrap_or_else(std::env::temp_dir);
     fs::create_dir_all(&parent)?;
 
-    let work_dir = files::private_dir(&parent)?;
+    let folder = files::WorkDir::create(&parent)?;
+    let work_dir = folder.path().to_path_buf();
+    let own = work_dir.clone();
+
+    thread::spawn(move || files::sweep(&own));
 
     let key_file = match &config.key_file {
         Some(path) => path.clone(),
@@ -198,7 +219,9 @@ pub fn run(config: Config) -> Result<()> {
         control: config.control.clone(),
     });
 
-    agent.register();
+    let joiner = agent.clone();
+
+    finish(&agent.control.signal, &[thread::spawn(move || joiner.register())]);
 
     let leaver = agent.clone();
     let leaving = thread::spawn(move || leaver.leave_at_the_end());
@@ -219,19 +242,14 @@ pub fn run(config: Config) -> Result<()> {
         thread::spawn(move || watcher.watch_labels(given, scanner));
     }
 
-    let workers: Vec<_> = (0..slots)
-        .map(|_| {
-            let agent = agent.clone();
-            thread::spawn(move || agent.work())
-        })
-        .collect();
+    let workers = (0..slots).map(|_| {
+        let agent = agent.clone();
+        thread::spawn(move || agent.work())
+    });
+    let threads: Vec<_> = workers.chain([leaving]).collect();
 
-    for worker in workers {
-        let _ = worker.join();
-    }
-
-    let _ = leaving.join();
-    let _ = fs::remove_dir_all(&agent.work_dir);
+    finish(&agent.control.signal, &threads);
+    drop(folder);
 
     if agent.control.status().revoked {
         bail!("{}. To join as a new node, delete {}", control::REVOKED, key_file.display());
@@ -289,7 +307,7 @@ impl Agent {
                 Err(error) if self.control.heed(&error) => return,
                 Err(error) => {
                     self.control.fail(format!("register failed: {error:#}; retrying in {}s", delay.as_secs()));
-                    thread::sleep(delay);
+                    self.control.signal.idle(delay);
                     delay = (delay * 2).min(Duration::from_secs(15));
                 }
             }
@@ -345,7 +363,7 @@ impl Agent {
             }
 
             if self.full() {
-                thread::sleep(Duration::from_secs(1));
+                self.control.signal.idle(Duration::from_secs(1));
                 continue;
             }
 
@@ -353,6 +371,7 @@ impl Agent {
             let agent_id = self.agent_id();
 
             match self.server.next(&agent_id) {
+                Ok(Some(_)) if self.control.signal.stopped() => return,
                 Ok(Some(assignment)) => {
                     let task_id = assignment.task_id;
 
@@ -382,7 +401,7 @@ impl Agent {
                         self.register_again(seen);
                     } else {
                         self.control.fail(format!("poll failed: {error:#}"));
-                        thread::sleep(Duration::from_secs(3));
+                        self.control.signal.idle(Duration::from_secs(3));
                     }
                 }
             }
@@ -697,7 +716,7 @@ impl Agent {
         }))
     }
 
-    fn follow(&self, follow: follow::Follow, stop: mpsc::Receiver<()>, lost: Arc<AtomicBool>) -> thread::JoinHandle<()> {
+    fn follow(&self, follow: follow::Follow, stop: mpsc::Receiver<()>, lost: Arc<AtomicBool>) -> JoinHandle<()> {
         let server = self.server.beside();
 
         thread::spawn(move || {

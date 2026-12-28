@@ -101,7 +101,7 @@ Remote installation is allowed on a machine unless you turn it off.
 
 The agent detects OS, architecture, CPU count and total memory automatically. By default it runs one task per core. Lower `--concurrency` on a machine you also use; roughly half your core count is a reasonable start.
 
-The agent runs until you stop it (Ctrl+C).
+The agent runs until you stop it (Ctrl+C, SIGTERM or a closed terminal). It then ends its commands, gives their tasks back to the cluster and deletes its temporary directory, in 8 seconds at most. An agent that was killed cannot do this: the next one that starts deletes the directory it left.
 
 ## `synapse nodes`
 

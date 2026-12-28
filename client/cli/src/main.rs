@@ -520,21 +520,27 @@ fn main() -> Result<()> {
             key_file,
             no_remote_install,
             device,
-        } => synapse_agent::run(synapse_agent::Config {
-            server: connection.server,
-            token: connection.token,
-            name,
-            concurrency,
-            memory_mb,
-            wasm_only: false,
-            containers_only,
-            labels,
-            taints,
-            key_file,
-            work_dir: None,
-            control: control(device, !no_remote_install),
-        })
-        .inspect_err(|error| synapse_telemetry::failed("agent", error.as_ref())),
+        } => {
+            let control = control(device, !no_remote_install);
+
+            synapse_agent::stop_on_signal(control.clone())?;
+
+            synapse_agent::run(synapse_agent::Config {
+                server: connection.server,
+                token: connection.token,
+                name,
+                concurrency,
+                memory_mb,
+                wasm_only: false,
+                containers_only,
+                labels,
+                taints,
+                key_file,
+                work_dir: None,
+                control,
+            })
+            .inspect_err(|error| synapse_telemetry::failed("agent", error.as_ref()))
+        }
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;
             println!("revoked {key}");
