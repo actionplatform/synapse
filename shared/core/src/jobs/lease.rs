@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
+use sha2::{Digest, Sha256};
 use synapse_protocol::{Assignment, Completion, LEASE_SECS};
 
 use super::history::RUNNING;
@@ -15,6 +16,10 @@ const MAX_OUTCOME: usize = 4096;
 
 fn text(value: &str) -> String {
     value.chars().filter(|letter| *letter != '\0').take(MAX_OUTCOME).collect()
+}
+
+fn fingerprint(completion: &Completion) -> Option<[u8; 32]> {
+    serde_json::to_vec(completion).ok().map(|text| Sha256::digest(text).into())
 }
 
 /// The attempt that sends an output. Older agents do not name it.
@@ -340,7 +345,7 @@ impl Store {
         Ok(())
     }
 
-    /// Takes the result of an attempt, and moves the workflows that waited for it.
+    /// Takes the result of an attempt, and moves the workflows that waited for it. The same result sent again changes nothing.
     pub fn complete(&mut self, cluster: &str, key: Option<&str>, id: u64, completion: &Completion) -> Result<(), Denied> {
         let delay = self.limits.retry_delay;
         let held = self.get_mut(cluster).ok_or(NO_TASK)?;
@@ -351,10 +356,13 @@ impl Store {
 
         let task = held.tasks.get_mut(&id).ok_or(NO_TASK)?;
 
+        let sent = fingerprint(completion);
+
         if !task.leased(&completion.agent_id, completion.attempt_id) {
-            return Err(NOT_LEASED);
+            return if sent.is_some() && task.settled == sent { Ok(()) } else { Err(NOT_LEASED) };
         }
 
+        task.settled = sent;
         task.outcome = Some(text(&completion.outcome));
         task.elapsed_ms = Some(completion.elapsed_ms);
 

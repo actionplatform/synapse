@@ -508,7 +508,7 @@ Reports the end of an attempt.
 | `409` | The task is not leased to this agent and attempt. This result is discarded |
 | `404` | Unknown task |
 
-When `completed` is `true` the task becomes `done` and the result is final, unless the task is validated and waits for another node to confirm it. The answer is the same in both cases. When it is `false` the task is queued again after a wait, or marked `failed` after the last attempt.
+When `completed` is `true` the task becomes `done` and the result is final, unless the task is validated and waits for another node to confirm it. The answer is the same in both cases. The same result sent again, after an answer that did not arrive, is accepted and changes nothing. When it is `false` the task is queued again after a wait, or marked `failed` after the last attempt.
 
 ### `GET /v1/tasks/{id}/outputs/{name}`
 
