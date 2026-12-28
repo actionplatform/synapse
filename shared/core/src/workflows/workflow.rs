@@ -20,6 +20,8 @@ const MAX_OUTPUTS: usize = 64 << 10;
 const TEXT_BYTES: usize = 64;
 const SUMMARY: usize = 200;
 const OUTPUT_MARK: &str = "::synapse-output::";
+/// The variable that differs between the tasks of a stage.
+pub(crate) const SHARD: &str = "SYNAPSE_SHARD";
 const SKIPPED_MARK: &str = "::synapse-skipped::";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
@@ -368,7 +370,7 @@ impl Workflow {
 
                 task.application = self.spec.application.clone();
                 task.env = Variables::sharing(variables.clone());
-                task.env.insert("SYNAPSE_SHARD", shard.to_string());
+                task.env.insert(SHARD, shard.to_string());
 
                 task
             })
