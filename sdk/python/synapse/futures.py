@@ -1,4 +1,5 @@
 import time
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, Iterable, Iterator, List, Optional
 
@@ -58,7 +59,8 @@ class Future:
         self.key = key
         self.cluster = cluster
         self._spec = spec
-        self._inputs = inputs
+        self._inputs = inputs if retries > 0 else None
+        self._since = 0
         self._retries = retries
         self._retry_exceptions = retry_exceptions
         self._status = "pending"
@@ -66,16 +68,21 @@ class Future:
         self._error: Optional[TaskFailed] = None
 
     @property
+    def size(self) -> int:
+        """The bytes of the outputs that the future holds."""
+        return sum(map(len, self._result.outputs.values())) if self._result else 0
+
+    @property
     def failed(self) -> bool:
         return self._error is not None
 
     def status(self) -> str:
-        refresh([self])
+        list(refresh([self]))
 
         return self._status
 
     def done(self) -> bool:
-        refresh([self])
+        list(refresh([self]))
 
         return self.finished()
 
@@ -135,10 +142,11 @@ class Future:
             validated=task.get("validated", False),
         )
         self._inputs = None
+        self.cluster.trim()
 
     def _fail(self, error: TaskFailed, infrastructure: bool) -> None:
         if self._retries > 0 and (infrastructure or self._retry_exceptions):
-            self.task_id = self.cluster.tasks.create(self._spec, self._inputs, self.job_id)
+            self.task_id = self.cluster.create(self._spec, self._inputs or {}, self.job_id)
             self._retries -= 1
             self._status = "pending"
 
@@ -178,7 +186,7 @@ class Job:
         return self.futures[index]
 
     def done(self) -> bool:
-        refresh(self.futures)
+        list(refresh(self.futures))
 
         return all(future.finished() for future in self.futures)
 
@@ -195,7 +203,8 @@ class Job:
         return [future._error or future._result for future in self.futures]
 
 
-def refresh(futures: Iterable[Future]) -> None:
+def refresh(futures: Iterable[Future]) -> Iterator[Future]:
+    """Reads the state of the open futures, and yields each one as soon as it is known to be finished."""
     waiting: Dict[Any, Dict[int, Future]] = {}
 
     for future in futures:
@@ -203,30 +212,59 @@ def refresh(futures: Iterable[Future]) -> None:
             waiting.setdefault((future.cluster, future.job_id), {})[id(future)] = future
 
     for (cluster, job_id), group in waiting.items():
-        tasks = {task["task_id"]: task for task in cluster.tasks.job(job_id)["tasks"]}
+        for future in _read(cluster, job_id, list(group.values())):
+            if future.finished():
+                yield future
 
-        for future in group.values():
+
+def _read(cluster: "Cluster", job_id: str, group: List[Future]) -> Iterator[Future]:
+    """Updates the futures of one job, one at a time, and yields each after its update."""
+    if len(group) == 1:
+        group[0].update(cluster.tasks.one(job_id, group[0].task_id))
+
+        yield group[0]
+
+        return
+
+    answer = cluster.tasks.job(job_id, min(future._since for future in group))
+    now = answer.get("now")
+    tasks = {task["task_id"]: task for task in answer["tasks"]}
+
+    if now is not None:
+        open_tasks = answer["staging"] + answer["pending"] + answer["running"]
+
+        if sum(future.task_id not in tasks for future in group) > open_tasks:
+            now = None
+            tasks = {task["task_id"]: task for task in cluster.tasks.job(job_id)["tasks"]}
+
+    for future in group:
+        if now is not None and future.task_id not in tasks:
+            future._since = now
+
+        else:
             future.update(tasks.get(future.task_id))
+
+        yield future
 
 
 def completed(futures: Iterable[Future], timeout: Optional[float]) -> Iterator[Future]:
     deadline = None if timeout is None else time.monotonic() + timeout
     waiting = list(futures)
+    copies = Counter(map(id, waiting))
     delay = FIRST_POLL
 
+    yield from (future for future in waiting if future.finished())
+
+    waiting = [future for future in waiting if not future.finished()]
+
     while waiting:
-        refresh(waiting)
+        for future in refresh(waiting):
+            yield from [future] * copies[id(future)]
 
-        ready = [future for future in waiting if future.finished()]
         waiting = [future for future in waiting if not future.finished()]
-
-        yield from ready
 
         if not waiting:
             break
-
-        if ready:
-            delay = FIRST_POLL
 
         pause = delay
 

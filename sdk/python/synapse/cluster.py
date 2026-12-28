@@ -1,19 +1,36 @@
+import hashlib
 import json
 import os
+import time
 import uuid
 from collections import OrderedDict
 from dataclasses import replace
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
-from .errors import Unschedulable
+from .errors import ServerError, Unschedulable
 from .futures import Future, Job
-from .spec import Spec, cores, labels, memory_mb, read_bytes, read_inputs, seconds, tools
+from .spec import (
+    Spec,
+    cores,
+    input_sources,
+    labels,
+    memory_mb,
+    read_bytes,
+    read_inputs,
+    seconds,
+    size,
+    tools,
+)
 from .tasks import Tasks
 from .transport import Transport
 
 DEFAULT_URL = "http://127.0.0.1:7878"
 JOIN_PREFIX = "syn_join_"
 REMEMBERED = 1024
+REMEMBERED_BYTES = 256 * 2**20
+MODULES = 8
+FRESH_SECONDS = 2.0
+NOT_UPLOADED = "the module was not uploaded"
 
 Source = Union[str, bytes, bytearray, "os.PathLike[str]"]
 Memory = Union[str, int, float]
@@ -45,6 +62,8 @@ class Cluster:
         self._transport = self.tasks.transport
         self._session = f"sdk-session-{uuid.uuid4().hex}"
         self._sent: "OrderedDict[str, Future]" = OrderedDict()
+        self._modules: "OrderedDict[str, bytes]" = OrderedDict()
+        self._answers: Dict[str, Tuple[float, Any]] = {}
 
     def __repr__(self) -> str:
         return f"Cluster(url={self._transport.url!r})"
@@ -76,7 +95,7 @@ class Cluster:
         files = read_inputs(inputs)
 
         if check:
-            self._require(spec, [data, *files.values()])
+            self._require(spec, [len(data), *map(len, files.values())])
 
         spec = replace(self._upload(data, spec), wait_for_node=not check)
 
@@ -100,15 +119,18 @@ class Cluster:
     ) -> Job:
         """Sends one WebAssembly task per element of `inputs` and returns a Job."""
         data, spec = self._module(module, args, cpu, memory, timeout, runs_on, validate)
-        tasks = [read_inputs(item) for item in inputs]
+        tasks = [input_sources(item) for item in inputs]
+        sizes = [size(source) for sources in tasks for source in sources.values()]
 
         if check:
-            self._require(spec, [data, *(content for files in tasks for content in files.values())])
+            self._require(spec, [len(data), *sizes])
 
         spec = replace(self._upload(data, spec), wait_for_node=not check)
         batch = f"sdk-map-{uuid.uuid4().hex}"
 
-        return Job(self._send(spec, files, retries, retry_exceptions, pure, batch) for files in tasks)
+        return Job(
+            self._send(spec, read_inputs(sources), retries, retry_exceptions, pure, batch) for sources in tasks
+        )
 
     def run(
         self,
@@ -215,21 +237,80 @@ class Cluster:
             requires=tools(requires),
         )
 
-    def _require(self, spec: Spec, files: Sequence[bytes]) -> None:
-        spec.require_node(self.nodes())
+    def _require(self, spec: Spec, sizes: Sequence[int]) -> None:
+        try:
+            spec.require_node(self._recent("nodes", self.nodes))
 
-        if not files:
+        except Unschedulable:
+            self._answers.pop("nodes", None)
+            spec.require_node(self._recent("nodes", self.nodes))
+
+        if not sizes:
             return
 
-        limit = self.info()["max_upload_bytes"]
+        limit = self._recent("info", self.info)["max_upload_bytes"]
 
-        if any(len(content) > limit for content in files):
+        if any(length > limit for length in sizes):
             raise Unschedulable(f"a file is larger than the {limit} bytes the server accepts")
 
-    def _upload(self, data: bytes, spec: Spec) -> Spec:
-        response = self._transport.request("PUT", "/v1/modules", data, "application/octet-stream")
+    def _recent(self, name: str, ask: Callable[[], Any]) -> Any:
+        """The answer of the server, asked again only when the last one is old."""
+        kept = self._answers.get(name)
 
-        return replace(spec, module_sha=json.loads(response)["sha"])
+        if kept and time.monotonic() - kept[0] < FRESH_SECONDS:
+            return kept[1]
+
+        answer = ask()
+        self._answers[name] = (time.monotonic(), answer)
+
+        return answer
+
+    def _upload(self, data: bytes, spec: Spec) -> Spec:
+        sha = hashlib.sha256(data).hexdigest()
+
+        if sha not in self._modules:
+            sha = self._put_module(data)
+
+        self._modules.move_to_end(sha)
+
+        return replace(spec, module_sha=sha)
+
+    def _put_module(self, data: bytes) -> str:
+        response = self._transport.request("PUT", "/v1/modules", data, "application/octet-stream")
+        sha = json.loads(response)["sha"]
+        self._modules[sha] = data
+
+        if len(self._modules) > MODULES:
+            self._modules.popitem(last=False)
+
+        return sha
+
+    def create(self, spec: Spec, files: Dict[str, bytes], job_id: str) -> int:
+        """Creates a task, and sends its module again when the server dropped it."""
+        try:
+            return self.tasks.create(spec, files, job_id)
+
+        except ServerError as error:
+            data = self._modules.get(spec.module_sha)
+
+            if error.status != 422 or error.reason != NOT_UPLOADED or data is None:
+                raise
+
+            self._put_module(data)
+
+            return self.tasks.create(spec, files, job_id)
+
+    def trim(self) -> None:
+        """Forgets the oldest finished tasks while the remembered outputs take too much memory."""
+        total = sum(future.size for future in self._sent.values())
+
+        for key, future in list(self._sent.items()):
+            if total <= REMEMBERED_BYTES:
+                return
+
+            if future.size:
+                total -= future.size
+                del self._sent[key]
 
     def _send(
         self,
@@ -245,7 +326,7 @@ class Cluster:
 
         if not pure:
             job_id = batch or self._session
-            task_id = self.tasks.create(spec, files, job_id)
+            task_id = self.create(spec, files, job_id)
 
             return Future(self, spec, files, job_id, task_id, retries, retry_exceptions, None)
 
@@ -261,7 +342,7 @@ class Cluster:
         task_id = None if batch else self.tasks.existing(job_id)
 
         if task_id is None:
-            task_id = self.tasks.create(spec, files, job_id)
+            task_id = self.create(spec, files, job_id)
 
         future = Future(self, spec, files, job_id, task_id, retries, retry_exceptions, key)
         self._sent[key] = future
