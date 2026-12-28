@@ -142,7 +142,7 @@ jobs:
 
 A node takes the job only when what it asks for, added to what the jobs it is running asked for, fits in the machine. If the machine is busy with something else and another node has room, the job [goes to the other one](scheduling-and-reliability.md#placement). Shards ask for this amount each.
 
-It is a reservation: a job can use more CPU than it asked for. A job that asks for nothing goes anywhere, as before. The server must be newer than 0.6.0 for `cpu`: an older one ignores it.
+It is a reservation: a job can use more CPU than it asked for. A job that asks for nothing goes anywhere, and a machine that is almost full [starts such jobs slowly](scheduling-and-reliability.md#placement). Ask for memory and CPUs in heavy jobs, or too many may run at once on one machine. The server must be newer than 0.6.0 for `cpu`: an older one ignores it.
 
 ## Retries
 

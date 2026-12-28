@@ -30,6 +30,8 @@ Both are reserved in full while the task runs, even if the task uses less. A com
 
 A node also [reports](protocol-api.md#post-v1agentsusageagent_idid) the memory and CPU its machine is using, with other programs included. When the last report shows less free than the task asks for, and another idle node has enough, the task is left to that node. After 30 seconds without being taken it goes to any node where the reservation fits, so a task never waits forever for a calm machine.
 
+A command that reserves neither memory nor CPUs says nothing about what it needs. A node that already runs a task, and whose last report shows 95% of the CPU or 85% of the memory in use, takes only one such command every 30 seconds. An idle node always takes one. Reserve resources for heavy commands, so that the right number of them runs at once.
+
 ### Limits of a node
 
 The owner of the cluster sets them for each machine on the **Nodes** page, or with [`PUT /v1/nodes/{key}/limits`](protocol-api.md#put-v1nodeskeylimits). They belong to the key of the node and stay when it leaves, joins again or changes its key on the same device while it is in the list. A revoked machine that joins with a new key starts without limits.

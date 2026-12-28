@@ -138,8 +138,8 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 | `--shell` | `sh` | `cmd` sends the command to the command interpreter of a Windows agent |
 | `--image` | none | Container image to run the command in, on a machine with Docker |
 | `--retries` | `0` | Attempts after a failed one. At most 10 |
-| `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2` |
-| `--memory-mb` | `0` | Memory to reserve |
+| `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2`. Set it for a heavy command |
+| `--memory-mb` | `0` | Memory to reserve. Set it for a heavy command |
 | `--runs-on`, `--avoid` | none | Label the node must have, or must not have, repeatable. See [Choosing the nodes](workflows.md#choosing-the-nodes) |
 | `--tolerate` | none | Taint of a node to ignore, repeatable |
 | `--requires` | none | Tool the machine must have, such as `go`, repeatable |
