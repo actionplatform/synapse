@@ -38,6 +38,8 @@ Synapse is the middle ground:
 
 ### 1. Install
 
+New here? Follow the [tutorials](docs/tutorials.md).
+
 You need [Rust](https://rustup.rs) 1.98 or newer. The first build takes several minutes.
 
 ```bash
@@ -98,7 +100,7 @@ Each release publishes an image for `linux/amd64`:
 ```bash
 docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse \
-  ghcr.io/synapseclouddev/synapse:0.18.0
+  ghcr.io/synapseclouddev/synapse:0.18.2
 ```
 
 Use the same version for the server and the agents. The container keeps jobs and results in memory. To keep them across restarts, [choose a file or PostgreSQL](docs/deployment.md#where-the-state-is-kept).
@@ -202,7 +204,7 @@ for future in job.as_completed(timeout=600):
 | **Browser nodes** | Open `/join` on your server and a phone or computer runs small WebAssembly tasks while the page is visible |
 | **Android app** | A phone runs WebAssembly tasks in the background under battery, temperature, network and time rules that its owner sets. See [Android agent](docs/android.md) |
 | **Assistants** | The [MCP server](https://github.com/synapseclouddev/synapse-mcp) lets an MCP client run work on the cluster |
-| **Desktop app** | Run a server or join a cluster from an app for macOS, Linux and Windows. See [Desktop app](docs/desktop.md) |
+| **Desktop app** | Run a server or join a cluster from an app for Linux and Windows. On macOS, build it from source. See [Desktop app](docs/desktop.md) |
 | **Isolated clusters** | One server holds many clusters. Each admin token sees only its own |
 | **Live logs** | Read the output of shell and Docker tasks while they run, through the [HTTP API](docs/protocol-api.md) |
 | **State that survives restarts** | Jobs, inputs and results are kept in a SQLite file, with nothing to install, or in [PostgreSQL](docs/deployment.md#where-the-state-is-kept) |
@@ -263,6 +265,7 @@ Synapse is not made for tightly coupled work, such as distributed model training
 
 | Start | Build | Understand |
 |---|---|---|
+| [Tutorials](docs/tutorials.md) | | |
 | [Features](docs/features.md) | | |
 | [Getting started](docs/getting-started.md) | [Writing tasks](docs/writing-tasks.md) | [Architecture](docs/architecture.md) |
 | [CLI reference](docs/cli-reference.md) | [Workflows](docs/workflows.md) | [Runtime and sandbox](docs/runtime-and-sandbox.md) |

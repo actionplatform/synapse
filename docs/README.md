@@ -1,6 +1,6 @@
 # Synapse documentation
 
-Synapse turns idle machines into one private compute cluster. Tasks are WebAssembly modules, agents dial out to the server, and every task runs in a resource-capped sandbox.
+Synapse turns idle machines into one private compute cluster. Tasks are shell commands, containers or WebAssembly modules, and agents dial out to the server. WebAssembly tasks run in a resource-capped sandbox. Shell commands run without a sandbox on the machine.
 
 Synapse is early-stage software. These pages describe the code on the `master` branch, which can be ahead of the latest release. Anything not implemented yet is marked **Planned**.
 
@@ -8,6 +8,8 @@ Synapse is early-stage software. These pages describe the code on the `master` b
 
 | Document | What it covers |
 |---|---|
+| [Tutorials](tutorials.md) | Step by step: first cluster, machines, work, pipelines, assistants, self-hosting |
+| [Troubleshooting](troubleshooting.md) | Problems by symptom |
 | [Pipeline examples](https://github.com/synapseclouddev/synapse/tree/master/examples/pipelines) | Runnable CI pipelines, GitHub Actions and Jenkins |
 | [Features](features.md) | Everything Synapse does today |
 | [Getting started](getting-started.md) | Build, run a server and two agents, submit your first job |
@@ -24,7 +26,6 @@ Synapse is early-stage software. These pages describe the code on the `master` b
 | [Browser worker](browser-worker.md) | Join a cluster from a web page |
 | [Writing tasks](writing-tasks.md) | The task contract and how to build a WebAssembly task |
 | [Python SDK](python-sdk.md) | Submit tasks from Python and read the results as futures |
-| [Troubleshooting](troubleshooting.md) | Common failures and fixes |
 
 ## Internals
 

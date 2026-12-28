@@ -1,141 +1,156 @@
 # Troubleshooting
 
-## Agent cannot connect
+Find your symptom. Three commands answer most questions:
 
-Symptom: the agent prints `register failed: ... retrying in Ns`.
+```bash
+curl http://SERVER:7878/
+synapse nodes
+synapse describe <job id>
+```
 
-- Check the server is running and listening on the address you gave. Start it with `--bind 0.0.0.0:7878` to accept other machines. `127.0.0.1` accepts only local connections.
-- Check you used the server machine's real address, not `localhost`, on the other machines.
-- Check the firewall allows TCP `7878` on the server machine. See [Deployment](deployment.md#network-requirements).
-- Test from the agent machine: `curl http://SERVER:7878/` should return JSON that names `synapse-server` and its version.
+The first one must return JSON that names `synapse-server` and its version.
 
-## `server answered 401 Unauthorized`
+| Symptom | Section |
+|---|---|
+| The program does not install or start | [Install errors](#install-errors) |
+| A machine does not appear or is offline | [Machine offline](#machine-offline) |
+| `401 Unauthorized` | [Unauthorized](#unauthorized) |
+| A machine was shut out | [Revoked machine](#revoked-machine) |
+| A task is refused | [Task refused](#task-refused) |
+| A task waits and never starts | [Task pending](#task-pending) |
+| A tool is missing | [Missing tool](#missing-tool) |
+| Docker jobs do not run | [Docker](#docker) |
+| The assistant cannot sign in or connect | [Connector login](#connector-login) |
 
-`this server has no cluster with this token` means that the cluster was never created on this server, or that the server lost its state. Create it with `synapse token --email EMAIL`, and add `--token ADMIN_TOKEN` to keep the token you have. `the session ended` means that 7 days passed or the password changed: sign in again.
+## Install errors
 
-`this node was revoked` means that the owner of the cluster shut this machine out. The agent stops its tasks and ends. To join again as a new node, press **Leave the cluster** in the desktop app and join again, or delete the key file of the agent, `~/.synapse/node.key` by default.
+| Message or behaviour | Fix |
+|---|---|
+| `GLIBC_2.3x not found` (Linux) | The release files need glibc 2.35 or newer. Upgrade the system or [build from source](development.md) |
+| macOS says the program cannot be opened or verified | `xattr -d com.apple.quarantine /usr/local/bin/synapse` |
+| Windows shows a warning on `Synapse-Setup.exe` | The files are not signed. Check the SHA-256 against `SHA256SUMS` of the release |
+| Installer: "O join token começa com syn_join_..." | Paste the whole join token, not the admin token |
+| No `.dmg` for macOS | Desktop installers for macOS stopped after `client/v0.16.0`. Use the command line or [build the app](desktop.md#building) |
+| No desktop app in the newest release | Look in the previous `client/vX.Y.Z` release |
+| `rustc 1.xx is not supported` | `rustup update`. Synapse needs Rust 1.98 or newer |
+| `can't find crate for std` building a task | `rustup target add wasm32-wasip1` |
+| Android: `App not installed` when updating | The new APK has another signature. Uninstall the old one first |
+| Very long first `cargo` build | Normal: Wasmtime takes several minutes |
 
-Otherwise the token is missing, too weak or of the wrong kind. Clients use the admin token (`syn_admin_...`) and agents use the join token (`syn_join_...`). For an agent, it can also mean that:
+## Machine offline
 
-- its key is not known to this cluster;
-- its clock is wrong by more than five minutes;
-- it is newer than 0.6.0 and the server is not: [upgrade the server first](deployment.md#upgrading);
-- it is 0.6.0 or older and the date is after 26 January 2027: update it;
-- a proxy changes the `Host` header: see [Behind a proxy](deployment.md#behind-a-proxy).
+The agent prints `register failed: ... retrying in Ns`, or `synapse nodes` does not list it.
 
-## The cluster is empty
+1. Is the agent still running? Closing its window or terminal stops it. A sleeping computer is offline.
+2. From that machine run `curl http://SERVER:7878/`. If it fails, the address or network is wrong.
+3. Do not use `localhost` or `127.0.0.1` from another machine. The server must listen on `0.0.0.0:7878`, not `127.0.0.1`.
+4. Open TCP `7878` in the [firewall](deployment.md#network-requirements) of the server.
+5. With the hosted server use `https://`. Plain HTTP is redirected and the redirect drops the token.
+6. The list is empty but the agent says `registered`: you look at another cluster. Compare `synapse join-token` with the token of the agent.
+7. `another agent of this device joined the cluster`: one device is one node. Stop the other agent or desktop app, or give each its own `--device` and `--key-file`.
 
-Every admin token opens its own cluster. Compare the join token on both sides with `synapse join-token`.
+The agent reconnects on its own after a server restart. Android: the screen of the app says which rule paused it (charging, Wi-Fi, battery, heat, hours), and battery optimization must be off for the app.
 
-## `server answered 413`, `429` or `507`
+## Unauthorized
 
-A [limit](deployment.md#limits) was reached: `413` is the size of one request, `429` the number of nodes, jobs or tasks, `507` the storage. The message says which one. Finished jobs make room 10 minutes after they end.
+| Message | Cause and fix |
+|---|---|
+| `this server has no cluster with this token` | The cluster was never created here or the server lost its state. `synapse token --email EMAIL --token ADMIN_TOKEN` |
+| `the session ended` | 7 days passed or the password changed. Sign in again |
+| `this node was revoked` | See [Revoked machine](#revoked-machine) |
+| Other `401` | Clients use `syn_admin_...`, agents `syn_join_...`. Also check that the clock of the machine is right within five minutes, that the server is not older than the agent ([upgrade it first](deployment.md#upgrading)), and that a proxy does not change `Host` ([Behind a proxy](deployment.md#behind-a-proxy)) |
 
-## Agent registered but takes no work
+## Revoked machine
 
-- Run `synapse nodes`. The agent should be `online`.
-- Confirm a job exists: tasks only become available after `POST /ready`, which `submit` does after uploading all inputs.
-- If you restarted the server, agents re-register on their next poll. Wait a few seconds.
+The owner ran `synapse revoke` or used the dashboard. The agent stops its tasks and ends. To join again as a new node, delete its key file (`~/.synapse/node.key`, or `%USERPROFILE%\.synapse\node.key`), or in the desktop app press **Leave the cluster**, then join again.
 
-## The Android app does not work
+A revoked machine that still holds the join token can enroll again with a new key. To shut it out for good, move to a new cluster. To stop work only for a while, use `synapse drain` and `synapse resume`.
 
-- `Paused: ...`, or `paused` in `synapse nodes`: a rule is broken, and the text in the app says which one. By default the phone must be charging and on Wi-Fi.
-- `Joining the cluster. register failed: ...`: the message has the reason. The phone must reach the address of the server, and `localhost` is the phone itself.
-- `App not installed` when updating: the new APK has another signature. Uninstall the old one first.
-- The node disappears after 15 to 30 seconds: the phone is paused and the server is of a version that does not show pauses. Update the server, or change the rule in the app.
-- It stops after some hours: exclude the app from battery optimization. Some brands have one more setting of their own.
+## Task refused
 
-## A browser does not join
+The message says what is missing.
 
-- `The server refused this browser`: the join token is from another cluster, the clock of the device is wrong by more than five minutes, or its key was revoked.
-- The state shows `paused, page hidden`: the page takes tasks only while it is visible.
-- `runtime error: the module needs more memory than the task allows`: raise the memory limit of the task.
-- Behind a proxy, `/join`, `/worker/` and `/v1/` must all reach the server.
+| Message | Fix |
+|---|---|
+| `no online agent that runs commands has the labels [...]` | No connected machine has every `--runs-on` label. Check `synapse nodes` |
+| `the label ... is missing` | Add it with `--label`, or change `runs-on` |
+| `the task avoids the label ...` | Every machine has a label the job avoids |
+| `the task does not tolerate the taint ...` | Add the name to `tolerates` |
+| `has the memory this task asks for` | Lower the memory of the job or add a larger machine |
+| `shell commands are refused` | Browser nodes, Android without Synapse Linux and old agents run only WebAssembly. `--containers-only` machines need an `image` |
+| `the tool ... is missing` | See [Missing tool](#missing-tool) |
+| `no two nodes of this cluster can run this task` | `--validate` needs two machines that can take it |
+| `server answered 413`, `429` or `507` | A [limit](deployment.md#limits): request size, number of nodes, jobs or tasks, or storage |
 
-## Tasks stay `pending`
+## Task pending
 
-No agent is claiming them. Check agents are online and not all busy. Increase `--concurrency` or add machines.
+```bash
+synapse describe <job id>
+```
 
-Each task reserves its memory limit, so a node with 4 GB runs at most eight tasks of 512 MB. Lower `--memory-mb` of the job, or raise it on the agent if it was set.
+For a pending task it lists what each machine lacks. Common causes: no machine is online, all are busy (raise `--concurrency` or add machines), memory is reserved by running tasks (each task reserves its memory limit), or the machine is `drained` (`synapse resume <key>`).
 
-## `no node of this cluster ...`
+**`running`, then `pending` again:** the machine was lost for more than 60 seconds. The task moves to another one, and a command may run twice.
 
-The task was refused with `422` because no node could ever run it. The message says what is missing:
+**`quarantined`:** it used all its attempts or lost 3 machines. Fix the cause, then `synapse release <task id>`.
 
-- `the tool ... is missing`: [install it](cli-reference.md#synapse-install-key-tool) on a node, or change `requires`.
-- `has the memory this task asks for`: lower the memory limit of the task or add a larger machine.
-- `the label ... is missing`: add the label to a node with `--label`, or change `runs_on`.
-- `the task avoids the label ...`: every node has a label the task avoids.
-- `the task does not tolerate the taint ...`: add the taint to `tolerates`.
-- `shell commands are refused`: browser nodes run only WebAssembly, and so does the Android app without Synapse Linux, and agents from older versions refuse commands until upgraded.
+## Missing tool
 
-## Tasks stay `running` then return to `pending`
+Agents look for `cargo`, `cmake`, `dotnet`, `gcc`, `git`, `go`, `java`, `make`, `maven`, `node`, `php`, `python` and `ruby`. `synapse nodes` lists what each machine has.
 
-The node was lost: the agent was stopped, lost the network or hung for more than 60 seconds without heartbeats. The task goes to another node after a short wait, and a command may [run again](scheduling-and-reliability.md#lost-nodes).
+- Install it on the machine, or ask the cluster to: `synapse install <key> go`. This uses winget on Windows and apt on Linux, and needs the owner. On Linux the agent must be root or have `sudo` without a password. Not on macOS.
+- A machine started with `--no-remote-install` refuses. Install by hand there.
+- Or run the job in a container with `image`, which carries its own tools.
+- A program that the agent cannot find but your shell can: the agent started with another `PATH`. Restart it from a shell that finds the program.
 
-## A task is `quarantined`
+## Docker
 
-It used all its attempts or lost 3 nodes. Read its outcome in `GET /v1/jobs/{id}`, fix the cause, such as a node without enough memory, and run `synapse release <task id>`. If the module itself is wrong, submit a new job.
+A machine gets the label `docker` only while `docker version` works for the user of the agent. It is checked every 15 seconds.
 
-## `no two nodes of this cluster can run this task`
+| Behaviour | Fix |
+|---|---|
+| No `docker` label | Start Docker. In the desktop app, **This machine** offers to start or install it on Windows and Linux |
+| Linux: Docker runs but no label | Add the user of the agent to the `docker` group and log in again |
+| Windows: Docker Desktop installed, no label | Open it once, accept its terms and wait until it runs |
+| `cmd` job with `image` | `shell: cmd` cannot have an `image` |
+| Android | No containers |
+| Service containers left after a timeout | `docker rm -f` them |
 
-`--validate` needs two agents with different keys, and enough memory and the right labels on both. Agents of the same machine are one node: see below.
+## Connector login
 
-## `another agent of this device joined the cluster`
+| Message | Fix |
+|---|---|
+| `SYNAPSE_TOKEN is not set and there is no login` | `uvx synapsecloud-mcp login`, as the user that runs the assistant, then restart it |
+| `this is a join token` | Use the admin token, `syn_admin_...`, or a key of an application |
+| `holds a placeholder that the client did not replace` | The client does not expand variables in that file. Remove the `env` entry and use the login |
+| `handles secrets: run it in a terminal` | Run `login` and `join-token` yourself |
+| `cannot reach ...` | Check the address and that the server runs |
+| A timeout on the first start | `uvx` is downloading the package. Run `uvx synapsecloud-mcp login` once in a terminal |
+| Tools disappear after a week | The session lasts 7 days. Sign in again and restart the client |
+| `This application is not known here` | The hosted connector accepts Claude and Claude Code. Leave the client ID empty |
+| `Too many attempts` | Wait 15 minutes |
+| `This cluster has no owner` | `synapse token --server URL --token ADMIN_TOKEN --email EMAIL` |
+| `This Synapse server cannot connect applications` | Update your server to 0.12.0 or newer |
 
-One device is one node, so the last agent to join takes the place of the one before, which stops. This happens with the desktop app and `synapse agent` on the same machine, and with virtual machines copied with the same machine id. Give copied machines a new machine id, or start each agent with its own `--device` name and `--key-file`. An agent in a container has no machine id and counts by its key.
+## Live log stays empty
 
-## A validated task goes to quarantine
+The agent is older than the server, or the program buffers its output (Python needs `PYTHONUNBUFFERED=1`). WebAssembly tasks have no live log.
 
-- `three nodes returned three different results`: the module does not write the same bytes each time. See [Writing tasks](writing-tasks.md#deterministic-results).
-- `two nodes returned different results and no third node can decide`: add a node and run `synapse release <task id>`.
+## WebAssembly task failed
 
-A node with a number in the `WRONG` column of `synapse nodes` returned something the other two did not. Check its memory and disk, or revoke it.
-
-## The log of a running task stays empty
-
-- The agent is older than the server. Update it: live output needs a current agent.
-- The program holds its output in a buffer when it does not write to a terminal. Python, for example, needs `PYTHONUNBUFFERED=1`.
-- WebAssembly tasks have no live log.
-
-## Task failed with `OutOfFuel`, `TimedOut` or `Trapped`
-
-The sandbox stopped it. See [Runtime and sandbox](runtime-and-sandbox.md#outcomes).
+See [outcomes](runtime-and-sandbox.md#outcomes).
 
 - `TimedOut`: raise `--timeout-secs` or use a smaller `--batch`.
-- `Trapped` with `forcing trap when growing memory`: raise `--memory-mb`.
-- `OutOfFuel`: only appears if you set a custom fuel limit.
-- `Exited(n)`: your module returned a non-zero exit code. Check its argument handling.
+- `Trapped` while growing memory: raise `--memory-mb`.
+- `Exited(n)`: the module returned an error. Check `--args`, which is split on spaces and starts with the program name.
+- `failed to compile module`: build for `wasm32-wasip1`. Component Model and WASI preview 2 modules are not supported.
+- `no files in <dir>`: `submit` skips subdirectories and hidden files.
+- A validated task goes to quarantine with different results: make the output [deterministic](writing-tasks.md#deterministic-results).
 
-## `unknown flag` or argument errors from the module
+## Browser node does not join
 
-`--args` is split on whitespace and passed to the module in order. The first element is `argv[0]`. For the example task the value is `image-resize /in /out 256`.
-
-## `no files in <dir>`
-
-`submit` sends the files directly inside `--input`. It skips subdirectories and hidden files.
-
-## `failed to compile module` or invalid module
-
-- Build for `wasm32-wasip1`, not `wasm32-unknown-unknown`.
-- Make sure the file is the final `.wasm` from `target/wasm32-wasip1/release/`.
-- Modules that use the Component Model or WASI preview 2 are not supported by the current contract.
-
-## Build errors
-
-| Error | Fix |
-|---|---|
-| `rustc 1.xx is not supported` | Install Rust 1.98 or newer with `rustup update` |
-| `can't find crate for std` when building the task | Run `rustup target add wasm32-wasip1` |
-| Very long first build | Normal. Wasmtime compiles for several minutes the first time |
-| Linker errors when cross-compiling | See [Deployment](deployment.md#cross-compiling-to-windows-from-macos-or-linux) |
-
-## Results look wrong or missing
-
-- Check the job with `GET /v1/jobs/{id}`: a task marked `failed` has no outputs.
-- Output files are uploaded only when a task succeeds, and only files directly inside `/out` (not subdirectories).
-- With `--state memory`, as in the container image, a restart of the server loses jobs and results. Submit them again.
+`The server refused this browser` means a join token of another cluster, a wrong clock or a revoked key. A hidden page takes no tasks. Behind a proxy, `/join`, `/worker/` and `/v1/` must all reach the server.
 
 ## Still stuck
 
-Collect the server log, the agent log and the output of `synapse nodes`, and open an issue.
+[Open an issue](https://github.com/synapseclouddev/synapse/issues) with the server log, the agent log, the version (`synapse --version`) and the output of `synapse nodes`. Remove tokens first.
