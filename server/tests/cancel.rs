@@ -16,7 +16,10 @@ fn a_cancelled_command_is_killed_with_its_children() {
     let path = marker.display().to_string().replace('\\', "/");
 
     send(&owner, &shell("long", &format!("(sleep 14; echo late > '{path}') & sleep 60")));
-    wait(&owner, "long", |info| info.running == 1);
+    let running = wait(&owner, "long", |info| info.running == 1);
+
+    assert!(running.tasks[0].agent.is_some());
+
     owner.cancel_job("long").unwrap();
 
     let info = wait(&owner, "long", ended);
