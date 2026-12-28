@@ -168,7 +168,7 @@ pub fn run(config: Config) -> Result<()> {
     system.refresh_memory();
 
     let mut scanner = tools::Scanner::default();
-    let remote_install = !config.wasm_only && cfg!(any(windows, target_os = "linux")) && config.control.remote_install();
+    let remote_install = !config.wasm_only && config.control.remote_install() && install::able();
 
     let request = RegisterRequest {
         protocol: PROTOCOL_VERSION,

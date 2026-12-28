@@ -316,10 +316,10 @@ Only the owner of the cluster may ask: with the admin token, with a session of t
 | `200` | The machine gets the order with its next report |
 | `403` | Not the owner |
 | `404` | No single node has this key |
-| `409` | The machine does not allow remote installation, or it is installing a tool |
+| `409` | The machine does not allow remote installation, its agent has no rights to install, or it is installing a tool |
 | `422` | The tool is not in the catalog, or cannot be installed on this system |
 
-A machine allows remote installation unless it was [turned off](security.md#remote-installation-of-tools) on it.
+A machine allows remote installation unless it was [turned off](security.md#remote-installation-of-tools) on it. An agent on Linux that is not root and has no sudo without a password says that it cannot install.
 
 ## Modules
 

@@ -100,6 +100,7 @@ Agents look for `cargo`, `cmake`, `dotnet`, `gcc`, `git`, `go`, `java`, `make`, 
 
 - Install it on the machine, or ask the cluster to: `synapse install <key> go`. This uses winget on Windows and apt on Linux, and needs the owner. On Linux the agent must be root or have `sudo` without a password. Not on macOS.
 - A machine started with `--no-remote-install` refuses. Install by hand there.
+- A Linux agent that is not root and has no sudo without a password refuses. Run it as root, allow sudo without a password, or install by hand there, then restart the agent.
 - Or run the job in a container with `image`, which carries its own tools.
 - A program that the agent cannot find but your shell can: the agent started with another `PATH`. Restart it from a shell that finds the program.
 

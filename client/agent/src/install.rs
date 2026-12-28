@@ -2,12 +2,12 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
-use synapse_core::nodes::{plan, Rights, Step};
+use synapse_core::nodes::{installs_any, plan, Rights, Step};
 use synapse_protocol::tools::{InstallOrder, InstallReport, InstallState};
 
 use crate::{shell, Agent, LOOK};
@@ -44,6 +44,13 @@ fn rights() -> Rights {
         admin: root,
         sudo: !root && succeeds("sudo", &["-n", "true"]),
     }
+}
+
+/// Whether the agent has the rights to install anything, asked once.
+pub(crate) fn able() -> bool {
+    static ABLE: OnceLock<bool> = OnceLock::new();
+
+    *ABLE.get_or_init(|| installs_any(std::env::consts::OS, rights()))
 }
 
 fn tail(log: &Path) -> String {

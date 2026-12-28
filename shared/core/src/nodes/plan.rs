@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use synapse_protocol::tools::entry_of;
+use synapse_protocol::tools::{entry_of, CATALOG};
 
 use super::portable;
 
@@ -88,6 +88,11 @@ pub fn plan(os: &str, tool: &str, rights: Rights) -> Result<Vec<Step>, String> {
     }
 }
 
+/// Whether an agent with these rights can install at least one tool of the catalog.
+pub fn installs_any(os: &str, rights: Rights) -> bool {
+    CATALOG.iter().any(|entry| plan(os, entry.name, rights).is_ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +123,14 @@ mod tests {
     fn missing_rights_fail_before_anything_runs() {
         assert!(plan("linux", "go", NOBODY).unwrap_err().contains("needs root"));
         assert!(command(&plan("windows", "python", NOBODY).unwrap()[0]).ends_with(&["--scope".to_string(), "user".to_string()]));
+    }
+
+    #[test]
+    fn linux_without_rights_offers_no_installation() {
+        assert!(!installs_any("linux", NOBODY));
+        assert!(installs_any("linux", ADMIN));
+        assert!(installs_any("windows", NOBODY));
+        assert!(!installs_any("macos", ADMIN));
     }
 
     #[test]
