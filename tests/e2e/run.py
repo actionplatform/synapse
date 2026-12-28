@@ -145,9 +145,13 @@ def test_tools_are_detected(cluster):
         name for name, (programs, flag) in probes.items()
         if any(version_of(program, flag) is not None for program in programs)
     }
-    tools = {tool["name"]: tool["version"] for tool in cluster.node("main").get("tools", [])}
 
-    assert expected <= set(tools), f"not detected: {sorted(expected - set(tools))}; detected {tools}"
+    def detected():
+        return {tool["name"]: tool["version"] for tool in cluster.node("main").get("tools", [])}
+
+    wait(f"the tools {sorted(expected)}", lambda: expected <= set(detected()))
+    tools = detected()
+
     assert all(tools.values()), f"tools without a version: {tools}"
     print("    detected", tools)
 
