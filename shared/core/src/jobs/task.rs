@@ -145,6 +145,20 @@ impl Task {
         }
     }
 
+    /// Keeps the machine of the attempt in progress and the time it ran, which an end without a result would lose.
+    pub(crate) fn keep_attempt(&mut self) {
+        if !matches!(self.status, Status::Leased { .. }) {
+            return;
+        }
+
+        let Some(start) = self.events.iter().rev().find(|event| event.kind == "started") else {
+            return;
+        };
+
+        self.elapsed_ms = Some(millis(SystemTime::now()).saturating_sub(start.at_ms));
+        self.agent = start.node.clone();
+    }
+
     /// Adds an event. It belongs to the node of the attempt in progress, if there is one.
     pub fn log(&mut self, kind: &str, detail: Option<&str>) {
         let node = self.events.last().filter(|event| event.kind == "started").and_then(|event| event.node.clone());
