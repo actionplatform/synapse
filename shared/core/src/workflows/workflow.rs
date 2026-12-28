@@ -474,6 +474,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         validate: false,
         retries: stage.retries,
         cpu_millis: stage.cpu_millis,
+        disk_mb: stage.disk_mb,
         avoid: stage.avoid.clone(),
         tolerates: stage.tolerates.clone(),
         project: stage.project.clone().or_else(awaited),
