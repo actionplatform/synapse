@@ -10,6 +10,9 @@ use synapse_protocol::{LimitsSpec, NewTask, MAX_RETRIES, SHELLS};
 use crate::jobs::{Jobs, DONE, FAILED};
 use crate::state::{millis, Weighed, ITEM_BYTES};
 
+/// The group of the workflows that go on.
+pub(crate) const OPEN: usize = 0;
+
 const MAX_STAGE_NAME: usize = 100;
 const MAX_TEXT: usize = 1000;
 const MAX_OUTPUTS: usize = 64 << 10;
@@ -130,8 +133,19 @@ pub struct Workflow {
 }
 
 impl Weighed for Workflow {
+    type Moment = SystemTime;
+    type Kind = ();
+
     fn weight(&self) -> u64 {
         ITEM_BYTES + self.size()
+    }
+
+    fn group(&self) -> Option<usize> {
+        (!self.finished()).then_some(OPEN)
+    }
+
+    fn aging(&self) -> Option<(usize, SystemTime)> {
+        self.finished().then_some((0, self.changed))
     }
 }
 

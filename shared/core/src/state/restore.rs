@@ -6,6 +6,7 @@ use super::{millis, Store};
 use crate::artifacts::Module;
 use crate::jobs::{Status, Task, RUNNING};
 use crate::nodes::Trust;
+use crate::workflows::OPEN;
 
 /// How long the nodes of a restored cluster have to come back.
 const SETTLE: Duration = Duration::from_secs(60);
@@ -81,9 +82,7 @@ impl Store {
 
         let cluster = self.open(id);
 
-        cluster.jobs.add(&task.spec.job_id, task_id, millis(saved.changed), task.spec.application.as_deref());
-        cluster.tasks.insert(task_id, task);
-        cluster.count(task_id);
+        cluster.add_task(task_id, task);
     }
 
     pub fn restore_job(&mut self, id: &str, job: &str, created: SystemTime) {
@@ -93,7 +92,7 @@ impl Store {
     }
 
     pub fn restore_trust(&mut self, id: &str, node: String, module: String, valid: u64, invalid: u64) {
-        self.open(id).trust.insert((node, module), Trust { valid, invalid });
+        self.open(id).trust.entry(node).or_default().insert(module, Trust { valid, invalid });
     }
 
     pub fn restore_file(&mut self, id: &str, task_id: u64, output: bool, name: String, bytes: Bytes) {
@@ -118,8 +117,11 @@ impl Store {
             }
 
             cluster.recount();
+            cluster.moving = cluster.workflows.of(OPEN).map(|(name, _)| name.clone()).collect();
         }
 
-        self.advance_all();
+        for id in self.cluster_ids() {
+            self.advance(&id);
+        }
     }
 }

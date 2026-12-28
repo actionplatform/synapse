@@ -1,14 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
-use synapse_protocol::{Assignment, Completion, NewTask, LEASE_SECS};
+use synapse_protocol::{Assignment, Completion, LEASE_SECS};
 
-use super::history::{PENDING, RUNNING};
-use super::task::{file_size, Status, Task};
+use super::history::RUNNING;
+use super::task::{file_size, Moment, Status, Task, DISPUTED, LEASED, WAITING};
 use super::{LOG_NAME, NOT_LEASED, NO_TASK};
 use crate::limits::{Denied, Limits};
-use crate::nodes::{yields, Load, NOT_YOURS, QUORUM};
+use crate::nodes::{yields, Agent, Load, NOT_YOURS, PATIENCE, QUORUM};
 use crate::state::{idle, Cluster, Store};
 
 const MAX_OUTCOME: usize = 4096;
@@ -34,6 +34,12 @@ impl Sender {
     }
 }
 
+/// What the nodes run now, and the applications whose tasks wait.
+pub(crate) struct Scene {
+    loads: HashMap<String, Load>,
+    held: HashSet<String>,
+}
+
 impl Cluster {
     pub fn running(&self, agent_id: &str) -> usize {
         let held = |task: &Task| matches!(&task.status, Status::Leased { agent, .. } if agent == agent_id);
@@ -57,35 +63,49 @@ impl Cluster {
         loads
     }
 
-    pub fn claim(&mut self, agent_id: &str) -> Option<Assignment> {
-        self.agents.get_mut(agent_id)?.last_seen = Instant::now();
-        self.tasks.settle();
+    /// What a node looks at to choose its next task.
+    pub(crate) fn scene(&self) -> Scene {
+        Scene {
+            loads: self.loads(),
+            held: self.held().into_keys().collect(),
+        }
+    }
 
-        let agent = &self.agents[agent_id];
-
-        let loads = self.loads();
-        let load = loads.get(agent_id).copied().unwrap_or_default();
+    /// The oldest task that a node takes now. The tasks must be settled.
+    pub(crate) fn next_for(&self, agent_id: &str, scene: &Scene) -> Option<u64> {
+        let agent = self.agents.get(agent_id)?;
+        let load = scene.loads.get(agent_id).copied().unwrap_or_default();
 
         if agent.paused || !agent.open(load) {
             return None;
         }
 
-        let name = agent.request.name.clone();
+        self.tasks.kinds().filter_map(|alike| self.first_for((agent_id, agent, load), scene, alike)).min()
+    }
 
-        let held = self.held();
-        let waits = |spec: &NewTask| spec.application.as_ref().is_some_and(|name| held.contains_key(name));
+    /// The oldest task that a node takes now among some that ask for the same.
+    fn first_for(&self, (id, agent, load): (&str, &Agent, Load), scene: &Scene, alike: &BTreeSet<u64>) -> Option<u64> {
+        let spec = &self.tasks.get(alike.first()?)?.spec;
+        let waits = spec.application.as_ref().is_some_and(|name| scene.held.contains(name));
 
-        let ready = |task: &Task| {
-            task.claimable()
-                && !waits(&task.spec)
-                && !task.voted(&agent.key)
-                && agent.accepts(&task.spec)
-                && agent.powered(&task.spec)
-                && agent.holds(&task.spec, load)
-                && !yields(&self.agents, &loads, agent_id, &task.spec, task.waited())
-        };
+        if waits || !agent.accepts(spec) || !agent.powered(spec) || !agent.holds(spec, load) {
+            return None;
+        }
 
-        let id = self.tasks.of(PENDING).find(|(_, task)| ready(task)).map(|(id, _)| *id)?;
+        let mut left = None;
+        let mut leaves = || *left.get_or_insert_with(|| yields(&self.agents, &scene.loads, id, spec, Duration::ZERO));
+
+        let mut ready = |task: &Task| task.claimable() && !task.voted(&agent.key) && (task.waited() >= PATIENCE || !leaves());
+
+        alike.iter().copied().find(|id| self.tasks.get(id).is_some_and(&mut ready))
+    }
+
+    pub fn claim(&mut self, agent_id: &str) -> Option<Assignment> {
+        self.agents.get_mut(agent_id)?.last_seen = Instant::now();
+        self.tasks.settle();
+
+        let id = self.next_for(agent_id, &self.scene())?;
+        let name = self.agents.get(agent_id)?.request.name.clone();
         let task = self.tasks.get_mut(&id)?;
 
         task.attempts += 1;
@@ -109,6 +129,7 @@ impl Cluster {
         });
 
         self.record_task(id);
+        self.offer();
 
         Some(Assignment {
             task_id: id,
@@ -129,13 +150,6 @@ impl Cluster {
         })
     }
 
-    /// Wakes the nodes that wait for a task, unless no task waits for a node.
-    fn offer(&self) {
-        if self.tasks.of(PENDING).next().is_some() {
-            self.notify.notify_waiters();
-        }
-    }
-
     /// Queues again the tasks that these agents run.
     pub(crate) fn take_back(&mut self, agents: &[String], reason: &str, delay: Duration) {
         let held = |task: &Task| matches!(&task.status, Status::Leased { agent, .. } if agents.contains(agent));
@@ -148,6 +162,10 @@ impl Cluster {
 
             self.record_task(id);
         }
+
+        for agent in agents {
+            self.tell_lost(agent);
+        }
     }
 
     /// Ends the attempts whose lease is over, and the tasks that no node will finish.
@@ -156,22 +174,30 @@ impl Cluster {
         let judging = !self.settling() && !self.agents.is_empty();
         let patience = Duration::from_secs(LEASE_SECS) + limits.grace;
         let mut changed = Vec::new();
+        let mut losers = Vec::new();
 
-        let late = |task: &Task| match task.status {
-            Status::Leased { expires, .. } => expires + limits.grace < now,
-            Status::Staging | Status::Pending => idle(task.changed) >= patience.min(limits.retention),
-            Status::Done | Status::Failed => false,
+        let late = |lane: usize, moment: Moment| match moment {
+            Moment::Expires(expires) => expires + limits.grace < now,
+            Moment::Changed(changed) if lane == DISPUTED => idle(changed) >= patience.min(limits.retention),
+            Moment::Changed(changed) => idle(changed) >= limits.retention,
         };
 
-        let overdue: Vec<u64> = self.tasks.iter().filter(|(_, task)| late(task)).map(|(id, _)| *id).collect();
+        self.tasks.settle();
+
+        let overdue: BTreeSet<u64> = [LEASED, WAITING, DISPUTED]
+            .into_iter()
+            .flat_map(|lane| self.tasks.oldest(lane).take_while(move |(moment, _)| late(lane, *moment)))
+            .map(|(_, id)| *id)
+            .collect();
 
         for id in overdue {
             let Some(task) = self.tasks.get_mut(&id) else {
                 continue;
             };
 
-            match task.status {
-                Status::Leased { expires, .. } if expires + limits.grace < now => {
+            match &task.status {
+                Status::Leased { agent, expires, .. } if *expires + limits.grace < now => {
+                    losers.push(agent.clone());
                     task.lose("lease expired, the node was lost", limits.retry_delay);
                     changed.push(id);
                 }
@@ -201,6 +227,10 @@ impl Cluster {
 
         for id in changed {
             self.record_task(id);
+        }
+
+        for agent in losers {
+            self.tell_lost(&agent);
         }
     }
 
@@ -269,8 +299,8 @@ impl Store {
         }
 
         task.keep(name, bytes, digest);
+        task.wake.notify_waiters();
         held.recount();
-        held.readers.wake.notify_waiters();
 
         Ok(())
     }
@@ -304,8 +334,8 @@ impl Store {
         let task = held.tasks.get_mut(&id).ok_or(NO_TASK)?;
 
         task.live.append(offset, bytes);
+        task.wake.notify_waiters();
         held.recount();
-        held.readers.wake.notify_waiters();
 
         Ok(())
     }
@@ -344,7 +374,6 @@ impl Store {
         held.record_task(id);
         held.recount();
         held.offer();
-        held.readers.wake.notify_waiters();
         self.advance(cluster);
 
         Ok(())

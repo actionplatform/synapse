@@ -57,7 +57,7 @@ impl Cluster {
             return;
         }
 
-        let valid = self.trust.get(&(node.to_string(), module)).map_or(0, |trust| trust.valid);
+        let valid = self.trust.get(node).and_then(|modules| modules.get(&module)).map_or(0, |trust| trust.valid);
 
         if alone && spared(valid) {
             task.set(Status::Done);
@@ -75,7 +75,7 @@ impl Cluster {
     }
 
     fn judge(&mut self, node: &str, module: &str, valid: bool) {
-        let trust = self.trust.entry((node.to_string(), module.to_string())).or_default();
+        let trust = self.trust.entry(node.to_string()).or_default().entry(module.to_string()).or_default();
 
         if valid {
             trust.valid += 1;
@@ -98,9 +98,10 @@ impl Cluster {
     pub fn reputation(&self, node: &str) -> Vec<Reputation> {
         let mut list: Vec<Reputation> = self
             .trust
-            .iter()
-            .filter(|((known, _), _)| known == node)
-            .map(|((_, module), trust)| Reputation {
+            .get(node)
+            .into_iter()
+            .flatten()
+            .map(|(module, trust)| Reputation {
                 module_sha: module.clone(),
                 valid: trust.valid,
                 invalid: trust.invalid,

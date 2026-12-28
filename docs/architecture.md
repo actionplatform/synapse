@@ -111,12 +111,12 @@ An axum HTTP server, which also answers [gRPC](protocol-api.md#grpc) for agents.
 - **Agents**: registered nodes with their last-seen time and completed counter.
 - **Modules**: WebAssembly binaries, keyed by their SHA-256.
 - **Tasks**: arguments, limits, input files, output files, status and attempt count.
-- **Reaper**: a background loop that runs every second, releases the tasks of lost nodes and deletes old jobs, unused modules and empty clusters.
+- **Reaper**: a background loop that visits each cluster every second. It releases the tasks of lost nodes, wakes a node for a task whose delay ended, and at least every 30 seconds deletes old jobs, workflows and unused modules.
 - **Workflow controller**: starts each stage of a [workflow](workflows.md#the-server-runs-the-workflow) when the stages it needs end, with no client connected.
 - **Reputation**: the compared results of each node key for each module, used to [validate results](scheduling-and-reliability.md#validating-results).
 - **Limits**: caps on request size, storage, nodes, jobs and tasks, per cluster and in total. See [Deployment](deployment.md#limits).
 - **Live logs**: the last 64 KiB of output of each running command task, kept in memory only.
-- **Notifier**: wakes long-polling agents when a task becomes available.
+- **Notifier**: when a task becomes available, wakes one long-polling agent that can take it.
 - **Journal**: sends each change in order to the SQLite file, or to PostgreSQL with `DATABASE_URL` set. Both share the same statements. A request that changes the state is answered after its changes are saved.
 
 The server loads the state back when it restarts, unless it was told to [keep it in memory](deployment.md#where-the-state-is-kept): see [Server restarts](scheduling-and-reliability.md#server-restarts). In both cases agents notice (the server answers `404` for their unknown id) and register again.

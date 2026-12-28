@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use super::workflow::{job, State};
+use super::workflow::{job, State, OPEN};
 use crate::journal::Change;
-use crate::state::{idle, Cluster};
+use crate::state::{idle, sent, Cluster};
 
 impl Cluster {
     /// The jobs whose files a stage that has not started will read.
     pub(crate) fn awaited_jobs(&self) -> HashSet<String> {
         self.workflows
-            .iter()
+            .of(OPEN)
             .flat_map(|(id, workflow)| {
                 let waiting = workflow.spec.stages.iter().filter(|stage| workflow.state(&stage.name) == State::Waiting);
 
@@ -19,18 +19,20 @@ impl Cluster {
     }
 
     pub fn drop_finished_workflow(&mut self, age: Duration) -> bool {
-        let oldest = self
-            .workflows
-            .iter()
-            .filter(|(_, workflow)| workflow.finished() && idle(workflow.changed) >= age)
-            .min_by_key(|(_, workflow)| workflow.changed)
-            .map(|(id, _)| id.clone());
+        self.workflows.settle();
 
-        let Some(id) = oldest else {
+        let oldest = self.workflows.oldest(0).next().filter(|(changed, _)| idle(*changed) >= age);
+
+        let Some(id) = oldest.map(|(_, id)| id.clone()) else {
             return false;
         };
 
-        self.workflows.remove(&id);
+        let key = self.workflows.remove(&id).and_then(|workflow| sent(&workflow.spec.application, &workflow.spec.request_key));
+
+        if let Some(key) = key.filter(|key| self.workflow_keys.get(key) == Some(&id)) {
+            self.workflow_keys.remove(&key);
+        }
+
         self.recount();
 
         self.journal.record(|| Change::DropWorkflow {

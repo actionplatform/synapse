@@ -188,7 +188,7 @@ Validation does not stop nodes that agree to return the same wrong result, or on
 
 A node that holds no task is removed from the list 30 seconds after it was last seen, or one hour if it is `paused`.
 
-A long-polling idle agent refreshes its last-seen time on every poll, so a healthy idle agent stays `online`.
+An idle agent counts as seen while its long poll is open, so a healthy idle agent stays `online`.
 
 ## Server restarts
 

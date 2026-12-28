@@ -417,8 +417,9 @@ def docker_service(action):
 def test_docker_is_followed(cluster):
     labels = lambda: cluster.node("main")["labels"]
 
-    assert subprocess.run(["docker", "version"], capture_output=True).returncode == 0, "the runner has no Docker"
-    assert "docker" in labels(), labels()
+    docker_service("start")
+    wait("Docker to answer", lambda: subprocess.run(["docker", "version"], capture_output=True).returncode == 0, 120)
+    wait("the docker label", lambda: "docker" in labels(), 120)
 
     try:
         docker_service("stop")
