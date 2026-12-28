@@ -1,16 +1,20 @@
 //! Error reports, and timing of a server, sent to Sentry. Nothing is sent without a DSN, and no report has a
 //! message or anything that came from a user.
 
+mod transport;
+
 use std::error::Error;
 use std::io;
 use std::panic;
 use std::path::Path;
-use std::sync::Once;
+use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use sentry::protocol::{Event, Exception, Frame, Stacktrace};
 use sentry::types::Dsn;
 use sentry::{ClientInitGuard, ClientOptions, Level, TransactionContext};
+
+use transport::Sender;
 
 const SERVER_TRACES: f32 = 0.1;
 const FLUSH: Duration = Duration::from_secs(2);
@@ -55,7 +59,8 @@ fn options(dsn: Dsn, release: String, traces: f32) -> ClientOptions {
 
 fn start(dsn: &str, release: String, traces: f32) -> Option<Guard> {
     let dsn = dsn.trim().parse::<Dsn>().ok()?;
-    let guard = sentry::init(options(dsn, release, traces));
+    let sender = Arc::new(Sender::new(&dsn));
+    let guard = sentry::init(options(dsn, release, traces).transport(sender));
 
     report_panics();
 
