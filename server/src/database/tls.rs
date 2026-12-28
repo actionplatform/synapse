@@ -7,7 +7,7 @@ use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream};
-use tokio_rustls::rustls::crypto::ring;
+use tokio_rustls::rustls::crypto::{ring, CryptoProvider};
 use tokio_rustls::rustls::pki_types::pem::PemObject;
 use tokio_rustls::rustls::pki_types::{CertificateDer, InvalidDnsNameError, ServerName};
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
@@ -16,6 +16,11 @@ use tokio_rustls::{client, TlsConnector};
 /// Encrypts the connection to the database and checks the certificate and the name of its server.
 #[derive(Clone)]
 pub struct Tls(TlsConnector);
+
+#[allow(deprecated)]
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(ring::default_provider())
+}
 
 fn trusted(authority: Option<&Path>) -> Result<RootCertStore, String> {
     let Some(path) = authority else {
@@ -43,7 +48,7 @@ fn trusted(authority: Option<&Path>) -> Result<RootCertStore, String> {
 impl Tls {
     /// Trusts the certificates in the file `authority` or, without it, the public authorities.
     pub fn new(authority: Option<&Path>) -> Result<Self, String> {
-        let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+        let config = ClientConfig::builder_with_provider(provider())
             .with_safe_default_protocol_versions()
             .map_err(|error| error.to_string())?
             .with_root_certificates(trusted(authority)?)
@@ -134,7 +139,7 @@ mod tests {
 
         std::fs::write(&path, cert.pem()).unwrap();
 
-        let config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+        let config = ServerConfig::builder_with_provider(provider())
             .with_safe_default_protocol_versions()
             .unwrap()
             .with_no_client_auth()
