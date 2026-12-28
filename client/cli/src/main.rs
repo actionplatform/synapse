@@ -343,6 +343,10 @@ enum Command {
         #[arg(long, default_value_t = 0)]
         memory_mb: u64,
 
+        /// Free disk the node must have when the command starts
+        #[arg(long, default_value_t = 0)]
+        disk_mb: u64,
+
         /// Label the node must have, or `node:<name>`
         #[arg(long)]
         runs_on: Vec<String>,
@@ -632,6 +636,7 @@ fn main() -> Result<()> {
             retries,
             cpu,
             memory_mb,
+            disk_mb,
             mut runs_on,
             avoid,
             tolerates,
@@ -654,6 +659,7 @@ fn main() -> Result<()> {
                     image,
                     retries,
                     cpu_millis: cpu,
+                    disk_mb,
                     limits: LimitsSpec {
                         memory_mb,
                         fuel: 0,

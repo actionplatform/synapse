@@ -45,6 +45,7 @@ synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 | `shell` | `sh` | `sh`, or `cmd` for commands written for the Windows command interpreter. `cmd` jobs go only to Windows agents and cannot have `image` |
 | `memory` | none | Memory the job needs, `512m` or `8g`. With `image` it is also the container limit. See [Memory and CPU](#memory-and-cpu) |
 | `cpu` | none | CPUs the job needs, such as `0.5` or `2` |
+| `disk` | none | Free disk the machine must have when the job starts, `512m` or `20g`. See [Free disk](#free-disk) |
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
 | `retries` | `0` | Times each shard runs again after a failure, at most 10. See [Retries](#retries) |
@@ -143,6 +144,20 @@ jobs:
 A node takes the job only when what it asks for, added to what the jobs it is running asked for, fits in the machine. If the machine is busy with something else and another node has room, the job [goes to the other one](scheduling-and-reliability.md#placement). Shards ask for this amount each.
 
 It is a reservation: a job can use more CPU than it asked for. A job that asks for nothing goes anywhere, as before. The server must be newer than 0.6.0 for `cpu`: an older one ignores it.
+
+## Free disk
+
+```yaml
+jobs:
+  test:
+    disk: 20g
+    steps:
+      - run: cargo test
+```
+
+The job starts only on a machine that reports this much free disk where its jobs run. It waits while no machine has it, and is refused when no disk of the cluster is that large. `synapse describe` shows what each machine lacks.
+
+What a running job asked for stays set aside until it ends, even after it wrote its files, so two large jobs do not fill one disk together. Nothing stops a job that writes more than it asked for. An older server refuses a file with `disk`, and ignores `--disk-mb`.
 
 ## Retries
 

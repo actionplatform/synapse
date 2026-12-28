@@ -204,6 +204,9 @@ pub struct NewTask {
     /// Thousandths of a CPU reserved on the node while the task runs.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cpu_millis: u64,
+    /// Free disk the node must have when the task starts. Running tasks keep what they asked for.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub disk_mb: u64,
     /// Labels the node must not have.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub avoid: Vec<String>,

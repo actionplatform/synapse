@@ -141,6 +141,7 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 | `--retries` | `0` | Attempts after a failed one. At most 10 |
 | `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2` |
 | `--memory-mb` | `0` | Memory to reserve |
+| `--disk-mb` | `0` | Free disk the node must have when the command [starts](scheduling-and-reliability.md#placement) |
 | `--runs-on`, `--avoid` | none | Label the node must have, or must not have, repeatable. See [Choosing the nodes](workflows.md#choosing-the-nodes) |
 | `--tolerate` | none | Taint of a node to ignore, repeatable |
 | `--requires` | none | Tool the machine must have, such as `go`, repeatable |

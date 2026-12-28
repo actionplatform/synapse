@@ -51,6 +51,7 @@ job.gather(timeout=600)
 |---|---|---|
 | `memory` | `"512MB"`, none for commands | A number of MB or text such as `"256MB"` or `"2g"` |
 | `cpu` | `1` | A task runs on one core. A larger value is refused |
+| `disk` | none | Free disk the node must have when a command starts, written as `memory`. Only `run` and `map_run` take it |
 | `timeout` | `300`, `3600` for commands | Seconds of one attempt |
 | `runs_on` | `()` | Labels the node must have |
 | `requires` | `()` | Tools the node must have, such as `("go",)`. See [Tools](workflows.md#tools) |
