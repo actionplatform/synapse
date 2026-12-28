@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.18.1 — 2026-12-28
+
+### Features
+- **desktop:** build the dashboard that translates pipelines with the server (#145) (#256)
+
+### Refactoring
+- **core:** move the business rules into one crate (#146) (#254)
+
 ## v0.18.0 — 2026-12-27
 
 ### Features
