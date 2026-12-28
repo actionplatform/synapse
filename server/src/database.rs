@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use synapse_core::accounts::{Application, Owner, Registry};
-use synapse_core::journal::{Change, Inbox, Message};
+use synapse_core::journal::{is_repair, Change, Inbox, Lost, Message};
 use synapse_core::nodes::Rules;
 use synapse_core::state::{SavedTask, Store};
 use synapse_protocol::NodeLimits;
+use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::block_in_place;
 use tokio::time::Instant;
 
@@ -211,8 +212,9 @@ impl Database {
         Ok(())
     }
 
-    /// Writes the changes in order until the journal closes. Returns the error when the database is gone for good.
-    pub async fn write_all(mut self, mut inbox: Inbox) -> io::Result<()> {
+    /// Writes the changes in order until the journal closes, and tells `lost` which rows were refused. Returns the error when the
+    /// database is gone for good.
+    pub async fn write_all(mut self, mut inbox: Inbox, lost: UnboundedSender<Lost>) -> io::Result<()> {
         let mut messages = Vec::new();
         let mut refused: HashSet<u64> = HashSet::new();
 
@@ -232,7 +234,15 @@ impl Database {
             }
 
             for index in self.save(&changes).await? {
+                if is_repair(origins[index]) {
+                    continue;
+                }
+
                 refused.extend(origins[index]);
+
+                for item in changes[index].items() {
+                    let _ = lost.send(item);
+                }
             }
 
             for (done, origin) in waiting {
@@ -301,13 +311,24 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
-    use synapse_core::journal::{scoped, Journal};
+    use synapse_core::journal::{scoped, Item, Journal};
+    use synapse_core::limits::Limits;
+    use synapse_protocol::NewTask;
     use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
     use tokio::sync::mpsc;
 
     use super::statement::tests::new_task;
     use super::*;
+
+    impl Database {
+        fn sqlite(&self) -> &Sqlite {
+            match self {
+                Self::Sqlite(sqlite) => sqlite,
+                Self::Postgres(_) => panic!("the database is not SQLite"),
+            }
+        }
+    }
 
     #[test]
     fn a_column_that_is_missing_or_of_another_kind_is_named() {
@@ -353,7 +374,7 @@ mod tests {
 
         assert!(requests.as_mut().now_or_never().is_none());
 
-        let writing = tokio::spawn(database.write_all(inbox));
+        let writing = tokio::spawn(database.write_all(inbox, mpsc::unbounded_channel().0));
         let saved = requests.await;
 
         assert_eq!(saved, (false, true, Ok(())));
@@ -382,11 +403,8 @@ mod tests {
         assert_eq!(database.save(&changes).await.unwrap(), [0, 200]);
         assert_eq!(database.save(&[]).await.unwrap(), [0; 0]);
 
-        let Database::Sqlite(sqlite) = &database else {
-            panic!("the database is not SQLite");
-        };
-
-        sqlite
+        database
+            .sqlite()
             .read("SELECT password FROM clusters", |row| {
                 assert_eq!(row.read::<String>("password")?, "password 255");
 
@@ -481,6 +499,69 @@ mod tests {
         assert!(saved[2].starts_with("3x"));
 
         client.batch_execute(&format!("DROP SCHEMA {schema} CASCADE")).await.unwrap();
+    }
+
+    async fn write_waiting(database: &mut Database, inbox: &mut Inbox) -> Vec<Lost> {
+        let mut messages = Vec::new();
+
+        inbox.receive(&mut messages, BATCH, BATCH_BYTES).await;
+
+        let changes: Vec<Change> = messages
+            .into_iter()
+            .filter_map(|message| match message {
+                Message::Change(change, _) => Some(*change),
+                Message::Flush(..) => None,
+            })
+            .collect();
+        let refused = database.save(&changes).await.unwrap();
+
+        refused.into_iter().flat_map(|index| changes[index].items()).collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_refused_row_is_written_again_as_memory_has_it() {
+        let path = std::env::temp_dir().join(format!("synapse-repair-{}.db", std::process::id()));
+        let mut database = Database::Sqlite(Sqlite::open(&path).unwrap());
+        let (journal, mut inbox) = Journal::open();
+        let mut store = Store::new(Limits::default(), journal);
+
+        let spec = NewTask {
+            job_id: "job".into(),
+            command: Some("true".into()),
+            input_names: vec!["in.txt".into()],
+            ..NewTask::default()
+        };
+        let (task, _) = store.create_task("one", spec, 0).unwrap();
+
+        assert_eq!(write_waiting(&mut database, &mut inbox).await, []);
+
+        let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON blobs BEGIN SELECT RAISE(ABORT, 'refused'); END; \
+                      CREATE TRIGGER refuse_update BEFORE UPDATE ON tasks BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+
+        database.sqlite().execute(refuse);
+        store.put_input("one", task, "in.txt".into(), "input".into()).unwrap();
+        store.get_mut("one").unwrap().send_task(task).unwrap();
+
+        let lost = write_waiting(&mut database, &mut inbox).await;
+
+        assert_eq!(lost, [("one".to_string(), Item::Task(task)), ("one".to_string(), Item::Task(task))]);
+
+        database.sqlite().execute("DROP TRIGGER refuse; DROP TRIGGER refuse_update;");
+        store.save_again(&lost[0]);
+
+        assert_eq!(write_waiting(&mut database, &mut inbox).await, []);
+
+        let mut restored = Store::new(Limits::default(), Journal::default());
+
+        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+
+        let cluster = restored.get("one").unwrap();
+
+        assert_eq!(cluster.tasks[&task].status.label(), "pending");
+        assert_eq!(cluster.input(task, "in.txt", None).unwrap(), "input");
+
+        drop(database);
+        std::fs::remove_file(path).unwrap();
     }
 
     /// Passes the bytes on after `delay`, in order.

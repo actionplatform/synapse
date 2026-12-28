@@ -147,9 +147,10 @@ class Cluster:
         retry_exceptions: bool = False,
         pure: bool = False,
         check: bool = True,
+        disk: Optional[Memory] = None,
     ) -> Future:
         """Sends one shell or Docker command to a node that runs commands."""
-        spec = self._command(command, image, env, cpu, memory, timeout, runs_on, requires)
+        spec = self._command(command, image, env, cpu, memory, timeout, runs_on, requires, disk)
 
         if check:
             self._require(spec, [])
@@ -173,10 +174,11 @@ class Cluster:
         retry_exceptions: bool = False,
         pure: bool = False,
         check: bool = True,
+        disk: Optional[Memory] = None,
     ) -> Job:
         """Sends the command once per environment of `envs` and returns a Job."""
         specs = [
-            replace(self._command(command, image, env, cpu, memory, timeout, runs_on, requires), wait_for_node=not check)
+            replace(self._command(command, image, env, cpu, memory, timeout, runs_on, requires, disk), wait_for_node=not check)
             for env in envs
         ]
 
@@ -222,6 +224,7 @@ class Cluster:
         timeout: float,
         runs_on: Labels,
         requires: Labels = (),
+        disk: Optional[Memory] = None,
     ) -> Spec:
         if not command:
             raise ValueError("the command is empty")
@@ -235,6 +238,7 @@ class Cluster:
             timeout=seconds(timeout),
             runs_on=labels(runs_on, image),
             requires=tools(requires),
+            disk_mb=memory_mb(disk, "disk"),
         )
 
     def _require(self, spec: Spec, sizes: Sequence[int]) -> None:

@@ -77,7 +77,7 @@ pub fn plan(changes: &[Change]) -> Vec<Statement<'_>> {
                     clusters.insert(cluster);
                     plan.push(statement!(
                         "INSERT INTO clusters (id, next_task) VALUES ($1, $2) \
-                         ON CONFLICT (id) DO UPDATE SET next_task = excluded.next_task",
+                         ON CONFLICT (id) DO UPDATE SET next_task = excluded.next_task WHERE clusters.next_task < excluded.next_task",
                         cluster,
                         last,
                     ));
