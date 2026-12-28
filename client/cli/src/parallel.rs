@@ -27,7 +27,7 @@ pub fn each<T: Sync, R: Send>(items: &[T], limit: usize, work: impl Fn(&T) -> Re
     };
 
     let mut done = thread::scope(|scope| {
-        let workers: Vec<_> = (0..limit.clamp(1, items.len().max(1))).map(|_| scope.spawn(&worker)).collect();
+        let workers: Vec<_> = (0..limit.clamp(1, items.len().max(1))).map(|_| scope.spawn(worker)).collect();
         let mut all = Vec::new();
 
         for worker in workers {
