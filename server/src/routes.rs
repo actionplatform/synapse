@@ -5,6 +5,7 @@ use axum::response::Response;
 use axum::routing::{get, post, put};
 use axum::{middleware, Json, Router};
 use synapse_core::journal;
+use tower_http::compression::{CompressionLayer, CompressionLevel};
 
 use crate::{
     account, applications, auth, files, grpc, installs, jobs, leases, logs, nodes, tasks, translation, worker, workflows, App,
@@ -76,6 +77,7 @@ pub fn router(shared: App) -> Router {
         .route("/worker/{*path}", get(worker::file))
         .route_layer(middleware::from_fn(observe))
         .layer(middleware::from_fn(track))
+        .layer(CompressionLayer::new().quality(CompressionLevel::Precise(4)))
         .with_state(shared)
 }
 

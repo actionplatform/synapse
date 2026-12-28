@@ -11,6 +11,7 @@ use synapse_protocol::{
 };
 use tokio::runtime::{self, Runtime};
 use tokio::sync::{mpsc, Mutex};
+use tonic::codec::CompressionEncoding;
 use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
 use tonic::{Request, Status, Streaming};
 
@@ -70,7 +71,9 @@ impl Caller {
         };
 
         Ok(Self {
-            service: AgentClient::new(endpoint.connect_lazy()).max_decoding_message_size(MAX_REPLY_BYTES),
+            service: AgentClient::new(endpoint.connect_lazy())
+                .accept_compressed(CompressionEncoding::Gzip)
+                .max_decoding_message_size(MAX_REPLY_BYTES),
             host,
             cluster: cluster::id(token),
             identity,

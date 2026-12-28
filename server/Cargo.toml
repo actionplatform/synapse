@@ -9,6 +9,7 @@ license.workspace = true
 serde_json = "1"
 axum = { version = "0.8", features = ["http2"] }
 bytes = "1"
+flate2 = "1"
 hex = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body-util = "0.1"
@@ -22,11 +23,13 @@ synapse-protocol = { path = "../shared/protocol" }
 synapse-telemetry = { path = "../shared/telemetry" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 tokio-postgres = "0.7"
-tonic = "0.14"
+tonic = { version = "0.14", features = ["gzip"] }
+tower-http = { version = "0.6", features = ["compression-gzip"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
 
 [dev-dependencies]
 anyhow = "1"
+flate2 = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json"] }
 synapse-agent = { path = "../client/agent" }
 tokio = { version = "1", features = ["test-util"] }

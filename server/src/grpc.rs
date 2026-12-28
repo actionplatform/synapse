@@ -22,6 +22,7 @@ use synapse_protocol::project::Digests;
 use synapse_protocol::POLL_SECS;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
+use tonic::codec::CompressionEncoding;
 use tonic::{Code, Status, Streaming};
 
 use crate::auth::{self, Caller, Signed};
@@ -437,7 +438,9 @@ async fn admit(State(app): State<App>, request: Request, next: Next) -> Response
 }
 
 pub fn router(app: App) -> Router<App> {
-    let service = AgentServer::new(Service(app.clone())).max_decoding_message_size(MAX_FRAME_BYTES);
+    let service = AgentServer::new(Service(app.clone()))
+        .send_compressed(CompressionEncoding::Gzip)
+        .max_decoding_message_size(MAX_FRAME_BYTES);
 
     Router::new()
         .route_service(&format!("{SERVICE_PATH}{{method}}"), service)

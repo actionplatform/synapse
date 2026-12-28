@@ -7,11 +7,17 @@ pub mod tools;
 pub mod translation;
 pub mod workflow;
 
+use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Result};
+use flate2::write::GzEncoder;
+use flate2::Compression;
+use reqwest::blocking::Request;
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
+use reqwest::header::{HeaderValue, ACCEPT_ENCODING, CONTENT_ENCODING};
 use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -47,6 +53,7 @@ pub const ON_BATTERY: &str = "on-battery";
 pub const NODE_PREFIX: &str = "node:";
 pub const TRANSFER_SECS: u64 = 900;
 const BUSY_RETRIES: u64 = 5;
+const COMPRESS_FROM: usize = 4 << 10;
 /// The time of a small report, which must end well before the lease does.
 pub const REPORT_SECS: u64 = 10;
 pub const CONNECT_SECS: u64 = 10;
@@ -524,11 +531,34 @@ fn accepted(response: Response) -> Result<Response> {
     Err(anyhow!(Rejected { status, reason }))
 }
 
+/// Compresses a large body, unless it hardly gets smaller.
+fn compress(request: &mut Request) -> Result<()> {
+    let Some(body) = request.body().and_then(|body| body.as_bytes()).filter(|body| body.len() >= COMPRESS_FROM) else {
+        return Ok(());
+    };
+
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::new(4));
+    encoder.write_all(body)?;
+
+    let packed = encoder.finish()?;
+
+    if packed.len() >= body.len() / 10 * 9 {
+        return Ok(());
+    }
+
+    *request.body_mut() = Some(packed.into());
+    request.headers_mut().insert(CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+
+    Ok(())
+}
+
 pub struct Client {
     base: String,
     token: String,
     identity: Option<Identity>,
     http: Http,
+    /// The server said it takes compressed bodies. An earlier one never says so.
+    gzip: AtomicBool,
 }
 
 impl Client {
@@ -550,6 +580,7 @@ impl Client {
             token: token.to_string(),
             identity: None,
             http,
+            gzip: AtomicBool::new(false),
         })
     }
 
@@ -562,8 +593,7 @@ impl Client {
         self.identity.clone()
     }
 
-    fn signed(&self, identity: &Identity, request: RequestBuilder) -> Result<Response> {
-        let mut request = request.build()?;
+    fn signed(&self, identity: &Identity, mut request: Request) -> Result<Response> {
         let time = identity::now();
         let url = request.url();
 
@@ -683,10 +713,32 @@ impl Client {
     }
 
     fn attempt(&self, request: RequestBuilder) -> Result<Response> {
-        match &self.identity {
-            Some(identity) => self.signed(identity, request),
-            None => Ok(request.bearer_auth(&self.token).send()?),
+        let response = match &self.identity {
+            Some(identity) => {
+                let mut request = request.build()?;
+
+                if self.gzip.load(Ordering::Relaxed) {
+                    compress(&mut request)?;
+                }
+
+                self.signed(identity, request)?
+            }
+            None => {
+                let mut request = request.bearer_auth(&self.token).build()?;
+
+                if self.gzip.load(Ordering::Relaxed) {
+                    compress(&mut request)?;
+                }
+
+                self.http.execute(request)?
+            }
+        };
+
+        if response.headers().get(ACCEPT_ENCODING).is_some_and(|value| value.as_bytes() == b"gzip") {
+            self.gzip.store(true, Ordering::Relaxed);
         }
+
+        Ok(response)
     }
 
     /// Creates the cluster of the admin token of this client. Repeating it with the same email and password changes nothing.
