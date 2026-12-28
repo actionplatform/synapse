@@ -1,3 +1,4 @@
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -191,6 +192,36 @@ impl Change {
         }
     }
 
+    /// The only cluster whose rows this writes, or nothing when it has to keep its place among all changes.
+    fn lane(&self) -> Option<&str> {
+        match self {
+            Self::Together(changes) => {
+                let first = changes.first()?.lane()?;
+
+                changes.iter().all(|change| change.lane() == Some(first)).then_some(first)
+            }
+            Self::Cluster { .. } | Self::DropSession { .. } | Self::ForgetSessions { .. } | Self::ForgetNodes { .. } => None,
+            Self::Session { cluster, .. }
+            | Self::DropSessions { cluster }
+            | Self::Application { cluster, .. }
+            | Self::DropApplication { cluster, .. }
+            | Self::NewWorkflow { cluster, .. }
+            | Self::Workflow { cluster, .. }
+            | Self::DropWorkflow { cluster, .. }
+            | Self::Node { cluster, .. }
+            | Self::Module { cluster, .. }
+            | Self::UseModule { cluster, .. }
+            | Self::DropModule { cluster, .. }
+            | Self::NewTask { cluster, .. }
+            | Self::Task { cluster, .. }
+            | Self::File { cluster, .. }
+            | Self::DropOutputs { cluster, .. }
+            | Self::Trust { cluster, .. }
+            | Self::DropTrust { cluster, .. }
+            | Self::DropJob { cluster, .. } => Some(cluster),
+        }
+    }
+
     fn size(&self) -> u64 {
         let held = match self {
             Self::Together(changes) => return changes.iter().map(Self::size).sum(),
@@ -234,13 +265,6 @@ impl Message {
             Self::Flush(..) | Self::Check(_) | Self::Read(..) => 0,
         }
     }
-
-    fn at(&self) -> Option<Instant> {
-        match self {
-            Self::Change { at, .. } => Some(*at),
-            Self::Flush(..) | Self::Check(_) | Self::Read(..) => None,
-        }
-    }
 }
 
 /// The changes that are not saved yet.
@@ -265,48 +289,244 @@ impl Waiting {
     }
 }
 
+/// A change that waits for its turn.
+struct Held {
+    number: u64,
+    lane: Option<String>,
+    size: u64,
+    at: Instant,
+    message: Message,
+}
+
+/// The changes between two that keep their place among all.
+enum Segment {
+    /// One queue for each cluster, served in turn.
+    Lanes {
+        turns: VecDeque<String>,
+        queues: HashMap<String, VecDeque<Held>>,
+    },
+    Alone(Box<Held>),
+}
+
+/// A message that waits until the changes before it are taken.
+struct Barrier {
+    number: u64,
+    /// The clusters it depends on, or nothing when it depends on all.
+    lanes: Option<Vec<Option<String>>>,
+    message: Message,
+}
+
+/// What was received and not taken yet. The changes of one cluster keep their order, and the clusters take turns, so the
+/// files of one do not hold back the others.
+#[derive(Default)]
+struct Pending {
+    segments: VecDeque<Segment>,
+    /// The numbers of the changes that wait, by cluster.
+    queued: HashMap<Option<String>, VecDeque<u64>>,
+    /// The clusters that each request wrote to.
+    written: HashMap<u64, Vec<Option<String>>>,
+    barriers: Vec<Barrier>,
+    number: u64,
+}
+
+impl Pending {
+    fn is_empty(&self) -> bool {
+        self.segments.is_empty() && self.barriers.is_empty()
+    }
+
+    fn add(&mut self, message: Message) {
+        self.number += 1;
+
+        let lanes = match &message {
+            Message::Change { .. } => return self.hold(message),
+            Message::Flush(_, origin) => origin.and_then(|request| self.written.remove(&request)),
+            Message::Read(Place::Task { cluster, .. } | Place::Module { cluster, .. }, _) => {
+                Some(vec![Some(cluster.clone()), None])
+            }
+            Message::Check(_) => Some(Vec::new()),
+        };
+
+        self.barriers.push(Barrier {
+            number: self.number,
+            lanes,
+            message,
+        });
+    }
+
+    fn hold(&mut self, message: Message) {
+        let Message::Change { change, origin, at } = &message else {
+            return;
+        };
+
+        let lane = change.lane().map(str::to_string);
+
+        if let Some(request) = *origin {
+            let written = self.written.entry(request).or_insert_with(|| vec![None]);
+
+            if !written.contains(&lane) {
+                written.push(lane.clone());
+            }
+        }
+
+        self.queued.entry(lane.clone()).or_default().push_back(self.number);
+
+        let held = Held {
+            number: self.number,
+            lane,
+            size: message.size(),
+            at: *at,
+            message,
+        };
+
+        let Some(cluster) = held.lane.clone() else {
+            self.segments.push_back(Segment::Alone(Box::new(held)));
+
+            return;
+        };
+
+        if !matches!(self.segments.back(), Some(Segment::Lanes { .. })) {
+            self.segments.push_back(Segment::Lanes {
+                turns: VecDeque::new(),
+                queues: HashMap::new(),
+            });
+        }
+
+        if let Some(Segment::Lanes { turns, queues }) = self.segments.back_mut() {
+            let queue = queues.entry(cluster.clone()).or_default();
+
+            if queue.is_empty() {
+                turns.push_back(cluster);
+            }
+
+            queue.push_back(held);
+        }
+    }
+
+    fn take(&mut self) -> Option<Held> {
+        let held = match self.segments.front_mut()? {
+            Segment::Alone(_) => match self.segments.pop_front()? {
+                Segment::Alone(held) => *held,
+                Segment::Lanes { .. } => return None,
+            },
+            Segment::Lanes { turns, queues } => {
+                let cluster = turns.pop_front()?;
+                let queue = queues.get_mut(&cluster)?;
+                let held = queue.pop_front()?;
+
+                if queue.is_empty() {
+                    queues.remove(&cluster);
+                } else {
+                    turns.push_back(cluster);
+                }
+
+                if turns.is_empty() {
+                    self.segments.pop_front();
+                }
+
+                held
+            }
+        };
+
+        if let Some(numbers) = self.queued.get_mut(&held.lane) {
+            numbers.pop_front();
+
+            if numbers.is_empty() {
+                self.queued.remove(&held.lane);
+            }
+        }
+
+        Some(held)
+    }
+
+    /// Moves to `messages` those that no change holds back any more, and returns how many they are.
+    fn release(&mut self, messages: &mut Vec<Message>) -> usize {
+        let before = messages.len();
+        let mut waiting = Vec::new();
+
+        for barrier in std::mem::take(&mut self.barriers) {
+            let earlier = |numbers: &VecDeque<u64>| numbers.front().is_some_and(|number| *number < barrier.number);
+
+            let held = match &barrier.lanes {
+                Some(lanes) => lanes.iter().filter_map(|lane| self.queued.get(lane)).any(earlier),
+                None => self.queued.values().any(earlier),
+            };
+
+            if held {
+                waiting.push(barrier);
+            } else {
+                messages.push(barrier.message);
+            }
+        }
+
+        self.barriers = waiting;
+
+        if self.segments.is_empty() {
+            self.written.clear();
+        }
+
+        messages.len() - before
+    }
+
+    /// When the oldest change that waits was made.
+    fn oldest(&self) -> Option<Instant> {
+        match self.segments.front()? {
+            Segment::Alone(held) => Some(held.at),
+            Segment::Lanes { queues, .. } => {
+                queues.values().filter_map(VecDeque::front).min_by_key(|held| held.number).map(|held| held.at)
+            }
+        }
+    }
+}
+
 /// The messages for the database writer.
 pub struct Inbox {
     receive: mpsc::UnboundedReceiver<Message>,
     waiting: Arc<Waiting>,
+    pending: Pending,
     /// The changes and the bytes of the last batch.
     taken: (u64, u64),
 }
 
 impl Inbox {
-    /// Waits for a message, then takes those that came with it, up to `most` messages or until they hold `bytes`. What the
-    /// call before returned counts as saved.
+    /// Waits for a message, then takes up to `most` changes or until they hold `bytes`, with the messages that no longer wait
+    /// for a change. Returns 0 when the journal is closed. What the call before returned counts as saved.
     pub async fn receive(&mut self, messages: &mut Vec<Message>, most: usize, bytes: u64) -> usize {
         let (changes, saved) = std::mem::take(&mut self.taken);
 
         self.waiting.changes.fetch_sub(changes, Ordering::Relaxed);
         self.waiting.bytes.fetch_sub(saved, Ordering::Relaxed);
-        self.waiting.since(None);
+        self.waiting.since(self.pending.oldest());
 
-        let mut next = self.receive.recv().await;
-        let mut received = 0;
+        if self.pending.is_empty() {
+            let Some(message) = self.receive.recv().await else {
+                return 0;
+            };
 
-        while let Some(message) = next {
-            if let Some(at) = message.at() {
-                if self.taken.0 == 0 {
-                    self.waiting.since(Some(at));
-                }
-
-                self.taken.0 += 1;
-            }
-
-            self.taken.1 += message.size();
-            received += 1;
-            messages.push(message);
-
-            if received >= most || self.taken.1 >= bytes {
-                break;
-            }
-
-            next = self.receive.try_recv().ok();
+            self.pending.add(message);
         }
 
-        received
+        while let Ok(message) = self.receive.try_recv() {
+            self.pending.add(message);
+        }
+
+        let mut received = 0;
+        let mut oldest = self.pending.oldest();
+
+        while received < most && self.taken.1 < bytes {
+            let Some(held) = self.pending.take() else {
+                break;
+            };
+
+            oldest = oldest.map(|oldest| oldest.min(held.at));
+            self.taken.0 += 1;
+            self.taken.1 += held.size;
+            received += 1;
+            messages.push(held.message);
+        }
+
+        self.waiting.since(oldest);
+
+        received + self.pending.release(messages)
     }
 }
 
@@ -355,6 +575,7 @@ impl Journal {
         let inbox = Inbox {
             receive,
             waiting: waiting.clone(),
+            pending: Pending::default(),
             taken: (0, 0),
         };
 
@@ -530,6 +751,81 @@ mod tests {
         drop(journal);
 
         assert_eq!(inbox.receive(&mut messages, 10, u64::MAX).await, 0);
+    }
+
+    fn file(cluster: &str, task: u64) -> Change {
+        Change::File {
+            cluster: cluster.into(),
+            task,
+            direction: "in",
+            name: "file".into(),
+            bytes: vec![0; 1000].into(),
+        }
+    }
+
+    fn taken(messages: &mut Vec<Message>) -> Vec<String> {
+        messages
+            .drain(..)
+            .map(|message| match message {
+                Message::Change { change, .. } => match *change {
+                    Change::File { cluster, task, .. } => format!("{cluster} {task}"),
+                    _ => "all".into(),
+                },
+                Message::Flush(..) => "flush".into(),
+                Message::Check(_) => "check".into(),
+                Message::Read(..) => "read".into(),
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn the_files_of_one_cluster_do_not_hold_back_another() {
+        let (journal, mut inbox) = Journal::open();
+        let mut messages = Vec::new();
+
+        scoped(async {
+            journal.record(|| file("large", 1));
+            journal.record(|| file("large", 2));
+            journal.record(|| file("large", 3));
+        })
+        .await;
+
+        let small = journal.clone();
+        let saved = tokio::spawn(scoped(async move {
+            small.record(|| file("small", 1));
+            small.saved().await
+        }));
+
+        tokio::task::yield_now().await;
+
+        assert_eq!(inbox.receive(&mut messages, 2, u64::MAX).await, 3);
+        assert_eq!(taken(&mut messages), ["large 1", "small 1", "flush"]);
+        assert_eq!(inbox.receive(&mut messages, 10, u64::MAX).await, 2);
+        assert_eq!(taken(&mut messages), ["large 2", "large 3"]);
+
+        drop(journal);
+
+        assert_eq!(inbox.receive(&mut messages, 10, u64::MAX).await, 0);
+        assert!(saved.await.unwrap().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_change_for_all_clusters_keeps_its_place() {
+        let (journal, mut inbox) = Journal::open();
+        let mut messages = Vec::new();
+
+        journal.record(|| file("one", 1));
+        journal.record(|| file("one", 2));
+        journal.record(|| Change::ForgetSessions { before: 0 });
+        journal.record(|| file("two", 1));
+
+        let (done, _wait) = oneshot::channel();
+        let _ = journal.0.as_ref().unwrap().send.send(Message::Flush(done, None));
+
+        assert_eq!(inbox.receive(&mut messages, 3, u64::MAX).await, 3);
+        assert_eq!(taken(&mut messages), ["one 1", "one 2", "all"]);
+        assert_eq!(inbox.receive(&mut messages, 3, u64::MAX).await, 2);
+        assert_eq!(taken(&mut messages), ["two 1", "flush"]);
     }
 
     #[tokio::test]
