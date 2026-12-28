@@ -28,10 +28,12 @@ pub struct JobStat {
     pub tasks: BTreeSet<u64>,
     /// The application that sent it, or nothing when the owner did.
     pub application: Option<String>,
+    /// The turn in which a node last took one of its tasks, or in which it came.
+    pub turn: u64,
 }
 
 impl JobStat {
-    fn new(created: u64, application: Option<&str>) -> Self {
+    fn new(created: u64, application: Option<&str>, turn: u64) -> Self {
         Self {
             created,
             started: None,
@@ -39,6 +41,7 @@ impl JobStat {
             counts: [0; 5],
             tasks: BTreeSet::new(),
             application: application.map(str::to_string),
+            turn,
         }
     }
 
@@ -97,6 +100,7 @@ pub struct Jobs {
     finished: BTreeSet<(u64, String)>,
     /// The jobs by their newest task.
     newest: BTreeSet<(u64, String)>,
+    turn: u64,
 }
 
 impl Jobs {
@@ -134,7 +138,7 @@ impl Jobs {
         let stat = self.stats.entry(job.to_string()).or_insert_with(|| {
             self.order.insert((created, job.to_string()));
 
-            JobStat::new(created, application)
+            JobStat::new(created, application, self.turn)
         });
 
         if let Some(newest) = stat.tasks.last() {
@@ -145,6 +149,19 @@ impl Jobs {
 
         if let Some(newest) = stat.tasks.last() {
             self.newest.insert((*newest, job.to_string()));
+        }
+    }
+
+    pub fn turn(&self, job: &str) -> u64 {
+        self.stats.get(job).map_or(0, |stat| stat.turn)
+    }
+
+    /// Puts a job behind the others, because a node takes one of its tasks.
+    pub fn served(&mut self, job: &str) {
+        self.turn += 1;
+
+        if let Some(stat) = self.stats.get_mut(job) {
+            stat.turn = self.turn;
         }
     }
 

@@ -7,7 +7,7 @@ use crate::limits::{refused, Denied, Refused, MAX_NAME};
 pub(crate) type Sent = (Option<String>, String);
 
 const BAD_KEY: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "a request key has 1 to 255 bytes");
-const OTHER: Denied = (StatusCode::CONFLICT, "this request key was used for something else");
+pub(crate) const OTHER: Denied = (StatusCode::CONFLICT, "this request key was used for something else");
 
 /// Whether the request is the one that was kept, when both have the same key.
 pub(crate) fn same<T: Serialize>(sent: &T, kept: &T) -> Result<(), Refused> {

@@ -138,6 +138,15 @@ impl Signatory {
         Ok(())
     }
 
+    /// Applies the rules to a task.
+    pub fn sign_task(&self, spec: &mut NewTask) -> Result<(), Refused> {
+        if !plain(&spec.job_id) {
+            return Err(refused(BAD_JOB));
+        }
+
+        self.admit(task_asks(spec))
+    }
+
     /// Names who sends a workflow and applies the rules to each of its stages.
     pub fn sign(&self, spec: &mut NewWorkflow) -> Result<(), Refused> {
         spec.application = Some(self.name.clone());
@@ -395,26 +404,29 @@ impl Store {
         Ok(application)
     }
 
-    /// Names who sends a task and applies the rules of an application to it.
-    pub fn sign_task(&self, id: &str, sender: Option<&str>, spec: &mut NewTask) -> Result<(), Refused> {
-        spec.application = sender.map(str::to_string);
+    /// Names who sends tasks of one job and applies the rules of an application to them.
+    pub fn sign_tasks(&self, id: &str, sender: Option<&str>, specs: &mut [NewTask]) -> Result<(), Refused> {
+        let signatory = self.signatory(id, sender)?;
 
-        if self.get(id).is_some_and(|cluster| cluster.jobs.contains(&spec.job_id) && cluster.job_owner(&spec.job_id) != sender) {
-            return Err(refused(NOT_YOURS));
+        for spec in specs {
+            spec.application = sender.map(str::to_string);
+
+            if self
+                .get(id)
+                .is_some_and(|cluster| cluster.jobs.contains(&spec.job_id) && cluster.job_owner(&spec.job_id) != sender)
+            {
+                return Err(refused(NOT_YOURS));
+            }
+
+            if let Some(signatory) = &signatory {
+                signatory.sign_task(spec)?;
+            }
         }
 
-        let Some(signatory) = self.signatory(id, sender)? else {
-            return Ok(());
-        };
-
-        if !plain(&spec.job_id) {
-            return Err(refused(BAD_JOB));
-        }
-
-        signatory.admit(task_asks(spec))
+        Ok(())
     }
 
-    /// The application that sends a workflow, or nothing for the owner.
+    /// The application that sends work, or nothing for the owner.
     pub fn signatory(&self, id: &str, sender: Option<&str>) -> Result<Option<Signatory>, Refused> {
         let Some(name) = sender else {
             return Ok(None);

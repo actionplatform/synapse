@@ -21,7 +21,7 @@ pub use cluster::Cluster;
 pub use kept::{Kept, Weighed};
 pub use restore::SavedTask;
 
-pub(crate) use request::{key, same, sent};
+pub(crate) use request::{key, same, sent, OTHER};
 
 /// What each thing the server keeps costs besides its own bytes.
 pub(crate) const ITEM_BYTES: u64 = 1024;

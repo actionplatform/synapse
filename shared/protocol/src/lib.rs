@@ -241,6 +241,23 @@ pub struct NewTaskResponse {
     pub repeated: bool,
 }
 
+/// Many tasks of one job, created together or not at all.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct NewJob {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_key: Option<String>,
+    pub tasks: Vec<NewTask>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct NewJobResponse {
+    /// The tasks in the order they were sent.
+    pub task_ids: Vec<u64>,
+    /// The request was sent before with the same key, and nothing new was created.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repeated: bool,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ModuleResponse {
     pub sha: String,
@@ -894,6 +911,11 @@ impl Client {
 
     pub fn create_task(&self, task: &NewTask) -> Result<NewTaskResponse> {
         Ok(self.send(self.http.post(self.url("/v1/tasks")).json(task))?.json()?)
+    }
+
+    /// Creates many tasks of one job. Those without inputs are queued at once.
+    pub fn create_job(&self, job: &NewJob) -> Result<NewJobResponse> {
+        Ok(self.send(self.http.post(self.url("/v1/jobs")).json(job))?.json()?)
     }
 
     pub fn put_input(&self, task_id: u64, name: &str, bytes: Vec<u8>) -> Result<()> {

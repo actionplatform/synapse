@@ -7,12 +7,12 @@ use http::StatusCode;
 use synapse_protocol::application::NewApplication;
 use synapse_protocol::project::{Project, ProjectFile, FILES_FEATURE};
 use synapse_protocol::workflow::{NewStage, NewWorkflow};
-use synapse_protocol::{Assignment, Completion, LimitsSpec, NewTask, NodeLimits, RegisterRequest};
+use synapse_protocol::{Assignment, Completion, LimitsSpec, NewJob, NewTask, NodeLimits, RegisterRequest};
 use tokio::sync::Notify;
 
 use super::{Cluster, Store, Weighed};
 use crate::accounts::digest;
-use crate::jobs::{backoff, Sender, Status, Task, LOG_NAME, MAX_LOSSES};
+use crate::jobs::{backoff, ReadyJob, Sender, Status, Task, LOG_NAME, MAX_LOSSES};
 use crate::journal::Journal;
 use crate::limits::Limits;
 use crate::nodes::{spared, yields, Load, Rules, TRUSTED};
@@ -588,6 +588,93 @@ fn a_stage_that_waits_for_room_prepares_its_files_once() {
 }
 
 #[test]
+fn jobs_take_turns_and_the_tasks_of_each_stay_in_order() {
+    let mut store = store();
+    let agent = join(&mut store, NODE);
+
+    for job in ["large", "large", "large", "large"] {
+        command(&mut store, job, &[]);
+    }
+
+    let next = |store: &mut Store| {
+        let id = claim(store, &agent).unwrap().task_id;
+
+        task(store, id).set(Status::Done);
+        store.get_mut("c").unwrap().record_task(id);
+
+        id
+    };
+
+    assert_eq!(next(&mut store), 1);
+
+    command(&mut store, "small", &["linux"]);
+    command(&mut store, "other", &[]);
+
+    assert_eq!([(); 5].map(|()| next(&mut store)), [2, 5, 6, 3, 4]);
+}
+
+#[test]
+fn a_job_is_created_whole_or_not_at_all() {
+    let mut store = store();
+    let agent = join(&mut store, NODE);
+
+    let spec = |command: &str| NewTask {
+        job_id: "job".into(),
+        command: Some(command.into()),
+        ..NewTask::default()
+    };
+    let job = |tasks: &[NewTask]| {
+        ReadyJob::new(NewJob {
+            request_key: Some("key".into()),
+            tasks: tasks.to_vec(),
+        })
+    };
+    let bad = NewTask {
+        retries: Some(100),
+        ..spec("true")
+    };
+    let staged = NewTask {
+        input_names: vec!["in".into()],
+        ..spec("cat in")
+    };
+    let elsewhere = NewTask {
+        job_id: "other".into(),
+        ..spec("true")
+    };
+
+    assert!(job(&[]).is_err());
+    assert!(job(&[spec("one"), elsewhere]).is_err());
+    assert_eq!(
+        store.submit_job("c", None, job(&[spec("one"), bad]).unwrap()).unwrap_err().1,
+        "task 2: a task can have at most 10 retries"
+    );
+    assert!(store.get("c").unwrap().tasks.is_empty());
+
+    let sent = [spec("one"), staged, spec("three")];
+
+    assert_eq!(store.submit_job("c", None, job(&sent).unwrap()).unwrap(), (vec![1, 2, 3], false));
+    assert_eq!(store.submit_job("c", None, job(&sent).unwrap()).unwrap(), (vec![1, 2, 3], true));
+
+    for other in [&sent[..2], &[sent.as_slice(), &sent[..1]].concat(), &[spec("other"), sent[1].clone(), sent[2].clone()]] {
+        assert_eq!(store.submit_job("c", None, job(other).unwrap()).unwrap_err().0, StatusCode::CONFLICT);
+    }
+
+    assert_eq!(claim(&mut store, &agent).unwrap().task_id, 1);
+    assert!(matches!(task(&mut store, 2).status, Status::Staging));
+    assert!(matches!(task(&mut store, 3).status, Status::Pending));
+
+    store.limits.cluster_tasks = 4;
+
+    let more = ReadyJob::new(NewJob {
+        request_key: None,
+        tasks: vec![spec("four"), spec("five")],
+    });
+
+    assert_eq!(store.submit_job("c", None, more.unwrap()).unwrap_err().0, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(store.get("c").unwrap().tasks.len(), 3);
+}
+
+#[test]
 fn a_full_cluster_takes_a_node_back() {
     let mut store = store();
 
@@ -673,7 +760,9 @@ fn walked_claim(cluster: &Cluster, agent_id: &str) -> Option<u64> {
             && !yields(&cluster.agents, &loads, agent_id, &task.spec, task.waited())
     };
 
-    cluster.tasks.iter().find(|(_, task)| fits(task)).map(|(id, _)| *id)
+    let ready = cluster.tasks.iter().filter(|(_, task)| fits(task));
+
+    ready.map(|(id, task)| (cluster.jobs.turn(&task.spec.job_id), *id)).min().map(|(_, id)| id)
 }
 
 #[test]

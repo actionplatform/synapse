@@ -5,7 +5,7 @@ use bytes::Bytes;
 use synapse_protocol::{Assignment, Completion, LEASE_SECS};
 
 use super::history::RUNNING;
-use super::task::{file_size, Moment, Status, Task, DISPUTED, LEASED, WAITING};
+use super::task::{file_size, Kind, Moment, Status, Task, DISPUTED, LEASED, WAITING};
 use super::{LOG_NAME, NOT_LEASED, NO_TASK};
 use crate::limits::{Denied, Limits};
 use crate::nodes::{yields, Agent, Load, NOT_YOURS, PATIENCE, QUORUM};
@@ -71,7 +71,7 @@ impl Cluster {
         }
     }
 
-    /// The oldest task that a node takes now. The tasks must be settled.
+    /// The task that a node takes now: the oldest one of the job that waits for its turn the longest. The tasks must be settled.
     pub(crate) fn next_for(&self, agent_id: &str, scene: &Scene) -> Option<u64> {
         let agent = self.agents.get(agent_id)?;
         let load = scene.loads.get(agent_id).copied().unwrap_or_default();
@@ -80,12 +80,24 @@ impl Cluster {
             return None;
         }
 
-        self.tasks.kinds().filter_map(|alike| self.first_for((agent_id, agent, load), scene, alike)).min()
+        let kinds: Vec<_> = self.tasks.kinds().collect();
+
+        kinds
+            .chunk_by(|(one, _), (other, _)| one.needs == other.needs)
+            .filter_map(|alike| self.first_for((agent_id, agent, load), scene, alike))
+            .min()
+            .map(|(_, id)| id)
     }
 
-    /// The oldest task that a node takes now among some that ask for the same.
-    fn first_for(&self, (id, agent, load): (&str, &Agent, Load), scene: &Scene, alike: &BTreeSet<u64>) -> Option<u64> {
-        let spec = &self.tasks.get(alike.first()?)?.spec;
+    /// The turn and the id of the next task that a node takes among some that ask for the same, which come by job.
+    fn first_for(
+        &self,
+        (id, agent, load): (&str, &Agent, Load),
+        scene: &Scene,
+        alike: &[(&Kind, &BTreeSet<u64>)],
+    ) -> Option<(u64, u64)> {
+        let (_, first) = alike.first()?;
+        let spec = &self.tasks.get(first.first()?)?.spec;
         let waits = spec.application.as_ref().is_some_and(|name| scene.held.contains(name));
 
         if waits || !agent.accepts(spec) || !agent.powered(spec) || !agent.holds(spec, load) {
@@ -97,7 +109,14 @@ impl Cluster {
 
         let mut ready = |task: &Task| task.claimable() && !task.voted(&agent.key) && (task.waited() >= PATIENCE || !leaves());
 
-        alike.iter().copied().find(|id| self.tasks.get(id).is_some_and(&mut ready))
+        alike
+            .iter()
+            .filter_map(|(_, tasks)| {
+                let (id, task) = tasks.iter().find_map(|id| self.tasks.get_key_value(id).filter(|(_, task)| ready(task)))?;
+
+                Some((self.jobs.turn(&task.spec.job_id), *id))
+            })
+            .min()
     }
 
     pub fn claim(&mut self, agent_id: &str) -> Option<Assignment> {
@@ -128,6 +147,7 @@ impl Cluster {
             reserved => reserved.min(most),
         });
 
+        self.jobs.served(&spec.job_id);
         self.record_task(id);
         self.offer();
 
