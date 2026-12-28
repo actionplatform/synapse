@@ -260,9 +260,9 @@ synapse submit --module image-resize.wasm --input ./imgs --out ./resized --batch
 
 Behaviour:
 
-1. Uploads the module and prints its short hash.
+1. Uploads the module, unless the server has it, and prints its short hash.
 2. Splits the input files into batches and creates one task per batch.
-3. Polls the job every 500 ms and prints progress.
+3. Asks for the job and prints progress.
 4. Downloads every output of every completed task into `--out`.
 5. Prints a per-node summary and the overall throughput.
 6. Exits with an error if any task failed. The results of a task released later are not downloaded: read them through the [API](protocol-api.md).
