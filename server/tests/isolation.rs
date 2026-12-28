@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{admin, agent, credentials, enroll, finish, node, spec, start, status, submit};
+use common::{admin, agent, credentials, enroll, finish, node, report, spec, start, status, submit};
 use reqwest::blocking::Client as Http;
 use synapse_protocol::{cluster, identity, Client, NewTask, RegisterRequest};
 use synapse_server::Limits;
