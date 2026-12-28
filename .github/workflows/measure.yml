@@ -1,0 +1,50 @@
+name: Measure
+
+on:
+  pull_request:
+    branches: [master]
+    paths: [.github/workflows/measure.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  variant:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: full, flags: "" }
+          - { name: no-gen-images, flags: "--no-default-features --features server,agent" }
+          - { name: server, flags: "--no-default-features --features server" }
+          - { name: agent, flags: "--no-default-features --features agent" }
+          - { name: client, flags: "--no-default-features" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        env:
+          FLAGS: ${{ matrix.flags }}
+        run: |
+          rustup toolchain install
+          cargo fetch -q
+          start=$(date +%s)
+          cargo build --release --locked -p synapse-cli $FLAGS
+          echo "seconds $(($(date +%s) - start))"
+          binary=target/release/synapse
+          echo "binary $(stat -c %s $binary) bytes, $(gzip -9 -c $binary | wc -c) gzip"
+          cargo clippy --locked -p synapse-cli $FLAGS --all-targets
+
+  base:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: |
+          for image in debian:bookworm-slim gcr.io/distroless/cc-debian12; do
+            docker pull -q "$image"
+            echo "$image $(docker save "$image" | gzip -9 | wc -c) gzip"
+          done
