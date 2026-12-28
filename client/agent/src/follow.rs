@@ -2,8 +2,8 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
-use std::thread;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -12,7 +12,6 @@ use synapse_protocol::{Rejected, LOG_TAIL_BYTES};
 use crate::server::Server;
 
 const INTERVAL: Duration = Duration::from_secs(1);
-const STEP: Duration = Duration::from_millis(100);
 
 pub struct Follow {
     pub log: PathBuf,
@@ -22,20 +21,13 @@ pub struct Follow {
 }
 
 impl Follow {
-    /// Sends the new output until `stop` is set. Gives up when the server refuses it, and sets `lost` when it took
+    /// Sends the new output until the sender of `stop` is dropped. Gives up when the server refuses it, and sets `lost` when it took
     /// the task back.
-    pub fn run(&self, server: &Server, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) {
+    pub fn run(&self, server: &Server, stop: Receiver<()>, lost: Arc<AtomicBool>) {
         let mut sent = 0;
 
         loop {
-            let mut waited = Duration::ZERO;
-
-            while waited < INTERVAL && !stop.load(Ordering::Relaxed) {
-                thread::sleep(STEP);
-                waited += STEP;
-            }
-
-            let last = stop.load(Ordering::Relaxed);
+            let last = stop.recv_timeout(INTERVAL) != Err(RecvTimeoutError::Timeout);
 
             if let Err(error) = self.send(server, &mut sent) {
                 if refused(&error) {

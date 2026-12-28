@@ -20,6 +20,7 @@ mod usage;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -432,7 +433,7 @@ impl Agent {
         };
         let work = output.with_file_name("work");
 
-        let ran = Arc::new(AtomicBool::new(false));
+        let (ran, stopped) = mpsc::channel::<()>();
         let following = self.follow(
             follow::Follow {
                 log: log.clone(),
@@ -440,7 +441,7 @@ impl Agent {
                 agent_id: agent_id.clone(),
                 attempt_id: assignment.attempt_id,
             },
-            ran.clone(),
+            stopped,
             lost.clone(),
         );
 
@@ -464,7 +465,7 @@ impl Agent {
 
         let elapsed_ms = started.elapsed().as_millis() as u64;
 
-        ran.store(true, Ordering::Relaxed);
+        drop(ran);
         let _ = following.join();
 
         if lost.load(Ordering::Relaxed) || self.control.status().revoked {
@@ -679,7 +680,7 @@ impl Agent {
         }))
     }
 
-    fn follow(&self, follow: follow::Follow, stop: Arc<AtomicBool>, lost: Arc<AtomicBool>) -> thread::JoinHandle<()> {
+    fn follow(&self, follow: follow::Follow, stop: mpsc::Receiver<()>, lost: Arc<AtomicBool>) -> thread::JoinHandle<()> {
         let server = self.server.beside();
 
         thread::spawn(move || {

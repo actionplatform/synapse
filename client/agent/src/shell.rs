@@ -17,6 +17,8 @@ pub const LOG_NAME: &str = "output.log";
 /// Where a container finds the cache of its task.
 pub const CACHE_DIR: &str = "/cache";
 const STOPPED: &str = "Stopped";
+const FIRST_POLL: Duration = Duration::from_millis(1);
+const POLL: Duration = Duration::from_millis(100);
 /// Docker reads no line of an environment file longer than 64 KiB.
 const MAX_LINE: usize = 32 << 10;
 /// How the names begin under which the Docker client passes on the variables that a file cannot hold.
@@ -68,6 +70,7 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
     let mut container = Container::new(&script.container, pace);
     let started = Instant::now();
     let mut paused = None;
+    let mut wait = FIRST_POLL;
 
     loop {
         if let Some(status) = child.try_wait()? {
@@ -110,7 +113,8 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
             return Ok(outcome.to_string());
         }
 
-        thread::sleep(Duration::from_millis(100));
+        thread::sleep(wait);
+        wait = (wait * 2).min(POLL);
     }
 }
 
@@ -446,6 +450,20 @@ mod tests {
 
         check("sleep", "sleep 1 && echo awake", "awake");
         assert!(started.elapsed() >= Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_short_command_is_not_kept_waiting() {
+        let fastest = (0..5)
+            .map(|_| {
+                let started = Instant::now();
+                execute("short", "exit 0", None, 60);
+
+                started.elapsed()
+            })
+            .min();
+
+        assert!(fastest.is_some_and(|fastest| fastest < Duration::from_millis(90)), "{fastest:?}");
     }
 
     #[test]
