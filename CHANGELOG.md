@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.20.1 — 2026-12-28
+
+### Bug Fixes
+- **server:** let an upgrade that starts the new container first end (#400) (#401)
+
+### Performance
+- **server:** forget requests whose changes are saved (#330)
+- **server:** let the clusters take turns in the database writer (#330)
+
 ## v0.20.0 — 2026-12-28
 
 ### Features
