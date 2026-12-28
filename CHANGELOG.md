@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.18.2 — 2026-12-28
+
+### Refactoring
+- group the code into server, client and shared (#142) (#258)
+
 ## v0.18.1 — 2026-12-28
 
 ### Refactoring
