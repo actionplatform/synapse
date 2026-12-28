@@ -18,6 +18,7 @@ impl Cluster {
                 continue;
             };
 
+            task.keep_attempt();
             task.outcome = Some("cancelled".into());
             task.retry_at = None;
             task.log("cancelled", None);
