@@ -40,7 +40,7 @@ fn shift(total: &AtomicU64, before: u64, after: u64) {
 fn take(total: &AtomicU64, extra: u64, most: u64) -> bool {
     let fits = |held: u64| held.checked_add(extra).filter(|held| *held <= most);
 
-    total.fetch_update(Ordering::Relaxed, Ordering::Relaxed, fits).is_ok()
+    total.try_update(Ordering::Relaxed, Ordering::Relaxed, fits).is_ok()
 }
 
 impl Totals {
