@@ -468,7 +468,14 @@ export class Wasi {
 
   fd_readdir(fd, buffer, length, cookie, result) {
     const directory = this.directory(fd);
-    const entries = [[".", directory], ["..", directory], ...directory.entries];
+    const descriptor = this.descriptor(fd);
+    const first = BigInt.asUintN(64, cookie) === 0n;
+
+    if (first || !descriptor.listing) {
+      descriptor.listing = [[".", directory], ["..", directory], ...directory.entries];
+    }
+
+    const entries = descriptor.listing;
     const target = this.bytes(buffer, length);
     let used = 0;
 

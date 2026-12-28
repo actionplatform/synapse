@@ -24,6 +24,7 @@ The node appears with the system `browser`, the architecture `wasm32` and the la
 - Closing the page or pressing **Leave** stops the running tasks and takes the browser out of the cluster, so the server gives them to another node at once. If the request does not arrive, that happens after about 60 seconds.
 - One browser is one node. When another tab joins the cluster, the tab before stops.
 - If the connection drops, the page tries again by itself.
+- The browser keeps the files of the page and asks only whether they changed.
 
 ## Rules
 

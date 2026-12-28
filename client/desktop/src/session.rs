@@ -1,6 +1,6 @@
 use std::fs;
 use std::net::{Ipv4Addr, TcpListener};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -11,6 +11,7 @@ use serde::Serialize;
 use synapse_agent::{Config, Control};
 use synapse_core::accounts::new_owner;
 use synapse_protocol::cluster;
+use synapse_protocol::identity::create_nonce;
 use synapse_protocol::{Client, Credentials, Rejected};
 use tokio::sync::oneshot;
 
@@ -18,12 +19,14 @@ use crate::network;
 use crate::settings::{Agent, Mode, Server, Settings};
 
 const STOP_LIMIT: Duration = Duration::from_secs(10);
+const OLD_WORK: &str = "work.old-";
 const REVOKED: &str = "This machine was revoked. Leave the cluster and join again to add it as a new node.";
 
 type Failure = Arc<Mutex<String>>;
 
 struct RunningServer {
     port: u16,
+    shared: bool,
     stop: oneshot::Sender<()>,
     thread: JoinHandle<()>,
 }
@@ -34,6 +37,77 @@ enum Active {
     Agent(Arc<Control>),
 }
 
+/// Where the window finds the cluster, readable while a slow change holds the session.
+#[derive(Clone, Default)]
+pub struct Reach(Arc<Mutex<Route>>);
+
+#[derive(Clone, Default)]
+struct Route {
+    upstream: Option<String>,
+    offered: Offered,
+}
+
+/// What other machines can join.
+#[derive(Clone, Default)]
+enum Offered {
+    #[default]
+    Nothing,
+    Lan(u16),
+    Upstream,
+}
+
+impl Reach {
+    fn read(&self) -> Route {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    fn publish(&self, upstream: Option<String>, offered: Offered) {
+        *self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Route { upstream, offered };
+    }
+
+    /// The address the dashboard reads from.
+    pub fn upstream(&self) -> Option<String> {
+        self.read().upstream
+    }
+
+    /// The addresses other machines use to join.
+    pub fn addresses(&self) -> Vec<String> {
+        let route = self.read();
+
+        match route.offered {
+            Offered::Nothing => Vec::new(),
+            Offered::Lan(port) => network::lan_addresses(&network::interfaces())
+                .into_iter()
+                .map(|address| format!("http://{address}:{port}"))
+                .collect(),
+            Offered::Upstream => route.upstream.into_iter().collect(),
+        }
+    }
+}
+
+/// Deletes the work of earlier runs without making the window wait for it.
+fn discard_work(dir: &Path) {
+    let work = dir.join("work");
+
+    if fs::rename(&work, dir.join(format!("{OLD_WORK}{}", create_nonce()))).is_err() {
+        let _ = fs::remove_dir_all(work);
+    }
+
+    let dir = dir.to_path_buf();
+
+    thread::spawn(move || {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(OLD_WORK) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+    });
+}
+
 /// What this machine does now, and the settings that bring it back after a restart.
 pub struct Session {
     dir: PathBuf,
@@ -41,6 +115,7 @@ pub struct Session {
     settings: Settings,
     active: Active,
     failure: Failure,
+    reach: Reach,
 }
 
 #[derive(Serialize)]
@@ -97,7 +172,7 @@ fn checked(owner: Credentials) -> Result<Credentials> {
 
 impl Session {
     pub fn open(dir: PathBuf, port: u16) -> Self {
-        let _ = fs::remove_dir_all(dir.join("work"));
+        discard_work(&dir);
 
         let (settings, problem) = match Settings::load(&dir) {
             Ok(settings) => (settings, String::new()),
@@ -110,6 +185,7 @@ impl Session {
             settings,
             active: Active::Nothing,
             failure: Arc::new(Mutex::new(problem)),
+            reach: Reach::default(),
         };
 
         if let Err(error) = session.resume() {
@@ -121,8 +197,16 @@ impl Session {
 
     fn resume(&mut self) -> Result<()> {
         match (self.settings.mode, &self.settings.server, &self.settings.agent) {
-            (Some(Mode::Server), Some(server), _) => self.active = self.launch_server(server.shared, Some(&server.token))?,
-            (Some(Mode::Agent), _, Some(agent)) => self.active = self.launch_agent(agent.clone()),
+            (Some(Mode::Server), Some(server), _) => {
+                let active = self.launch_server(server.shared, Some(&server.token))?;
+
+                self.activate(active);
+            }
+            (Some(Mode::Agent), _, Some(agent)) => {
+                let active = self.launch_agent(agent.clone());
+
+                self.activate(active);
+            }
             _ => {}
         }
 
@@ -168,7 +252,9 @@ impl Session {
     }
 
     fn launch(&mut self, server: &Server, known: bool, owner: Option<&Credentials>) -> Result<()> {
-        self.active = self.launch_server(server.shared, known.then_some(server.token.as_str()))?;
+        let active = self.launch_server(server.shared, known.then_some(server.token.as_str()))?;
+
+        self.activate(active);
 
         let (Some(owner), Some(address)) = (owner, self.upstream()) else {
             return Ok(());
@@ -243,7 +329,10 @@ impl Session {
         self.settings.agent = Some(agent.clone());
         self.settings.mode = Some(Mode::Agent);
         self.settings.save(&self.dir)?;
-        self.active = self.launch_agent(agent);
+
+        let active = self.launch_agent(agent);
+
+        self.activate(active);
 
         Ok(())
     }
@@ -287,7 +376,7 @@ impl Session {
     pub fn close(&mut self) {
         set(&self.failure, String::new());
 
-        match std::mem::replace(&mut self.active, Active::Nothing) {
+        match self.activate(Active::Nothing) {
             Active::Nothing => {}
             Active::Agent(control) => {
                 control.stop_commands(STOP_LIMIT);
@@ -297,6 +386,23 @@ impl Session {
                 let _ = server.thread.join();
             }
         }
+    }
+
+    fn activate(&mut self, active: Active) -> Active {
+        let previous = std::mem::replace(&mut self.active, active);
+        let offered = match &self.active {
+            Active::Server(server) if server.shared => Offered::Lan(server.port),
+            Active::Agent(_) => Offered::Upstream,
+            _ => Offered::Nothing,
+        };
+
+        self.reach.publish(self.upstream(), offered);
+
+        previous
+    }
+
+    pub fn reach(&self) -> Reach {
+        self.reach.clone()
     }
 
     /// `known` is the token of a cluster that already exists, which may have no owner.
@@ -332,7 +438,12 @@ impl Session {
             }
         });
 
-        Ok(Active::Server(RunningServer { port, stop, thread }))
+        Ok(Active::Server(RunningServer {
+            port,
+            shared,
+            stop,
+            thread,
+        }))
     }
 
     fn launch_agent(&self, agent: Agent) -> Active {
@@ -375,20 +486,6 @@ impl Session {
         }
     }
 
-    /// The addresses other machines use to join.
-    pub fn addresses(&self) -> Vec<String> {
-        match &self.active {
-            Active::Server(server) if self.settings.server.as_ref().is_some_and(|server| server.shared) => {
-                network::lan_addresses(&network::interfaces())
-                    .into_iter()
-                    .map(|address| format!("http://{address}:{}", server.port))
-                    .collect()
-            }
-            Active::Agent(_) => self.upstream().into_iter().collect(),
-            _ => Vec::new(),
-        }
-    }
-
     pub fn state(&self) -> State {
         let (mode, token, agent) = match &self.active {
             Active::Nothing => (None, None, None),
@@ -419,7 +516,7 @@ impl Session {
                 email: server.email.clone(),
             }),
             signed_in: token.as_deref().is_some_and(cluster::valid_session),
-            addresses: self.addresses(),
+            addresses: self.reach.addresses(),
             shared: mode == Some(Mode::Server) && self.settings.server.as_ref().is_some_and(|server| server.shared),
             remote_install: !self.settings.no_remote_install,
             token,

@@ -1,10 +1,11 @@
-import { Client, Rejected, hash, wait } from "./client.js";
+import { Client, Rejected, digest, wait } from "./client.js";
 
 export const PROTOCOL_VERSION = 1;
 const HEARTBEAT_MS = 10_000;
 const POLL_SECS = 25;
 const MIB = 1024 * 1024;
 const CACHED_MODULES = 4;
+const PARALLEL_INPUTS = 4;
 const START_MS = 60_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -207,27 +208,53 @@ export class Agent {
     }
 
     const memoryBytes = Math.min(assignment.limits.memory_mb, this.memoryMb) * MIB;
-    const module = await this.module(assignment.module_sha);
-    const inputs = [];
-    let left = memoryBytes;
 
     for (const name of assignment.input_names) {
       if (!safeName(name)) {
         throw new Error(`unsafe file name ${JSON.stringify(name)}`);
       }
-
-      const bytes = await this.client.input(assignment.task_id, name);
-
-      left -= bytes.length;
-
-      if (left < 0) {
-        throw new Error("the inputs are larger than the memory of the task");
-      }
-
-      inputs.push([name, bytes]);
     }
 
+    const [module, inputs] = await Promise.all([
+      this.module(assignment.module_sha),
+      this.inputs(assignment.task_id, assignment.input_names, memoryBytes),
+    ]);
+
     return { module, args: assignment.args, inputs, memoryBytes };
+  }
+
+  async inputs(taskId, names, memoryBytes) {
+    const inputs = new Array(names.length);
+    let left = memoryBytes;
+    let next = 0;
+    let failed = false;
+
+    const take = async () => {
+      while (!failed && next < names.length) {
+        const index = next;
+
+        next += 1;
+
+        try {
+          const bytes = await this.client.input(taskId, names[index]);
+
+          left -= bytes.length;
+
+          if (left < 0) {
+            throw new Error("the inputs are larger than the memory of the task");
+          }
+
+          inputs[index] = [names[index], bytes];
+        } catch (error) {
+          failed = true;
+          throw error;
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: PARALLEL_INPUTS }, take));
+
+    return inputs;
   }
 
   async module(sha) {
@@ -236,7 +263,7 @@ export class Agent {
     if (!bytes) {
       bytes = await this.client.module(sha);
 
-      if (hash(bytes) !== sha) {
+      if ((await digest(bytes)) !== sha) {
         throw new Error("the module does not match its hash");
       }
     }

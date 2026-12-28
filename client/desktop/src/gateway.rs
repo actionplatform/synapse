@@ -1,9 +1,10 @@
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use anyhow::Result;
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -11,16 +12,19 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
-use synapse_protocol::Credentials;
+use synapse_protocol::{Credentials, CONNECT_SECS, TRANSFER_SECS};
 
 use crate::docker;
-use crate::session::{self, Session};
+use crate::session::{self, Reach, Session};
 
 pub const KEY_HEADER: &str = "x-synapse-desktop";
 
 const POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
     img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com; \
     object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+const HASHED_ASSETS: &str = "/_next/static/";
+const ANSWER_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 5 } else { 60 });
 
 pub struct Asset {
     pub bytes: Vec<u8>,
@@ -32,9 +36,11 @@ type Assets = Box<dyn Fn(&str) -> Option<Asset> + Send + Sync>;
 /// Serves the dashboard to the window, forwards its `/v1` calls and controls the session.
 pub struct Gateway {
     session: Arc<Mutex<Session>>,
+    reach: Reach,
     key: String,
     assets: Assets,
     client: reqwest::Client,
+    uploads: reqwest::Client,
 }
 
 type App = Arc<Gateway>;
@@ -77,13 +83,20 @@ pub fn lock(session: &Mutex<Session>) -> MutexGuard<'_, Session> {
 
 impl Gateway {
     pub fn new(session: Arc<Mutex<Session>>, key: String, assets: Assets) -> Result<Self> {
-        let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build()?;
+        let limited = || {
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(CONNECT_SECS))
+        };
+        let reach = lock(&session).reach();
 
         Ok(Self {
             session,
+            reach,
             key,
             assets,
-            client,
+            client: limited().read_timeout(ANSWER_LIMIT).build()?,
+            uploads: limited().timeout(Duration::from_secs(TRANSFER_SECS)).build()?,
         })
     }
 
@@ -129,7 +142,7 @@ async fn protect(request: Request, next: Next) -> Response {
     headers.insert("content-security-policy", HeaderValue::from_static(POLICY));
     headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     headers.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
-    headers.insert("cache-control", HeaderValue::from_static("no-store"));
+    headers.entry(CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
 
     response
 }
@@ -195,13 +208,13 @@ async fn act_on_engine(Json(request): Json<Act>) -> Response {
 }
 
 async fn config(State(app): State<App>) -> Response {
-    let servers = lock(&app.session).addresses();
+    let servers = app.reach.addresses();
 
     Json(json!({ "server": servers.first(), "servers": servers })).into_response()
 }
 
 async fn forward(State(app): State<App>, request: Request) -> Response {
-    let upstream = lock(&app.session).upstream();
+    let upstream = app.reach.upstream();
 
     let Some(upstream) = upstream else {
         return detail(StatusCode::SERVICE_UNAVAILABLE, "not connected to a server");
@@ -209,7 +222,9 @@ async fn forward(State(app): State<App>, request: Request) -> Response {
 
     let (parts, body) = request.into_parts();
     let target = parts.uri.path_and_query().map_or("/", |target| target.as_str());
-    let mut call = app.client.request(parts.method, format!("{upstream}{target}"));
+    let has_body = parts.headers.contains_key(CONTENT_LENGTH);
+    let client = if has_body { &app.uploads } else { &app.client };
+    let mut call = client.request(parts.method, format!("{upstream}{target}"));
 
     for name in [AUTHORIZATION, CONTENT_TYPE, CONTENT_LENGTH] {
         if let Some(value) = parts.headers.get(&name) {
@@ -217,7 +232,7 @@ async fn forward(State(app): State<App>, request: Request) -> Response {
         }
     }
 
-    if parts.headers.contains_key(CONTENT_LENGTH) {
+    if has_body {
         call = call.body(reqwest::Body::wrap_stream(body.into_data_stream()));
     }
 
@@ -235,7 +250,17 @@ async fn forward(State(app): State<App>, request: Request) -> Response {
 
 async fn asset(State(app): State<App>, uri: Uri) -> Response {
     match (app.assets)(uri.path()) {
-        Some(asset) => ([(CONTENT_TYPE, asset.mime)], asset.bytes).into_response(),
+        Some(asset) => {
+            let mut response = ([(CONTENT_TYPE, asset.mime)], asset.bytes).into_response();
+
+            if uri.path().starts_with(HASHED_ASSETS) {
+                let forever = HeaderValue::from_static("public, max-age=31536000, immutable");
+
+                response.headers_mut().insert(CACHE_CONTROL, forever);
+            }
+
+            response
+        }
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
