@@ -1,10 +1,11 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 use http::StatusCode;
 use synapse_protocol::application::NewApplication;
-use synapse_protocol::project::{Project, ProjectFile};
+use synapse_protocol::project::{Project, ProjectFile, FILES_FEATURE};
 use synapse_protocol::workflow::{NewStage, NewWorkflow};
 use synapse_protocol::{Assignment, Completion, LimitsSpec, NewTask, NodeLimits, RegisterRequest};
 use tokio::sync::Notify;
@@ -15,6 +16,7 @@ use crate::jobs::{backoff, Sender, Status, Task, LOG_NAME, MAX_LOSSES};
 use crate::journal::Journal;
 use crate::limits::Limits;
 use crate::nodes::{spared, yields, Load, Rules, TRUSTED};
+use crate::workflows::ReadyWorkflow;
 
 const NODE: &str = "key";
 
@@ -166,6 +168,30 @@ fn a_task_that_loses_three_nodes_is_quarantined_until_released() {
 
     assert!(task(&mut store, id).waiting().unwrap() <= Duration::from_secs(2));
     assert!(matches!(task(&mut store, id).status, Status::Pending));
+}
+
+#[test]
+fn a_running_task_tells_a_silent_node_from_a_slow_one() {
+    let mut store = store();
+    let nodes = [join(&mut store, NODE), join(&mut store, "other")];
+    let id = queue(&mut store, Some("true"));
+    let shown = |store: &mut Store| {
+        let info = store.get_mut("c").unwrap().task_of("job", id).unwrap();
+
+        (info.status, info.outcome.unwrap_or_default())
+    };
+
+    claim(&mut store, &nodes[0]).unwrap();
+    assert_eq!(shown(&mut store), ("running".into(), String::new()));
+
+    silence(&mut store, id, Duration::from_secs(1));
+    assert!(shown(&mut store).1.starts_with("the node is silent"));
+
+    store.get_mut("c").unwrap().expel(NODE, Duration::ZERO);
+    assert_eq!(shown(&mut store), ("pending".into(), "node revoked".into()));
+
+    claim(&mut store, &nodes[1]).unwrap();
+    assert_eq!(shown(&mut store), ("running".into(), "the attempt before ended: node revoked".into()));
 }
 
 #[test]
@@ -509,6 +535,83 @@ fn a_project_checked_a_moment_ago_is_checked_again_after_a_drop() {
 }
 
 #[test]
+fn a_stage_that_waits_for_room_prepares_its_files_once() {
+    let mut store = store();
+
+    let request = RegisterRequest {
+        name: "node".into(),
+        os: "linux".into(),
+        arch: "x86_64".into(),
+        cpus: 1,
+        memory_mb: 1024,
+        shell: true,
+        features: vec![FILES_FEATURE.into()],
+        ..RegisterRequest::default()
+    };
+    let (agent, _) = store.register("c", NODE, request, Rules::default()).unwrap();
+
+    let build = NewStage {
+        name: "build".into(),
+        command: "true".into(),
+        shards: 1,
+        memory_mb: 1,
+        timeout_secs: 60,
+        artifacts: vec!["a".into()],
+        ..NewStage::default()
+    };
+    let next = NewStage {
+        name: "next".into(),
+        shards: 2,
+        needs: vec!["build".into()],
+        files_from: vec!["build".into()],
+        artifacts: Vec::new(),
+        ..build.clone()
+    };
+    let spec = NewWorkflow {
+        stages: vec![build, next],
+        ..NewWorkflow::default()
+    };
+
+    store.limits.cluster_tasks = 2;
+
+    let (workflow, _) = store.submit_workflow("c", ReadyWorkflow::new(spec, None, 100).unwrap()).unwrap();
+    let assignment = claim(&mut store, &agent).unwrap();
+
+    let sender = Sender {
+        agent_id: Some(agent.clone()),
+        attempt_id: Some(assignment.attempt_id),
+    };
+    let left = ("a".into(), Bytes::from_static(b"left"), None);
+
+    store.put_output("c", NODE, assignment.task_id, &sender, left).unwrap();
+
+    let completion = Completion {
+        agent_id: agent,
+        attempt_id: assignment.attempt_id,
+        completed: true,
+        outcome: "ended".into(),
+        fuel_used: 0,
+        elapsed_ms: 1,
+    };
+
+    store.complete("c", Some(NODE), assignment.task_id, &completion).unwrap();
+
+    let prepared = |store: &Store| store.get("c").unwrap().workflows[&workflow].prepared("next");
+    let first = prepared(&store).unwrap();
+
+    store.reap();
+
+    assert!(Arc::ptr_eq(&first, &prepared(&store).unwrap()));
+    assert_eq!(store.get("c").unwrap().bytes, walked_bytes(store.get("c").unwrap()));
+
+    store.limits.cluster_tasks = 3;
+    store.reap();
+
+    assert!(prepared(&store).is_none());
+    assert_eq!(store.get("c").unwrap().tasks.len(), 3);
+}
+
+#[test]
 fn a_full_cluster_takes_a_node_back() {
     let mut store = store();
 
@@ -723,7 +826,7 @@ fn the_totals_and_the_next_task_are_those_of_a_full_walk_after_any_change() {
                     ..NewWorkflow::default()
                 };
 
-                let _ = store.submit_workflow("c", None, spec, 100);
+                let _ = store.submit_workflow("c", ReadyWorkflow::new(spec, None, 100).unwrap());
             }
             _ => store.reap(),
         }

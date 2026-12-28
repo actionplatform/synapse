@@ -538,7 +538,7 @@ A job is just a label (`job_id`) shared by several tasks.
 }
 ```
 
-Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. `quarantined` marks a failed task that `POST /v1/tasks/{id}/release` can queue again, and `retry_in_secs` is the wait left before the next attempt. For a task sent with `validate`, `results` counts the results received and `validated` is `true` when two of them were equal. A task that is `done` with one result came from a trusted node. `log` is `true` when [the log of the task](#get-v1tasksidlog) has content.
+Task `status` is one of `staging`, `pending`, `running`, `done`, `failed`. The `outcome` of a task that is `running` tells how the attempt before ended, or that its node went silent. `quarantined` marks a failed task that `POST /v1/tasks/{id}/release` can queue again, and `retry_in_secs` is the wait left before the next attempt. For a task sent with `validate`, `results` counts the results received and `validated` is `true` when two of them were equal. A task that is `done` with one result came from a trusted node. `log` is `true` when [the log of the task](#get-v1tasksidlog) has content.
 
 A client that waits asks for less. `?compact=true` answers the counts with no task. `?since=<ms>` adds `now`, the time of the server in milliseconds, and lists only the tasks that ended at or after `since`. Start with `since=0` and then send the last `now`.
 

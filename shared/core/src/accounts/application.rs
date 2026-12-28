@@ -41,6 +41,12 @@ pub struct Application {
     pub spent_ms: u64,
 }
 
+/// An application that sends work, with the rules it had then.
+pub struct Signatory {
+    name: String,
+    rules: Rules,
+}
+
 /// What the running attempts of an application take now.
 #[derive(Default, Clone, Copy)]
 struct Active {
@@ -84,9 +90,13 @@ impl Application {
     fn spent_out(&self, active: Active) -> bool {
         self.rules.daily_cpu_secs.is_some_and(|secs| self.spent(active) >= secs * 1000)
     }
+}
 
+impl Signatory {
     /// Refuses what the rules forbid. A task that does not say what it needs gets no more than the rules give.
-    fn admit(&self, name: &str, asked: Asked) -> Result<(), Refused> {
+    fn admit(&self, asked: Asked) -> Result<(), Refused> {
+        let name = &self.name;
+
         let above = |what: &str, most: String| {
             (StatusCode::UNPROCESSABLE_ENTITY, format!("the application {name} may use {what} {most}"))
         };
@@ -123,6 +133,19 @@ impl Application {
 
         if let Some(cache) = asked.cache {
             *cache = format!("{name}.{cache}");
+        }
+
+        Ok(())
+    }
+
+    /// Names who sends a workflow and applies the rules to each of its stages.
+    pub fn sign(&self, spec: &mut NewWorkflow) -> Result<(), Refused> {
+        spec.application = Some(self.name.clone());
+
+        for stage in &mut spec.stages {
+            let label = stage.name.clone();
+
+            self.admit(stage_asks(stage)).map_err(|(status, reason)| (status, format!("stage {label}: {reason}")))?;
         }
 
         Ok(())
@@ -359,7 +382,7 @@ impl Store {
         self.open(id).applications.insert(name, application);
     }
 
-    fn application(&self, id: &str, name: &str) -> Result<&Application, Refused> {
+    pub(crate) fn application(&self, id: &str, name: &str) -> Result<&Application, Refused> {
         let cluster = self.get(id).ok_or_else(|| refused(NO_APPLICATION))?;
         let application = cluster.applications.get(name).ok_or_else(|| refused(NO_APPLICATION))?;
 
@@ -380,7 +403,7 @@ impl Store {
             return Err(refused(NOT_YOURS));
         }
 
-        let Some(name) = sender else {
+        let Some(signatory) = self.signatory(id, sender)? else {
             return Ok(());
         };
 
@@ -388,28 +411,19 @@ impl Store {
             return Err(refused(BAD_JOB));
         }
 
-        self.application(id, name)?.admit(name, task_asks(spec))
+        signatory.admit(task_asks(spec))
     }
 
-    /// Names who sends a workflow and applies the rules of an application to each of its stages.
-    pub fn sign_workflow(&self, id: &str, sender: Option<&str>, spec: &mut NewWorkflow) -> Result<(), Refused> {
-        spec.application = sender.map(str::to_string);
-
+    /// The application that sends a workflow, or nothing for the owner.
+    pub fn signatory(&self, id: &str, sender: Option<&str>) -> Result<Option<Signatory>, Refused> {
         let Some(name) = sender else {
-            return Ok(());
+            return Ok(None);
         };
 
-        let application = self.application(id, name)?;
-
-        for stage in &mut spec.stages {
-            let label = stage.name.clone();
-
-            application
-                .admit(name, stage_asks(stage))
-                .map_err(|(status, reason)| (status, format!("stage {label}: {reason}")))?;
-        }
-
-        Ok(())
+        Ok(Some(Signatory {
+            name: name.to_string(),
+            rules: self.application(id, name)?.rules.clone(),
+        }))
     }
 }
 

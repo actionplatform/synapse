@@ -10,7 +10,7 @@ use synapse_protocol::workflow::NewStage;
 use crate::jobs::LOG_NAME;
 use crate::limits::{refused, Refused};
 use crate::state::{Cluster, Store};
-use crate::workflows::{job, State, Workflow};
+use crate::workflows::{job, Contents, State, Workflow};
 
 const FOLDER: &str = "needs";
 /// How long a client may take to send a project after it asked which files are missing.
@@ -93,46 +93,72 @@ impl Cluster {
     fn project(&self, sha: &str) -> Option<Project> {
         self.modules.get(sha).and_then(|module| serde_json::from_slice(&module.bytes).ok())
     }
-}
 
-impl Store {
-    /// The project of a stage together with the files of the stages it reads, as a project of its own.
-    pub fn hand_over(&mut self, id: &str, name: &str, workflow: &Workflow, stage: &NewStage) -> Result<Option<String>, Refused> {
-        if stage.files_from.is_empty() {
-            return Ok(stage.project.clone());
-        }
-
-        let cluster = self.open(id);
-
+    /// The files a stage takes from the stages before it, and last the project that names them. Empty when there are none.
+    fn prepare(&self, name: &str, workflow: &Workflow, stage: &NewStage) -> Result<Vec<(String, Bytes)>, Refused> {
         let mut project = match &stage.project {
-            Some(sha) => cluster.project(sha).ok_or_else(|| failed("the server no longer holds its project".into()))?,
+            Some(sha) => self.project(sha).ok_or_else(|| failed("the server no longer holds its project".into()))?,
             None => Project::default(),
         };
 
         let mut contents = Vec::new();
 
         for need in stage.files_from.iter().filter(|need| workflow.state(need) != State::Skipped) {
-            for (file, bytes) in cluster.left_by(name, need)? {
+            for (file, bytes) in self.left_by(name, need)? {
                 contents.push((file.sha.clone(), bytes));
                 project.files.push(file);
             }
         }
 
         if project.files.is_empty() {
-            return Ok(None);
+            return Ok(contents);
         }
 
         project.files.sort_by(|one, other| one.path.cmp(&other.path));
         project.check().map_err(|error| failed(format!("the files of earlier stages do not fit: {error}")))?;
 
         let text = Bytes::from(serde_json::to_vec(&project).map_err(|error| failed(error.to_string()))?);
-        let sha = digest(&text);
 
-        contents.push((sha.clone(), text));
+        contents.push((digest(&text), text));
 
-        self.put_files(id, contents).map_err(refused)?;
-        self.require_project(id, &sha).map_err(refused)?;
+        Ok(contents)
+    }
+}
 
-        Ok(Some(sha))
+impl Store {
+    /// The project of a stage together with the files of the stages it reads, as a project of its own. It is prepared once, however
+    /// long the stage waits for room.
+    pub fn hand_over(
+        &mut self,
+        id: &str,
+        name: &str,
+        workflow: &mut Workflow,
+        stage: &NewStage,
+    ) -> Result<Option<String>, Refused> {
+        if stage.files_from.is_empty() {
+            return Ok(stage.project.clone());
+        }
+
+        let contents = match workflow.prepared(&stage.name) {
+            Some(contents) => contents,
+            None => {
+                let contents: Contents = self.open(id).prepare(name, workflow, stage)?.into();
+
+                workflow.prepare(&stage.name, contents.clone());
+
+                contents
+            }
+        };
+
+        let Some((sha, _)) = contents.last() else {
+            return Ok(None);
+        };
+
+        if self.require_project(id, sha).is_err() {
+            self.put_files(id, contents.to_vec()).map_err(refused)?;
+            self.require_project(id, sha).map_err(refused)?;
+        }
+
+        Ok(Some(sha.clone()))
     }
 }

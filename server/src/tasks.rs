@@ -7,7 +7,7 @@ use synapse_core::limits::{refused, Denied, Refused};
 use synapse_protocol::{ModuleResponse, NewTask, NewTaskResponse, TaskDetail};
 
 use crate::auth::Caller;
-use crate::digest::digest;
+use crate::digest::{digest, digesting};
 use crate::App;
 
 pub async fn put_module(
@@ -39,8 +39,12 @@ pub async fn create_task(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Result<Json<NewTaskResponse>, Refused> {
-    let spec: NewTask =
-        serde_json::from_slice(&body).map_err(|_| refused((StatusCode::UNPROCESSABLE_ENTITY, "not a valid task")))?;
+    let text = body.clone();
+
+    let spec: NewTask = digesting(&body, move || serde_json::from_slice(&text))
+        .await
+        .map_err(refused)?
+        .map_err(|_| refused((StatusCode::UNPROCESSABLE_ENTITY, "not a valid task")))?;
 
     let (task_id, repeated, storage_left_bytes) = {
         let mut store = app.lock();

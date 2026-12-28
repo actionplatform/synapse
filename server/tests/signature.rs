@@ -32,7 +32,7 @@ impl Captured {
             target: &target,
             time,
             nonce: &nonce,
-            body: b"",
+            digest: &identity::digest(b""),
         });
 
         Self {
@@ -48,7 +48,7 @@ impl Captured {
 
     fn old(worker: &Client, id: &str) -> Self {
         let new = Self::new("http://any", worker, id);
-        let message = identity::old_message("GET", &new.target, new.time, b"");
+        let message = identity::old_message("GET", &new.target, new.time, &identity::digest(b""));
 
         Self {
             signature: worker.identity().unwrap().sign(&message),
@@ -87,7 +87,7 @@ fn register_as(host: &str, base: &str, worker: &Client) -> String {
         target: "/v1/agents/register",
         time,
         nonce: &nonce,
-        body: &body,
+        digest: &identity::digest(&body),
     });
 
     Http::new()
