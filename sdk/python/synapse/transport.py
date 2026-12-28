@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import select
+import socket
 import threading
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import unquote, urlsplit
@@ -95,7 +96,7 @@ class Transport:
             except (OSError, http.client.HTTPException) as error:
                 connection.close()
 
-                if not reused or attempt == 2 or method not in REPEATABLE or isinstance(error, TimeoutError):
+                if not reused or attempt == 2 or method not in REPEATABLE or isinstance(error, socket.timeout):
                     raise ServerError(None, f"cannot reach {self.url}: {error}") from None
 
         raise AssertionError("unreachable")
