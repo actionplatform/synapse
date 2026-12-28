@@ -17,6 +17,11 @@ use crate::state::Cluster;
 /// How long a task waits for a node with free resources before it goes to one that only has them on paper.
 pub const PATIENCE: Duration = Duration::from_secs(30);
 pub const ONLINE: Duration = Duration::from_secs(15);
+/// The use of the processors and of the memory, in percent, from which a machine is almost full.
+const FULL_CPU: f32 = 95.0;
+const FULL_MEMORY: u64 = 85;
+/// How long a node that is almost full waits after a start before it takes one more command that reserves nothing.
+const PACE: Duration = Duration::from_secs(30);
 const MAX_REASONS: usize = 5;
 
 const NO_PAIR: Denied = (
@@ -162,6 +167,8 @@ pub struct Agent {
     pub rules: Rules,
     /// Takes no task until a rule of its owner allows it, and may be silent for long.
     pub paused: bool,
+    /// When it last took a task.
+    pub started: Option<Instant>,
     /// Tells the streams of the agent that an attempt stopped counting.
     pub lost: watch::Sender<()>,
 }
@@ -214,6 +221,22 @@ impl Agent {
         load.cpu_millis.saturating_add(spec.cpu_millis) <= self.cpu_millis()
     }
 
+    fn almost_full(&self) -> bool {
+        self.meter.last(Instant::now()).is_some_and(|usage| {
+            usage.cpu_percent.is_some_and(|percent| percent >= FULL_CPU)
+                || (usage.memory_total_mb > 0
+                    && usage.memory_used_mb >= (usage.memory_total_mb / 100).saturating_mul(FULL_MEMORY))
+        })
+    }
+
+    /// Whether the node may start the task without asking too much of its machine. A command that reserves nothing starts
+    /// alone, or some time after the one before when the machine is almost full.
+    fn paces(&self, spec: &NewTask, load: Load) -> bool {
+        let reserves = spec.command.is_none() || spec.cpu_millis > 0 || spec.limits.memory_mb > 0;
+
+        reserves || load.tasks == 0 || self.started.is_none_or(|started| started.elapsed() >= PACE) || !self.almost_full()
+    }
+
     pub fn lacks(&self, spec: &NewTask, load: Load) -> Vec<String> {
         let mut lacks = Vec::new();
 
@@ -249,6 +272,13 @@ impl Agent {
             lacks.push(format!("CPU: {} asked, {} not reserved", spec.cpu_millis as f64 / 1000.0, free as f64 / 1000.0));
         }
 
+        if !self.paces(spec, load) {
+            lacks.push(format!(
+                "a calmer machine: its CPU or memory is almost full, so it starts one command without a reservation every {} seconds",
+                PACE.as_secs()
+            ));
+        }
+
         if load.tasks >= self.slots() {
             lacks.push("a free task slot".to_string());
         }
@@ -257,7 +287,7 @@ impl Agent {
     }
 
     pub fn holds(&self, spec: &NewTask, load: Load) -> bool {
-        self.has_memory(spec, load) && self.has_cpu(spec, load)
+        self.has_memory(spec, load) && self.has_cpu(spec, load) && self.paces(spec, load)
     }
 
     fn machine_millis(&self) -> u64 {
@@ -376,6 +406,7 @@ mod tests {
             meter: Meter::default(),
             rules: Rules::default(),
             paused: false,
+            started: None,
             lost: watch::Sender::default(),
         }
     }

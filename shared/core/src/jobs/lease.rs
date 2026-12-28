@@ -105,7 +105,11 @@ impl Cluster {
         self.tasks.settle();
 
         let id = self.next_for(agent_id, &self.scene())?;
-        let name = self.agents.get(agent_id)?.request.name.clone();
+        let agent = self.agents.get_mut(agent_id)?;
+        let name = agent.request.name.clone();
+
+        agent.started = Some(Instant::now());
+
         let task = self.tasks.get_mut(&id)?;
 
         task.attempts += 1;
