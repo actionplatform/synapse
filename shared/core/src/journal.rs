@@ -151,7 +151,32 @@ pub enum Change {
     },
 }
 
+/// A row that memory holds in full and can send to the database again.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Item {
+    Task(u64),
+    Workflow(String),
+    Module(String),
+}
+
+/// What the database refused, by cluster.
+pub type Lost = (String, Item);
+
 impl Change {
+    /// The rows that this change would have written, among those that can be sent again.
+    pub fn items(&self) -> Vec<Lost> {
+        let (cluster, item) = match self {
+            Self::Together(changes) => return changes.iter().flat_map(Self::items).collect(),
+            Self::NewTask { cluster, id, .. } | Self::Task { cluster, id, .. } => (cluster, Item::Task(*id)),
+            Self::File { cluster, task, .. } => (cluster, Item::Task(*task)),
+            Self::NewWorkflow { cluster, id, .. } | Self::Workflow { cluster, id, .. } => (cluster, Item::Workflow(id.clone())),
+            Self::Module { cluster, sha, .. } => (cluster, Item::Module(sha.clone())),
+            _ => return Vec::new(),
+        };
+
+        vec![(cluster.clone(), item)]
+    }
+
     pub fn parts(&self) -> &[Change] {
         match self {
             Self::Together(changes) => changes,
@@ -282,7 +307,10 @@ struct Queue {
     waiting: Arc<Waiting>,
 }
 
-static REQUESTS: AtomicU64 = AtomicU64::new(0);
+/// The origin of the rows that are sent again. They are not sent a third time.
+const REPAIR: u64 = 0;
+
+static REQUESTS: AtomicU64 = AtomicU64::new(1);
 
 tokio::task_local! {
     static REQUEST: u64;
@@ -295,6 +323,15 @@ fn origin() -> Origin {
 /// Ties the changes of some work together, so a refused one fails only the work that made it.
 pub async fn scoped<T>(work: impl Future<Output = T>) -> T {
     REQUEST.scope(REQUESTS.fetch_add(1, Ordering::Relaxed), work).await
+}
+
+/// Sends rows again after the database refused them.
+pub fn repairing<T>(work: impl FnOnce() -> T) -> T {
+    REQUEST.sync_scope(REPAIR, work)
+}
+
+pub fn is_repair(origin: Origin) -> bool {
+    origin == Some(REPAIR)
 }
 
 /// Sends every change of the state to the database writer, in order. Does nothing when the state lives in memory.

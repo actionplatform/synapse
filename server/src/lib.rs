@@ -30,12 +30,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use synapse_core::accounts::{write_local_key, Accounts, Nonces, Rates, Registry};
-use synapse_core::journal::Journal;
+use synapse_core::journal::{repairing, Journal};
 use synapse_core::limits::Uploads;
 use synapse_core::state::Store;
 use synapse_protocol::identity::now;
 use tokio::net::TcpListener;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use database::Database;
 use metrics::Metrics;
@@ -192,6 +192,7 @@ async fn terminated() {
 
 /// Serves until `stop` receives a message, then lets the open requests end and waits for the last changes to be saved.
 pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
+    let (lost, mut refused) = mpsc::unbounded_channel();
     let database = Database::open(&options.storage, options.database_ca.as_deref()).await?;
 
     let metrics = Arc::new(Metrics::default());
@@ -208,7 +209,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
                 registry.import(options.registry)?;
             }
 
-            (journal, registry, store, Some(tokio::spawn(database.write_all(inbox, metrics.clone()))))
+            (journal, registry, store, Some(tokio::spawn(database.write_all(inbox, lost, metrics.clone()))))
         }
         None => {
             let journal = Journal::default();
@@ -280,6 +281,14 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         }
     });
 
+    let repaired = shared.clone();
+
+    let repairs = tokio::spawn(async move {
+        while let Some(item) = refused.recv().await {
+            repairing(|| repaired.lock().save_again(&item));
+        }
+    });
+
     let stopping = shared.stopping.clone();
 
     let stopped = async {
@@ -305,6 +314,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
     };
 
     reaper.abort();
+    repairs.abort();
 
     ended
 }

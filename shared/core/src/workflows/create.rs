@@ -64,6 +64,16 @@ impl Cluster {
         self.workflows.insert(name, workflow);
     }
 
+    pub(crate) fn new_workflow_change(&self, id: &str, text: impl FnOnce(&Workflow) -> String) -> Option<Change> {
+        self.workflows.get(id).map(|workflow| Change::NewWorkflow {
+            cluster: self.id.clone(),
+            id: id.to_string(),
+            spec: text(workflow),
+            progress: workflow.progress(),
+            created: workflow.created,
+        })
+    }
+
     pub fn workflow_info(&self, id: &str) -> Option<WorkflowInfo> {
         self.workflows.get(id).map(|workflow| workflow.info(id, &self.jobs))
     }
@@ -138,15 +148,8 @@ impl Store {
 
         let name = format!("wf-{number}");
 
-        cluster.journal.record(|| Change::NewWorkflow {
-            cluster: id.to_string(),
-            id: name.clone(),
-            spec: text,
-            progress: workflow.progress(),
-            created: workflow.created,
-        });
-
         cluster.add_workflow(name.clone(), workflow);
+        cluster.journal.record(|| Change::Together(cluster.new_workflow_change(&name, |_| text).into_iter().collect()));
         cluster.recount();
 
         self.advance_workflow(id, &name);
