@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -14,6 +14,8 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(15);
 const STEP: Duration = Duration::from_millis(20);
 /// A shim, such as the one of rustup, changes its version without changing its file.
 const ASK_AGAIN: Duration = Duration::from_secs(3600);
+/// How soon a program that did not answer in time is asked again. The wait doubles each time.
+const RETRY: Duration = Duration::from_secs(60);
 
 /// The name of a tool, the programs that provide it and what makes them say their version.
 const PROBES: &[(&str, &[&str], &str)] = &[
@@ -32,18 +34,46 @@ const PROBES: &[(&str, &[&str], &str)] = &[
     ("ruby", &["ruby"], "--version"),
 ];
 
+enum Answer {
+    Version(String),
+    Failed,
+    Late,
+}
+
 struct Known {
     changed: Option<SystemTime>,
     asked: Instant,
     version: Option<String>,
+    /// How many times in a row the program did not answer in time.
+    late: u32,
 }
 
 impl Known {
-    fn ask(program: &Path, flag: &str) -> Self {
+    /// Keeps the version of `before` when the same program does not answer within `limit`.
+    fn ask(program: &Path, flag: &str, limit: Duration, before: Option<&Self>) -> Self {
+        let changed = changed(program);
+        let asked = Instant::now();
+        let before = before.filter(|known| known.changed == changed);
+        let answer = if usable(program) { answer(program, flag, limit) } else { Answer::Failed };
+
+        let (version, late) = match answer {
+            Answer::Version(version) => (Some(version), 0),
+            Answer::Failed => (None, 0),
+            Answer::Late => (before.and_then(|known| known.version.clone()), before.map_or(0, |known| known.late) + 1),
+        };
+
         Self {
-            changed: changed(program),
-            asked: Instant::now(),
-            version: usable(program).then(|| answer(program, flag)).flatten(),
+            changed,
+            asked,
+            version,
+            late,
+        }
+    }
+
+    fn pause(&self) -> Duration {
+        match self.late {
+            0 => ASK_AGAIN,
+            times => RETRY.saturating_mul(2u32.saturating_pow(times - 1)).min(ASK_AGAIN),
         }
     }
 }
@@ -95,8 +125,13 @@ impl Scanner {
             .filter(|(program, _)| self.fresh(program).is_none())
             .collect();
 
+        let known = &self.known;
+
         let answers: Vec<Option<Known>> = thread::scope(|scope| {
-            let asked: Vec<_> = unknown.iter().map(|(program, flag)| scope.spawn(move || Known::ask(program, flag))).collect();
+            let asked: Vec<_> = unknown
+                .iter()
+                .map(|(program, flag)| scope.spawn(move || Known::ask(program, flag, ANSWER_LIMIT, known.get(program))))
+                .collect();
 
             asked.into_iter().map(|answer| answer.join().ok()).collect()
         });
@@ -109,7 +144,7 @@ impl Scanner {
     }
 
     fn fresh(&self, program: &Path) -> Option<&Known> {
-        self.known.get(program).filter(|known| known.changed == changed(program) && known.asked.elapsed() < ASK_AGAIN)
+        self.known.get(program).filter(|known| known.changed == changed(program) && known.asked.elapsed() < known.pause())
     }
 
     fn ask(&mut self, program: PathBuf, flag: &str) -> Option<String> {
@@ -117,7 +152,7 @@ impl Scanner {
             return known.version.clone();
         }
 
-        let known = Known::ask(&program, flag);
+        let known = Known::ask(&program, flag, ANSWER_LIMIT, self.known.get(&program));
         let version = known.version.clone();
 
         self.known.insert(program, known);
@@ -146,35 +181,41 @@ fn usable(program: &Path) -> bool {
     command.arg("-p").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success())
 }
 
-fn answer(program: &Path, flag: &str) -> Option<String> {
+fn answer(program: &Path, flag: &str, limit: Duration) -> Answer {
     let mut command = Command::new(program);
     shell::hide(&mut command);
     command.arg(flag).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
-    let mut child = command.spawn().ok()?;
-    let deadline = Instant::now() + ANSWER_LIMIT;
+    let Ok(mut child) = command.spawn() else {
+        return Answer::Failed;
+    };
+
+    let deadline = Instant::now() + limit;
 
     loop {
-        match child.try_wait().ok()? {
-            Some(status) if status.success() => break,
-            None if Instant::now() < deadline => thread::sleep(STEP),
-            status => {
-                if status.is_none() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(None) if Instant::now() < deadline => thread::sleep(STEP),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
 
-                return None;
+                return Answer::Late;
             }
+            _ => return Answer::Failed,
         }
     }
 
+    said(child).map_or(Answer::Failed, |text| Answer::Version(version(&text)))
+}
+
+fn said(child: Child) -> Option<String> {
     let mut text = String::new();
 
-    child.stdout.take()?.read_to_string(&mut text).ok()?;
-    child.stderr.take()?.read_to_string(&mut text).ok()?;
+    child.stdout?.read_to_string(&mut text).ok()?;
+    child.stderr?.read_to_string(&mut text).ok()?;
 
-    Some(version(&text))
+    Some(text)
 }
 
 /// The first word of the answer that reads as a version, or nothing.
@@ -363,6 +404,35 @@ mod tests {
         assert_eq!(scanner.scan_in(path), []);
 
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_answers_late_is_asked_again_soon_and_keeps_its_version() {
+        let dir = crate::files::private_dir(&std::env::temp_dir()).unwrap();
+        let silent = dir.join("silent");
+        let ready = dir.join("ready");
+
+        assert!(Command::new("mkfifo").arg(&silent).status().unwrap().success());
+        std::fs::write(&ready, "tool 1.2.3").unwrap();
+
+        let ask =
+            |file: &Path, limit, before: Option<&Known>| Known::ask(Path::new("/bin/cat"), file.to_str().unwrap(), limit, before);
+        let short = Duration::from_millis(100);
+
+        let first = ask(&silent, short, None);
+        let second = ask(&silent, short, Some(&first));
+        let answered = ask(&ready, ANSWER_LIMIT, Some(&second));
+        let kept = ask(&silent, short, Some(&answered));
+        let failed = ask(&dir.join("missing"), ANSWER_LIMIT, Some(&answered));
+
+        std::fs::remove_dir_all(dir).unwrap();
+
+        assert_eq!((first.version.as_deref(), first.pause()), (None, RETRY));
+        assert_eq!((second.version.as_deref(), second.pause()), (None, RETRY * 2));
+        assert_eq!((answered.version.as_deref(), answered.pause()), (Some("1.2.3"), ASK_AGAIN));
+        assert_eq!((kept.version.as_deref(), kept.pause()), (Some("1.2.3"), RETRY));
+        assert_eq!((failed.version.as_deref(), failed.pause()), (None, ASK_AGAIN));
     }
 
     #[cfg(unix)]
