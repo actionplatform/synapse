@@ -81,6 +81,9 @@ impl JobStat {
             started_ms: self.started,
             finished_ms: self.finished(),
             application: self.application.clone(),
+            request_key: None,
+            command: None,
+            nodes: Vec::new(),
         }
     }
 }
@@ -260,6 +263,14 @@ pub struct JobSummary {
     pub finished_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub application: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_key: Option<String>,
+    /// The first line of the command of the first task.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The machines that run or ran its tasks.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<String>,
 }
 
 #[derive(Serialize)]

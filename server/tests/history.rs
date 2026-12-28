@@ -49,6 +49,9 @@ fn jobs_tasks_and_logs_are_read_in_parts() {
     assert_eq!(page["total"], 2);
     assert_eq!(page["items"][0]["id"], "shards");
     assert_eq!(page["items"][0]["status"], "running");
+    assert_eq!(page["items"][0]["command"], "true");
+    assert_eq!(page["items"][0]["nodes"], serde_json::json!(["node"]));
+    assert!(page["items"][0].get("request_key").is_none());
     assert_eq!((page["items"][0]["running"].as_u64(), page["items"][0]["queued"].as_u64()), (Some(1), Some(2)));
 
     let cursor = page["next_cursor"].as_str().unwrap();

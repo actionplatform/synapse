@@ -1,9 +1,10 @@
+use std::collections::BTreeSet;
 use std::time::SystemTime;
 
 use bytes::Bytes;
 use synapse_protocol::{JobInfo, NodeLacks, TaskDetail, TaskInfo};
 
-use super::history::{JobDetail, JobPage, JobQuery, JobStat, TaskPage, TaskQuery};
+use super::history::{JobDetail, JobPage, JobQuery, JobStat, JobSummary, TaskPage, TaskQuery};
 use super::task::{Status, Task};
 use super::{LOG_NAME, NO_JOB, NO_TASK};
 use crate::limits::Denied;
@@ -11,6 +12,7 @@ use crate::nodes::{yields, QUORUM};
 use crate::state::{millis, Cluster};
 
 const RECENT_JOBS: usize = 10;
+const COMMAND_CHARS: usize = 200;
 
 impl Cluster {
     pub fn job_info(&self, id: &str) -> JobInfo {
@@ -161,7 +163,28 @@ impl Cluster {
     }
 
     pub fn job_page(&self, query: &JobQuery) -> JobPage {
-        self.jobs.page(query, |job, node| self.ran_on(job, node))
+        let mut page = self.jobs.page(query, |job, node| self.ran_on(job, node));
+
+        for summary in &mut page.items {
+            self.describe(summary);
+        }
+
+        page
+    }
+
+    fn describe(&self, summary: &mut JobSummary) {
+        let Some(job) = self.jobs.get(&summary.id) else {
+            return;
+        };
+
+        let tasks = || job.tasks.iter().filter_map(|id| self.tasks.get(id));
+
+        if let Some(first) = tasks().next() {
+            summary.request_key = first.spec.request_key.clone();
+            summary.command = first.spec.command.as_deref().and_then(first_line);
+        }
+
+        summary.nodes = tasks().filter_map(|task| self.node_of(task)).collect::<BTreeSet<_>>().into_iter().collect();
     }
 
     pub fn job_detail(&self, id: &str) -> Result<JobDetail, Denied> {
@@ -192,6 +215,12 @@ impl Cluster {
             None => (task.live.bytes(), task.live.start(), running),
         })
     }
+}
+
+fn first_line(command: &str) -> Option<String> {
+    let line = command.lines().map(str::trim).find(|line| !line.is_empty())?;
+
+    Some(line.chars().take(COMMAND_CHARS).collect())
 }
 
 fn task_info(id: u64, task: &Task) -> TaskInfo {
