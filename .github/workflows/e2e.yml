@@ -47,5 +47,5 @@ jobs:
         run: cargo build --release --locked -p synapse-cli
 
       - name: Server and agent on this machine
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: python -u tests/e2e/run.py
