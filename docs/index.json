@@ -37,6 +37,7 @@
     ]},
     { "title": "Project", "pages": [
       { "slug": "development", "title": "Development", "description": "Repository layout, building, benchmarking and conventions." },
+      { "slug": "benchmarks", "title": "Speed-up across machines", "description": "Measured time of one job on one machine against two, including data transfer." },
       { "slug": "roadmap", "title": "Roadmap", "description": "Phases of the project and what is done." },
       { "slug": "heavy-work", "title": "Heavy work", "description": "How other programs send projects, split work and get files back from the cluster." },
       { "slug": "decisions", "title": "Decisions", "description": "Why the design looks the way it does." },

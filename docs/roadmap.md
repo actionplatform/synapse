@@ -6,7 +6,7 @@ Status of the phased plan. Phase 0 is the validation spike; later phases build t
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | **Spike:** minimal server, agent, Wasmtime with limits, one real task, measurement | Core loop done. Speed-up measurement across real machines pending |
+| 0 | **Spike:** minimal server, agent, Wasmtime with limits, one real task, measurement | Done. [Speed-up measured](benchmarks.md) on two phones: a gain for computing, none consistent for moving files |
 | 1 | Server and agent in Rust | Done |
 | 2 | Device registration and heartbeat | Done, with a key pair per node |
 | 3 | CPU and RAM detection, declared capacity | Done. Tasks are [placed](scheduling-and-reliability.md#placement) by declared memory and refused at submission when no node can run them |
@@ -48,14 +48,13 @@ Since the spike, the project also has [workflows](workflows.md) run by the serve
 
 Highest value, in order:
 
-1. **Measure real speed-up** ([#31](https://github.com/synapseclouddev/synapse/issues/31)) on two or more physical machines, including data transfer, against one machine alone. This decides whether the rest is worth building.
-2. **Tests** with several real agents running one job end to end.
-3. **TLS in the server itself**; agents and the CLI already reach it over HTTPS through a proxy (see [Security](security.md)).
-4. **Configurable task splitting** in `submit`.
+1. **Tests** with several real agents running one job end to end.
+2. **TLS in the server itself**; agents and the CLI already reach it over HTTPS through a proxy (see [Security](security.md)).
+3. **Configurable task splitting** in `submit`.
 
 ## Spike success criterion
 
-The total time for a job across two or more nodes, including transferring inputs and outputs, must beat running it on a single machine by a meaningful margin. If the gain does not appear, the rest of the plan loses its reason to exist.
+The total time for a job across two or more nodes, including transferring inputs and outputs, must beat running it on a single machine by a meaningful margin. If the gain does not appear, the rest of the plan loses its reason to exist. The [measurement](benchmarks.md) on two phones meets it for a job that computes, and not for a job that mostly moves files.
 
 ## Planned design changes
 
