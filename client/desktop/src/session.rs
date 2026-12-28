@@ -324,6 +324,7 @@ impl Session {
         self.settings.agent = Some(agent.clone());
         self.settings.mode = Some(Mode::Agent);
         self.settings.save(&self.dir)?;
+
         let active = self.launch_agent(agent);
 
         self.activate(active);
