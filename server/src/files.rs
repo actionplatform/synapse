@@ -126,7 +126,16 @@ fn lend(room: Reservation, size: u64) -> oneshot::Sender<()> {
     sending
 }
 
+/// Reads a file from the database, unless another request brought it back to memory in the meantime.
 async fn saved(app: &App, place: Place) -> Result<Option<Bytes>, Denied> {
+    if let Place::Module { cluster, sha } = &place {
+        let kept = app.cluster(cluster).lock().get(cluster).and_then(|cluster| cluster.module(sha, None));
+
+        if let Some(Content::Here(bytes)) = kept {
+            return Ok(Some(bytes));
+        }
+    }
+
     let found = app.journal.read(place.clone(), PATIENCE).await?;
 
     if let (Place::Module { cluster, sha }, Some(bytes)) = (&place, &found) {

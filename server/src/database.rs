@@ -4,7 +4,7 @@ mod statement;
 mod tls;
 mod value;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,6 +34,8 @@ const BATCH: usize = 256;
 const BATCH_BYTES: u64 = 16 << 20;
 const PATIENCE: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_millis(500);
+/// How long files are read before the next changes are saved.
+const READING: Duration = Duration::from_millis(50);
 /// How long the database has to answer a check.
 const CHECK: Duration = Duration::from_secs(3);
 
@@ -47,6 +49,34 @@ pub enum Storage {
     Sqlite(PathBuf),
     /// The address of a PostgreSQL database.
     Postgres(String),
+}
+
+type Readers = Vec<Sender<Option<Bytes>>>;
+
+/// The files that requests wait for, in the order they were asked.
+#[derive(Default)]
+struct Reads(VecDeque<(Place, Readers)>);
+
+impl Reads {
+    fn add(&mut self, place: Place, done: Sender<Option<Bytes>>) {
+        match self.0.iter_mut().find(|(asked, _)| *asked == place) {
+            Some((_, readers)) => readers.push(done),
+            None => self.0.push_back((place, vec![done])),
+        }
+    }
+
+    /// The next file that somebody still waits for.
+    fn take(&mut self) -> Option<(Place, Readers)> {
+        while let Some((place, mut readers)) = self.0.pop_front() {
+            readers.retain(|done| !done.is_closed());
+
+            if !readers.is_empty() {
+                return Some((place, readers));
+            }
+        }
+
+        None
+    }
 }
 
 pub enum Database {
@@ -277,18 +307,43 @@ impl Database {
         None
     }
 
+    /// Sends the files that somebody still waits for, for a short time. The others wait for the next call.
+    async fn answer(&mut self, reads: &mut Reads) {
+        let started = Instant::now();
+
+        while started.elapsed() < READING {
+            let Some((place, readers)) = reads.take() else {
+                return;
+            };
+
+            let Some(found) = self.reread(&place).await else {
+                continue;
+            };
+
+            for done in readers {
+                let _ = done.send(found.clone());
+            }
+        }
+    }
+
     /// Writes the changes in order until the journal closes, and tells `lost` which rows were refused. Returns the error when the
     /// database is gone for good.
     pub async fn write_all(mut self, mut inbox: Inbox, lost: UnboundedSender<Lost>, metrics: Arc<Metrics>) -> io::Result<()> {
         let mut messages = Vec::new();
         let mut refused: HashSet<u64> = HashSet::new();
+        let mut reads = Reads::default();
 
-        while inbox.receive(&mut messages, BATCH, BATCH_BYTES).await > 0 {
+        loop {
+            let patience = if reads.0.is_empty() { Duration::MAX } else { Duration::ZERO };
+
+            if timeout(patience, inbox.receive(&mut messages, BATCH, BATCH_BYTES)).await == Ok(0) {
+                break;
+            }
+
             let mut changes = Vec::new();
             let mut origins = Vec::new();
             let mut waiting = Vec::new();
             let mut checks = Vec::new();
-            let mut reads: Vec<(Place, Vec<Sender<Option<Bytes>>>)> = Vec::new();
 
             for message in messages.drain(..) {
                 match message {
@@ -298,10 +353,7 @@ impl Database {
                     }
                     Message::Flush(done, origin) => waiting.push((done, origin)),
                     Message::Check(done) => checks.push(done),
-                    Message::Read(place, done) => match reads.iter_mut().find(|(asked, _)| *asked == place) {
-                        Some((_, readers)) => readers.push(done),
-                        None => reads.push((place, vec![done])),
-                    },
+                    Message::Read(place, done) => reads.add(place, done),
                 }
             }
 
@@ -329,16 +381,6 @@ impl Database {
                 let _ = done.send(!failed);
             }
 
-            for (place, readers) in reads {
-                let Some(found) = self.reread(&place).await else {
-                    continue;
-                };
-
-                for done in readers {
-                    let _ = done.send(found.clone());
-                }
-            }
-
             if !checks.is_empty() {
                 let answers = self.answers().await;
 
@@ -346,6 +388,8 @@ impl Database {
                     let _ = done.send(answers);
                 }
             }
+
+            self.answer(&mut reads).await;
         }
 
         Ok(())
@@ -420,7 +464,7 @@ mod tests {
     use synapse_protocol::NewTask;
     use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
-    use tokio::sync::mpsc;
+    use tokio::sync::{mpsc, oneshot};
 
     use super::statement::tests::new_task;
     use super::*;
@@ -663,6 +707,60 @@ mod tests {
 
         assert_eq!(cluster.tasks[&task].status.label(), "pending");
         assert_eq!(cluster.input(task, "in.txt", None).unwrap().here().unwrap(), "input");
+
+        drop(database);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_file_is_read_once_for_all_who_still_wait() {
+        let module = |sha: &str| Place::Module {
+            cluster: "one".into(),
+            sha: sha.into(),
+        };
+        let mut reads = Reads::default();
+        let (gone, _) = oneshot::channel();
+        let (first, _first) = oneshot::channel();
+        let (second, _second) = oneshot::channel();
+
+        reads.add(module("left"), gone);
+        reads.add(module("asked"), first);
+        reads.add(module("asked"), second);
+
+        let (place, readers) = reads.take().unwrap();
+
+        assert_eq!((place, readers.len()), (module("asked"), 2));
+        assert!(reads.take().is_none());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_the_large_files_nobody_reads_yet_stay_in_the_database() {
+        let path = std::env::temp_dir().join(format!("synapse-files-{}.db", std::process::id()));
+        let mut database = Database::Sqlite(Sqlite::open(&path).unwrap());
+        let (journal, mut inbox) = Journal::open();
+        let mut store = Store::new(Limits::default(), journal);
+        let large = Bytes::from(vec![b'x'; 100_000]);
+
+        store.put_module("one", "large", large.clone()).unwrap();
+        store.put_module("one", "small", "small".into()).unwrap();
+
+        assert_eq!(write_waiting(&mut database, &mut inbox).await, []);
+
+        let mut restored = Store::new(Limits::default(), Journal::default());
+
+        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+
+        let cluster = restored.get("one").unwrap();
+
+        assert_eq!(cluster.module("large", None), Some(Content::Saved(100_000)));
+        assert_eq!(cluster.module("small", None), Some(Content::Here("small".into())));
+
+        let place = Place::Module {
+            cluster: "one".into(),
+            sha: "large".into(),
+        };
+
+        assert_eq!(database.fetch(&place).await, Ok(Some(large)));
 
         drop(database);
         std::fs::remove_file(path).unwrap();
