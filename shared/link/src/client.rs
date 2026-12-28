@@ -1,8 +1,9 @@
 use std::future::Future;
+use std::io::{self, Cursor, Read};
+use std::sync::mpsc as threads;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, ensure, Result};
-use bytes::Bytes;
 use futures_util::{stream, Stream};
 use sha2::{Digest, Sha256};
 use synapse_protocol::identity::{self, Identity};
@@ -126,13 +127,32 @@ pub(crate) fn received(frames: mpsc::Receiver<Frame>) -> impl Stream<Item = Fram
     stream::unfold(frames, |mut frames| async { Some((frames.recv().await?, frames)) })
 }
 
-fn output_frames(output: Output, bytes: Bytes, mut signer: Signer) -> impl Stream<Item = Frame> {
+/// Reads `source` as the call goes on. A read that fails goes to `failure` and ends the call.
+fn output_frames(
+    output: Output,
+    mut source: impl Read,
+    failure: threads::Sender<io::Error>,
+    mut signer: Signer,
+) -> impl Stream<Item = Frame> {
     let first = signer.sign(&output);
+    let mut left = output.size;
 
-    let parts = (0..bytes.len()).step_by(PART_BYTES).map(move |start| {
-        signer.sign(&Part {
-            data: bytes.slice(start..bytes.len().min(start + PART_BYTES)),
-        })
+    let parts = std::iter::from_fn(move || {
+        let mut data = vec![0; left.min(PART_BYTES as u64) as usize];
+
+        if data.is_empty() {
+            return None;
+        }
+
+        if let Err(error) = source.read_exact(&mut data) {
+            let _ = failure.send(error);
+
+            return None;
+        }
+
+        left -= data.len() as u64;
+
+        Some(signer.sign(&Part { data: data.into() }))
     });
 
     stream::iter(std::iter::once(first).chain(parts))
@@ -276,6 +296,18 @@ impl Link {
     }
 
     pub fn put_output(&self, task_id: u64, attempt: &Attempt, name: &str, bytes: Vec<u8>) -> Result<()> {
+        self.send_output(task_id, attempt, name, bytes.len() as u64, Cursor::new(bytes))
+    }
+
+    /// Sends the `size` bytes of `source` without holding all of them.
+    pub fn send_output(
+        &self,
+        task_id: u64,
+        attempt: &Attempt,
+        name: &str,
+        size: u64,
+        source: impl Read + Send + 'static,
+    ) -> Result<()> {
         let output = Output {
             agent_id: attempt.agent_id.clone(),
             attempt: Some(crate::wire::Attempt {
@@ -283,14 +315,19 @@ impl Link {
                 attempt_id: attempt.id,
             }),
             name: name.into(),
-            size: bytes.len() as u64,
+            size,
         };
 
         self.runtime.block_on(within(TRANSFER_SECS, async {
-            let request = self.caller.call("Write", |signer| output_frames(output, bytes.into(), signer))?;
-            let answer = self.caller.service.clone().write(request).await.map_err(failed)?;
+            let (failure, failures) = threads::channel();
+            let request = self.caller.call("Write", |signer| output_frames(output, source, failure, signer))?;
+            let answer = self.caller.service.clone().write(request).await;
 
-            accepted(answer.into_inner())
+            if let Ok(error) = failures.try_recv() {
+                return Err(error.into());
+            }
+
+            accepted(answer.map_err(failed)?.into_inner())
         }))
     }
 

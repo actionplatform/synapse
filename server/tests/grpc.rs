@@ -225,6 +225,47 @@ fn an_unknown_path_is_not_a_grpc_call() {
     assert_eq!(answer.status().as_u16(), 404);
 }
 
+fn large_outputs_through(http2: bool) -> Proxy {
+    let limits = Limits {
+        upload_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let base = start(limits);
+    let owner = admin(&base);
+    let proxy = Proxy::start(&base, http2);
+    let _machine = Machine::start(&proxy.base, &owner);
+    let line = |size: u32| format!("echo first; head -c {size} /dev/zero | tr '\\0' x | tee big; echo; echo last");
+
+    let long = send(&owner, &shell("long", &line(3 << 20)));
+
+    assert_eq!(wait(&owner, "long", ended).done, 1);
+
+    let log = String::from_utf8(owner.get_log(long).unwrap()).unwrap();
+
+    assert!(log.len() <= 1 << 20, "{}", log.len());
+    assert!(log.starts_with("first") && log.contains("bytes left out") && log.trim_end().ends_with("last"));
+
+    let mut task = shell("large", &line(2 << 20));
+
+    task.artifacts = vec!["big".into()];
+    send(&owner, &task);
+
+    let info = wait(&owner, "large", ended);
+    let outcome = info.tasks[0].outcome.clone().unwrap_or_default();
+
+    assert_eq!(info.failed, 1);
+    assert!(outcome.contains("big: its 2097152 bytes are more than the 1048576"), "{outcome}");
+
+    proxy
+}
+
+#[test]
+fn an_output_above_the_limit_of_the_server_is_not_sent() {
+    large_outputs_through(true);
+
+    assert!(!large_outputs_through(false).saw(b"/outputs/big"));
+}
+
 fn command_through(http2: bool) -> Proxy {
     let base = start(Limits::default());
     let owner = admin(&base);

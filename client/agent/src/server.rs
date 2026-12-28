@@ -1,3 +1,4 @@
+use std::io::{self, Read};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -9,6 +10,9 @@ use synapse_protocol::{Assignment, Attempt, Client, Rejected};
 /// How long HTTP does the work after gRPC broke, and after it never worked.
 const PAUSE: Duration = Duration::from_secs(10);
 const LONG_PAUSE: Duration = Duration::from_secs(600);
+
+/// The size of an output and its bytes.
+pub type Content = (u64, Box<dyn Read + Send>);
 
 #[derive(Default)]
 struct Way {
@@ -158,10 +162,22 @@ impl Server {
         self.call(|link| link.read_files(project, shas), |http| http.read_files(project, shas))
     }
 
-    pub fn put_output(&self, task_id: u64, attempt: &Attempt, name: &str, bytes: &[u8]) -> Result<()> {
+    /// Sends what each call of `open` gives, with its size. HTTP signs a body as a whole, so it holds all of it.
+    pub fn put_output(&self, task_id: u64, attempt: &Attempt, name: &str, open: impl Fn() -> io::Result<Content>) -> Result<()> {
         self.call(
-            |link| link.put_output(task_id, attempt, name, bytes.to_vec()),
-            |http| http.put_output(task_id, Some(attempt), name, bytes.to_vec()),
+            |link| {
+                let (size, content) = open()?;
+
+                link.send_output(task_id, attempt, name, size, content)
+            },
+            |http| {
+                let (size, content) = open()?;
+                let mut bytes = Vec::with_capacity(usize::try_from(size)?);
+
+                content.take(size).read_to_end(&mut bytes)?;
+
+                http.put_output(task_id, Some(attempt), name, bytes)
+            },
         )
     }
 }

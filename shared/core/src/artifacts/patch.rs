@@ -12,7 +12,6 @@ use walkdir::WalkDir;
 
 const MAX_FILES: usize = 1000;
 const MAX_TEXT: u64 = 4 << 20;
-const MAX_ARTIFACT: u64 = 1 << 30;
 const DIFF_TIME: Duration = Duration::from_secs(10);
 
 pub fn patterns(texts: &[String]) -> Result<GlobSet> {
@@ -79,15 +78,6 @@ pub fn matching(dir: &Path, patterns: &GlobSet) -> Result<Vec<(String, PathBuf)>
     ensure!(files.len() <= MAX_FILES, "{} files match the artifacts, and a task returns at most {MAX_FILES}", files.len());
 
     Ok(files)
-}
-
-/// Reads a file to return, unless it is too large to hold in memory.
-pub fn read(path: &Path) -> Result<Vec<u8>> {
-    let size = fs::symlink_metadata(path)?.len();
-
-    ensure!(size <= MAX_ARTIFACT, "{size} bytes are too many to return");
-
-    Ok(fs::read(path)?)
 }
 
 /// Whether a folder on the way to a file of the project became a link, which could lead out of the project.

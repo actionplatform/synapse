@@ -145,6 +145,9 @@ pub struct RegisterResponse {
     /// What the server can do beyond the first version of the protocol.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+    /// The largest file that the server accepts. An earlier version tells none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_upload_bytes: Option<u64>,
 }
 
 /// Answers a report of usage, so a change of the limits reaches a running agent.
@@ -823,7 +826,7 @@ impl Client {
     }
 
     pub fn get_module(&self, sha: &str) -> Result<Vec<u8>> {
-        let bytes = self.transfer(self.http.get(self.url(&format!("/v1/modules/{sha}"))))?.bytes()?.to_vec();
+        let bytes: Vec<u8> = self.transfer(self.http.get(self.url(&format!("/v1/modules/{sha}"))))?.bytes()?.into();
 
         if hex::encode(Sha256::digest(&bytes)) != sha {
             bail!("the module does not match its digest");
@@ -897,7 +900,7 @@ impl Client {
     }
 
     pub fn get_input(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
-        Ok(self.transfer(self.http.get(self.file(task_id, "inputs", name)?))?.bytes()?.to_vec())
+        Ok(self.transfer(self.http.get(self.file(task_id, "inputs", name)?))?.bytes()?.into())
     }
 
     pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64) -> Result<()> {
@@ -969,7 +972,7 @@ impl Client {
     }
 
     pub fn get_log(&self, task_id: u64) -> Result<Vec<u8>> {
-        Ok(self.transfer(self.http.get(self.url(&format!("/v1/tasks/{task_id}/log"))))?.bytes()?.to_vec())
+        Ok(self.transfer(self.http.get(self.url(&format!("/v1/tasks/{task_id}/log"))))?.bytes()?.into())
     }
 
     /// With an attempt, the server refuses the output once the task went on to another one.
@@ -991,7 +994,7 @@ impl Client {
     }
 
     pub fn get_output(&self, task_id: u64, name: &str) -> Result<Vec<u8>> {
-        Ok(self.transfer(self.http.get(self.file(task_id, "outputs", name)?))?.bytes()?.to_vec())
+        Ok(self.transfer(self.http.get(self.file(task_id, "outputs", name)?))?.bytes()?.into())
     }
 
     pub fn create_workflow(&self, workflow: &NewWorkflow) -> Result<NewWorkflowResponse> {

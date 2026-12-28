@@ -89,6 +89,7 @@ Errors carry a short plain-text reason.
 | Max attempts | 3 | Attempts per task before it is marked failed. 1 for a command. `retries` changes both |
 | Max lost nodes | 3 | Nodes a task may lose before it goes to quarantine, or 1 + `retries` if that is more |
 | Max file | 64 MiB | Largest module, input or output. Configurable, see [Deployment](deployment.md#limits) |
+| Max log | 16 MiB | What an agent sends of the log of a command, or the largest file when that is less. Of a longer log it sends the start and the end, with a note between them |
 | Max JSON body | 1 MiB | 16 KiB for `/v1/agents/register`, `/v1/cluster`, `/v1/sessions`, `/v1/sessions/share`, `/v1/sessions/claim` and `/v1/password` |
 
 ## Cluster
@@ -178,7 +179,7 @@ One device is one node. A registration takes the place of the agent that has the
 
 `device` is the SHA-256, in lowercase hex, of three lines without a newline at the end: `synapse device v1`, the cluster id and an identifier of the machine that stays the same after a new installation. The server does not show it, and another value is ignored.
 
-Response: `{ "agent_id": "a-2", "features": ["grpc"] }`, with the `limits` of a node that has any, or `426` when the version of the agent is not accepted.
+Response: `{ "agent_id": "a-2", "features": ["grpc"], "max_upload_bytes": 67108864 }`, with the `limits` of a node that has any, or `426` when the version of the agent is not accepted.
 
 ### `POST /v1/agents/leave?agent_id={id}`
 

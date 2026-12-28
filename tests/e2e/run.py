@@ -385,6 +385,27 @@ def test_a_stopped_agent_leaves_nothing(cluster):
         stop(process)
 
 
+def test_a_long_log_is_cut_and_not_held_in_memory(cluster):
+    process, log = cluster.agent("talker", "--device", "talker", "--label", "talker")
+
+    def peak():
+        return int(re.search(r"VmHWM:\s+(\d+)", read(f"/proc/{process.pid}/status")).group(1)) // 1024
+
+    try:
+        cluster.cli("run", "--runs-on", "talker", "echo", "ready")
+        before = 0 if WINDOWS else peak()
+        line = "echo first; head -c 104857600 /dev/zero | tr '\\0' x; echo; echo last"
+        done = cluster.cli("run", "--runs-on", "talker", line)
+        assert "first" in done.stdout and "bytes left out" in done.stdout and "last" in done.stdout, done.stdout[:200]
+        assert len(done.stdout) < 17 << 20, len(done.stdout)
+
+        if not WINDOWS:
+            print(f"    peak memory of the agent: {before} MB before, {peak()} MB after")
+            assert peak() - before < 32, "the agent held the log in memory"
+    finally:
+        stop(process)
+
+
 def docker_service(action):
     if WINDOWS:
         line = "Stop-Service docker -Force" if action == "stop" else "Start-Service docker"
