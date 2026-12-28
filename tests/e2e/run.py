@@ -218,7 +218,8 @@ def pending_until_cleared(cluster, key, limits, *arguments):
     waiting = subprocess.Popen(line, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
     try:
-        time.sleep(10)
+        wait("the held task", lambda: any(job["pending"] for job in cluster.request("GET", "/v1/jobs")), 30)
+        time.sleep(3)
         assert waiting.poll() is None, f"{limits} did not hold the task: {waiting.communicate()[0]}"
         cluster.request("PUT", f"/v1/nodes/{key}/limits", {})
         output = waiting.communicate(timeout=90)[0]
@@ -519,12 +520,14 @@ def install(cluster, name, tool):
 
     print(done.stdout[-4000:], done.stderr)
     assert done.returncode == 0, f"install of {tool} failed"
-    time.sleep(20)
-    print(f"    tools after installing {tool}:", cluster.node(name).get("tools"))
 
     if WINDOWS:
         subprocess.run(["cmd", "/c", "where python python3 ruby go"])
-    wait(f"{tool} to be detected", lambda: tool in [found["name"] for found in cluster.node(name).get("tools", [])], 90)
+
+    try:
+        wait(f"{tool} to be detected", lambda: tool in [found["name"] for found in cluster.node(name).get("tools", [])], 110)
+    finally:
+        print(f"    tools after installing {tool}:", cluster.node(name).get("tools"))
 
 
 def test_linux_installs_tools(cluster):
@@ -638,6 +641,8 @@ def main():
             print("::endgroup::")
 
         sys.exit(f"failed: {', '.join(failed)}")
+
+    shutil.rmtree(WORK, ignore_errors=True)
 
 
 if __name__ == "__main__":

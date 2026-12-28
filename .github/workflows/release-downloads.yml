@@ -1,6 +1,13 @@
 name: Release downloads
 
 on:
+  pull_request:
+    branches: [master]
+    paths:
+      - .github/workflows/release-downloads.yml
+      - .github/workflows/cli-build.yml
+      - .github/workflows/windows-installer.yml
+      - packaging/windows/**
   workflow_dispatch:
     inputs:
       version:
@@ -17,7 +24,7 @@ permissions:
 
 concurrency:
   group: release-downloads-${{ inputs.version || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   release:
@@ -58,6 +65,7 @@ jobs:
 
   cli-macos:
     needs: release
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +80,7 @@ jobs:
       tag: ${{ needs.release.outputs.tag }}
 
   installer:
-    needs: release
+    needs: [release, cli]
     uses: ./.github/workflows/windows-installer.yml
     with:
       version: ${{ needs.release.outputs.tag }}

@@ -1,4 +1,4 @@
-FROM rust:1.98-slim-bookworm AS manifests
+FROM rust:1.100.0-slim-bookworm AS manifests
 
 WORKDIR /src
 
@@ -14,7 +14,7 @@ RUN sed -i 's/^version = ".*"/version = "0.0.0"/' Cargo.toml \
         mkdir -p "$crate/src" && touch "$crate/src/lib.rs" && echo 'fn main() {}' > "$crate/src/main.rs"; \
     done
 
-FROM rust:1.98-slim-bookworm AS dependencies
+FROM rust:1.100.0-slim-bookworm AS dependencies
 
 WORKDIR /src
 

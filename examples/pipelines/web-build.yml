@@ -1,6 +1,7 @@
 jobs:
   web:
     image: node:22
+    cache: node
     memory: 2g
     timeout-secs: 900
     steps:

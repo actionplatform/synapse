@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::Path;
@@ -6,25 +7,33 @@ use std::time::Duration;
 use rusqlite::types::{Assign, ToSql, ValueRef};
 use rusqlite::{params_from_iter, Connection, Error, ErrorCode};
 
-use super::statement::statements;
+use super::statement::plan;
 use super::value::{micros, Row, Value};
 use super::{failed, Failure};
 use synapse_core::journal::Change;
 
 /// Each one takes the file from the version of its index to the next.
-const MIGRATIONS: [&str; 6] = [
+const MIGRATIONS: [&str; 7] = [
     include_str!("sqlite.sql"),
     include_str!("sqlite-2.sql"),
     include_str!("sqlite-3.sql"),
     include_str!("sqlite-4.sql"),
     include_str!("sqlite-5.sql"),
     include_str!("sqlite-6.sql"),
+    include_str!("sqlite-7.sql"),
 ];
 const PATIENCE: Duration = Duration::from_secs(5);
 const SETTINGS: &str = "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; \
                         PRAGMA foreign_keys = ON; BEGIN IMMEDIATE; COMMIT;";
 
-pub struct Sqlite(Connection);
+/// More than the number of different statements of the server.
+const PREPARED: usize = 64;
+
+pub struct Sqlite {
+    connection: Connection,
+    /// The text of each statement as SQLite takes it, by the text that both databases share.
+    texts: HashMap<&'static str, String>,
+}
 
 impl ToSql for Value<'_> {
     fn to_sql(&self, target: Assign) -> rusqlite::Result<()> {
@@ -89,6 +98,7 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
 
     connection.busy_timeout(PATIENCE)?;
     connection.execute_batch(SETTINGS)?;
+    connection.set_prepared_statement_cache_capacity(PREPARED);
 
     Ok(connection)
 }
@@ -107,11 +117,14 @@ impl Sqlite {
 
         prepare(&mut connection).map_err(named)?;
 
-        Ok(Self(connection))
+        Ok(Self {
+            connection,
+            texts: HashMap::new(),
+        })
     }
 
     pub fn read(&self, sql: &str, mut each: impl FnMut(&dyn Row) -> Result<(), String>) -> Result<(), String> {
-        let mut statement = self.0.prepare(sql).map_err(|error| error.to_string())?;
+        let mut statement = self.connection.prepare(sql).map_err(|error| error.to_string())?;
         let mut rows = statement.query([]).map_err(|error| error.to_string())?;
 
         while let Some(row) = rows.next().map_err(|error| error.to_string())? {
@@ -122,10 +135,12 @@ impl Sqlite {
     }
 
     pub fn write(&mut self, changes: &[Change]) -> Result<(), Failure> {
-        let transaction = self.0.transaction()?;
+        let transaction = self.connection.transaction()?;
 
-        for statement in changes.iter().flat_map(Change::parts).flat_map(statements) {
-            transaction.prepare_cached(&statement.sql.replace('$', "?"))?.execute(params_from_iter(statement.values))?;
+        for statement in plan(changes) {
+            let text = self.texts.entry(statement.sql).or_insert_with(|| statement.sql.replace('$', "?"));
+
+            transaction.prepare_cached(text)?.execute(params_from_iter(statement.values))?;
         }
 
         Ok(transaction.commit()?)

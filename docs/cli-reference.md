@@ -280,10 +280,14 @@ A separate binary (`client/bench`) for local measurements. It does not use a ser
 ```bash
 synapse-bench run <task.wasm> [--native PATH] [--images N] [--batch N] [--width PX] [--workers 1,2,4,8]
 synapse-bench limits <task.wasm>
+synapse-bench runtime
 ```
 
 - `run` generates images, runs the task over them at several worker counts and prints wall time, throughput and speedup. With `--native`, it also runs a native build of the same task for comparison.
 - `limits` runs the task under tight fuel, time and memory limits and prints each outcome. See [Runtime and sandbox](runtime-and-sandbox.md#measured-behaviour).
+- `runtime` needs no module. It measures the start of the runtime, the compilation of an empty module and 1,000 empty tasks.
+
+`run` and `runtime` do each case once to warm up, then `--repeat` times (default 5), and print the median, the fastest and the slowest time. Compare two versions on a quiet machine, and trust only a difference larger than that spread. With `--json` each case is one line of JSON.
 
 ## Exit codes
 
