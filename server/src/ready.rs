@@ -1,4 +1,3 @@
-use std::sync::TryLockError;
 use std::time::Duration;
 
 use axum::extract::State;
@@ -22,29 +21,31 @@ type Verdict = Result<(), &'static str>;
 pub struct Readiness(Mutex<Option<(Instant, Verdict)>>);
 
 impl Shared {
-    fn locked(&self) -> bool {
-        matches!(self.store.try_lock(), Err(TryLockError::WouldBlock))
-    }
-
+    /// Whether every cluster was free at some moment.
     async fn unlocked(&self) -> bool {
         let deadline = Instant::now() + PATIENCE;
+        let mut busy = self.clusters.all();
 
-        while self.locked() {
+        loop {
+            busy.retain(|(_, slot)| slot.locked());
+
+            if busy.is_empty() {
+                return true;
+            }
+
             if Instant::now() >= deadline {
                 return false;
             }
 
             sleep(PAUSE).await;
         }
-
-        true
     }
 
     async fn verdict(&self) -> Verdict {
         let (unlocked, saves) = tokio::join!(self.unlocked(), self.journal.answers(PATIENCE));
 
         if !unlocked {
-            return Err("the state is locked");
+            return Err("the state of a cluster is locked");
         }
 
         if !saves {

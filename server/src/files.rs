@@ -134,7 +134,7 @@ pub async fn missing(
         return Err(TOO_MANY);
     }
 
-    let missing = app.lock().missing_files(&caller.cluster, digests.shas);
+    let missing = app.cluster(&caller.cluster).lock().missing_files(&caller.cluster, digests.shas);
 
     app.journal.saved().await?;
 
@@ -161,7 +161,7 @@ pub async fn put_files(
 
     let shas = files.iter().map(|(sha, _)| sha.clone()).collect();
 
-    app.lock().put_files(&caller.cluster, files)?;
+    app.cluster(&caller.cluster).lock().put_files(&caller.cluster, files)?;
     app.journal.saved().await?;
 
     Ok(Json(Digests { shas }))
@@ -185,7 +185,7 @@ pub async fn put_project(
     .await
     .map_err(refused)??;
 
-    app.lock().put_project(&caller.cluster, &sha, body, &project).map_err(refused)?;
+    app.cluster(&caller.cluster).lock().put_project(&caller.cluster, &sha, body, &project).map_err(refused)?;
     app.journal.saved().await.map_err(refused)?;
 
     Ok(Json(ProjectResponse { project: sha }))
@@ -198,7 +198,8 @@ pub async fn packed(app: &App, caller: &Caller, project: &str, digests: &Digests
     }
 
     let files = {
-        let store = app.lock();
+        let slot = app.cluster(&caller.cluster);
+        let store = slot.lock();
         let cluster = store.get(&caller.cluster).ok_or(NO_FILE)?;
 
         cluster.project_files(project, caller.key.as_deref(), &digests.shas).ok_or(NO_FILE)?

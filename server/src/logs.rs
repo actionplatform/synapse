@@ -30,13 +30,13 @@ pub async fn append_log(
 ) -> Result<StatusCode, Denied> {
     let attempt = (query.agent_id.as_str(), query.attempt_id);
 
-    app.lock().append_log(&caller.cluster, caller.key.as_deref(), id, attempt, (query.offset, &body))?;
+    app.cluster(&caller.cluster).lock().append_log(&caller.cluster, caller.key.as_deref(), id, attempt, (query.offset, &body))?;
 
     Ok(StatusCode::OK)
 }
 
 pub async fn get_log(State(app): State<App>, Extension(caller): Extension<Caller>, Path(id): Path<u64>) -> Result<Bytes, Denied> {
-    app.lock().get(&caller.cluster).ok_or(NO_TASK)?.log(id)
+    app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_TASK)?.log(id)
 }
 
 pub async fn history_log(
@@ -48,7 +48,8 @@ pub async fn history_log(
     let deadline = Instant::now() + Duration::from_secs(query.wait.unwrap_or(0).min(MAX_WAIT_SECS));
 
     let (readers, wake) = {
-        let store = app.lock();
+        let slot = app.cluster(&caller.cluster);
+        let store = slot.lock();
         let cluster = store.get(&caller.cluster).ok_or(NO_TASK)?;
 
         (cluster.readers.clone(), cluster.log_wake(&job, id)?)
@@ -64,7 +65,8 @@ pub async fn history_log(
         let remaining = deadline.saturating_duration_since(Instant::now());
 
         {
-            let store = app.lock();
+            let slot = app.cluster(&caller.cluster);
+            let store = slot.lock();
             let (data, first, running) = store.get(&caller.cluster).ok_or(NO_TASK)?.log_tail(&job, id)?;
             let total = first + data.len() as u64;
             let seen = query.reached() == Some(total);

@@ -18,7 +18,7 @@ pub async fn create(
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Result<Json<CreatedApplication>, Refused> {
-    let created = app.lock().create_application(&caller.cluster, read(&body)?)?;
+    let created = app.cluster(&caller.cluster).lock().create_application(&caller.cluster, read(&body)?)?;
 
     app.journal.saved().await.map_err(refused)?;
 
@@ -26,7 +26,8 @@ pub async fn create(
 }
 
 pub async fn list(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<Vec<ApplicationInfo>> {
-    let store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let store = slot.lock();
 
     Json(store.get(&caller.cluster).map(|cluster| cluster.describe_applications()).unwrap_or_default())
 }
@@ -37,7 +38,7 @@ pub async fn set_rules(
     Path(name): Path<String>,
     body: Bytes,
 ) -> Result<Json<ApplicationInfo>, Refused> {
-    let application = app.lock().set_rules(&caller.cluster, &name, read(&body)?)?;
+    let application = app.cluster(&caller.cluster).lock().set_rules(&caller.cluster, &name, read(&body)?)?;
 
     app.journal.saved().await.map_err(refused)?;
 
@@ -49,7 +50,7 @@ pub async fn revoke(
     Extension(caller): Extension<Caller>,
     Path(name): Path<String>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().revoke_application(&caller.cluster, &name)?;
+    app.cluster(&caller.cluster).lock().revoke_application(&caller.cluster, &name)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)

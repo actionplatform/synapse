@@ -144,8 +144,8 @@ impl Metrics {
         let mut text = String::new();
         let out = &mut text;
 
-        self.lock_wait.write(out, "synapse_lock_wait_seconds", "Wait for the lock of the state.");
-        self.lock_hold.write(out, "synapse_lock_hold_seconds", "Time that the lock of the state is held.");
+        self.lock_wait.write(out, "synapse_lock_wait_seconds", "Wait for the lock of a cluster.");
+        self.lock_hold.write(out, "synapse_lock_hold_seconds", "Time that the lock of a cluster is held.");
         self.batch.write(out, "synapse_journal_batch_changes", "Changes saved in one batch.");
         self.commit.write(out, "synapse_journal_commit_seconds", "Time to save one batch, with its retries.");
         self.reap.write(out, "synapse_reap_seconds", "Time of one pass over every cluster.");
@@ -201,18 +201,19 @@ pub async fn read(State(app): State<App>, headers: HeaderMap) -> Response {
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    let clusters = app.lock().cluster_ids();
     let mut queue = Queue::default();
+    let mut clusters = 0;
 
-    for id in &clusters {
-        if let Some(cluster) = app.lock().get(id) {
+    for (id, slot) in app.clusters.all() {
+        if let Some(cluster) = slot.lock().get(&id) {
             queue.add(cluster);
+            clusters += 1;
         }
 
         tokio::task::yield_now().await;
     }
 
-    let text = app.metrics.text(&app.journal.backlog(), &queue, clusters.len());
+    let text = app.metrics.text(&app.journal.backlog(), &queue, clusters);
 
     ([(CONTENT_TYPE, TEXT)], text).into_response()
 }

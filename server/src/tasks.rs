@@ -17,7 +17,7 @@ pub async fn put_module(
 ) -> Result<Json<ModuleResponse>, Denied> {
     let sha = digest(&body).await?;
 
-    app.lock().put_module(&caller.cluster, &sha, body)?;
+    app.cluster(&caller.cluster).lock().put_module(&caller.cluster, &sha, body)?;
     app.journal.saved().await?;
 
     Ok(Json(ModuleResponse { sha }))
@@ -28,7 +28,8 @@ pub async fn get_module(
     Extension(caller): Extension<Caller>,
     Path(sha): Path<String>,
 ) -> Result<Bytes, Denied> {
-    app.lock()
+    app.cluster(&caller.cluster)
+        .lock()
         .get(&caller.cluster)
         .and_then(|cluster| cluster.module(&sha, caller.key.as_deref()))
         .ok_or((StatusCode::NOT_FOUND, "no such module"))
@@ -47,7 +48,8 @@ pub async fn create_task(
         .map_err(|_| refused((StatusCode::UNPROCESSABLE_ENTITY, "not a valid task")))?;
 
     let (task_id, repeated, storage_left_bytes) = {
-        let mut store = app.lock();
+        let slot = app.cluster(&caller.cluster);
+        let mut store = slot.lock();
         let (task_id, repeated) = store.submit_task(&caller.cluster, caller.application.as_deref(), spec, body.len() as u64)?;
 
         (task_id, repeated, store.storage_left(&caller.cluster))
@@ -78,7 +80,8 @@ pub async fn create_job(
     .await
     .map_err(refused)??;
 
-    let (task_ids, repeated) = app.lock().submit_job(&caller.cluster, caller.application.as_deref(), job)?;
+    let (task_ids, repeated) =
+        app.cluster(&caller.cluster).lock().submit_job(&caller.cluster, caller.application.as_deref(), job)?;
 
     app.journal.saved().await.map_err(refused)?;
 
@@ -91,7 +94,7 @@ pub async fn put_input(
     Path((id, name)): Path<(u64, String)>,
     body: Bytes,
 ) -> Result<StatusCode, Denied> {
-    app.lock().put_input(&caller.cluster, id, name, body)?;
+    app.cluster(&caller.cluster).lock().put_input(&caller.cluster, id, name, body)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -102,7 +105,7 @@ pub async fn get_input(
     Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
 ) -> Result<Bytes, Denied> {
-    app.lock().get(&caller.cluster).ok_or(NO_TASK)?.input(id, &name, caller.key.as_deref())
+    app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_TASK)?.input(id, &name, caller.key.as_deref())
 }
 
 pub async fn ready(
@@ -110,7 +113,7 @@ pub async fn ready(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().get_mut(&caller.cluster).ok_or(NO_TASK)?.send_task(id)?;
+    app.cluster(&caller.cluster).lock().get_mut(&caller.cluster).ok_or(NO_TASK)?.send_task(id)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -121,7 +124,7 @@ pub async fn release(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().release_task(&caller.cluster, id)?;
+    app.cluster(&caller.cluster).lock().release_task(&caller.cluster, id)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -132,7 +135,7 @@ pub async fn task_detail(
     Extension(caller): Extension<Caller>,
     Path(id): Path<u64>,
 ) -> Result<Json<TaskDetail>, Denied> {
-    app.lock().get(&caller.cluster).and_then(|cluster| cluster.task_detail(id)).map(Json).ok_or(NO_TASK)
+    app.cluster(&caller.cluster).lock().get(&caller.cluster).and_then(|cluster| cluster.task_detail(id)).map(Json).ok_or(NO_TASK)
 }
 
 pub async fn get_output(
@@ -140,5 +143,9 @@ pub async fn get_output(
     Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
 ) -> Result<Bytes, Denied> {
-    app.lock().get(&caller.cluster).and_then(|cluster| cluster.output(id, &name)).ok_or((StatusCode::NOT_FOUND, "no such output"))
+    app.cluster(&caller.cluster)
+        .lock()
+        .get(&caller.cluster)
+        .and_then(|cluster| cluster.output(id, &name))
+        .ok_or((StatusCode::NOT_FOUND, "no such output"))
 }

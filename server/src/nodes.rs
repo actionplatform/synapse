@@ -12,7 +12,8 @@ use crate::auth::Caller;
 use crate::App;
 
 pub async fn cluster(State(app): State<App>, Extension(caller): Extension<Caller>) -> Json<ClusterInfo> {
-    let store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let store = slot.lock();
     let kept = store.get(&caller.cluster);
     let (nodes, bytes) = kept.map_or((0, 0), |cluster| (cluster.agents.len(), cluster.bytes));
 
@@ -40,7 +41,8 @@ pub async fn register(
     let key = caller.key.unwrap_or_default();
 
     let (agent_id, rules) = {
-        let mut store = app.lock();
+        let slot = app.cluster(&caller.cluster);
+        let mut store = slot.lock();
         let mut rules = app.registry.rules(&caller.cluster, &key);
 
         rules.end_interrupted_installs();
@@ -75,7 +77,8 @@ pub async fn nodes(
     Extension(caller): Extension<Caller>,
     Query(view): Query<NodesView>,
 ) -> Json<Vec<NodeInfo>> {
-    let store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let store = slot.lock();
     let owner = caller.application.is_none();
 
     let mut nodes = store.get(&caller.cluster).map(|cluster| cluster.nodes(app.limits.grace, owner)).unwrap_or_default();
@@ -94,7 +97,7 @@ pub async fn revoke(
 ) -> Result<StatusCode, Denied> {
     let key = app.registry.revoke(&caller.cluster, &prefix).await?;
 
-    app.lock().expel(&caller.cluster, &key);
+    app.cluster(&caller.cluster).lock().expel(&caller.cluster, &key);
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -130,7 +133,8 @@ pub async fn rule(
     let key = app.registry.rule(&caller.cluster, &prefix, edit).await?;
 
     {
-        let mut store = app.lock();
+        let slot = app.cluster(&caller.cluster);
+        let mut store = slot.lock();
         let rules = app.registry.rules(&caller.cluster, &key);
 
         if let Some(cluster) = store.get_mut(&caller.cluster) {
@@ -155,7 +159,8 @@ pub async fn report(
     Query(query): Query<AgentQuery>,
     Json(usage): Json<Usage>,
 ) -> Result<Json<UsageResponse>, Denied> {
-    let mut store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let mut store = slot.lock();
     let cluster = store.get_mut(&caller.cluster).ok_or(NOT_YOURS)?;
 
     cluster.report_usage(caller.key.as_deref(), &query.agent_id, usage).map(Json)
@@ -167,7 +172,7 @@ pub async fn relabel(
     Query(query): Query<AgentQuery>,
     Json(update): Json<NodeLabels>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().relabel(&caller.cluster, caller.key.as_deref(), &query.agent_id, update)?;
+    app.cluster(&caller.cluster).lock().relabel(&caller.cluster, caller.key.as_deref(), &query.agent_id, update)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -178,7 +183,7 @@ pub async fn leave(
     Extension(caller): Extension<Caller>,
     Query(query): Query<AgentQuery>,
 ) -> Result<StatusCode, Denied> {
-    app.lock().leave(&caller.cluster, caller.key.as_deref(), &query.agent_id)?;
+    app.cluster(&caller.cluster).lock().leave(&caller.cluster, caller.key.as_deref(), &query.agent_id)?;
     app.journal.saved().await?;
 
     Ok(StatusCode::OK)
@@ -195,7 +200,8 @@ pub async fn pause(
     Extension(caller): Extension<Caller>,
     Query(query): Query<PauseQuery>,
 ) -> Result<StatusCode, Denied> {
-    let mut store = app.lock();
+    let slot = app.cluster(&caller.cluster);
+    let mut store = slot.lock();
     let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
 
     cluster.set_paused(caller.key.as_deref(), &query.agent_id, query.paused)?;
