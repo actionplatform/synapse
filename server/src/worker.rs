@@ -48,16 +48,16 @@ fn answer(request: &HeaderMap, kind: &'static str, policy: &'static str, body: &
     let cached = holds(request, &etag);
     let headers = [(header::ETAG, etag), (header::CACHE_CONTROL, "no-cache".to_string())];
 
-    if cached {
-        return (StatusCode::NOT_MODIFIED, headers).into_response();
-    }
-
     let content = [
         (header::CONTENT_TYPE, kind),
         (header::CONTENT_SECURITY_POLICY, policy),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "no-referrer"),
     ];
+
+    if cached {
+        return (StatusCode::NOT_MODIFIED, headers, content).into_response();
+    }
 
     (headers, content, body).into_response()
 }

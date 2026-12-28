@@ -148,6 +148,7 @@ test("does not send again a file the browser holds", async () => {
 
     assert.equal(again.status, 304, path);
     assert.equal(await again.text(), "");
+    assert.equal(again.headers.get("content-security-policy"), first.headers.get("content-security-policy"));
     assert.equal((await fetch(base + path, { headers: { "if-none-match": '"other"' } })).status, 200);
   }
 });
