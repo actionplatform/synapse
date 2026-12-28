@@ -61,13 +61,11 @@ impl Store {
 
     pub fn open(&mut self, id: &str) -> &mut Cluster {
         self.clusters.entry(id.to_string()).or_insert_with(|| {
-            let (next_task, next_agent) = self.numbers.remove(id).unwrap_or_default();
+            let mut cluster = Cluster::new(id, &self.journal, &self.totals);
 
-            Cluster {
-                next_task,
-                next_agent,
-                ..Cluster::new(id, &self.journal, &self.totals)
-            }
+            (cluster.next_task, cluster.next_agent) = self.numbers.remove(id).unwrap_or_default();
+
+            cluster
         })
     }
 
