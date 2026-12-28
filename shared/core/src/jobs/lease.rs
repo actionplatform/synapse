@@ -210,7 +210,7 @@ impl Cluster {
                         && task.votes.len() >= QUORUM
                         && idle(task.changed) >= patience
                         && !self.agents.values().any(|agent| {
-                            !task.voted(&agent.key) && agent.accepts(&task.spec) && agent.holds(&task.spec, Load::default())
+                            !task.voted(&agent.key) && agent.accepts(&task.spec) && agent.could_hold(&task.spec)
                         }) =>
                 {
                     task.outcome = Some("two nodes returned different results and no third node can decide".into());

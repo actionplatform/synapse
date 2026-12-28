@@ -94,6 +94,8 @@ impl Store {
         cluster.workflows.insert(name.to_string(), workflow);
 
         if !moved {
+            cluster.recount();
+
             return;
         }
 

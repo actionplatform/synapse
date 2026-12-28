@@ -46,6 +46,12 @@ class PlacementTest(unittest.TestCase):
         Spec(memory_mb=1024, runs_on=("linux",)).require_node([NODE])
 
     def test_refuses_what_no_node_serves(self):
+        Spec(disk_mb=10).require_node([NODE])
+        Spec(disk_mb=10).require_node([{**NODE, "usage": {"disk_total_mb": 10}}])
+
+        with self.assertRaisesRegex(Unschedulable, "11 MB of disk"):
+            Spec(disk_mb=11).require_node([{**NODE, "usage": {"disk_total_mb": 10}}])
+
         for spec in (Spec(memory_mb=2048), Spec(runs_on=("gpu",)), Spec(command="true")):
             with self.assertRaises(Unschedulable):
                 spec.require_node([NODE])

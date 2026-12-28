@@ -1,9 +1,13 @@
 use axum::body::Bytes;
 use axum::http::StatusCode;
-use sha2::{Digest, Sha256};
 use synapse_core::limits::Denied;
+use synapse_protocol::identity;
 
 const INLINE_DIGEST: usize = 64 << 10;
+
+/// The digest of a body that its signature already proved.
+#[derive(Clone)]
+pub struct BodyDigest(pub String);
 
 /// Runs work whose time grows with a body. A large one goes away from the threads that serve requests.
 pub async fn digesting<T: Send + 'static>(body: &Bytes, work: impl FnOnce() -> T + Send + 'static) -> Result<T, Denied> {
@@ -17,5 +21,5 @@ pub async fn digesting<T: Send + 'static>(body: &Bytes, work: impl FnOnce() -> T
 pub async fn digest(body: &Bytes) -> Result<String, Denied> {
     let bytes = body.clone();
 
-    digesting(body, move || hex::encode(Sha256::digest(&bytes))).await
+    digesting(body, move || identity::digest(&bytes)).await
 }

@@ -45,6 +45,7 @@ synapse workflow --server http://192.168.1.10:7878 --token "$ADMIN" ci.yml
 | `shell` | `sh` | `sh`, or `cmd` for commands written for the Windows command interpreter. `cmd` jobs go only to Windows agents and cannot have `image` |
 | `memory` | none | Memory the job needs, `512m` or `8g`. With `image` it is also the container limit. See [Memory and CPU](#memory-and-cpu) |
 | `cpu` | none | CPUs the job needs, such as `0.5` or `2` |
+| `disk` | none | Free disk the machine must have when the job starts, `512m` or `20g`. See [Free disk](#free-disk) |
 | `shards` | `1` | Copies of the job, spread over free agents. Each gets `SYNAPSE_SHARD` (from 1) and `SYNAPSE_SHARDS` |
 | `timeout-secs` | `3600` | The job is killed after this time |
 | `retries` | `0` | Times each shard runs again after a failure, at most 10. See [Retries](#retries) |
@@ -144,6 +145,20 @@ A node takes the job only when what it asks for, added to what the jobs it is ru
 
 It is a reservation: a job can use more CPU than it asked for. A job that asks for nothing goes anywhere, and a machine that is almost full [starts such jobs slowly](scheduling-and-reliability.md#placement). Ask for memory and CPUs in heavy jobs, or too many may run at once on one machine. The server must be newer than 0.6.0 for `cpu`: an older one ignores it.
 
+## Free disk
+
+```yaml
+jobs:
+  test:
+    disk: 20g
+    steps:
+      - run: cargo test
+```
+
+The job starts only on a machine that reports this much free disk where its jobs run. It waits while no machine has it, and is refused when no disk of the cluster is that large. `synapse describe` shows what each machine lacks.
+
+What a running job asked for stays set aside until it ends, even after it wrote its files, so two large jobs do not fill one disk together. Nothing stops a job that writes more than it asked for. An older server refuses a file with `disk`, and ignores `--disk-mb`.
+
 ## Retries
 
 ```yaml
@@ -170,7 +185,7 @@ Without `image` each agent picks the shell of its system, with nothing to config
 | macOS | `sh` of the system | The BSD ones of macOS |
 | Windows | `busybox.exe`, installed beside `synapse.exe` | The ones in BusyBox: `sleep`, `grep`, `sed`, `awk`, `find`, `tar`, `gzip` and many more |
 
-Variables, `$(...)`, pipes, loops, redirections, `/dev/null`, `/tmp` and exit codes work the same on all three. On Windows the agent creates `\tmp` on the drive of its temporary directory, normally `C:\tmp`.
+Variables, `$(...)`, pipes, loops, redirections, `/dev/null`, `/tmp` and exit codes work the same on all three. Prefer `$TMPDIR` or `mktemp` for large files: on a Linux machine that keeps `/tmp` in memory, the agent sets `TMPDIR` to a folder on the disk that is deleted with the job, unless the job sets it. On Windows the agent creates `\tmp` on the drive of its temporary directory, normally `C:\tmp`.
 
 What stays different:
 

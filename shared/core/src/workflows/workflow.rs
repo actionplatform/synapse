@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
+use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo, When, WorkflowInfo, WorkflowSummary};
 use synapse_protocol::{LimitsSpec, NewTask, MAX_RETRIES, SHELLS};
@@ -124,9 +125,14 @@ fn pack(text: &str) -> String {
     text.replace('\\', "\u{1}")
 }
 
+/// Files by their digest, and last the project that names them.
+pub type Contents = Arc<[(String, Bytes)]>;
+
 pub struct Workflow {
     pub spec: Arc<NewWorkflow>,
     progress: Progress,
+    /// What the stages that wait for room will take from the stages before them.
+    prepared: BTreeMap<String, Contents>,
     pub created: SystemTime,
     pub changed: SystemTime,
     size: u64,
@@ -174,6 +180,7 @@ impl Workflow {
                 stages,
                 ..Progress::default()
             },
+            prepared: BTreeMap::new(),
             created: now,
             changed: now,
         }
@@ -200,7 +207,21 @@ impl Workflow {
     pub fn size(&self) -> u64 {
         let outputs: usize = self.progress.outputs.iter().map(|(name, value)| name.len() + value.len() + TEXT_BYTES).sum();
 
-        self.size + outputs as u64
+        let prepared: usize = self
+            .prepared
+            .values()
+            .map(|contents| TEXT_BYTES * contents.len() + contents.last().map_or(0, |(_, project)| project.len()))
+            .sum();
+
+        self.size + (outputs + prepared) as u64
+    }
+
+    pub fn prepared(&self, stage: &str) -> Option<Contents> {
+        self.prepared.get(stage).cloned()
+    }
+
+    pub fn prepare(&mut self, stage: &str, contents: Contents) {
+        self.prepared.insert(stage.to_string(), contents);
     }
 
     pub fn state(&self, name: &str) -> State {
@@ -209,6 +230,7 @@ impl Workflow {
 
     pub fn set(&mut self, name: &str, state: State, reason: Option<String>) {
         self.changed = SystemTime::now();
+        self.prepared.remove(name);
         self.progress.stages.insert(name.to_string(), Stage { state, reason });
 
         if self.progress.stages.values().all(|stage| stage.state.settled()) {
@@ -474,6 +496,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         validate: false,
         retries: stage.retries,
         cpu_millis: stage.cpu_millis,
+        disk_mb: stage.disk_mb,
         avoid: stage.avoid.clone(),
         tolerates: stage.tolerates.clone(),
         project: stage.project.clone().or_else(awaited),
