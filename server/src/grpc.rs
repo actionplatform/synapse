@@ -413,6 +413,8 @@ impl Agent for Service {
             return Err(refused(TOO_LARGE));
         }
 
+        app.journal.room(auth::waiting_limit(&app.limits), auth::NODE_PATIENCE).await.map_err(refused)?;
+
         let _reservation = app.uploads.reserve(&app.limits, &caller.cluster, caller.address, output.size).map_err(refused)?;
 
         let bytes = tokio::time::timeout(auth::read_timeout(output.size), receive(&mut frames, output.size))

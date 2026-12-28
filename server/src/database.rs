@@ -9,11 +9,10 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use synapse_core::accounts::{Application, Owner, Registry};
-use synapse_core::journal::{Change, Message};
+use synapse_core::journal::{Change, Inbox, Message};
 use synapse_core::nodes::Rules;
 use synapse_core::state::{SavedTask, Store};
 use synapse_protocol::NodeLimits;
-use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::block_in_place;
 use tokio::time::Instant;
 
@@ -209,11 +208,11 @@ impl Database {
     }
 
     /// Writes the changes in order until the journal closes. Returns the error when the database is gone for good.
-    pub async fn write_all(mut self, mut inbox: UnboundedReceiver<Message>) -> io::Result<()> {
+    pub async fn write_all(mut self, mut inbox: Inbox) -> io::Result<()> {
         let mut messages = Vec::new();
         let mut refused: HashSet<u64> = HashSet::new();
 
-        while inbox.recv_many(&mut messages, BATCH).await > 0 {
+        while inbox.receive(&mut messages, BATCH).await > 0 {
             let mut changes = Vec::new();
             let mut origins = Vec::new();
             let mut waiting = Vec::new();
@@ -287,7 +286,8 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
-    use tokio::sync::{mpsc, oneshot};
+    use futures_util::FutureExt;
+    use synapse_core::journal::{scoped, Journal};
 
     use super::*;
 
@@ -309,7 +309,7 @@ mod tests {
     async fn a_refused_change_fails_only_its_own_request() {
         let path = std::env::temp_dir().join(format!("synapse-refused-{}.db", std::process::id()));
         let database = Database::Sqlite(Sqlite::open(&path).unwrap());
-        let (send, inbox) = mpsc::unbounded_channel();
+        let (journal, inbox) = Journal::open();
 
         let orphan = Change::Session {
             cluster: "none".into(),
@@ -323,27 +323,25 @@ mod tests {
             join_token: None,
         };
 
-        assert!(send.send(Message::Change(Box::new(orphan), Some(1))).is_ok());
-        assert!(send.send(Message::Change(Box::new(cluster), Some(2))).is_ok());
+        let request = |change| {
+            let journal = &journal;
 
-        let answers = [Some(2), Some(1), None].map(|origin| {
-            let (done, wait) = oneshot::channel();
+            scoped(async move {
+                journal.record(|| change);
+                journal.saved().await.is_ok()
+            })
+        };
+        let mut requests = Box::pin(async { tokio::join!(request(orphan), request(cluster), journal.saved()) });
 
-            assert!(send.send(Message::Flush(done, origin)).is_ok());
+        assert!(requests.as_mut().now_or_never().is_none());
 
-            wait
-        });
+        let writing = tokio::spawn(database.write_all(inbox));
+        let saved = requests.await;
 
-        drop(send);
-        database.write_all(inbox).await.unwrap();
+        assert_eq!(saved, (false, true, Ok(())));
 
-        let mut saved = Vec::new();
-
-        for answer in answers {
-            saved.push(answer.await.unwrap());
-        }
-
-        assert_eq!(saved, [true, false, true]);
+        drop(journal);
+        writing.await.unwrap().unwrap();
 
         std::fs::remove_file(path).unwrap();
     }

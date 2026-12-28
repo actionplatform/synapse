@@ -5,6 +5,7 @@ mod signature;
 mod tests;
 
 use std::net::IpAddr;
+use std::time::Duration;
 
 use axum::body::{Body, HttpBody};
 use axum::extract::{Request, State};
@@ -13,7 +14,7 @@ use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use synapse_core::accounts::{digest, BAD_NODE, REVOKED};
-use synapse_core::limits::Denied;
+use synapse_core::limits::{Denied, Limits};
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
 
@@ -139,6 +140,24 @@ fn agent(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     node(app, parts)
 }
 
+const CLIENT_PATIENCE: Duration = Duration::from_secs(30);
+/// Longer than the writer waits for a database that is gone.
+pub const NODE_PATIENCE: Duration = Duration::from_secs(75);
+
+/// The bytes of changes that may wait for the database before new work waits too.
+pub fn waiting_limit(limits: &Limits) -> u64 {
+    limits.inflight_bytes.max(limits.upload_bytes)
+}
+
+/// Whether a request goes on while changes wait: it only names what it asks for, or tells about a task that runs.
+fn goes_on(parts: &Parts) -> bool {
+    let path = parts.uri.path();
+
+    path == "/v1/files/missing"
+        || path.starts_with("/v1/projects/")
+        || (parts.method == Method::POST && path.starts_with("/v1/tasks/"))
+}
+
 fn node(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     let key = text(&parts.headers, KEY_HEADER).filter(|key| cluster::lower_hex(key)).ok_or(BAD_NODE)?;
 
@@ -209,6 +228,16 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         discard(body, (limit + app.limits.upload_bytes) * 2).await;
 
         return Err(too_large);
+    }
+
+    if size > 0 && !goes_on(&parts) {
+        let patience = if node { NODE_PATIENCE } else { CLIENT_PATIENCE };
+
+        if let Err(denied) = app.journal.room(waiting_limit(&app.limits), patience).await {
+            discard(body, size).await;
+
+            return Err(denied);
+        }
     }
 
     let mut reservation = match app.uploads.reserve(&app.limits, &caller.cluster, address, size) {
