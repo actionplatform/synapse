@@ -12,7 +12,6 @@ use crate::limits::Denied;
 
 const NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "the state could not be saved");
 const BUSY: Denied = (StatusCode::SERVICE_UNAVAILABLE, "too many changes wait to be saved, try again");
-const PATIENCE: Duration = Duration::from_secs(30);
 const PAUSE: Duration = Duration::from_millis(50);
 /// What a change takes besides its texts and files.
 const CHANGE_BYTES: u64 = 512;
@@ -250,13 +249,13 @@ impl Journal {
         (Self(Some(Queue { send, waiting })), inbox)
     }
 
-    /// Waits while more than `most` bytes of changes are not saved yet.
-    pub async fn room(&self, most: u64) -> Result<(), Denied> {
+    /// Waits while more than `most` bytes of changes are not saved yet, for as long as `patience`.
+    pub async fn room(&self, most: u64, patience: Duration) -> Result<(), Denied> {
         let Some(queue) = &self.0 else {
             return Ok(());
         };
 
-        let deadline = Instant::now() + PATIENCE;
+        let deadline = Instant::now() + patience;
 
         while queue.waiting.load(Ordering::Relaxed) > most {
             if Instant::now() >= deadline {
@@ -299,6 +298,8 @@ impl Journal {
 mod tests {
     use super::*;
 
+    const PATIENCE: Duration = Duration::from_secs(30);
+
     fn module(size: usize) -> Change {
         Change::Module {
             cluster: "cluster".into(),
@@ -312,21 +313,21 @@ mod tests {
     async fn new_work_waits_until_the_changes_before_it_are_saved() {
         let (journal, mut inbox) = Journal::open();
 
-        journal.room(1000).await.unwrap();
+        journal.room(1000, PATIENCE).await.unwrap();
         journal.record(|| Change::Together(vec![module(1000), module(1000)]));
 
-        assert_eq!(journal.room(1000).await, Err(BUSY));
+        assert_eq!(journal.room(1000, PATIENCE).await, Err(BUSY));
 
         let mut messages = Vec::new();
 
         assert_eq!(inbox.receive(&mut messages, 10).await, 1);
-        assert_eq!(journal.room(1000).await, Err(BUSY));
+        assert_eq!(journal.room(1000, PATIENCE).await, Err(BUSY));
 
         messages.clear();
         journal.record(|| module(10));
 
         assert_eq!(inbox.receive(&mut messages, 10).await, 1);
-        assert_eq!(journal.room(1000).await, Ok(()));
+        assert_eq!(journal.room(1000, PATIENCE).await, Ok(()));
     }
 
     #[tokio::test]
@@ -335,6 +336,6 @@ mod tests {
 
         journal.record(|| module(1000));
 
-        assert_eq!(journal.room(0).await, Ok(()));
+        assert_eq!(journal.room(0, PATIENCE).await, Ok(()));
     }
 }

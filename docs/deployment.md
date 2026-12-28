@@ -177,7 +177,7 @@ The server works on state held in memory, with or without a database, so it limi
 | `--grace-secs` | `SYNAPSE_GRACE_SECS` | 30 | Time a silent node keeps its tasks after their lease ends |
 | `--retry-delay-secs` | `SYNAPSE_RETRY_DELAY_SECS` | 2 | Wait before the second attempt of a failed task. It doubles on each failure |
 
-When the database is slower than the clients, a request with a body waits while more than `--max-inflight-mb` of changes are not saved yet, and gets `503` after 30 seconds.
+When the database is slower than the clients, an upload or a new job waits while more than `--max-inflight-mb` of changes are not saved yet, and gets `503` after 30 seconds, or 75 for the output of a task. Agents can always tell that a task goes on or ended.
 
 An upload must arrive at 32 KiB per second or more, after the first 30 seconds. Long lists of arguments, labels or environment variables count for the memory they take, not only for their text.
 

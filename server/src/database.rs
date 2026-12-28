@@ -286,6 +286,7 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
+    use futures_util::FutureExt;
     use synapse_core::journal::{scoped, Journal};
 
     use super::*;
@@ -309,7 +310,6 @@ mod tests {
         let path = std::env::temp_dir().join(format!("synapse-refused-{}.db", std::process::id()));
         let database = Database::Sqlite(Sqlite::open(&path).unwrap());
         let (journal, inbox) = Journal::open();
-        let writing = tokio::spawn(database.write_all(inbox));
 
         let orphan = Change::Session {
             cluster: "none".into(),
@@ -331,7 +331,12 @@ mod tests {
                 journal.saved().await.is_ok()
             })
         };
-        let saved = tokio::join!(request(orphan), request(cluster), journal.saved());
+        let mut requests = Box::pin(async { tokio::join!(request(orphan), request(cluster), journal.saved()) });
+
+        assert!(requests.as_mut().now_or_never().is_none());
+
+        let writing = tokio::spawn(database.write_all(inbox));
+        let saved = requests.await;
 
         assert_eq!(saved, (false, true, Ok(())));
 
