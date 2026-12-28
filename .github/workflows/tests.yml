@@ -41,6 +41,9 @@ jobs:
           shared-key: tests
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
+      - name: Time to prepare a project
+        run: cargo test -p synapse-agent --release --locked prepare_time -- --ignored --nocapture
+
       - name: State in memory and SQLite
         run: cargo test --workspace --locked
 
