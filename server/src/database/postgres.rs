@@ -15,7 +15,7 @@ use tokio_postgres::tls::TlsStream;
 use tokio_postgres::types::{to_sql_checked, FromSql, IsNull, ToSql, Type};
 use tokio_postgres::{Client, Config, Connection, Error, NoTls, Socket, Statement as Prepared, Transaction};
 
-use super::statement::{statements, Statement};
+use super::statement::{plan, Statement, NEW_TASK};
 use super::tls::Tls;
 use super::value::{Row, Value};
 use super::{failed, Failure, PATIENCE, PAUSE};
@@ -27,6 +27,25 @@ const PASSING: [&str; 7] = ["08", "25", "40", "53", "55", "57", "58"];
 /// What is sent at most before the first answer is read, so a batch of large files is not in memory twice.
 const AHEAD: usize = 64;
 const AHEAD_BYTES: usize = 1 << 20;
+const NEW_TASKS: &str = "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at, max_attempts, events) \
+                         SELECT * FROM unnest($1::text[], $2::bigint[], $3::text[], $4::json[], $5::text[], \
+                         $6::timestamptz[], $7::integer[], $8::text[]) ON CONFLICT DO NOTHING";
+const ROWS: usize = 1000;
+
+#[derive(Debug)]
+enum Parameter<'a> {
+    One(Value<'a>),
+    /// The values of one column, a row each.
+    Many(Vec<Value<'a>>),
+}
+
+/// A statement as PostgreSQL takes it.
+struct Order<'a> {
+    sql: &'static str,
+    parameters: Vec<Parameter<'a>>,
+    rows: usize,
+    size: usize,
+}
 
 pub struct Postgres {
     config: Config,
@@ -55,6 +74,68 @@ impl ToSql for Value<'_> {
     }
 
     to_sql_checked!();
+}
+
+impl ToSql for Parameter<'_> {
+    fn to_sql(&self, kind: &Type, out: &mut BytesMut) -> Result<IsNull, Box<dyn Reason + Sync + Send>> {
+        match self {
+            Self::One(value) => value.to_sql(kind, out),
+            Self::Many(values) => values.to_sql(kind, out),
+        }
+    }
+
+    fn accepts(_: &Type) -> bool {
+        true
+    }
+
+    to_sql_checked!();
+}
+
+impl<'a> Order<'a> {
+    fn new(statement: Statement<'a>) -> Self {
+        let size = statement.size();
+
+        let (sql, parameters) = match statement.sql {
+            NEW_TASK => (NEW_TASKS, statement.values.into_iter().map(|value| Parameter::Many(vec![value])).collect()),
+            sql => (sql, statement.values.into_iter().map(Parameter::One).collect()),
+        };
+
+        Self {
+            sql,
+            parameters,
+            rows: 1,
+            size,
+        }
+    }
+
+    fn takes(&self, statement: &Statement) -> bool {
+        self.sql == NEW_TASKS && statement.sql == NEW_TASK && self.rows < ROWS && self.size + statement.size() <= AHEAD_BYTES
+    }
+
+    fn add(&mut self, statement: Statement<'a>) {
+        self.rows += 1;
+        self.size += statement.size();
+
+        for (parameter, value) in self.parameters.iter_mut().zip(statement.values) {
+            if let Parameter::Many(values) = parameter {
+                values.push(value);
+            }
+        }
+    }
+}
+
+/// Joins the new tasks that follow each other.
+fn orders(statements: Vec<Statement<'_>>) -> Vec<Order<'_>> {
+    let mut orders: Vec<Order> = Vec::new();
+
+    for statement in statements {
+        match orders.last_mut().filter(|order| order.takes(&statement)) {
+            Some(order) => order.add(statement),
+            None => orders.push(Order::new(statement)),
+        }
+    }
+
+    orders
 }
 
 impl<'a> FromSql<'a> for Value<'a> {
@@ -134,7 +215,7 @@ async fn claim(config: &Config, tls: Option<&Tls>, deadline: Instant) -> io::Res
     }
 }
 
-async fn execute(transaction: &Transaction<'_>, prepared: &Prepared, values: &[Value<'_>]) -> Result<u64, Error> {
+async fn execute(transaction: &Transaction<'_>, prepared: &Prepared, values: &[Parameter<'_>]) -> Result<u64, Error> {
     let values: Vec<&(dyn ToSql + Sync)> = values.iter().map(|value| value as _).collect();
 
     transaction.execute(prepared, &values).await
@@ -151,13 +232,13 @@ async fn finish(mut answer: Pin<Box<MaybeDone<impl Future<Output = Result<u64, E
 async fn execute_all(
     transaction: &Transaction<'_>,
     prepared: &HashMap<&'static str, Prepared>,
-    statements: &[Statement<'_>],
+    orders: &[Order<'_>],
 ) -> Result<(), Error> {
     let mut sent = VecDeque::new();
     let mut bytes = 0;
 
-    for statement in statements {
-        let size = statement.size();
+    for order in orders {
+        let size = order.size;
 
         while sent.len() >= AHEAD || (bytes + size > AHEAD_BYTES && !sent.is_empty()) {
             let Some((answer, size)) = sent.pop_front() else {
@@ -168,7 +249,7 @@ async fn execute_all(
             bytes -= size;
         }
 
-        let mut answer = Box::pin(maybe_done(execute(transaction, &prepared[statement.sql], &statement.values)));
+        let mut answer = Box::pin(maybe_done(execute(transaction, &prepared[order.sql], &order.parameters)));
         let _ = answer.as_mut().now_or_never();
 
         sent.push_back((answer, size));
@@ -246,17 +327,17 @@ impl Postgres {
     }
 
     async fn send(&mut self, changes: &[Change]) -> Result<(), Failure> {
-        let statements: Vec<Statement> = changes.iter().flat_map(Change::parts).flat_map(statements).collect();
+        let orders = orders(plan(changes));
 
-        for statement in &statements {
-            if !self.prepared.contains_key(statement.sql) {
-                self.prepared.insert(statement.sql, self.client.prepare(statement.sql).await?);
+        for order in &orders {
+            if !self.prepared.contains_key(order.sql) {
+                self.prepared.insert(order.sql, self.client.prepare(order.sql).await?);
             }
         }
 
         let transaction = self.client.transaction().await?;
 
-        execute_all(&transaction, &self.prepared, &statements).await?;
+        execute_all(&transaction, &self.prepared, &orders).await?;
 
         Ok(transaction.commit().await?)
     }
@@ -276,5 +357,53 @@ impl Postgres {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::statement::tests::new_task;
+    use super::*;
+
+    fn rows(changes: &[Change]) -> Vec<usize> {
+        orders(plan(changes)).iter().map(|order| order.rows).collect()
+    }
+
+    #[test]
+    fn a_job_of_two_thousand_tasks_takes_four_statements() {
+        let tasks = Change::Together((1..=2000).map(|id| new_task("one", id, "job")).collect());
+
+        assert_eq!(rows(&[tasks]), [1, 1, 1000, 1000]);
+    }
+
+    #[test]
+    fn large_tasks_and_other_changes_end_a_group() {
+        let large = |id| match new_task("one", id, "job") {
+            Change::NewTask {
+                cluster,
+                id,
+                job,
+                status,
+                max_attempts,
+                changed,
+                events,
+                ..
+            } => Change::NewTask {
+                cluster,
+                id,
+                job,
+                spec: "x".repeat(400 << 10),
+                status,
+                max_attempts,
+                changed,
+                events,
+            },
+            change => change,
+        };
+        let drop = Change::DropSession {
+            id: "session".into(),
+        };
+
+        assert_eq!(rows(&[large(1), large(2), large(3), drop, large(4)]), [1, 1, 2, 1, 1, 1]);
     }
 }
