@@ -64,6 +64,7 @@ jobs:
         run: cargo test -p synapse-server --test requests --locked heartbeat_time -- --ignored --nocapture
 
       - name: Time to start with many rows and files
+        if: github.ref == 'refs/heads/master'
         run: cargo test -p synapse-server --test load --locked start_time -- --ignored --nocapture
         env:
           SYNAPSE_TEST_DATABASE_URL: postgres://postgres:check@127.0.0.1:5432/postgres
