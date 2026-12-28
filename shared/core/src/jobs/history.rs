@@ -810,6 +810,20 @@ mod tests {
                 },
             ),
             (
+                "duration without a match",
+                JobQuery {
+                    min_ms: Some(u64::MAX),
+                    ..JobQuery::default()
+                },
+            ),
+            (
+                "search with few matches",
+                JobQuery {
+                    search: Some("JOB-000004".into()),
+                    ..JobQuery::default()
+                },
+            ),
+            (
                 "search without a match",
                 JobQuery {
                     search: Some("nothing".into()),
