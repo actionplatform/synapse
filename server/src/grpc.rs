@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::iter;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
@@ -6,7 +7,7 @@ use axum::extract::{Extension, Path, Query, Request, State};
 use axum::http::{StatusCode, Version};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router};
+use axum::Router;
 use bytes::Bytes;
 use futures_util::{stream, Stream};
 use synapse_core::jobs::NOT_LEASED;
@@ -49,6 +50,13 @@ const TOO_MANY: Denied = (StatusCode::TOO_MANY_REQUESTS, "too many requests on o
 /// A reply, with the lease of the assignment it carries.
 type Reply = (Result<WorkReply, Status>, Option<Delivery>);
 type Replies<T> = Pin<Box<dyn Stream<Item = Result<T, Status>> + Send>>;
+
+/// The bytes of an answer in order.
+type Pieces = Box<dyn Iterator<Item = Bytes> + Send>;
+
+fn whole(bytes: Bytes) -> Pieces {
+    Box::new(iter::once(bytes))
+}
 
 fn refused((status, reason): Denied) -> Status {
     let code = match status {
@@ -304,7 +312,7 @@ async fn append(app: &App, caller: &Caller, part: LogPart) -> Result<StatusCode,
 }
 
 async fn receive(frames: &mut Frames, size: u64) -> Result<Bytes, Status> {
-    let mut received = Vec::new();
+    let mut received = Vec::with_capacity(size as usize);
 
     while let Some(part) = frames.next::<Part>().await? {
         if (received.len() + part.data.len()) as u64 > size {
@@ -419,22 +427,23 @@ impl Agent for Service {
         let request: ReadRequest = checker.open(request.into_inner()).ok_or_else(|| refused(BAD_FRAME))?;
         let (app, caller) = (State(self.0.clone()), Extension(caller));
 
-        let bytes = match request.kind.ok_or_else(|| refused(BAD_ORDER))? {
-            read_request::Kind::Module(sha) => tasks::get_module(app, caller, Path(sha)).await,
-            read_request::Kind::Input(input) => tasks::get_input(app, caller, Path((input.task_id, input.name))).await,
+        let pieces = match request.kind.ok_or_else(|| refused(BAD_ORDER))? {
+            read_request::Kind::Module(sha) => tasks::get_module(app, caller, Path(sha)).await.map(whole),
+            read_request::Kind::Input(input) => tasks::get_input(app, caller, Path((input.task_id, input.name))).await.map(whole),
             read_request::Kind::Files(asked) => {
                 let digests = Digests { shas: asked.shas };
 
-                files::read_files(app, caller, Path(asked.project), Json(digests)).await
+                files::packed(&app, &caller, &asked.project, &digests).await.map(|(_, packing)| Box::new(packing) as Pieces)
             }
         };
 
-        let bytes = bytes.map_err(refused)?;
-        let size = bytes.len();
+        let parts = pieces.map_err(refused)?.flat_map(|piece| {
+            let size = piece.len();
 
-        let parts = (0..size).step_by(PART_BYTES).map(move |start| {
-            Ok(Part {
-                data: bytes.slice(start..size.min(start + PART_BYTES)),
+            (0..size).step_by(PART_BYTES).map(move |start| {
+                Ok(Part {
+                    data: piece.slice(start..size.min(start + PART_BYTES)),
+                })
             })
         });
 
@@ -466,7 +475,7 @@ impl Agent for Service {
         };
 
         let place = Path((attempt.task_id, output.name));
-        let written = leases::put_output(State(app.clone()), Extension(caller), place, Query(query), bytes).await;
+        let written = leases::put_output(State(app.clone()), Extension(caller), place, Query(query), None, bytes).await;
 
         Ok(tonic::Response::new(answer(written)))
     }

@@ -20,7 +20,7 @@ use synapse_protocol::{Assignment, Completion};
 use tokio::sync::{watch, Notify};
 
 use crate::auth::Caller;
-use crate::digest::digest;
+use crate::digest::{digest, BodyDigest};
 use crate::App;
 
 #[derive(Deserialize)]
@@ -226,6 +226,7 @@ pub async fn put_output(
     Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
     Query(query): Query<OutputQuery>,
+    proved: Option<Extension<BodyDigest>>,
     body: Bytes,
 ) -> Result<StatusCode, Denied> {
     if !safe_path(&name) {
@@ -234,7 +235,12 @@ pub async fn put_output(
 
     let key = caller.key.unwrap_or_default();
     let wanted = app.lock().get(&caller.cluster).is_some_and(|cluster| cluster.compares(id, &name));
-    let digest = if wanted { Some(digest(&body).await?) } else { None };
+
+    let digest = match proved {
+        _ if !wanted => None,
+        Some(Extension(BodyDigest(digest))) => Some(digest),
+        None => Some(digest(&body).await?),
+    };
 
     let sender = Sender {
         agent_id: query.agent_id,
