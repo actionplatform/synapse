@@ -1,0 +1,51 @@
+name: Measure
+
+on:
+  pull_request:
+    branches: [master]
+    paths: [.github/workflows/measure.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  builds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build both
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add wasm32-wasip1
+          (cd examples/image-resize && cargo build --release -q --target wasm32-wasip1)
+          git worktree add ../before 25207bf9bf991f2e5d4f42c10b5d7943b649a88e^
+          git worktree add ../after 25207bf9bf991f2e5d4f42c10b5d7943b649a88e
+
+          for side in before after; do
+            cd ../$side
+            cargo fetch -q
+            start=$(date +%s)
+            cargo build --release --locked -q -p synapse-cli
+            echo "result $side cli seconds $(($(date +%s) - start))"
+            echo "result $side cli bytes $(stat -c %s target/release/synapse) gzip $(gzip -9 -c target/release/synapse | wc -c)"
+            cargo build --release --locked -q -p synapse-bench
+            cd "$GITHUB_WORKSPACE"
+          done
+
+      - name: Bench
+        run: |
+          wasm="$PWD/examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm"
+
+          for round in 1 2; do
+            for side in before after; do
+              ../$side/target/release/synapse-bench runtime --repeat 7 | sed "s/^/result $side $round /"
+              ../$side/target/release/synapse-bench run "$wasm" --images 16 --workers 1,4 --repeat 5 | sed "s/^/result $side $round /"
+            done
+          done
