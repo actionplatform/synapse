@@ -18,7 +18,7 @@ use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
 
 use crate::digest::digesting;
-use crate::{address, App};
+use crate::{address, compression, App};
 use body::{body_limit, discard, receive, READ_START, REGISTER_BYTES};
 use signature::check_signature;
 
@@ -195,7 +195,7 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         return Err(too_large);
     }
 
-    let _reservation = match app.uploads.reserve(&app.limits, &caller.cluster, address, size) {
+    let mut reservation = match app.uploads.reserve(&app.limits, &caller.cluster, address, size) {
         Ok(reservation) => reservation,
         Err(denied) => {
             discard(body, size).await;
@@ -220,10 +220,29 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty(), address).await?;
     }
 
+    let body = if compression::compressed(&parts) {
+        let packed = body.clone();
+        let plain = digesting(&body, move || compression::inflate(&packed, limit)).await??;
+
+        drop(reservation);
+        reservation = app.uploads.reserve(&app.limits, &caller.cluster, address, plain.len() as u64)?;
+
+        parts.headers.remove(header::CONTENT_ENCODING);
+        parts.headers.remove(header::CONTENT_LENGTH);
+
+        plain
+    } else {
+        body
+    };
+
     app.rates.cluster(&caller.cluster, node)?;
     parts.extensions.insert(Caller { address, ..caller });
 
-    Ok(next.run(Request::from_parts(parts, Body::from(body))).await)
+    let response = next.run(Request::from_parts(parts, Body::from(body))).await;
+
+    drop(reservation);
+
+    Ok(response)
 }
 
 /// The key and the nonce of a call, which sign its frames too.
@@ -266,7 +285,7 @@ pub fn still_admitted(app: &App, caller: &Caller) -> Result<(), Denied> {
 pub async fn auth(State(app): State<App>, request: Request, next: Next) -> Response {
     let (parts, body) = request.into_parts();
 
-    admit(&app, parts, body, next).await.unwrap_or_else(IntoResponse::into_response)
+    compression::advertise(admit(&app, parts, body, next).await.unwrap_or_else(IntoResponse::into_response))
 }
 
 /// The public address of a caller that brings no token.

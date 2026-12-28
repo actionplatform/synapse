@@ -2,6 +2,7 @@ mod account;
 mod address;
 mod applications;
 mod auth;
+mod compression;
 mod database;
 mod digest;
 mod files;
