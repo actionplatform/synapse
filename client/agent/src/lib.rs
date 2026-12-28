@@ -9,6 +9,7 @@ mod heartbeat;
 mod install;
 mod interrupt;
 mod labels;
+mod leftovers;
 mod modules;
 mod pause;
 mod project;
@@ -426,7 +427,9 @@ impl Agent {
 
         let result = self.run_task(assignment, &input, &output);
 
-        let _ = fs::remove_dir_all(&dir);
+        if let Err(error) = leftovers::remove(&dir, assignment.image.as_deref()) {
+            self.control.fail(format!("task {}: files stay in {}: {error}", assignment.task_id, dir.display()));
+        }
 
         result
     }
@@ -447,8 +450,8 @@ impl Agent {
 
         let started = Instant::now();
         let timeout = Duration::from_secs(assignment.limits.timeout_secs);
-        let container = assignment.image.is_some();
-        let cache = assignment.cache.as_deref().map(|name| self.caches.open(name, container)).transpose();
+        let image = assignment.image.as_deref();
+        let cache = assignment.cache.as_deref().map(|name| self.caches.open(name, image)).transpose();
         let open = cache.as_ref().ok().and_then(Option::as_ref);
         let mut variables = assignment.env.clone();
 
@@ -459,7 +462,7 @@ impl Agent {
         let posix = self.control.shell();
         let script = shell::Script {
             line,
-            image: assignment.image.as_deref(),
+            image,
             shell: assignment.shell.as_deref(),
             posix: &posix,
             env: &variables,
@@ -483,7 +486,7 @@ impl Agent {
         );
 
         let running = self.control.command();
-        let allowed = match container || !self.request.containers_only {
+        let allowed = match image.is_some() || !self.request.containers_only {
             true => Ok(()),
             false => Err(anyhow!("this machine runs commands only in a container")),
         };

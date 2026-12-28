@@ -6,6 +6,8 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Result};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
+use crate::leftovers::remove;
+
 const MAX_OUTPUT_BYTES: u64 = 1 << 30;
 const MAX_WORK_DIRS: u32 = 10_000;
 const MAX_DENIED: u32 = 16;
@@ -68,7 +70,9 @@ impl Drop for WorkDir {
     fn drop(&mut self) {
         drop(self.lock.take());
 
-        let _ = fs::remove_dir_all(&self.path);
+        if let Err(error) = remove(&self.path, None) {
+            eprintln!("files of the tasks stay in {}: {error}", self.path.display());
+        }
     }
 }
 
@@ -131,11 +135,9 @@ pub fn sweep(own: &Path) {
             continue;
         }
 
-        match fs::remove_dir_all(&path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                eprintln!("files of an earlier agent stay in {}: {error}", path.display());
-            }
-            _ => println!("deleted {}, which an earlier agent left", path.display()),
+        match remove(&path, None) {
+            Ok(()) => println!("deleted {}, which an earlier agent left", path.display()),
+            Err(error) => eprintln!("files of an earlier agent stay in {}: {error}", path.display()),
         }
     }
 }

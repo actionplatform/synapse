@@ -28,24 +28,31 @@ pub fn state() -> Docker {
 }
 
 fn probe(mut command: Command, limit: Duration) -> Docker {
-    let Ok(mut child) = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
-        return Docker::Missing;
-    };
+    match succeeds(&mut command, limit) {
+        None => Docker::Missing,
+        Some(true) => Docker::Running,
+        Some(false) => Docker::Stopped,
+    }
+}
+
+/// Whether a program ended well within `limit`, after which it is killed. Nothing when it could not start.
+pub(crate) fn succeeds(command: &mut Command, limit: Duration) -> Option<bool> {
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
 
     let deadline = Instant::now() + limit;
 
     while Instant::now() < deadline {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Docker::Running,
+            Ok(Some(status)) => return Some(status.success()),
             Ok(None) => thread::sleep(STEP),
-            _ => return Docker::Stopped,
+            Err(_) => return Some(false),
         }
     }
 
     let _ = child.kill();
     let _ = child.wait();
 
-    Docker::Stopped
+    Some(false)
 }
 
 /// The search path with `dir` added at its end, when `dir` holds `program` and is not in the path yet.

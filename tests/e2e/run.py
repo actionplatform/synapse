@@ -437,6 +437,23 @@ jobs:
 """)
 
 
+def test_files_of_a_container_are_deleted(cluster):
+    if WINDOWS:
+        return
+
+    folder, environment = folder_of_its_own("boxes")
+    process, log = cluster.agent("boxes", "--device", "boxes", "--label", "boxes", env=environment)
+    tasks = lambda: [path for agent in os.scandir(folder) for path in os.listdir(agent.path) if re.fullmatch(r"\d+-\d+", path)]
+
+    try:
+        assert os.getuid() != 0, "this test needs a user who is not root"
+        cluster.cli("run", "--runs-on", "boxes", "--image", "alpine:3", "mkdir -p a/b && touch a/b/c && chmod 700 a && id -u && ls -lnR")
+        wait("the files of the container to go", lambda: not tasks(), 60)
+        assert "files stay" not in read(log), read(log)
+    finally:
+        stop(process)
+
+
 def install(cluster, name, tool):
     key = cluster.node(name)["key"]
     print(f"    tools before installing {tool}:", cluster.node(name).get("tools"))

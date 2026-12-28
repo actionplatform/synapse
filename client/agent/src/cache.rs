@@ -9,11 +9,13 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::{Context, Result};
 use walkdir::WalkDir;
 
+use crate::leftovers::remove;
 use crate::shell::CACHE_DIR;
 
 const LIMIT_BYTES: u64 = 20 << 30;
 const TRIM_EVERY: Duration = Duration::from_secs(3600);
 const VARIABLE: &str = "SYNAPSE_CACHE";
+/// The file whose time is the last use of a cache. It holds the image of the container that used it.
 const MARK: &str = "used";
 const DATA: &str = "data";
 const TRASH: &str = "trash";
@@ -66,7 +68,7 @@ pub struct Cache {
     shared: Arc<Shared>,
     folder: PathBuf,
     data: PathBuf,
-    container: bool,
+    image: Option<String>,
 }
 
 impl Shared {
@@ -89,36 +91,46 @@ impl Shared {
         folders
     }
 
-    /// Moves a cache out of the way, unless a task has it open.
-    fn discard(&self, folder: &Path, number: usize) -> bool {
+    /// Moves a cache out of the way, unless a task has it open. Answers where it went.
+    fn discard(&self, folder: &Path, number: usize) -> Option<PathBuf> {
         let used = self.used();
 
         if used.open.contains_key(folder) {
-            return false;
+            return None;
         }
 
         let trash = self.dir.join(TRASH);
         let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos();
 
-        fs::create_dir_all(&trash).and_then(|()| fs::rename(folder, trash.join(format!("{stamp}-{number}")))).is_ok()
+        let place = trash.join(format!("{stamp}-{number}"));
+
+        fs::create_dir_all(&trash).and_then(|()| fs::rename(folder, &place)).ok()?;
+
+        Some(place)
     }
 
     /// Deletes the caches used longest ago until the rest fits.
     fn trim(&self) {
+        let trash = self.dir.join(TRASH);
+
+        for entry in fs::read_dir(&trash).into_iter().flatten().flatten() {
+            destroy(&entry.path());
+        }
+
         let folders: Vec<_> = self.folders().into_iter().map(|(_, folder)| (size(&folder), folder)).collect();
-        let mut total: u64 = folders.iter().map(|(size, _)| size).sum();
+        let mut total = size(&trash) + folders.iter().map(|(size, _)| size).sum::<u64>();
 
         for (number, (size, folder)) in folders.iter().enumerate() {
             if total <= self.limit {
                 break;
             }
 
-            if self.discard(folder, number) {
-                total -= size;
+            if let Some(place) = self.discard(folder, number) {
+                total = total.saturating_sub(*size) + destroy(&place);
             }
         }
 
-        let _ = fs::remove_dir_all(self.dir.join(TRASH));
+        let _ = fs::remove_dir(trash);
     }
 
     fn trim_is_due(&self) -> bool {
@@ -132,6 +144,22 @@ impl Shared {
 
         true
     }
+}
+
+/// Deletes a cache and answers the bytes that stay.
+fn destroy(folder: &Path) -> u64 {
+    let mark = folder.join(MARK);
+    let image = fs::read_to_string(&mark).unwrap_or_default();
+
+    let Err(error) = remove(folder, Some(&image)) else {
+        return 0;
+    };
+
+    eprintln!("files of a cache stay in {}: {error}", folder.display());
+
+    let _ = fs::write(mark, image);
+
+    size(folder)
 }
 
 fn size(folder: &Path) -> u64 {
@@ -162,13 +190,13 @@ impl Caches {
         }))
     }
 
-    /// Opens a cache, which is empty the first time.
-    pub fn open(&self, name: &str, container: bool) -> Result<Cache> {
-        let folder = self.0.dir.join(if container { "containers" } else { "commands" }).join(name.to_ascii_lowercase());
+    /// Opens a cache, which is empty the first time, for a command or for a container of `image`.
+    pub fn open(&self, name: &str, image: Option<&str>) -> Result<Cache> {
+        let folder = self.0.dir.join(if image.is_some() { "containers" } else { "commands" }).join(name.to_ascii_lowercase());
         let data = folder.join(DATA);
         let mut used = self.0.used();
 
-        private(&data).and_then(|()| fs::write(folder.join(MARK), "")).context("cannot open the cache")?;
+        private(&data).and_then(|()| fs::write(folder.join(MARK), image.unwrap_or_default())).context("cannot open the cache")?;
 
         *used.open.entry(folder.clone()).or_default() += 1;
 
@@ -176,7 +204,7 @@ impl Caches {
             shared: self.0.clone(),
             folder,
             data,
-            container,
+            image: image.map(str::to_string),
         })
     }
 }
@@ -188,11 +216,11 @@ impl Cache {
 
     /// Tells the command where the cache is, and package managers too, unless the task already does.
     pub fn fill(&self, variables: &mut BTreeMap<String, String>) {
-        let place = |folder: &str| match self.container {
+        let place = |folder: &str| match self.image.is_some() {
             true => format!("{CACHE_DIR}/{folder}"),
             false => self.data.join(folder).display().to_string(),
         };
-        let root = if self.container { CACHE_DIR.to_string() } else { self.data.display().to_string() };
+        let root = if self.image.is_some() { CACHE_DIR.to_string() } else { self.data.display().to_string() };
 
         variables.insert(VARIABLE.into(), root);
 
@@ -204,7 +232,7 @@ impl Cache {
 
 impl Drop for Cache {
     fn drop(&mut self) {
-        let _ = fs::write(self.folder.join(MARK), "");
+        let _ = fs::write(self.folder.join(MARK), self.image.as_deref().unwrap_or_default());
 
         {
             let mut used = self.shared.used();
@@ -264,11 +292,11 @@ mod tests {
         let dir = private_dir(&std::env::temp_dir()).unwrap();
         let caches = caches(&dir, 100);
 
-        fs::write(caches.open("cargo", false).unwrap().dir().join("a"), "kept").unwrap();
+        fs::write(caches.open("cargo", None).unwrap().dir().join("a"), "kept").unwrap();
 
-        assert_eq!(fs::read_to_string(caches.open("cargo", false).unwrap().dir().join("a")).unwrap(), "kept");
-        assert!(!caches.open("cargo", true).unwrap().dir().join("a").exists());
-        assert!(!caches.open("npm", false).unwrap().dir().join("a").exists());
+        assert_eq!(fs::read_to_string(caches.open("cargo", None).unwrap().dir().join("a")).unwrap(), "kept");
+        assert!(!caches.open("cargo", Some("alpine")).unwrap().dir().join("a").exists());
+        assert!(!caches.open("npm", None).unwrap().dir().join("a").exists());
 
         fs::remove_dir_all(dir).unwrap();
     }
@@ -279,7 +307,7 @@ mod tests {
         let caches = caches(&dir, 6);
 
         for (age, name) in ["busy", "old", "new"].into_iter().enumerate() {
-            let cache = caches.open(name, false).unwrap();
+            let cache = caches.open(name, None).unwrap();
             let folder = cache.folder.clone();
 
             fs::write(cache.dir().join("a"), if name == "new" { "x" } else { "four" }).unwrap();
@@ -304,18 +332,52 @@ mod tests {
     }
 
     #[test]
+    fn a_cache_remembers_the_image_of_its_container() {
+        let dir = private_dir(&std::env::temp_dir()).unwrap();
+        let caches = caches(&dir, 100);
+        let cache = caches.open("web", Some("alpine:3")).unwrap();
+        let mark = cache.folder.join(MARK);
+
+        assert_eq!(fs::read_to_string(&mark).unwrap(), "alpine:3");
+
+        drop(cache);
+
+        assert_eq!(fs::read_to_string(&mark).unwrap(), "alpine:3");
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn what_an_earlier_trim_left_goes_first() {
+        let dir = private_dir(&std::env::temp_dir()).unwrap();
+        let caches = caches(&dir, 6);
+        let left = dir.join("cache").join(TRASH).join("1-0").join(DATA);
+
+        fs::create_dir_all(&left).unwrap();
+        fs::write(left.join("a"), "five!").unwrap();
+        fs::write(caches.open("kept", None).unwrap().dir().join("a"), "four").unwrap();
+
+        caches.0.trim();
+
+        assert!(!dir.join("cache").join(TRASH).exists());
+        assert!(dir.join("cache").join("commands").join("kept").exists());
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn package_managers_find_the_cache_unless_the_task_says_otherwise() {
         let dir = private_dir(&std::env::temp_dir()).unwrap();
         let caches = caches(&dir, 100);
         let mut variables = BTreeMap::from([("UV_CACHE_DIR".to_string(), "/mine".to_string())]);
 
-        caches.open("web", true).unwrap().fill(&mut variables);
+        caches.open("web", Some("alpine")).unwrap().fill(&mut variables);
 
         assert_eq!(variables["SYNAPSE_CACHE"], "/cache");
         assert_eq!(variables["npm_config_cache"], "/cache/npm");
         assert_eq!(variables["UV_CACHE_DIR"], "/mine");
 
-        let cache = caches.open("web", false).unwrap();
+        let cache = caches.open("web", None).unwrap();
         let mut variables = BTreeMap::new();
 
         cache.fill(&mut variables);
