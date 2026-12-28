@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
@@ -10,6 +9,8 @@ use synapse_core::workflows::needs_first;
 use synapse_protocol::translation::Level;
 use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo};
 use synapse_protocol::{Client, Rejected, TaskInfo};
+
+use crate::wait::{patient, Backoff};
 
 const READ_TIME: Duration = Duration::from_secs(60);
 
@@ -110,8 +111,10 @@ pub fn run(client: &Client, path: &Path, pipeline: Pipeline, detach: bool) -> Re
 fn follow(client: &Client, id: &str) -> Result<()> {
     let mut seen: BTreeMap<String, (String, Option<String>)> = BTreeMap::new();
 
+    let mut backoff = Backoff::default();
+
     let info = loop {
-        let info = client.workflow(id)?;
+        let info = patient(|| client.workflow(id))?;
 
         for stage in needs_first(&info.stages) {
             let now = (stage.state.clone(), stage.reason.clone());
@@ -124,20 +127,21 @@ fn follow(client: &Client, id: &str) -> Result<()> {
 
             if matches!(stage.state.as_str(), "done" | "failed") {
                 if let Some(job) = &stage.job_id {
-                    for task in &client.job(job)?.tasks {
+                    for task in &patient(|| client.job(job))?.tasks {
                         report(client, &stage.name, task)?;
                     }
                 }
             }
 
             seen.insert(stage.name.clone(), now);
+            backoff.reset();
         }
 
         if info.status != "running" {
             break info;
         }
 
-        thread::sleep(Duration::from_millis(500));
+        backoff.pause();
     };
 
     if info.status != "done" {
@@ -194,7 +198,7 @@ fn report(client: &Client, name: &str, task: &TaskInfo) -> Result<()> {
     );
 
     if task.outputs.iter().any(|output| output == "output.log") {
-        let log = client.get_output(task.task_id, "output.log")?;
+        let log = patient(|| client.get_output(task.task_id, "output.log"))?;
         println!("{}", String::from_utf8_lossy(&log).trim_end());
     }
 

@@ -22,7 +22,7 @@ fn megabytes(bytes: u64) -> u64 {
 /// list of mounts an Android app can read leaves out the one with its files.
 #[cfg(unix)]
 #[allow(clippy::unnecessary_cast)]
-fn disk(path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn disk(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
 
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
@@ -40,7 +40,7 @@ fn disk(path: &Path) -> Option<(u64, u64)> {
 
 /// Free and total bytes of the disk that holds `path`.
 #[cfg(not(unix))]
-fn disk(path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn disk(path: &Path) -> Option<(u64, u64)> {
     Disks::new_with_refreshed_list()
         .iter()
         .filter(|disk| path.starts_with(disk.mount_point()))

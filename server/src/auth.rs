@@ -19,7 +19,7 @@ use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
 
 use crate::digest::digesting;
 use crate::{address, compression, App};
-use body::{body_limit, discard, receive, READ_START, REGISTER_BYTES};
+use body::{body_limit, discard, discard_brief, receive, READ_START, REGISTER_BYTES};
 use signature::check_signature;
 
 pub use body::read_timeout;
@@ -168,19 +168,35 @@ fn node(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     })
 }
 
-async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
-    let caller = if parts.headers.contains_key(KEY_HEADER) { agent(app, &parts) } else { operator(app, &parts) };
+/// Counts a request before its token or key is looked up. A node that its cluster knows may go on with the reserve.
+fn count(app: &App, parts: &Parts, address: Option<IpAddr>) -> Result<(), Denied> {
+    let peer = address::peer(parts);
 
-    let node = caller.as_ref().is_ok_and(|caller| caller.key.is_some() && caller.join_token.is_empty());
+    app.rates.address(address, peer, false).or_else(|denied| {
+        let known = parts.headers.contains_key(KEY_HEADER) && node(app, parts).is_ok_and(|caller| caller.join_token.is_empty());
+
+        if known {
+            app.rates.address(address, peer, true)
+        } else {
+            Err(denied)
+        }
+    })
+}
+
+async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
     let address = address::of(&parts, &app.limits.dashboards);
 
-    if let Err(denied) = app.rates.address(address, node) {
-        discard(body, body_limit(&app.limits, &parts)).await;
+    if let Err(denied) = count(app, &parts, address) {
+        discard_brief(body).await;
 
         return Err(denied);
     }
 
-    let caller = caller?;
+    let caller = match parts.headers.contains_key(KEY_HEADER) {
+        true => agent(app, &parts)?,
+        false => operator(app, &parts)?,
+    };
+    let node = caller.key.is_some() && caller.join_token.is_empty();
     let too_large: Denied = (StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large");
     let limit = body_limit(&app.limits, &parts);
 
@@ -255,11 +271,13 @@ pub struct Signed {
 /// Admits a call of an agent whose body comes in signed frames.
 pub async fn admit_stream(app: &App, mut parts: Parts) -> Result<Parts, Denied> {
     let address = address::of(&parts, &app.limits.dashboards);
-    let caller = node(app, &parts);
 
-    app.rates.address(address, caller.is_ok())?;
+    count(app, &parts, address)?;
 
-    let caller = Caller { address, ..caller? };
+    let caller = Caller {
+        address,
+        ..node(app, &parts)?
+    };
     let key = caller.key.clone().ok_or(BAD_NODE)?;
     let nonce = text(&parts.headers, NONCE_HEADER).ok_or(BAD_NODE)?.to_string();
 
@@ -295,7 +313,7 @@ pub struct Visitor(pub Option<IpAddr>);
 async fn admit_visitor(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
     let address = address::of(&parts, &app.limits.dashboards);
 
-    app.rates.address(address, false)?;
+    app.rates.address(address, address::peer(&parts), false)?;
 
     let body = tokio::time::timeout(READ_START, receive(body, REGISTER_BYTES))
         .await

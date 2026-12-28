@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Result};
+use synapse_protocol::identity::create_nonce;
 use synapse_runtime::{Signal, MAX_HOLD};
 
 use crate::throttle::{self, Container};
@@ -21,6 +22,8 @@ const FIRST_POLL: Duration = Duration::from_millis(1);
 const POLL: Duration = Duration::from_millis(100);
 /// Docker reads no line of an environment file longer than 64 KiB.
 const MAX_LINE: usize = 32 << 10;
+/// Processes and threads that one container may have.
+const MAX_PROCESSES: &str = "4096";
 /// How the names begin under which the Docker client passes on the variables that a file cannot hold.
 const PASSED: &str = "SYNAPSE_PASSED_";
 
@@ -63,10 +66,16 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
     prepare(dir);
     isolate(&mut command);
 
+    let mark = script.image.is_none().then(create_nonce);
+
+    if let Some(mark) = &mark {
+        command.env(throttle::MARK, mark);
+    }
+
     command.current_dir(dir).stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
 
     let mut child = command.spawn()?;
-    let mut tree = Tree::of(&child);
+    let mut tree = Tree::of(&child, mark.as_deref());
     let mut container = Container::new(&script.container, pace);
     let started = Instant::now();
     let mut paused = None;
@@ -158,6 +167,8 @@ fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result
     if let Some(cache) = script.cache {
         command.arg("-v").arg(format!("{}:{CACHE_DIR}", cache.display()));
     }
+
+    command.args(["--pids-limit", MAX_PROCESSES]);
 
     if script.memory_mb > 0 {
         command.arg("--memory").arg(format!("{}m", script.memory_mb));
@@ -295,16 +306,16 @@ struct Tree(throttle::Throttle);
 
 #[cfg(unix)]
 impl Tree {
-    fn of(child: &Child) -> Self {
-        Self(throttle::Throttle::new(child))
+    fn of(child: &Child, mark: Option<&str>) -> Self {
+        Self(throttle::Throttle::new(child, mark))
     }
 
     fn keep(&mut self, child: &Child, pace: Option<u64>) {
         self.0.keep(child, pace);
     }
 
-    fn kill(&self, child: &mut Child) {
-        let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
+    fn kill(&mut self, child: &mut Child) {
+        self.0.kill();
 
         let _ = child.kill();
         let _ = child.wait();
@@ -320,7 +331,7 @@ struct Tree {
 
 #[cfg(windows)]
 impl Tree {
-    fn of(child: &Child) -> Self {
+    fn of(child: &Child, _mark: Option<&str>) -> Self {
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
         use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
 
@@ -543,6 +554,43 @@ mod tests {
         assert!(!marker.exists());
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn kills_a_process_in_a_session_of_its_own() {
+        let marker = std::env::temp_dir().join(format!("synapse-session-{}", std::process::id()));
+        let _ = fs::remove_file(&marker);
+        let path = marker.display();
+        let late = format!("sleep 4; echo late > {path}");
+        let line = format!("(setsid sh -c '{late}' &); setsid env -i PATH=\"$PATH\" sh -c '{late}' & sleep 60");
+
+        assert_eq!(execute("session", &line, None, 1).0, "TimedOut");
+
+        thread::sleep(Duration::from_secs(5));
+
+        assert!(!marker.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_session_of_its_own_works_as_slowly_as_its_command() {
+        let line = "setsid sh -c 'i=0; while :; do i=$((i+1)); [ $((i % 500)) -eq 0 ] && echo $i; done' & wait";
+        let count = |name: &str, pace| {
+            let signal = Signal::default();
+            signal.set_pace(pace);
+
+            let (outcome, text) = execute_with(name, line, None, 4, &signal);
+
+            assert_eq!(outcome, "TimedOut");
+
+            text.lines().last().and_then(|last| last.parse::<u64>().ok()).unwrap_or(0)
+        };
+
+        let limited = count("session-limited", Some(200));
+        let free = count("session-free", None);
+
+        assert!(limited > 0 && limited * 2 < free, "{limited} against {free}");
+    }
+
     #[test]
     fn stops_when_the_task_is_taken_back() {
         let dir = work("lost");
@@ -651,6 +699,7 @@ mod tests {
         assert!(!args.iter().any(|arg| arg.contains("s3cret") || arg.contains("lines")));
         assert_eq!(given, ["SYNAPSE_PASSED_0", "SYNAPSE_PASSED_1"]);
         assert_eq!(fs::read_to_string(&file).unwrap(), "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\n");
+        assert!(args.windows(2).any(|pair| pair == ["--pids-limit", MAX_PROCESSES]));
 
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_file(&file);

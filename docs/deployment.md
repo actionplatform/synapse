@@ -170,8 +170,9 @@ The server works on state held in memory, with or without a database, so it limi
 | `--max-cluster-jobs` | `SYNAPSE_MAX_CLUSTER_JOBS` | 100 | Jobs kept for one cluster |
 | `--max-cluster-tasks` | `SYNAPSE_MAX_CLUSTER_TASKS` | 2000 | Tasks kept for one cluster |
 | `--max-total-tasks` | `SYNAPSE_MAX_TOTAL_TASKS` | 50000 | Tasks kept for all clusters |
-| `--max-address-requests` | `SYNAPSE_MAX_ADDRESS_REQUESTS` | 12000 | Requests per minute of one public address. 0 for no limit |
+| `--max-address-requests` | `SYNAPSE_MAX_ADDRESS_REQUESTS` | 12000 | Requests per minute of one public address. Clients without a known public address share ten times as many for each machine or proxy that connects. 0 for no limit |
 | `--max-cluster-requests` | `SYNAPSE_MAX_CLUSTER_REQUESTS` | 60000 | Requests per minute of one cluster, from any address. 0 for no limit |
+| `--max-connections` | `SYNAPSE_MAX_CONNECTIONS` | 10000 | Connections open at once. The next ones wait. 0 for no limit |
 | `--dashboard-addresses` | `SYNAPSE_DASHBOARD_ADDRESSES` | none | Public addresses of the dashboards that may name their visitor, separated by commas |
 | `--retention-hours` | `SYNAPSE_RETENTION_HOURS` | 24 | Age at which finished jobs, unused modules and waiting tasks are dropped |
 | `--grace-secs` | `SYNAPSE_GRACE_SECS` | 30 | Time a silent node keeps its tasks after their lease ends |
@@ -179,11 +180,15 @@ The server works on state held in memory, with or without a database, so it limi
 
 An upload must arrive at 32 KiB per second or more, after the first 30 seconds. Long lists of arguments, labels or environment variables count for the memory they take, not only for their text.
 
-Limits per address need the address of the client. The server takes it from the connection or, when the connection comes from a private address, from the last entry of `X-Forwarded-For`, which the proxy writes. A client with a private address has no such limits.
+Limits per address need the address of the client. The server takes it from the connection or, when the connection comes from a private address, from the last entry of `X-Forwarded-For`, which the proxy writes. Requests without a public address count for the machine that connects, with ten times the allowance, and have no other limit per address.
+
+A connection must send its first request within 30 seconds. It is closed after about 10 minutes without another one, or when it takes no data of an answer for 120 seconds.
 
 People behind the [web interface](https://github.com/synapseclouddev/synapse-cloud) reach the server from one address. The interface sends the address of each visitor in `x-synapse-visitor`, and the server believes it only when the request comes from a private address or from one in `--dashboard-addresses`. Set that option when the interface runs outside the private network of the server, and keep the interface behind a proxy: without one a visitor can name any address. On a private network any machine can send this header.
 
 A request over the limit gets `503`, which agents, the CLI and the Python SDK try again. The full minute can be used at once and comes back little by little. Nodes already in the cluster can go on for as much again after the other requests are refused, so that an admin who goes over the limit does not cost them their tasks. An agent waits for work with one request every 25 seconds per task slot, and sends a heartbeat every 10 seconds per running task.
+
+The files of projects that are being sent to agents have a limit of the same size as `--max-inflight-mb`. A download over it waits for its turn.
 
 When a cluster is full, its oldest jobs that finished more than 10 minutes ago are deleted to make room. Plan memory for `--max-total-mb` plus `--max-inflight-mb`. Raise the limits on a private server that handles large files.
 
