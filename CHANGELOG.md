@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.20.3 — 2026-12-28
+
+### Performance
+- **server:** read the tasks of finished jobs on demand (#338) (#409)
+- **server:** share the variables of a stage again after a restart (#338) (#408)
+- **server:** delete the files of a job in pages (#338) (#407)
+
+### Tests
+- **e2e:** bound subprocess calls and name the one that hung (#406)
+
 ## v0.20.2 — 2026-12-28
 
 ### Bug Fixes
