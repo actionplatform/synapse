@@ -9,14 +9,20 @@ license.workspace = true
 name = "synapse"
 path = "src/main.rs"
 
+[features]
+default = ["agent", "gen-images", "server"]
+agent = ["dep:synapse-agent"]
+gen-images = ["dep:image"]
+server = ["dep:synapse-server"]
+
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
-synapse-agent = { path = "../agent" }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+synapse-agent = { path = "../agent", optional = true }
 synapse-core = { path = "../../shared/core" }
 synapse-protocol = { path = "../../shared/protocol" }
-synapse-server = { path = "../../server" }
+synapse-server = { path = "../../server", optional = true }
 synapse-telemetry = { path = "../../shared/telemetry" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 rpassword = "7"

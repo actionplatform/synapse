@@ -1,34 +1,32 @@
 mod account;
+#[cfg(feature = "agent")]
+mod agent;
+#[cfg(feature = "gen-images")]
+mod images;
 mod key;
 mod parallel;
+#[cfg(feature = "server")]
+mod server;
 mod wait;
 mod workflow;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Write;
-use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail, Result};
 use clap::{Args, Parser, Subcommand};
-use image::{ImageBuffer, Rgb};
-use synapse_agent::Control;
 use synapse_core::jobs::settled;
 use synapse_protocol::identity::create_nonce;
 use synapse_protocol::project::safe_path;
 use synapse_protocol::tools::InstallState;
-use synapse_protocol::{
-    cpu_millis, Client, LimitsSpec, NewTask, Rejected, TaskInfo, GRACE_SECS, MAX_RETRIES, NODE_PREFIX, SHELLS,
-};
-use synapse_server::{Limits, Storage, MIB};
+use synapse_protocol::{cpu_millis, Client, LimitsSpec, NewTask, Rejected, TaskInfo, MAX_RETRIES, NODE_PREFIX, SHELLS};
 
 use crate::wait::{patient, Backoff};
 
-const METRICS_TOKEN: usize = 16;
 const DETAILS_AT_ONCE: usize = 4;
 const LOCAL_SERVER: &str = "http://127.0.0.1:7878";
 const SENTRY_DSN: Option<&str> = option_env!("SYNAPSE_SENTRY_DSN");
@@ -47,91 +45,6 @@ struct Connection {
 
     #[arg(long, env = "SYNAPSE_TOKEN")]
     token: String,
-}
-
-#[derive(Args, Clone)]
-struct ServerLimits {
-    /// Largest file in one request
-    #[arg(long, env = "SYNAPSE_MAX_UPLOAD_MB", default_value_t = 64)]
-    max_upload_mb: u64,
-
-    /// Requests being received at the same time, all clusters together
-    #[arg(long, env = "SYNAPSE_MAX_INFLIGHT_MB", default_value_t = 256)]
-    max_inflight_mb: u64,
-
-    /// Modules, inputs and results kept for one cluster
-    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_MB", default_value_t = 256)]
-    max_cluster_mb: u64,
-
-    /// Modules, inputs and results kept for all clusters
-    #[arg(long, env = "SYNAPSE_MAX_TOTAL_MB", default_value_t = 1024)]
-    max_total_mb: u64,
-
-    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_NODES", default_value_t = 50)]
-    max_cluster_nodes: usize,
-
-    #[arg(long, env = "SYNAPSE_MAX_TOTAL_NODES", default_value_t = 2000)]
-    max_total_nodes: usize,
-
-    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_JOBS", default_value_t = 100)]
-    max_cluster_jobs: usize,
-
-    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_TASKS", default_value_t = 2000)]
-    max_cluster_tasks: usize,
-
-    #[arg(long, env = "SYNAPSE_MAX_TOTAL_TASKS", default_value_t = 50_000)]
-    max_total_tasks: usize,
-
-    /// Requests per minute of one public address. Zero for no limit
-    #[arg(long, env = "SYNAPSE_MAX_ADDRESS_REQUESTS", default_value_t = 12_000)]
-    max_address_requests: u32,
-
-    /// Requests per minute of one cluster. Zero for no limit
-    #[arg(long, env = "SYNAPSE_MAX_CLUSTER_REQUESTS", default_value_t = 60_000)]
-    max_cluster_requests: u32,
-
-    /// Connections open at the same time. Zero for no limit
-    #[arg(long, env = "SYNAPSE_MAX_CONNECTIONS", default_value_t = 10_000)]
-    max_connections: usize,
-
-    /// Public addresses of the dashboards that may name their visitor, separated by commas
-    #[arg(long, env = "SYNAPSE_DASHBOARD_ADDRESSES", value_delimiter = ',')]
-    dashboard_addresses: Vec<IpAddr>,
-
-    /// How long finished jobs and unused modules are kept
-    #[arg(long, env = "SYNAPSE_RETENTION_HOURS", default_value_t = 24)]
-    retention_hours: u64,
-
-    /// How long a silent node keeps its tasks after their lease ends
-    #[arg(long, env = "SYNAPSE_GRACE_SECS", default_value_t = GRACE_SECS)]
-    grace_secs: u64,
-
-    /// Wait before the second attempt of a failed task. It doubles on each failure
-    #[arg(long, env = "SYNAPSE_RETRY_DELAY_SECS", default_value_t = 2)]
-    retry_delay_secs: u64,
-}
-
-impl From<ServerLimits> for Limits {
-    fn from(limits: ServerLimits) -> Self {
-        Self {
-            upload_bytes: limits.max_upload_mb * MIB,
-            inflight_bytes: limits.max_inflight_mb * MIB,
-            cluster_bytes: limits.max_cluster_mb * MIB,
-            total_bytes: limits.max_total_mb * MIB,
-            cluster_nodes: limits.max_cluster_nodes,
-            total_nodes: limits.max_total_nodes,
-            cluster_jobs: limits.max_cluster_jobs,
-            cluster_tasks: limits.max_cluster_tasks,
-            total_tasks: limits.max_total_tasks,
-            address_requests: limits.max_address_requests,
-            cluster_requests: limits.max_cluster_requests,
-            connections: limits.max_connections,
-            dashboards: limits.dashboard_addresses,
-            retention: Duration::from_secs(limits.retention_hours * 3600),
-            grace: Duration::from_secs(limits.grace_secs),
-            retry_delay: Duration::from_secs(limits.retry_delay_secs),
-        }
-    }
 }
 
 #[derive(Args)]
@@ -175,36 +88,8 @@ struct SubmitArgs {
 
 #[derive(Subcommand)]
 enum Command {
-    Server {
-        #[arg(long, default_value = "0.0.0.0:7878")]
-        bind: String,
-
-        #[arg(long, env = "SYNAPSE_NODES_FILE")]
-        nodes_file: Option<PathBuf>,
-
-        /// SQLite file that keeps the state, or `memory` to lose it when the server ends. The default is ~/.synapse/synapse.db
-        #[arg(long, env = "SYNAPSE_STATE")]
-        state: Option<PathBuf>,
-
-        /// PostgreSQL address that keeps the state, instead of the SQLite file
-        #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
-        database_url: Option<String>,
-
-        /// PEM file with the certificates to trust for PostgreSQL. With it the connection always uses TLS
-        #[arg(long, env = "SYNAPSE_DATABASE_CA")]
-        database_ca: Option<PathBuf>,
-
-        /// Names agents reach the server by, separated by commas. Without them the name in each request is trusted
-        #[arg(long, env = "SYNAPSE_HOSTS", value_delimiter = ',')]
-        hosts: Vec<String>,
-
-        /// Token that opens GET /metrics, at least 16 characters. Without it nobody reads the metrics
-        #[arg(long, env = "SYNAPSE_METRICS_TOKEN", hide_env_values = true)]
-        metrics_token: Option<String>,
-
-        #[command(flatten)]
-        limits: ServerLimits,
-    },
+    #[cfg(feature = "server")]
+    Server(server::ServerArgs),
     /// Tell whether a server is ready, for the health check of a container
     Health {
         #[arg(long, default_value = LOCAL_SERVER)]
@@ -236,6 +121,7 @@ enum Command {
         #[command(flatten)]
         connection: Connection,
     },
+    #[cfg(feature = "server")]
     /// Set the password of an owner. Run it on the machine of the server, as the same user
     ResetPassword {
         #[arg(long)]
@@ -253,51 +139,8 @@ enum Command {
         #[command(flatten)]
         connection: Connection,
     },
-    Agent {
-        #[command(flatten)]
-        connection: Connection,
-
-        #[arg(long)]
-        name: Option<String>,
-
-        #[arg(long)]
-        concurrency: Option<usize>,
-
-        /// Memory offered to tasks. Never more than the machine has
-        #[arg(long)]
-        memory_mb: Option<u64>,
-
-        /// Refuse the commands that name no container image
-        #[arg(long, env = "SYNAPSE_CONTAINERS_ONLY")]
-        containers_only: bool,
-
-        #[arg(long = "allow-shell", hide = true)]
-        _allow_shell: bool,
-
-        #[arg(long = "label")]
-        labels: Vec<String>,
-
-        /// Refuse the jobs that do not tolerate this name. `on-battery` counts only while the machine is not plugged in
-        #[arg(long = "taint")]
-        taints: Vec<String>,
-
-        #[arg(long)]
-        key_file: Option<PathBuf>,
-
-        /// Folder for the files of the running tasks. The default is the temporary folder of the system or, when that is
-        /// in memory, a folder beside the node key
-        #[arg(long, env = "SYNAPSE_WORK_DIR")]
-        work_dir: Option<PathBuf>,
-
-        /// Do not let the owner of the cluster install tools on this machine
-        #[arg(long, env = "SYNAPSE_NO_REMOTE_INSTALL")]
-        no_remote_install: bool,
-
-        /// Name of this device. Two agents of one device are one node, and the last to join stays. The default is the
-        /// identifier the system gave to the machine
-        #[arg(long)]
-        device: Option<String>,
-    },
+    #[cfg(feature = "agent")]
+    Agent(agent::AgentArgs),
     /// Run the jobs of a Synapse, GitHub Actions or Jenkins file
     Workflow {
         #[command(flatten)]
@@ -439,19 +282,8 @@ enum Command {
 
         task_id: u64,
     },
-    GenImages {
-        #[arg(long)]
-        out: PathBuf,
-
-        #[arg(long, default_value_t = 32)]
-        count: usize,
-
-        #[arg(long, default_value_t = 1600)]
-        width: u32,
-
-        #[arg(long, default_value_t = 1200)]
-        height: u32,
-    },
+    #[cfg(feature = "gen-images")]
+    GenImages(images::ImagesArgs),
     Submit(SubmitArgs),
 }
 
@@ -463,91 +295,39 @@ fn cpus(text: &str) -> Result<u64> {
     cpu_millis(text.parse()?)
 }
 
-fn storage(database_url: Option<String>, state: Option<PathBuf>, home: Option<&Path>) -> Result<Storage> {
-    if let Some(url) = database_url.filter(|url| !url.is_empty()) {
-        return Ok(Storage::Postgres(url));
-    }
-
-    match state.filter(|state| !state.as_os_str().is_empty()) {
-        Some(state) if state.as_os_str() == "memory" => Ok(Storage::Memory),
-        Some(file) => Ok(Storage::Sqlite(file)),
-        None => match home {
-            Some(home) => Ok(Storage::Sqlite(home.join("synapse.db"))),
-            None => bail!("there is no home directory: choose where to keep the state with --state"),
-        },
-    }
-}
-
-fn control(device: Option<String>, remote_install: bool) -> Arc<Control> {
-    let control = Arc::new(Control::default());
-    control.set_remote_install(remote_install);
-
-    if let Some(device) = device {
-        control.set_device(device);
-    }
-
-    control
-}
-
 /// The server reports only to the project its operator names. The other commands report to the project of the release.
 fn telemetry(command: &Command) -> Option<synapse_telemetry::Guard> {
     let version = env!("CARGO_PKG_VERSION");
 
-    if matches!(command, Command::Server { .. }) {
+    #[cfg(feature = "server")]
+    if matches!(command, Command::Server(_)) {
         return synapse_telemetry::server(std::env::var("SENTRY_DSN").ok(), version);
     }
 
     synapse_telemetry::client(SENTRY_DSN, "synapse-cli", version)
 }
 
+fn long_running(command: &Command) -> bool {
+    match command {
+        #[cfg(feature = "server")]
+        Command::Server(_) => true,
+        #[cfg(feature = "agent")]
+        Command::Agent(_) => true,
+        _ => false,
+    }
+}
+
 fn main() -> Result<()> {
     let command = Cli::parse().command;
     let _telemetry = telemetry(&command);
 
-    if matches!(command, Command::Server { .. } | Command::Agent { .. }) {
+    if long_running(&command) {
         synapse_telemetry::log();
     }
 
     match command {
-        Command::Server {
-            bind,
-            nodes_file,
-            state,
-            database_url,
-            database_ca,
-            hosts,
-            metrics_token,
-            limits,
-        } => {
-            let metrics_token = metrics_token.filter(|token| !token.is_empty());
-
-            if metrics_token.as_ref().is_some_and(|token| token.len() < METRICS_TOKEN) {
-                bail!("the metrics token needs at least {METRICS_TOKEN} characters");
-            }
-
-            let home = std::env::home_dir().map(|home| home.join(".synapse"));
-            let storage = storage(database_url, state, home.as_deref())?;
-            let registry = nodes_file.or_else(|| home.as_ref().map(|home| home.join("nodes.json")));
-            let mail = account::mail(|name| std::env::var(name).ok())?;
-            let runtime = tokio::runtime::Runtime::new()?;
-            let served = runtime.block_on(synapse_server::serve(
-                &bind,
-                synapse_server::Options {
-                    registry,
-                    storage,
-                    database_ca,
-                    hosts: hosts.into_iter().filter(|host| !host.is_empty()).collect(),
-                    limits: limits.into(),
-                    mail,
-                    local_keys: home,
-                    cluster: None,
-                    metrics_token,
-                },
-            ));
-            served.inspect_err(|error| synapse_telemetry::failed("server", error))?;
-
-            Ok(())
-        }
+        #[cfg(feature = "server")]
+        Command::Server(args) => server::run(args),
         Command::Health { server } => synapse_protocol::ready(&server),
         Command::Token {
             server,
@@ -561,46 +341,15 @@ fn main() -> Result<()> {
 
             Ok(())
         }
+        #[cfg(feature = "server")]
         Command::ResetPassword {
             email,
             server,
             key_file,
-        } => account::reset(&server, email, key_file),
+        } => server::reset(&server, email, key_file),
         Command::JoinToken { connection } => account::join_token(&connection.server, &connection.token),
-        Command::Agent {
-            connection,
-            name,
-            concurrency,
-            memory_mb,
-            containers_only,
-            _allow_shell: _,
-            labels,
-            taints,
-            key_file,
-            work_dir,
-            no_remote_install,
-            device,
-        } => {
-            let control = control(device, !no_remote_install);
-
-            synapse_agent::stop_on_signal(control.clone())?;
-
-            synapse_agent::run(synapse_agent::Config {
-                server: connection.server,
-                token: connection.token,
-                name,
-                concurrency,
-                memory_mb,
-                wasm_only: false,
-                containers_only,
-                labels,
-                taints,
-                key_file,
-                work_dir,
-                control,
-            })
-            .inspect_err(|error| synapse_telemetry::failed("agent", error.as_ref()))
-        }
+        #[cfg(feature = "agent")]
+        Command::Agent(args) => agent::run(args),
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;
             println!("revoked {key}");
@@ -716,12 +465,8 @@ fn main() -> Result<()> {
             tool,
             detach,
         } => install(&Client::new(&connection.server, &connection.token)?, &key, &tool, detach),
-        Command::GenImages {
-            out,
-            count,
-            width,
-            height,
-        } => gen_images(&out, count, width, height),
+        #[cfg(feature = "gen-images")]
+        Command::GenImages(args) => images::generate(&args),
         Command::Submit(options) => submit(&options),
     }
 }
@@ -856,34 +601,6 @@ fn describe(connection: &Connection, job_id: &str) -> Result<()> {
             }
         }
     }
-
-    Ok(())
-}
-
-fn gen_images(out: &Path, count: usize, width: u32, height: u32) -> Result<()> {
-    fs::create_dir_all(out)?;
-
-    for index in 0..count {
-        let mut state = 0x9E3779B97F4A7C15u64 ^ (index as u64 + 1).wrapping_mul(0xBF58476D1CE4E5B9);
-
-        let image: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_fn(width, height, |x, y| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-
-            let noise = (state & 0x1F) as u8;
-
-            Rgb([
-                ((x * 255 / width) as u8).wrapping_add(noise),
-                ((y * 255 / height) as u8).wrapping_add(noise),
-                (((x + y) * 255 / (width + height)) as u8).wrapping_add(noise),
-            ])
-        });
-
-        image.save(out.join(format!("img-{index:04}.png")))?;
-    }
-
-    println!("wrote {count} images ({width}x{height}) to {}", out.display());
 
     Ok(())
 }
@@ -1137,18 +854,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_state_goes_to_a_file_unless_told_otherwise() {
-        let home = Path::new("/home/me/.synapse");
-        let choose = |url: &str, state: &str| storage(Some(url.into()), Some(state.into()), Some(home)).unwrap();
-
-        assert_eq!(choose("", ""), Storage::Sqlite(home.join("synapse.db")));
-        assert_eq!(choose("", "/data/state.db"), Storage::Sqlite("/data/state.db".into()));
-        assert_eq!(choose("", "memory"), Storage::Memory);
-        assert_eq!(choose("postgres://db", "memory"), Storage::Postgres("postgres://db".into()));
-        assert!(storage(None, None, None).is_err());
-    }
-
-    #[test]
     fn results_with_the_same_name_do_not_replace_each_other() {
         let task = |task_id, status: &str, outputs: &[&str]| TaskInfo {
             task_id,
@@ -1181,21 +886,5 @@ mod tests {
     #[test]
     fn two_jobs_never_share_a_name() {
         assert_ne!(job_name("job").unwrap(), job_name("job").unwrap());
-    }
-
-    #[test]
-    fn agent_still_accepts_the_removed_allow_shell_argument() {
-        let line = ["synapse", "agent", "--server", "http://127.0.0.1:7878", "--token", "t"];
-
-        assert!(Cli::try_parse_from(line).is_ok());
-        assert!(Cli::try_parse_from(line.iter().chain(&["--allow-shell"])).is_ok());
-    }
-
-    #[test]
-    fn allow_shell_is_hidden_from_the_help() {
-        let mut command = <Cli as clap::CommandFactory>::command();
-        let help = command.find_subcommand_mut("agent").unwrap().render_long_help().to_string();
-
-        assert!(!help.contains("allow-shell"));
     }
 }
