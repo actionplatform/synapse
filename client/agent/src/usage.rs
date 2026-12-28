@@ -4,7 +4,9 @@ use std::thread;
 use std::time::Duration;
 
 use synapse_protocol::{Rejected, Usage, USAGE_SECS};
-use sysinfo::{Disks, System};
+#[cfg(not(unix))]
+use sysinfo::Disks;
+use sysinfo::System;
 
 use crate::Agent;
 
@@ -16,9 +18,30 @@ fn megabytes(bytes: u64) -> u64 {
     bytes / (1024 * 1024)
 }
 
+/// Free and total bytes of the file system that holds `path`. The system is asked about the folder itself, because the
+/// list of mounts an Android app can read leaves out the one with its files.
+#[cfg(unix)]
+#[allow(clippy::unnecessary_cast)]
+pub(crate) fn disk(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut found = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+
+    if unsafe { libc::statvfs(path.as_ptr(), found.as_mut_ptr()) } != 0 {
+        return None;
+    }
+
+    let found = unsafe { found.assume_init() };
+    let bytes = |blocks: u64| blocks.saturating_mul(found.f_frsize as u64);
+
+    Some((bytes(found.f_bavail as u64), bytes(found.f_blocks as u64)))
+}
+
 /// Free and total bytes of the disk that holds `path`.
-fn disk(disks: &Disks, path: &Path) -> Option<(u64, u64)> {
-    disks
+#[cfg(not(unix))]
+pub(crate) fn disk(path: &Path) -> Option<(u64, u64)> {
+    Disks::new_with_refreshed_list()
         .iter()
         .filter(|disk| path.starts_with(disk.mount_point()))
         .max_by_key(|disk| disk.mount_point().as_os_str().len())
@@ -32,7 +55,6 @@ fn shows_cpu() -> bool {
 
 struct Sampler {
     system: System,
-    disks: Disks,
     slots: usize,
     shows_cpu: bool,
 }
@@ -44,7 +66,6 @@ impl Sampler {
 
         Self {
             system,
-            disks: Disks::new_with_refreshed_list(),
             slots,
             shows_cpu: shows_cpu(),
         }
@@ -53,9 +74,8 @@ impl Sampler {
     fn sample(&mut self, work_dir: &Path, on_battery: Option<bool>) -> Usage {
         self.system.refresh_cpu_usage();
         self.system.refresh_memory();
-        self.disks.refresh(true);
 
-        let disk = disk(&self.disks, work_dir);
+        let disk = disk(work_dir);
 
         Usage {
             cpu_percent: self.shows_cpu.then(|| self.system.global_cpu_usage()),
@@ -121,6 +141,7 @@ mod tests {
         assert!(usage.memory_total_mb > 0);
         assert!(usage.memory_used_mb <= usage.memory_total_mb);
         assert!(usage.disk_free_mb <= usage.disk_total_mb);
+        assert!(usage.disk_total_mb.is_some_and(|total| total > 0));
         assert_eq!(usage.slots, 3);
         assert_eq!(usage.on_battery, Some(true));
     }

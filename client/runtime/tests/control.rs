@@ -7,6 +7,8 @@ use synapse_runtime::{Limits, Outcome, Runtime, Signal, TaskSpec};
 
 const ENDLESS: &[u8] = br#"(module (memory (export "memory") 1) (func (export "_start") (loop br 0)))"#;
 
+const SHORT: &[u8] = br#"(module (memory (export "memory") 1) (func (export "_start")))"#;
+
 const SLEEPING: &[u8] = br#"(module
     (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll (param i32 i32 i32 i32) (result i32)))
     (memory (export "memory") 1)
@@ -46,6 +48,42 @@ fn supervise(wasm: &[u8], name: &str, timeout: Duration, signal: Arc<Signal>, lo
     std::fs::remove_dir_all(dir).unwrap();
 
     report.outcome
+}
+
+#[test]
+fn a_task_ends_when_it_keeps_too_much() {
+    let dir = std::env::temp_dir().join(format!("synapse-control-{}-disk", std::process::id()));
+    let output = dir.join("out");
+
+    std::fs::create_dir_all(&output).unwrap();
+    std::fs::write(output.join("large"), [0; 100]).unwrap();
+
+    let runtime = Runtime::new().unwrap();
+    let run = |wasm, output_bytes, timeout| {
+        let module = runtime.compile(wasm).unwrap();
+
+        let spec = TaskSpec {
+            args: Vec::new(),
+            input_dir: dir.clone(),
+            output_dir: output.clone(),
+            limits: Limits {
+                output_bytes,
+                timeout,
+                ..Limits::default()
+            },
+            signal: Arc::default(),
+            lost: Arc::default(),
+        };
+
+        runtime.run(&module, &spec).unwrap().outcome
+    };
+
+    assert_eq!(run(ENDLESS, 99, Duration::from_secs(60)), Outcome::OutOfDisk);
+    assert_eq!(run(ENDLESS, 100, Duration::from_millis(500)), Outcome::TimedOut);
+    assert_eq!(run(SHORT, 99, Duration::from_secs(60)), Outcome::OutOfDisk);
+    assert_eq!(run(SHORT, 100, Duration::from_secs(60)), Outcome::Completed);
+
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

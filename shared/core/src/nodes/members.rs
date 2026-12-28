@@ -80,16 +80,14 @@ impl Cluster {
 
         self.take_back(&gone, "node revoked", delay);
 
-        let mut changed = Vec::new();
+        let doubted: Vec<u64> =
+            self.tasks.iter().filter(|(_, task)| !task.finished() && task.voted(key)).map(|(id, _)| *id).collect();
 
-        for (id, task) in &mut self.tasks {
-            if !task.finished() && task.voted(key) {
+        for id in doubted {
+            if let Some(task) = self.tasks.get_mut(&id) {
                 task.votes.retain(|vote| vote.node != key);
-                changed.push(*id);
             }
-        }
 
-        for id in changed {
             self.record_task(id);
         }
 
