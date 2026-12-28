@@ -4,7 +4,7 @@ use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, ensure, Result};
 use sha2::{Digest, Sha256};
@@ -19,36 +19,41 @@ const CACHE_BYTES: u64 = 2 << 30;
 /// The time of a file is its last use, written again after this long.
 const TOUCH: Duration = Duration::from_secs(3600);
 const LOOK: Duration = Duration::from_secs(1);
+/// The clocks of file systems are at least this exact.
+const SETTLED: Duration = Duration::from_secs(2);
 const PART: &str = "part-";
 
 /// What a file looked like when its content was checked.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Stamp {
     bytes: u64,
-    modified: Option<SystemTime>,
-    changed: (i64, i64),
+    changed: Duration,
 }
 
 impl Stamp {
-    fn of(metadata: &Metadata) -> Self {
-        Self {
+    /// Nothing for a file whose next change could have the same time.
+    fn of(metadata: &Metadata) -> Option<Self> {
+        let changed = changed(metadata)?;
+        let settled = SystemTime::now().duration_since(UNIX_EPOCH + changed).is_ok_and(|age| age > SETTLED);
+
+        settled.then(|| Self {
             bytes: metadata.len(),
-            modified: metadata.modified().ok(),
-            changed: changed(metadata),
-        }
+            changed,
+        })
     }
 }
 
 #[cfg(unix)]
-fn changed(metadata: &Metadata) -> (i64, i64) {
+fn changed(metadata: &Metadata) -> Option<Duration> {
     use std::os::unix::fs::MetadataExt;
 
-    (metadata.ctime(), metadata.ctime_nsec())
+    Some(Duration::new(metadata.ctime().try_into().ok()?, metadata.ctime_nsec().try_into().ok()?))
 }
 
+/// Only the time that a program can set is known here, so every use reads the file again.
 #[cfg(not(unix))]
-fn changed(_metadata: &Metadata) -> (i64, i64) {
-    (0, 0)
+fn changed(_metadata: &Metadata) -> Option<Duration> {
+    None
 }
 
 /// The files of projects on this machine, by digest, so the next task downloads only what changed.
@@ -145,18 +150,14 @@ impl Projects {
         self.loading.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn check(&self, sha: &str, metadata: &Metadata) {
-        self.checked().insert(sha.to_string(), Stamp::of(metadata));
-    }
-
     /// Opens a kept file whose content is still the one of its digest.
     fn open(&self, sha: &str) -> Option<File> {
         let path = self.dir.join(sha);
         let mut file = File::open(&path).ok()?;
         let metadata = file.metadata().ok()?;
-        let known = self.checked().get(sha).copied();
+        let seen = Stamp::of(&metadata);
 
-        if known != Some(Stamp::of(&metadata)) {
+        if seen.is_none() || seen != self.checked().get(sha).copied() {
             let mut hash = Sha256::new();
 
             io::copy(&mut file, &mut hash).ok()?;
@@ -166,18 +167,14 @@ impl Projects {
             }
 
             file.rewind().ok()?;
-            self.check(sha, &metadata);
+
+            if let Some(seen) = seen {
+                self.checked().insert(sha.to_string(), seen);
+            }
         }
 
         if metadata.modified().is_ok_and(|used| unused_for(used, TOUCH)) {
-            let touched = File::options().append(true).open(path).and_then(|file| {
-                file.set_modified(SystemTime::now())?;
-                file.metadata()
-            });
-
-            if let Ok(metadata) = touched {
-                self.check(sha, &metadata);
-            }
+            let _ = File::options().append(true).open(path).and_then(|file| file.set_modified(SystemTime::now()));
         }
 
         Some(file)
@@ -206,7 +203,6 @@ impl Projects {
             return self.open(sha).map(drop).ok_or_else(|| error.into());
         }
 
-        self.check(sha, &fs::metadata(path)?);
         self.grown.store(true, Ordering::Relaxed);
 
         Ok(())

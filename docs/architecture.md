@@ -131,7 +131,7 @@ The rules of nodes, jobs, workflows, artifacts, accounts and pipeline translatio
 - Starts `--concurrency` worker threads. Each thread asks for a task, runs it, and loops.
 - Uses [gRPC](protocol-api.md#grpc) for work, logs and files, and the HTTP API when gRPC does not reach the server.
 - Caches compiled modules by SHA-256, so a module is downloaded and compiled once per agent.
-- Keeps the files of [projects](protocol-api.md#files-and-projects) by SHA-256, up to 2 GiB and half of the free disk, so the next task downloads only what changed, also after a restart. It checks each file the first time it uses it, and again when the file changed.
+- Keeps the files of [projects](protocol-api.md#files-and-projects) by SHA-256, up to 2 GiB and half of the free disk, so the next task downloads only what changed, also after a restart. It checks each file the first time it uses it, and again when the file changed. On Windows it checks a file each time it uses it.
 - Runs a heartbeat thread for each running task. One heartbeat, with its retries, ends within its interval of 10 seconds.
 - Moves files over a gRPC connection of their own, so that a transfer does not hold the heartbeats.
 - Sends the new output of a shell or Docker task every second.
