@@ -139,13 +139,13 @@ pub async fn forgot(
     let mail = app.mail.clone().ok_or(NO_MAIL)?;
     let request: Forgotten = read(&body)?;
 
-    let Some(email) = app.accounts.forgot(&request.email, address)? else {
-        return Ok(StatusCode::ACCEPTED);
-    };
-
     let Some(place) = mail.place() else {
         eprintln!("a recovery email was not sent: too many wait to be sent");
 
+        return Ok(StatusCode::ACCEPTED);
+    };
+
+    let Some(email) = app.accounts.forgot(&request.email, address)? else {
         return Ok(StatusCode::ACCEPTED);
     };
 
