@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.19.0 — 2026-12-28
+
+### Features
+- report errors and panics to Sentry, with strict privacy (#267) (#268)
+
 ## v0.18.2 — 2026-12-28
 
 ### Refactoring
