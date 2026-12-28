@@ -16,9 +16,9 @@ use axum::response::{IntoResponse, Response};
 use synapse_core::accounts::{digest, BAD_NODE, REVOKED};
 use synapse_core::limits::{Denied, Limits};
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
-use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
+use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
 
-use crate::digest::digesting;
+use crate::digest::{digesting, BodyDigest};
 use crate::{address, compression, App};
 use body::{body_limit, discard, discard_brief, receive, READ_START, REGISTER_BYTES};
 use signature::check_signature;
@@ -257,11 +257,15 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
     if let Some(key) = &caller.key {
         let (shared, cluster, signer, signed) = (app.clone(), caller.cluster.clone(), key.clone(), body.clone());
 
-        let (checked, returned) =
-            digesting(&body, move || (check_signature(&shared, &parts, &cluster, &signer, &signed), parts)).await?;
+        let (checked, returned) = digesting(&body, move || {
+            let digest = identity::digest(&signed);
 
-        checked?;
+            (check_signature(&shared, &parts, &cluster, &signer, &digest).map(|()| digest), parts)
+        })
+        .await?;
+
         parts = returned;
+        parts.extensions.insert(BodyDigest(checked?));
         app.registry.admit(&caller.cluster, key, !caller.join_token.is_empty(), address).await?;
     }
 
@@ -274,6 +278,7 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
 
         parts.headers.remove(header::CONTENT_ENCODING);
         parts.headers.remove(header::CONTENT_LENGTH);
+        parts.extensions.remove::<BodyDigest>();
 
         plain
     } else {
@@ -310,7 +315,7 @@ pub async fn admit_stream(app: &App, mut parts: Parts) -> Result<Parts, Denied> 
     let key = caller.key.clone().ok_or(BAD_NODE)?;
     let nonce = text(&parts.headers, NONCE_HEADER).ok_or(BAD_NODE)?.to_string();
 
-    check_signature(app, &parts, &caller.cluster, &key, &[])?;
+    check_signature(app, &parts, &caller.cluster, &key, &identity::digest(&[]))?;
     app.registry.admit(&caller.cluster, &key, false, address).await?;
     app.rates.cluster(&caller.cluster, true)?;
 

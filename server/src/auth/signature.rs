@@ -25,7 +25,7 @@ fn hosts(app: &App, parts: &Parts) -> Vec<String> {
     app.hosts.clone()
 }
 
-pub(super) fn check_signature(app: &App, parts: &Parts, cluster: &str, key: &str, body: &[u8]) -> Result<(), Denied> {
+pub(super) fn check_signature(app: &App, parts: &Parts, cluster: &str, key: &str, digest: &str) -> Result<(), Denied> {
     let signature = text(&parts.headers, SIGNATURE_HEADER).unwrap_or_default();
     let time = text(&parts.headers, TIME_HEADER).and_then(|value| value.parse().ok()).unwrap_or(0);
     let target = parts.uri.path_and_query().map_or("/", |target| target.as_str());
@@ -33,7 +33,7 @@ pub(super) fn check_signature(app: &App, parts: &Parts, cluster: &str, key: &str
     let Some(nonce) = text(&parts.headers, NONCE_HEADER) else {
         old_signature_allowed(identity::now())?;
 
-        let message = identity::old_message(parts.method.as_str(), target, time, body);
+        let message = identity::old_message(parts.method.as_str(), target, time, digest);
 
         return identity::verify(key, signature, time, &message).then_some(()).ok_or(BAD_NODE);
     };
@@ -47,7 +47,7 @@ pub(super) fn check_signature(app: &App, parts: &Parts, cluster: &str, key: &str
                 target,
                 time,
                 nonce,
-                body,
+                digest,
             });
 
             identity::verify(key, signature, time, &message)
