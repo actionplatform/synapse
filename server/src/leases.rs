@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
@@ -11,6 +12,7 @@ use synapse_core::limits::Denied;
 use synapse_core::nodes::NO_AGENT;
 use synapse_protocol::project::safe_path;
 use synapse_protocol::{Assignment, Completion};
+use tokio::sync::{watch, Notify};
 
 use crate::auth::Caller;
 use crate::digest::digest;
@@ -22,9 +24,39 @@ pub struct NextQuery {
     wait: Option<u64>,
 }
 
+/// What tells a stream of the agent that some of its attempts stopped counting.
+pub fn losses(app: &App, caller: &Caller, agent_id: &str) -> Result<watch::Receiver<()>, Denied> {
+    let store = app.lock();
+    let cluster = store.get(&caller.cluster).ok_or(NO_AGENT)?;
+
+    cluster.known(caller.key.as_deref(), agent_id)?;
+
+    cluster.losses(agent_id)
+}
+
 /// Refuses an agent id that is not of this caller, and tells why.
-pub fn known(app: &App, caller: &Caller, agent_id: &str) -> Result<(), Denied> {
+fn known(app: &App, caller: &Caller, agent_id: &str) -> Result<(), Denied> {
     app.lock().get(&caller.cluster).ok_or(NO_AGENT)?.known(caller.key.as_deref(), agent_id)
+}
+
+/// The place of a waiting request, which it gives up when the caller goes away.
+struct Seat<'a> {
+    app: &'a App,
+    cluster: &'a str,
+    ticket: Option<u64>,
+    wake: Arc<Notify>,
+}
+
+impl Drop for Seat<'_> {
+    fn drop(&mut self) {
+        let Some(ticket) = self.ticket else {
+            return;
+        };
+
+        if let Some(cluster) = self.app.lock().get_mut(self.cluster) {
+            cluster.stand(ticket);
+        }
+    }
 }
 
 /// Waits for a task that the agent can take, for no longer than `wait` seconds.
@@ -32,21 +64,11 @@ pub async fn next(app: &App, caller: &Caller, agent_id: &str, wait: u64) -> Resu
     let deadline = Instant::now() + Duration::from_secs(wait);
 
     known(app, caller, agent_id)?;
+    app.lock().get_mut(&caller.cluster).ok_or(NO_AGENT)?.resume(agent_id);
 
-    let notify = {
-        let mut store = app.lock();
-        let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
-
-        cluster.resume(agent_id);
-
-        cluster.notify.clone()
-    };
+    let mut seat: Option<Seat> = None;
 
     loop {
-        let notified = notify.notified();
-        tokio::pin!(notified);
-        notified.as_mut().enable();
-
         let assignment = {
             let mut store = app.lock();
             let cluster = store.get_mut(&caller.cluster).ok_or(NO_AGENT)?;
@@ -57,7 +79,20 @@ pub async fn next(app: &App, caller: &Caller, agent_id: &str, wait: u64) -> Resu
                 return Ok(None);
             }
 
-            cluster.claim(agent_id)
+            let assignment = cluster.take(agent_id, seat.as_mut().and_then(|seat| seat.ticket.take()));
+
+            if assignment.is_none() && Instant::now() < deadline {
+                let (ticket, wake) = cluster.sit(agent_id);
+
+                seat = Some(Seat {
+                    app,
+                    cluster: &caller.cluster,
+                    ticket: Some(ticket),
+                    wake,
+                });
+            }
+
+            assignment
         };
 
         if assignment.is_some() {
@@ -66,13 +101,11 @@ pub async fn next(app: &App, caller: &Caller, agent_id: &str, wait: u64) -> Resu
             return Ok(assignment);
         }
 
-        let remaining = deadline.saturating_duration_since(Instant::now());
-
-        if remaining.is_zero() {
+        let Some(place) = seat.as_ref().filter(|seat| seat.ticket.is_some()) else {
             return Ok(None);
-        }
+        };
 
-        let _ = tokio::time::timeout(remaining.min(Duration::from_secs(1)), notified).await;
+        let _ = tokio::time::timeout_at(deadline.into(), place.wake.notified()).await;
     }
 }
 

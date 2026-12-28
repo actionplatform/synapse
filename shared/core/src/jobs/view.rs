@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use bytes::Bytes;
 use synapse_protocol::{JobInfo, NodeLacks, TaskDetail, TaskInfo};
+use tokio::sync::Notify;
 
 use super::history::{JobDetail, JobPage, JobQuery, JobStat, JobSummary, TaskPage, TaskQuery};
 use super::task::{Status, Task};
@@ -27,7 +29,9 @@ impl Cluster {
             tasks: Vec::new(),
         };
 
-        for (task_id, task) in self.tasks.iter().filter(|(_, task)| task.spec.job_id == id) {
+        let ids = self.jobs.get(id).into_iter().flat_map(|stat| &stat.tasks);
+
+        for (task_id, task) in ids.filter_map(|id| self.tasks.get_key_value(id)) {
             info.total += 1;
 
             let count = match task.status {
@@ -153,23 +157,7 @@ impl Cluster {
 
     /// The last jobs, those of one application when it asks.
     pub fn recent_jobs(&self, sender: Option<&str>) -> Vec<JobInfo> {
-        let mut ids: Vec<&str> = Vec::new();
-
-        let shown = |task: &&Task| sender.is_none() || task.spec.application.as_deref() == sender;
-
-        for task in self.tasks.values().rev().filter(shown) {
-            let id = task.spec.job_id.as_str();
-
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-
-            if ids.len() == RECENT_JOBS {
-                break;
-            }
-        }
-
-        ids.into_iter().map(|id| self.job_info(id)).collect()
+        self.jobs.recent(sender).take(RECENT_JOBS).map(|id| self.job_info(id)).collect()
     }
 
     pub fn job_page(&self, query: &JobQuery) -> JobPage {
@@ -213,6 +201,13 @@ impl Cluster {
             Some(log) => log.clone(),
             None => Bytes::copy_from_slice(task.live.bytes()),
         })
+    }
+
+    /// What wakes the readers of the log of a task.
+    pub fn log_wake(&self, job: &str, id: u64) -> Result<Arc<Notify>, Denied> {
+        let task = self.tasks.get(&id).filter(|task| task.spec.job_id == job).ok_or(NO_TASK)?;
+
+        Ok(task.wake.clone())
     }
 
     /// What is kept of the log of a task, the position of its first byte, and whether more may come.

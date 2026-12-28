@@ -1,6 +1,6 @@
 use std::collections::HashSet;
-use std::sync::OnceLock;
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
 use http::StatusCode;
@@ -11,6 +11,7 @@ use crate::jobs::{file_size, RUNNING};
 use crate::journal::Change;
 use crate::limits::Denied;
 use crate::state::{idle, Cluster, Store};
+use crate::workflows::OPEN;
 
 const FRESH: Duration = Duration::from_secs(60);
 const NO_PROJECT: Denied =
@@ -23,17 +24,18 @@ impl Module {
             bytes,
             used,
             files: OnceLock::new(),
+            checked: None,
         }
     }
 
     /// The digests a project names, or nothing when this is not a project.
-    fn files(&self) -> Option<&HashSet<String>> {
+    fn files(&self) -> Option<&Arc<HashSet<String>>> {
         let read = || {
             let project: Project = serde_json::from_slice(&self.bytes).ok()?;
 
             project.check().ok()?;
 
-            Some(project.files.into_iter().map(|file| file.sha).collect())
+            Some(Arc::new(project.files.into_iter().map(|file| file.sha).collect()))
         };
 
         self.files.get_or_init(read).as_ref()
@@ -66,7 +68,15 @@ impl Cluster {
 
     /// Marks a project and its files as used. False when one of them is not here.
     fn use_project(&mut self, sha: &str) -> bool {
-        let Some(files) = self.modules.get(sha).and_then(Module::files).cloned() else {
+        let Some(module) = self.modules.get(sha) else {
+            return false;
+        };
+
+        if module.checked.is_some_and(|(at, drops)| at.elapsed() < FRESH && drops == self.drops) {
+            return true;
+        }
+
+        let Some(files) = module.files().cloned() else {
             return false;
         };
 
@@ -76,18 +86,18 @@ impl Cluster {
 
         self.use_files(files.iter().chain([&sha.to_string()]));
 
+        if let Some(module) = self.modules.get_mut(sha) {
+            module.checked = Some((Instant::now(), self.drops));
+        }
+
         true
     }
 
     /// The projects that open work needs, with their files.
     pub(crate) fn needed_files(&self) -> HashSet<&str> {
-        let tasks = self.tasks.values().filter(|task| !task.finished() || task.quarantined).map(|task| &task.spec.project);
+        let tasks = self.needing().map(|task| &task.spec.project);
 
-        let stages = self
-            .workflows
-            .values()
-            .filter(|workflow| !workflow.finished())
-            .flat_map(|workflow| workflow.spec.stages.iter().map(|stage| &stage.project));
+        let stages = self.workflows.of(OPEN).flat_map(|(_, workflow)| workflow.spec.stages.iter().map(|stage| &stage.project));
 
         let projects: HashSet<&str> = tasks.chain(stages).flatten().map(String::as_str).collect();
 
@@ -165,6 +175,11 @@ impl Store {
         }
 
         self.put_files(id, vec![(sha.to_string(), body)])?;
+
+        if let Some(module) = self.get(id).and_then(|cluster| cluster.modules.get(sha)) {
+            module.files.get_or_init(|| Some(Arc::new(project.files.iter().map(|file| file.sha.clone()).collect())));
+        }
+
         self.require_project(id, sha)
     }
 
