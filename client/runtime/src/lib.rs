@@ -233,7 +233,7 @@ async fn supervise<T>(
         let turn = Instant::now();
 
         if let Ok(output) = tokio::time::timeout(left.min(CHECK_INTERVAL), &mut task).await {
-            return Ok(output);
+            return if quota.full() { Err(Outcome::OutOfDisk) } else { Ok(output) };
         }
 
         let worked = turn.elapsed();

@@ -29,7 +29,7 @@ Every run is bounded by three limits, set per task through the `limits` field.
 | Memory | Wasmtime `ResourceLimiter` (`StoreLimits`) with `trap_on_grow_failure` | `memory_mb` | 512 MB (CLI `--memory-mb`) |
 | CPU budget | Wasmtime fuel | `fuel` | Effectively unlimited (`u64::MAX / 2`) |
 | Wall clock | Wasmtime epoch interruption | `timeout_secs` | 300 s (CLI `--timeout-secs`) |
-| Disk | The runtime counts the files in `/out` while the task runs | None | 4 GiB, or half of the free disk when that is less, and 100000 files |
+| Disk | The runtime counts the files in `/out` while the task runs | None | 4 GiB, or half of the free disk when that is less, but at least 64 MiB, and 100000 files and folders |
 
 Details:
 
@@ -37,7 +37,7 @@ Details:
 - **Fuel:** Wasmtime consumes fuel as instructions execute. When it reaches zero the run stops with `OutOfFuel`. Fuel is deterministic, which makes it suitable for CPU budgets.
 - **Same results everywhere:** relaxed SIMD instructions run in their deterministic form. The bits of a NaN can still differ between processors, because making them equal cost about a third of the speed of the example task.
 - **Wall clock:** a background thread advances the engine epoch every 10 ms. At most every 100 ms the running task yields, and the runtime checks the clock and whether the agent was paused or stopped. The same check covers a task that waits in a WASI call, such as a sleep. Past the time limit, the run stops with `TimedOut`. Time spent paused does not count.
-- **Disk:** the same check counts the files in `/out`. A task can pass the limit for a moment before it stops with `OutOfDisk`.
+- **Disk:** the same check counts the files in `/out`, and they are counted once more when the task ends. Over the limit the task gets `OutOfDisk`.
 
 Killing a module mid-run is safe: the trap unwinds and the store is dropped.
 

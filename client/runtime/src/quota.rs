@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Instant;
 
@@ -40,13 +41,16 @@ impl<'a> Quota<'a> {
         exceeded
     }
 
-    fn full(&self) -> bool {
+    /// Counts the files now. A folder that cannot be read counts as too much.
+    pub fn full(&self) -> bool {
         let mut dirs = vec![self.dir.to_path_buf()];
         let (mut bytes, mut entries) = (0u64, 0);
 
         while let Some(dir) = dirs.pop() {
-            let Ok(found) = fs::read_dir(dir) else {
-                continue;
+            let found = match fs::read_dir(dir) {
+                Ok(found) => found,
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(_) => return true,
             };
 
             for entry in found.flatten() {

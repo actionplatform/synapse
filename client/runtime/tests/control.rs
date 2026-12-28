@@ -7,6 +7,8 @@ use synapse_runtime::{Limits, Outcome, Runtime, Signal, TaskSpec};
 
 const ENDLESS: &[u8] = br#"(module (memory (export "memory") 1) (func (export "_start") (loop br 0)))"#;
 
+const SHORT: &[u8] = br#"(module (memory (export "memory") 1) (func (export "_start")))"#;
+
 const SLEEPING: &[u8] = br#"(module
     (import "wasi_snapshot_preview1" "poll_oneoff" (func $poll (param i32 i32 i32 i32) (result i32)))
     (memory (export "memory") 1)
@@ -57,8 +59,9 @@ fn a_task_ends_when_it_keeps_too_much() {
     std::fs::write(output.join("large"), [0; 100]).unwrap();
 
     let runtime = Runtime::new().unwrap();
-    let module = runtime.compile(ENDLESS).unwrap();
-    let run = |output_bytes, timeout| {
+    let run = |wasm, output_bytes, timeout| {
+        let module = runtime.compile(wasm).unwrap();
+
         let spec = TaskSpec {
             args: Vec::new(),
             input_dir: dir.clone(),
@@ -75,8 +78,10 @@ fn a_task_ends_when_it_keeps_too_much() {
         runtime.run(&module, &spec).unwrap().outcome
     };
 
-    assert_eq!(run(99, Duration::from_secs(60)), Outcome::OutOfDisk);
-    assert_eq!(run(100, Duration::from_millis(500)), Outcome::TimedOut);
+    assert_eq!(run(ENDLESS, 99, Duration::from_secs(60)), Outcome::OutOfDisk);
+    assert_eq!(run(ENDLESS, 100, Duration::from_millis(500)), Outcome::TimedOut);
+    assert_eq!(run(SHORT, 99, Duration::from_secs(60)), Outcome::OutOfDisk);
+    assert_eq!(run(SHORT, 100, Duration::from_secs(60)), Outcome::Completed);
 
     std::fs::remove_dir_all(dir).unwrap();
 }
