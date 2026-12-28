@@ -17,7 +17,7 @@ impl Cluster {
         stat.finished()?;
 
         if stage.reports {
-            let log = stat.tasks.first().and_then(|id| self.tasks.get(id)).and_then(|task| task.outputs.get(LOG_NAME));
+            let log = stat.tasks.first().and_then(|id| self.tasks.get(id)).and_then(|task| task.outputs.get(LOG_NAME)?.here());
 
             match workflow.take(stage, log.map(|log| Report::read(log)).unwrap_or_default()) {
                 Ok(true) => return Some((State::Skipped, None)),

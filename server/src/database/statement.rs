@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::value::Value;
+use synapse_core::artifacts::Place;
 use synapse_core::jobs::LOG_NAME;
 use synapse_core::journal::Change;
 
@@ -36,6 +37,27 @@ fn at(seconds: u64) -> Value<'static> {
 /// Creates a task. PostgreSQL takes many of them at once.
 pub const NEW_TASK: &str = "INSERT INTO tasks (cluster_id, id, job_id, spec, status, changed_at, max_attempts, events) \
                             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING";
+
+/// Reads the bytes of a file.
+pub fn reading(place: &Place) -> Statement<'_> {
+    match place {
+        Place::Task {
+            cluster,
+            task,
+            output,
+            name,
+        } => statement!(
+            "SELECT data FROM blobs WHERE cluster_id = $1 AND task_id = $2 AND direction = $3 AND name = $4",
+            cluster,
+            *task,
+            if *output { "out" } else { "in" },
+            name,
+        ),
+        Place::Module { cluster, sha } => {
+            statement!("SELECT data FROM modules WHERE cluster_id = $1 AND sha = $2", cluster, sha)
+        }
+    }
+}
 
 /// The cluster whose row a change needs first.
 fn owner(change: &Change) -> Option<&str> {

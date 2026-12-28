@@ -305,8 +305,17 @@ impl Postgres {
         })
     }
 
-    pub async fn read(&self, sql: &str, mut each: impl FnMut(&dyn Row) -> Result<(), String>) -> Result<(), String> {
-        let rows = self.client.query_raw(sql, [0i32; 0]).await.map_err(|error| error.to_string())?;
+    pub async fn read(&self, sql: &str, each: impl FnMut(&dyn Row) -> Result<(), String>) -> Result<(), String> {
+        self.find(sql, Vec::new(), each).await
+    }
+
+    pub async fn find(
+        &self,
+        sql: &str,
+        values: Vec<Value<'_>>,
+        mut each: impl FnMut(&dyn Row) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let rows = self.client.query_raw(sql, values).await.map_err(|error| error.to_string())?;
         let mut rows = pin!(rows);
 
         while let Some(row) = rows.try_next().await.map_err(|error| error.to_string())? {

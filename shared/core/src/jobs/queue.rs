@@ -6,6 +6,7 @@ use synapse_protocol::{NewJob, NewTask, MAX_RETRIES};
 
 use super::task::{file_size, spec_size, Status, Task};
 use super::{NO_INPUT, NO_TASK};
+use crate::artifacts::Content;
 use crate::journal::Change;
 use crate::limits::{refused, Denied, Refused, MAX_NAME};
 use crate::state::{key, millis, same, sent, Cluster, Store, ITEM_BYTES, KEEP_FINISHED, OTHER};
@@ -86,7 +87,7 @@ impl ReadyJob {
 
 impl Cluster {
     /// An input of a task. An agent reads only those of the task it runs.
-    pub fn input(&self, id: u64, name: &str, key: Option<&str>) -> Result<Bytes, Denied> {
+    pub fn input(&self, id: u64, name: &str, key: Option<&str>) -> Result<Content, Denied> {
         let task = self.tasks.get(&id).ok_or(NO_TASK)?;
 
         if key.is_some_and(|key| !self.leased_to(task, key)) {
@@ -96,7 +97,7 @@ impl Cluster {
         task.inputs.get(name).cloned().ok_or(NO_INPUT)
     }
 
-    pub fn output(&self, id: u64, name: &str) -> Option<Bytes> {
+    pub fn output(&self, id: u64, name: &str) -> Option<Content> {
         self.tasks.get(&id)?.outputs.get(name).cloned()
     }
 
@@ -364,13 +365,13 @@ impl Store {
             return Err(NOT_DECLARED);
         }
 
-        self.make_room(id, file_size(&name, &bytes))?;
+        self.make_room(id, file_size(&name, bytes.len() as u64))?;
 
         let cluster = self.get_mut(id).ok_or(NO_TASK)?;
         cluster.record_file(task_id, "in", &name, &bytes);
 
         let task = cluster.tasks.get_mut(&task_id).ok_or(NO_TASK)?;
-        task.inputs.insert(name, bytes);
+        task.inputs.insert(name, bytes.into());
         cluster.settle();
 
         Ok(())

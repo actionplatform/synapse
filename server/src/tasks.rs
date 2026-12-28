@@ -2,13 +2,17 @@ use axum::body::Bytes;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use synapse_core::jobs::{ReadyJob, NO_TASK};
+use synapse_core::artifacts::Place;
+use synapse_core::jobs::{ReadyJob, NO_INPUT, NO_TASK};
 use synapse_core::limits::{refused, Denied, Refused};
 use synapse_protocol::{ModuleResponse, NewJob, NewJobResponse, NewTask, NewTaskResponse, TaskDetail};
 
 use crate::auth::Caller;
 use crate::digest::{digest, digesting};
-use crate::App;
+use crate::{files, App};
+
+const NO_MODULE: Denied = (StatusCode::NOT_FOUND, "no such module");
+const NO_OUTPUT: Denied = (StatusCode::NOT_FOUND, "no such output");
 
 pub async fn put_module(
     State(app): State<App>,
@@ -28,11 +32,19 @@ pub async fn get_module(
     Extension(caller): Extension<Caller>,
     Path(sha): Path<String>,
 ) -> Result<Bytes, Denied> {
-    app.cluster(&caller.cluster)
+    let kept = app
+        .cluster(&caller.cluster)
         .lock()
         .get(&caller.cluster)
         .and_then(|cluster| cluster.module(&sha, caller.key.as_deref()))
-        .ok_or((StatusCode::NOT_FOUND, "no such module"))
+        .ok_or(NO_MODULE)?;
+
+    let place = Place::Module {
+        cluster: caller.cluster.clone(),
+        sha,
+    };
+
+    files::read(&app, &caller, kept, place).await?.ok_or(NO_MODULE)
 }
 
 pub async fn create_task(
@@ -100,12 +112,24 @@ pub async fn put_input(
     Ok(StatusCode::OK)
 }
 
+fn place(caller: &Caller, task: u64, output: bool, name: String) -> Place {
+    Place::Task {
+        cluster: caller.cluster.clone(),
+        task,
+        output,
+        name,
+    }
+}
+
 pub async fn get_input(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
 ) -> Result<Bytes, Denied> {
-    app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_TASK)?.input(id, &name, caller.key.as_deref())
+    let key = caller.key.as_deref();
+    let kept = app.cluster(&caller.cluster).lock().get(&caller.cluster).ok_or(NO_TASK)?.input(id, &name, key)?;
+
+    files::read(&app, &caller, kept, place(&caller, id, false, name)).await?.ok_or(NO_INPUT)
 }
 
 pub async fn ready(
@@ -143,9 +167,12 @@ pub async fn get_output(
     Extension(caller): Extension<Caller>,
     Path((id, name)): Path<(u64, String)>,
 ) -> Result<Bytes, Denied> {
-    app.cluster(&caller.cluster)
+    let kept = app
+        .cluster(&caller.cluster)
         .lock()
         .get(&caller.cluster)
         .and_then(|cluster| cluster.output(id, &name))
-        .ok_or((StatusCode::NOT_FOUND, "no such output"))
+        .ok_or(NO_OUTPUT)?;
+
+    files::read(&app, &caller, kept, place(&caller, id, true, name)).await?.ok_or(NO_OUTPUT)
 }

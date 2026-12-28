@@ -3,7 +3,6 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use bytes::Bytes;
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -14,6 +13,7 @@ use super::history;
 use super::live::LiveLog;
 use super::LOG_NAME;
 use crate::accounts::cost;
+use crate::artifacts::Content;
 use crate::nodes::QUORUM;
 use crate::state::{idle, millis, Weighed, ITEM_BYTES};
 
@@ -132,8 +132,8 @@ pub(crate) fn budget(spec: &NewTask) -> u32 {
 
 pub struct Task {
     pub spec: NewTask,
-    pub inputs: HashMap<String, Bytes>,
-    pub outputs: HashMap<String, Bytes>,
+    pub inputs: HashMap<String, Content>,
+    pub outputs: HashMap<String, Content>,
     pub live: LiveLog,
     pub status: Status,
     pub attempts: u32,
@@ -342,12 +342,12 @@ impl Task {
     }
 
     /// Keeps an output. Its digest is kept when something will compare or pass on the file.
-    pub fn keep(&mut self, name: String, bytes: Bytes, digest: Option<String>) {
+    pub fn keep(&mut self, name: String, content: impl Into<Content>, digest: Option<String>) {
         if let Some(digest) = digest {
             self.digests.insert(name.clone(), digest);
         }
 
-        self.outputs.insert(name, bytes);
+        self.outputs.insert(name, content.into());
     }
 
     /// Forgets what a finished task returned, except its log. Answers whether there was something.
@@ -398,7 +398,7 @@ impl Weighed for Task {
     type Kind = Kind;
 
     fn weight(&self) -> u64 {
-        let files: u64 = self.inputs.iter().chain(&self.outputs).map(|(name, bytes)| file_size(name, bytes)).sum();
+        let files: u64 = self.inputs.iter().chain(&self.outputs).map(|(name, content)| file_size(name, content.size())).sum();
 
         let events: u64 = self
             .events
@@ -440,6 +440,6 @@ impl Weighed for Task {
     }
 }
 
-pub fn file_size(name: &str, bytes: &Bytes) -> u64 {
-    ITEM_BYTES + name.len() as u64 + bytes.len() as u64
+pub fn file_size(name: &str, bytes: u64) -> u64 {
+    ITEM_BYTES + name.len() as u64 + bytes
 }

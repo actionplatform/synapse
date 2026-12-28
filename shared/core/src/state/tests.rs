@@ -59,7 +59,7 @@ fn queue(store: &mut Store, command: Option<&str>) -> u64 {
     let (id, _) = store.create_task("c", spec, 0).unwrap();
     let task = task(store, id);
 
-    task.inputs.insert("in".into(), Bytes::from_static(b"input"));
+    task.inputs.insert("in".into(), Bytes::from_static(b"input").into());
     task.set(Status::Pending);
 
     id

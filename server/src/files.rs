@@ -10,6 +10,7 @@ use axum::Json;
 use bytes::{BufMut, BytesMut};
 use futures_util::stream;
 use sha2::{Digest, Sha256};
+use synapse_core::artifacts::{Content, Place};
 use synapse_core::limits::{refused, Denied, Refused, Reservation};
 use synapse_protocol::identity;
 use synapse_protocol::project::{unpack, Digests, Missing, Project, ProjectResponse, BATCH_BYTES, MAX_PROJECT_FILES};
@@ -125,6 +126,36 @@ fn lend(room: Reservation, size: u64) -> oneshot::Sender<()> {
     sending
 }
 
+async fn saved(app: &App, place: Place) -> Result<Option<Bytes>, Denied> {
+    let found = app.journal.read(place.clone(), PATIENCE).await?;
+
+    if let (Place::Module { cluster, sha }, Some(bytes)) = (&place, &found) {
+        if let Some(cluster) = app.cluster(cluster).lock().get_mut(cluster) {
+            cluster.warm(sha, bytes);
+        }
+    }
+
+    Ok(found)
+}
+
+/// The bytes of a file, or nothing when it is gone. Those that only the database held take room until they were sent.
+pub async fn read(app: &App, caller: &Caller, content: Content, place: Place) -> Result<Option<Bytes>, Denied> {
+    let size = match content {
+        Content::Here(bytes) => return Ok(Some(bytes)),
+        Content::Saved(size) => size,
+    };
+    let room = room(app, caller, size).await?;
+
+    let Some(bytes) = saved(app, place).await? else {
+        return Ok(None);
+    };
+
+    Ok(Some(Bytes::from_owner(Piece {
+        bytes,
+        _sending: Arc::new(lend(room, size)),
+    })))
+}
+
 pub async fn missing(
     State(app): State<App>,
     Extension(caller): Extension<Caller>,
@@ -197,7 +228,7 @@ pub async fn packed(app: &App, caller: &Caller, project: &str, digests: &Digests
         return Err(TOO_MANY);
     }
 
-    let files = {
+    let contents = {
         let slot = app.cluster(&caller.cluster);
         let store = slot.lock();
         let cluster = store.get(&caller.cluster).ok_or(NO_FILE)?;
@@ -205,13 +236,27 @@ pub async fn packed(app: &App, caller: &Caller, project: &str, digests: &Digests
         cluster.project_files(project, caller.key.as_deref(), &digests.shas).ok_or(NO_FILE)?
     };
 
-    let size: u64 = files.iter().map(|file| file.len() as u64).sum();
+    let size: u64 = contents.iter().map(Content::size).sum();
 
-    if files.len() > 1 && size > app.limits.upload_bytes.max(BATCH_BYTES) {
+    if contents.len() > 1 && size > app.limits.upload_bytes.max(BATCH_BYTES) {
         return Err(TOO_MANY);
     }
 
     let room = room(app, caller, size).await?;
+    let mut files = Vec::with_capacity(contents.len());
+
+    for (content, sha) in contents.into_iter().zip(&digests.shas) {
+        let place = || Place::Module {
+            cluster: caller.cluster.clone(),
+            sha: sha.clone(),
+        };
+
+        files.push(match content {
+            Content::Here(bytes) => bytes,
+            Content::Saved(_) => saved(app, place()).await?.ok_or(NO_FILE)?,
+        });
+    }
+
     let length = size + (size_of::<u64>() * files.len()) as u64;
 
     Ok((length, Packing::new(files, lend(room, size))))

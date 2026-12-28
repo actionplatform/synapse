@@ -10,17 +10,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use axum::body::Bytes;
 use synapse_core::accounts::{Application, Owner, Registry};
+use synapse_core::artifacts::{Content, Place};
 use synapse_core::journal::{is_repair, Change, Inbox, Lost, Message};
 use synapse_core::nodes::Rules;
 use synapse_core::state::{SavedTask, Store};
 use synapse_protocol::NodeLimits;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::oneshot::Sender;
 use tokio::task::block_in_place;
 use tokio::time::{timeout, Instant};
 
 use postgres::Postgres;
 use sqlite::Sqlite;
+use statement::{reading, Statement};
 use value::Row;
 
 use crate::metrics::Metrics;
@@ -115,13 +119,17 @@ const READS: [(&str, Restore); 10] = [
 
         Ok(())
     }),
-    ("SELECT cluster_id, sha, data, used_at FROM modules", |row, _, store| {
-        let cluster: String = row.read("cluster_id")?;
+    (
+        "SELECT cluster_id, sha, used_at, length(data) AS size, \
+         CASE WHEN length(data) <= 65536 OR CAST(substr(data, 1, 1) AS TEXT) IN ('{', '\\x7b') THEN data END AS data FROM modules",
+        |row, _, store| {
+            let cluster: String = row.read("cluster_id")?;
 
-        store.restore_module(&cluster, row.read("sha")?, row.read("data")?, row.read("used_at")?);
+            store.restore_module(&cluster, row.read("sha")?, content(row)?, row.read("used_at")?);
 
-        Ok(())
-    }),
+            Ok(())
+        },
+    ),
     ("SELECT cluster_id, node, module, valid, invalid FROM trust", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
 
@@ -175,15 +183,27 @@ const READS: [(&str, Restore); 10] = [
 
         Ok(())
     }),
-    ("SELECT cluster_id, task_id, direction, name, data FROM blobs", |row, _, store| {
-        let cluster: String = row.read("cluster_id")?;
-        let direction: String = row.read("direction")?;
+    (
+        "SELECT cluster_id, task_id, direction, name, length(data) AS size, \
+         CASE WHEN length(data) <= 65536 OR name = 'output.log' THEN data END AS data FROM blobs",
+        |row, _, store| {
+            let cluster: String = row.read("cluster_id")?;
+            let direction: String = row.read("direction")?;
 
-        store.restore_file(&cluster, row.read("task_id")?, direction == "out", row.read("name")?, row.read("data")?);
+            store.restore_file(&cluster, row.read("task_id")?, direction == "out", row.read("name")?, content(row)?);
 
-        Ok(())
-    }),
+            Ok(())
+        },
+    ),
 ];
+
+/// A file with its bytes, or with its size when the query left them in the database.
+fn content(row: &dyn Row) -> Result<Content, String> {
+    Ok(match row.read::<Option<Bytes>>("data")? {
+        Some(bytes) => Content::Here(bytes),
+        None => Content::Saved(row.read("size")?),
+    })
+}
 
 fn seconds(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
@@ -212,9 +232,49 @@ impl Database {
             }
         }
 
+        for place in store.absent() {
+            if let Some(bytes) = self.fetch(&place).await.map_err(failed)? {
+                store.fill(place, bytes);
+            }
+        }
+
         store.resume(|cluster, key| registry.admitted(cluster, key));
 
         Ok(())
+    }
+
+    async fn fetch(&mut self, place: &Place) -> Result<Option<Bytes>, String> {
+        let Statement { sql, values } = reading(place);
+        let mut found = None;
+
+        let take = |row: &dyn Row| {
+            found = Some(row.read("data")?);
+
+            Ok(())
+        };
+
+        match self {
+            Self::Sqlite(sqlite) => block_in_place(|| sqlite.find(sql, values, take))?,
+            Self::Postgres(postgres) => postgres.find(sql, values, take).await?,
+        }
+
+        Ok(found)
+    }
+
+    /// Reads a file, and once more when the connection had ended.
+    async fn reread(&mut self, place: &Place) -> Option<Option<Bytes>> {
+        let error = match self.fetch(place).await {
+            Ok(found) => return Some(found),
+            Err(error) => error,
+        };
+
+        if self.answers().await {
+            return self.fetch(place).await.ok();
+        }
+
+        tracing::error!("database: a file was not read: {error}");
+
+        None
     }
 
     /// Writes the changes in order until the journal closes, and tells `lost` which rows were refused. Returns the error when the
@@ -228,6 +288,7 @@ impl Database {
             let mut origins = Vec::new();
             let mut waiting = Vec::new();
             let mut checks = Vec::new();
+            let mut reads: Vec<(Place, Vec<Sender<Option<Bytes>>>)> = Vec::new();
 
             for message in messages.drain(..) {
                 match message {
@@ -237,6 +298,10 @@ impl Database {
                     }
                     Message::Flush(done, origin) => waiting.push((done, origin)),
                     Message::Check(done) => checks.push(done),
+                    Message::Read(place, done) => match reads.iter_mut().find(|(asked, _)| *asked == place) {
+                        Some((_, readers)) => readers.push(done),
+                        None => reads.push((place, vec![done])),
+                    },
                 }
             }
 
@@ -262,6 +327,16 @@ impl Database {
             for (done, origin) in waiting {
                 let failed = origin.is_some_and(|request| refused.remove(&request));
                 let _ = done.send(!failed);
+            }
+
+            for (place, readers) in reads {
+                let Some(found) = self.reread(&place).await else {
+                    continue;
+                };
+
+                for done in readers {
+                    let _ = done.send(found.clone());
+                }
             }
 
             if !checks.is_empty() {
@@ -539,7 +614,7 @@ mod tests {
             .into_iter()
             .filter_map(|message| match message {
                 Message::Change { change, .. } => Some(*change),
-                Message::Flush(..) | Message::Check(_) => None,
+                Message::Flush(..) | Message::Check(_) | Message::Read(..) => None,
             })
             .collect();
         let refused = database.save(&changes).await.unwrap();
@@ -587,7 +662,7 @@ mod tests {
         let cluster = restored.get("one").unwrap();
 
         assert_eq!(cluster.tasks[&task].status.label(), "pending");
-        assert_eq!(cluster.input(task, "in.txt", None).unwrap(), "input");
+        assert_eq!(cluster.input(task, "in.txt", None).unwrap().here().unwrap(), "input");
 
         drop(database);
         std::fs::remove_file(path).unwrap();
