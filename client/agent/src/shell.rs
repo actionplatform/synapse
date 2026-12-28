@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Result};
+use synapse_protocol::identity::create_nonce;
 use synapse_runtime::{Signal, MAX_HOLD};
 
 use crate::throttle::{self, Container};
@@ -63,10 +64,13 @@ pub fn run(script: &Script, dir: &Path, log: &Path, timeout: Duration, lost: &At
     prepare(dir);
     isolate(&mut command);
 
+    let mark = create_nonce();
+
+    command.env(throttle::MARK, &mark);
     command.current_dir(dir).stdin(Stdio::null()).stdout(file.try_clone()?).stderr(file);
 
     let mut child = command.spawn()?;
-    let mut tree = Tree::of(&child);
+    let mut tree = Tree::of(&child, &mark);
     let mut container = Container::new(&script.container, pace);
     let started = Instant::now();
     let mut paused = None;
@@ -295,16 +299,16 @@ struct Tree(throttle::Throttle);
 
 #[cfg(unix)]
 impl Tree {
-    fn of(child: &Child) -> Self {
-        Self(throttle::Throttle::new(child))
+    fn of(child: &Child, mark: &str) -> Self {
+        Self(throttle::Throttle::new(child, mark))
     }
 
     fn keep(&mut self, child: &Child, pace: Option<u64>) {
         self.0.keep(child, pace);
     }
 
-    fn kill(&self, child: &mut Child) {
-        let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
+    fn kill(&mut self, child: &mut Child) {
+        self.0.kill();
 
         let _ = child.kill();
         let _ = child.wait();
@@ -320,7 +324,7 @@ struct Tree {
 
 #[cfg(windows)]
 impl Tree {
-    fn of(child: &Child) -> Self {
+    fn of(child: &Child, _mark: &str) -> Self {
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
         use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
 
@@ -541,6 +545,43 @@ mod tests {
 
         thread::sleep(Duration::from_secs(8));
         assert!(!marker.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn kills_a_process_in_a_session_of_its_own() {
+        let marker = std::env::temp_dir().join(format!("synapse-session-{}", std::process::id()));
+        let _ = fs::remove_file(&marker);
+        let path = marker.display();
+        let late = format!("sleep 4; echo late > {path}");
+        let line = format!("(setsid sh -c '{late}' &); setsid env -i PATH=\"$PATH\" sh -c '{late}' & sleep 60");
+
+        assert_eq!(execute("session", &line, None, 1).0, "TimedOut");
+
+        thread::sleep(Duration::from_secs(5));
+
+        assert!(!marker.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_session_of_its_own_works_as_slowly_as_its_command() {
+        let line = "setsid sh -c 'i=0; while :; do i=$((i+1)); [ $((i % 500)) -eq 0 ] && echo $i; done' & wait";
+        let count = |name: &str, pace| {
+            let signal = Signal::default();
+            signal.set_pace(pace);
+
+            let (outcome, text) = execute_with(name, line, None, 4, &signal);
+
+            assert_eq!(outcome, "TimedOut");
+
+            text.lines().last().and_then(|last| last.parse::<u64>().ok()).unwrap_or(0)
+        };
+
+        let limited = count("session-limited", Some(200));
+        let free = count("session-free", None);
+
+        assert!(limited > 0 && limited * 2 < free, "{limited} against {free}");
     }
 
     #[test]
