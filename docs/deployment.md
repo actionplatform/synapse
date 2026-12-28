@@ -141,7 +141,18 @@ What happens to running tasks is in [Server restarts](scheduling-and-reliability
 | `GET /` | `200` while the process runs | Deciding whether to restart the server |
 | `GET /ready` | `200` when the state is free and the database answers, or `503` with the reason | Deciding whether to send requests to it, and alerts |
 
-`synapse health` asks `/ready` and ends with an error when the server is not ready. The container image runs it every 30 seconds and is `unhealthy` after 5 failures in a row. Docker alone does not restart an unhealthy container, but an orchestrator may. When the image runs another command, such as an agent, or listens on another port, start it with `--no-healthcheck`.
+`synapse health` asks `/ready` and ends with an error when the server is not ready. The container image runs no check on its own. Add one where the container only starts after the last one stopped:
+
+```bash
+docker run -d -p 7878:7878 \
+  --health-cmd "synapse health" --health-interval 30s --health-timeout 12s \
+  --health-start-period 90s --health-retries 5 \
+  -v synapse-nodes:/home/synapse/.synapse ghcr.io/synapseclouddev/synapse:<version>
+```
+
+The `-server` image has no shell, so its check cannot be a `--health-cmd`. Name the program directly, as in `test: ["CMD", "synapse", "health"]` of a Compose file.
+
+With PostgreSQL, do not add it to an orchestrator that starts the new container before it stops the old one, such as Docker Swarm with `--update-order start-first`. The new server is not ready until the old one stops, and the orchestrator does not stop the old one until the new one is healthy, so the upgrade never ends. Use `--update-order stop-first` with a health check. Docker alone does not restart an unhealthy container, but an orchestrator may.
 
 ## Metrics
 
