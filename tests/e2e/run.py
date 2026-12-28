@@ -464,7 +464,7 @@ def docker_service(action):
         line = "Stop-Service docker -Force" if action == "stop" else "Start-Service docker"
         print(run(["powershell", "-NoProfile", "-Command", line], 120, check=True).stdout, end="")
     else:
-        print(run(["sudo", "timeout", "90", "systemctl", action, "docker.socket", "docker"], 120, check=True).stdout, end="")
+        print(run(["sudo", "timeout", "--kill-after=10", "90", "systemctl", action, "docker.socket", "docker"], 120, check=True).stdout, end="")
 
 
 def docker_answers():
@@ -632,7 +632,7 @@ def test_catalog_packages_exist(cluster):
                 missing.append(package)
     else:
         update = [
-            "sudo", "timeout", "150", "apt-get", "update", "-qq",
+            "sudo", "timeout", "--kill-after=10", "150", "apt-get", "update", "-qq",
             "-o", "Acquire::http::Timeout=20", "-o", "Acquire::https::Timeout=20", "-o", "Acquire::Retries=1",
         ]
         print(run(update, 180, check=True).stdout, end="")
