@@ -18,7 +18,10 @@ class Scripted:
         self.outcomes = list(outcomes)
         self.created = 0
 
-    def job(self, job_id):
+    def one(self, job_id, task_id):
+        return next(iter(self.job(job_id)["tasks"]), None)
+
+    def job(self, job_id, since=None):
         outcome = self.outcomes.pop(0)
 
         if outcome is None:
@@ -82,7 +85,7 @@ class RequireTest(unittest.TestCase):
         cluster.info = lambda: {"max_upload_bytes": 2}
 
         with self.assertRaises(Unschedulable):
-            cluster._require(Spec(), [b"abc"])
+            cluster._require(Spec(), [3])
 
 
 class RememberedTest(unittest.TestCase):

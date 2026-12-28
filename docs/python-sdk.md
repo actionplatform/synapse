@@ -78,6 +78,8 @@ job.gather(timeout=600)
 | `job.as_completed(timeout)` | Each future as its task ends |
 | `job.gather(timeout, return_exceptions=False)` | Results in the order of the inputs |
 
+A wait reads only the tasks that ended since the last read, and a result is downloaded just before its future is yielded.
+
 A wait that runs out raises `ResultTimeout` and leaves the task running. Retries happen while the program reads the state of a future, so a program that exits does not retry.
 
 ## Deterministic keys
@@ -97,6 +99,10 @@ An image tag can point to new content without changing the key.
 `retries` covers a task whose node crashed or stopped answering, a lost task, a revoked node and a failed transfer. Errors of the task need `retry_exceptions=True`.
 
 The server also retries on its own: a WebAssembly task runs up to three attempts for any failure, with a growing wait between them, before the SDK sees it as failed. A command that fails is not repeated. The work of a crashed or revoked node goes to another one, so a command [may run again](scheduling-and-reliability.md#lost-nodes). The work of a crashed node is given up after about 60 seconds.
+
+## Repeats and memory
+
+Each task carries a request key, so a creation that lost its answer is sent again and runs once. A module is uploaded once by a `Cluster` object, and again when the server dropped it. The object remembers up to 1,024 pure tasks and 256 MB of their outputs. A task with `retries=0` does not keep its inputs.
 
 ## Failing at submission
 
