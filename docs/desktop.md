@@ -74,6 +74,10 @@ This `synapse.db` is not the one of `synapse server` on the command line, which 
 
 The tokens are not in the system keychain and are not encrypted on the disk.
 
+## Error reports
+
+The app of an official release reports panics, and the stop of its agent or server, without your commands, files, tokens or anything that identifies you. Start it with `SYNAPSE_TELEMETRY=0` to turn this off. [What is sent](privacy.md)
+
 ## How it works
 
 The window loads the dashboard from a server inside the app that listens on a random port of `127.0.0.1`. That server forwards `/v1` to the cluster. The calls that start, stop or read the session need a key that is new each time the app opens and that only the window has.
