@@ -158,10 +158,10 @@ impl Server {
         self.call(|link| link.read_files(project, shas), |http| http.read_files(project, shas))
     }
 
-    pub fn put_output(&self, task_id: u64, attempt: &Attempt, name: &str, bytes: Vec<u8>) -> Result<()> {
+    pub fn put_output(&self, task_id: u64, attempt: &Attempt, name: &str, bytes: &[u8]) -> Result<()> {
         self.call(
-            |link| link.put_output(task_id, attempt, name, bytes.clone()),
-            |http| http.put_output(task_id, Some(attempt), name, bytes.clone()),
+            |link| link.put_output(task_id, attempt, name, bytes.to_vec()),
+            |http| http.put_output(task_id, Some(attempt), name, bytes.to_vec()),
         )
     }
 }
