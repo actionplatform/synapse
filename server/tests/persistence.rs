@@ -3,8 +3,8 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{
-    admin, agent, credentials, database, enroll, finish, machine, node, query, spec, sqlite, status, submit, Server, BEAT,
-    PASSWORD,
+    admin, agent, credentials, database, enroll, finish, machine, node, query, report, spec, sqlite, status, submit, Server,
+    BEAT, PASSWORD,
 };
 use synapse_protocol::{cluster, Client, Hours, NewTask, NodeLimits};
 use synapse_server::{Limits, Options, Storage};
@@ -173,7 +173,12 @@ fn an_attempt_goes_on_after_a_restart_and_ends_once() {
     assert_eq!((job.done, job.tasks[0].attempts), (1, 1));
     assert_eq!(owner.get_output(task, "early.txt").unwrap(), b"early");
     assert_eq!(owner.get_output(task, "late.txt").unwrap(), b"late");
-    assert_eq!(status(finish(&worker, &id, &assignment)), 409);
+    assert_eq!(status(finish(&worker, &id, &assignment)), 200);
+    assert_eq!(status(report(&worker, &id, &assignment, false)), 409);
+
+    let job = owner.job("job").unwrap();
+
+    assert_eq!((job.done, job.failed, job.tasks[0].attempts), (1, 0, 1));
     server.stop();
 }
 
