@@ -21,7 +21,7 @@ fn poll(base: &str, client: &Client, id: &str) -> u16 {
         target: &target,
         time,
         nonce: &nonce,
-        body: b"",
+        digest: &identity::digest(b""),
     });
 
     Http::new()

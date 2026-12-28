@@ -4,6 +4,7 @@ use http::StatusCode;
 use synapse_protocol::workflow::{NewWorkflow, When, WorkflowInfo, WorkflowSummary};
 
 use super::workflow::{check, job, task, State, Workflow};
+use crate::accounts::Signatory;
 use crate::journal::Change;
 use crate::limits::{refused, Denied, Refused};
 use crate::state::{key, millis, same, sent, Cluster, Store, KEEP_FINISHED};
@@ -13,6 +14,32 @@ const RECENT: usize = 50;
 pub const NO_WORKFLOW: Denied = (StatusCode::NOT_FOUND, "no such workflow");
 const ENDED: Denied = (StatusCode::CONFLICT, "the workflow already ended");
 const TOO_MANY: Denied = (StatusCode::TOO_MANY_REQUESTS, "this cluster has reached its workflow limit");
+
+/// A workflow that was checked and written as text, which takes no lock.
+pub struct ReadyWorkflow {
+    workflow: Workflow,
+    text: String,
+}
+
+impl ReadyWorkflow {
+    /// Applies the rules of who sends a workflow of `sent` bytes and checks it.
+    pub fn new(mut spec: NewWorkflow, signatory: Option<&Signatory>, sent: u64) -> Result<Self, Refused> {
+        spec.application = None;
+
+        if let Some(signatory) = signatory {
+            signatory.sign(&mut spec)?;
+        }
+
+        check(&spec).map_err(|reason| (StatusCode::UNPROCESSABLE_ENTITY, reason))?;
+
+        let workflow = Workflow::new(spec, sent);
+
+        Ok(Self {
+            text: workflow.text(),
+            workflow,
+        })
+    }
+}
 
 impl Cluster {
     /// The last workflows, those of one application when it asks.
@@ -37,11 +64,11 @@ impl Cluster {
         self.workflows.insert(name, workflow);
     }
 
-    pub(crate) fn new_workflow_change(&self, id: &str) -> Option<Change> {
+    pub(crate) fn new_workflow_change(&self, id: &str, text: impl FnOnce(&Workflow) -> String) -> Option<Change> {
         self.workflows.get(id).map(|workflow| Change::NewWorkflow {
             cluster: self.id.clone(),
             id: id.to_string(),
-            spec: workflow.text(),
+            spec: text(workflow),
             progress: workflow.progress(),
             created: workflow.created,
         })
@@ -69,14 +96,15 @@ impl Store {
     }
 
     /// Creates a workflow, or finds the one that the same request created before. The flag tells which.
-    fn create_workflow(&mut self, id: &str, spec: NewWorkflow, sent: u64) -> Result<(String, bool), Refused> {
+    fn create_workflow(&mut self, id: &str, ready: ReadyWorkflow) -> Result<(String, bool), Refused> {
+        let ReadyWorkflow { workflow, text } = ready;
+        let spec = workflow.spec.clone();
+
         if let Some(name) = self.workflow_of_request(id, &spec)? {
             return Ok((name, true));
         }
 
         let bad = |reason: String| (StatusCode::UNPROCESSABLE_ENTITY, reason);
-
-        check(&spec).map_err(bad)?;
 
         let runnable = || spec.stages.iter().filter(|stage| stage.when != When::Never);
 
@@ -109,8 +137,6 @@ impl Store {
             }
         }
 
-        let workflow = Workflow::new(spec, sent);
-
         self.make_room(id, workflow.size()).map_err(refused)?;
 
         let cluster = self.open(id);
@@ -123,7 +149,7 @@ impl Store {
         let name = format!("wf-{number}");
 
         cluster.add_workflow(name.clone(), workflow);
-        cluster.journal.record(|| Change::Together(cluster.new_workflow_change(&name).into_iter().collect()));
+        cluster.journal.record(|| Change::Together(cluster.new_workflow_change(&name, |_| text).into_iter().collect()));
         cluster.recount();
 
         self.advance_workflow(id, &name);
@@ -171,15 +197,12 @@ impl Store {
         }
     }
 
-    /// Names who sends a workflow, applies its rules and creates it.
-    pub fn submit_workflow(
-        &mut self,
-        id: &str,
-        sender: Option<&str>,
-        mut spec: NewWorkflow,
-        sent: u64,
-    ) -> Result<(String, bool), Refused> {
-        self.sign_workflow(id, sender, &mut spec)?;
-        self.create_workflow(id, spec, sent)
+    /// Creates a workflow, or finds the one that the same request created before, when who sends it may still send work.
+    pub fn submit_workflow(&mut self, id: &str, ready: ReadyWorkflow) -> Result<(String, bool), Refused> {
+        if let Some(name) = &ready.workflow.spec.application {
+            self.application(id, name)?;
+        }
+
+        self.create_workflow(id, ready)
     }
 }

@@ -1,5 +1,6 @@
 use super::Store;
 use crate::journal::{Change, Item, Lost};
+use crate::workflows::Workflow;
 
 impl Store {
     /// Sends the present state of a row that the database refused.
@@ -25,7 +26,9 @@ impl Store {
                 }
             }
             Item::Workflow(id) => cluster.journal.record(|| {
-                Change::Together(cluster.new_workflow_change(id).into_iter().chain(cluster.workflow_change(id)).collect())
+                Change::Together(
+                    cluster.new_workflow_change(id, Workflow::text).into_iter().chain(cluster.workflow_change(id)).collect(),
+                )
             }),
             Item::Module(sha) => {
                 if let Some(module) = cluster.modules.get(sha) {
