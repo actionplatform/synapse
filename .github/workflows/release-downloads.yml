@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      released: ${{ steps.tag.outputs.released }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'workflow_dispatch'
@@ -49,6 +50,7 @@ jobs:
 
   cli:
     needs: release
+    if: needs.release.outputs.released != 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -65,7 +67,7 @@ jobs:
 
   cli-macos:
     needs: release
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && needs.release.outputs.released != 'false'
     strategy:
       fail-fast: false
       matrix:
