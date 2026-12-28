@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use synapse_link::{Link, Watch};
+use synapse_link::{Late, Link, Watch};
 use synapse_protocol::{Assignment, Attempt, Client, Rejected};
 
 /// How long HTTP does the work after gRPC broke, and after it never worked.
@@ -23,7 +23,9 @@ struct Way {
 
 /// The way to the server: gRPC for work, logs and files where it passes, and the HTTP API for the rest.
 pub struct Server {
-    http: Client,
+    http: Arc<Client>,
+    /// HTTP connections apart from the ones of the transfers.
+    side: Arc<Client>,
     way: Arc<Mutex<Way>>,
 }
 
@@ -41,19 +43,22 @@ fn copy(client: &Client) -> Result<Client> {
 }
 
 impl Server {
-    pub fn new(http: Client) -> Self {
-        Self {
-            http,
+    pub fn new(http: Client) -> Result<Self> {
+        Ok(Self {
+            side: Arc::new(copy(&http)?),
+            http: Arc::new(http),
             way: Arc::default(),
-        }
+        })
     }
 
-    /// The same way with HTTP connections of its own, so that a slow transfer does not hold a heartbeat.
-    pub fn beside(&self) -> Result<Self> {
-        Ok(Self {
-            http: copy(&self.http)?,
+    /// The same way over the other HTTP connections, which every task shares, so that a slow transfer does not hold a
+    /// heartbeat.
+    pub fn beside(&self) -> Self {
+        Self {
+            http: self.side.clone(),
+            side: self.side.clone(),
             way: self.way.clone(),
-        })
+        }
     }
 
     pub fn http(&self) -> &Client {
@@ -114,7 +119,12 @@ impl Server {
             return http(&self.http);
         };
 
-        match grpc(&link) {
+        self.settle(grpc(&link), http)
+    }
+
+    /// Takes the answer of gRPC, or asks over HTTP when there was none.
+    fn settle<T>(&self, answer: Result<T>, http: impl FnOnce(&Client) -> Result<T>) -> Result<T> {
+        match answer {
             Err(error) if unavailable(&error) => {
                 if !error.is::<Rejected>() {
                     self.broke(&error);
@@ -134,8 +144,20 @@ impl Server {
         self.call(|link| link.next(agent_id), |http| http.next(agent_id))
     }
 
-    pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64) -> Result<()> {
-        self.call(|link| link.heartbeat(task_id, agent_id, attempt_id), |http| http.heartbeat(task_id, agent_id, attempt_id))
+    /// Ends within `limit`: gRPC gets the first half of it, and HTTP the rest.
+    pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64, limit: Duration) -> Result<()> {
+        let deadline = Instant::now() + limit;
+        let http =
+            |http: &Client| http.heartbeat(task_id, agent_id, attempt_id, deadline.saturating_duration_since(Instant::now()));
+
+        let Some(link) = self.link() else {
+            return http(&self.http);
+        };
+
+        match link.heartbeat(task_id, agent_id, attempt_id, limit / 2) {
+            Err(error) if error.is::<Late>() => http(&self.http),
+            answer => self.settle(answer, http),
+        }
     }
 
     /// Sets `lost` as soon as the server takes the attempt back, where the way allows it.
@@ -179,5 +201,79 @@ impl Server {
                 http.put_output(task_id, Some(attempt), name, bytes)
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    use synapse_protocol::cluster;
+    use synapse_protocol::identity::{create_nonce, Identity};
+
+    use super::*;
+
+    const LIMIT: Duration = Duration::from_secs(2);
+    const SLACK: Duration = Duration::from_millis(700);
+
+    /// A server that waits before it refuses each request, or never answers.
+    fn troubled(wait: Option<Duration>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+
+        thread::spawn(move || {
+            for mut client in listener.incoming().flatten() {
+                thread::spawn(move || {
+                    let mut request = [0; 4096];
+
+                    while let Ok(1..) = client.read(&mut request) {
+                        let Some(wait) = wait else {
+                            continue;
+                        };
+
+                        thread::sleep(wait);
+
+                        let _ = client.write_all(b"HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n");
+                    }
+                });
+            }
+        });
+
+        format!("http://{address}")
+    }
+
+    fn server(address: &str) -> Server {
+        let key = std::env::temp_dir().join(format!("synapse-beat-{}", create_nonce()));
+        let identity = Identity::load_or_create(&key).unwrap();
+
+        std::fs::remove_file(key).unwrap();
+
+        Server::new(Client::new(address, &cluster::create_token()).unwrap().with_identity(identity)).unwrap()
+    }
+
+    #[test]
+    fn a_beat_never_outlasts_its_limit() {
+        for wait in [Some(Duration::ZERO), Some(Duration::from_millis(700)), None] {
+            for grpc in [false, true] {
+                let server = server(&troubled(wait));
+
+                server.speaks_grpc(grpc);
+
+                let started = Instant::now();
+
+                assert!(server.beside().heartbeat(1, "a-1", 1, LIMIT).is_err());
+                assert!(started.elapsed() < LIMIT + SLACK, "{wait:?} {grpc}: {:?}", started.elapsed());
+            }
+        }
+    }
+
+    #[test]
+    fn the_tasks_share_the_connections_beside() {
+        let server = server("http://127.0.0.1:1");
+
+        assert!(Arc::ptr_eq(&server.beside().http, &server.beside().http));
+        assert!(!Arc::ptr_eq(&server.beside().http, &server.http));
     }
 }

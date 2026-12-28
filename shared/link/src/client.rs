@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::io::{self, Cursor, Read};
 use std::sync::mpsc as threads;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{anyhow, bail, ensure, Result};
 use futures_util::{stream, Stream};
@@ -16,6 +16,7 @@ use tonic::codec::CompressionEncoding;
 use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
 use tonic::{Request, Status, Streaming};
 
+use crate::logs::Logs;
 use crate::wire::agent_client::AgentClient;
 use crate::wire::{read_request, Answer, Files, Frame, Input, LogPart, Output, Part, ReadRequest};
 use crate::work::{Session, Watch, Watched};
@@ -23,7 +24,9 @@ use crate::{Signer, PART_BYTES, SERVICE_PATH, STATUS_HEADER};
 
 /// A proxy may cut a call after a minute, such as Traefik does by default, so no call gets that old.
 pub(crate) const STREAM_LIFE: Duration = Duration::from_secs(30);
-const PING: Duration = Duration::from_secs(10);
+const PING_LIMIT: Duration = Duration::from_secs(10);
+/// A phone pings less often, to save its battery, but before a proxy closes a quiet connection after a minute.
+const PING: Duration = Duration::from_secs(if cfg!(target_os = "android") { 45 } else { 10 });
 const WINDOW_BYTES: u32 = 4 << 20;
 /// The largest answer: an assignment, whose task had to fit in one request.
 const MAX_REPLY_BYTES: usize = 16 << 20;
@@ -54,15 +57,15 @@ pub(crate) struct Caller {
 }
 
 impl Caller {
-    fn new(base: &str, token: &str, identity: Identity) -> Result<Self> {
+    fn new(base: &str, token: &str, identity: Identity, ping_while_idle: bool) -> Result<Self> {
         let host = base.split_once("://").map(|(_, rest)| rest).unwrap_or_default().to_string();
         ensure!(!host.is_empty() && !host.contains('/'), "gRPC needs an address without a path");
 
         let endpoint = Endpoint::from_shared(base.to_string())?
             .connect_timeout(Duration::from_secs(CONNECT_SECS))
             .http2_keep_alive_interval(PING)
-            .keep_alive_timeout(PING)
-            .keep_alive_while_idle(true)
+            .keep_alive_timeout(PING_LIMIT)
+            .keep_alive_while_idle(ping_while_idle)
             .initial_stream_window_size(WINDOW_BYTES)
             .initial_connection_window_size(WINDOW_BYTES);
 
@@ -109,8 +112,24 @@ impl Caller {
     }
 }
 
+/// The server took too long, which does not tell whether the way is broken.
+#[derive(Debug)]
+pub struct Late;
+
+impl std::fmt::Display for Late {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "gRPC gave no answer in time")
+    }
+}
+
+impl std::error::Error for Late {}
+
+async fn limited<T>(limit: Duration, work: impl Future<Output = Result<T>>) -> Result<T> {
+    tokio::time::timeout(limit, work).await.map_err(|_| anyhow!(Late))?
+}
+
 async fn within<T>(secs: u64, work: impl Future<Output = Result<T>>) -> Result<T> {
-    tokio::time::timeout(Duration::from_secs(secs), work).await.map_err(|_| anyhow!("gRPC gave no answer in time"))?
+    limited(Duration::from_secs(secs), work).await
 }
 
 async fn collect(mut parts: Streaming<Part>) -> Result<Vec<u8>> {
@@ -158,45 +177,12 @@ fn output_frames(
     stream::iter(std::iter::once(first).chain(parts))
 }
 
-struct Logs {
-    frames: mpsc::Sender<Frame>,
-    answers: Streaming<Answer>,
-    signer: Signer,
-    opened: Instant,
-}
-
-impl Logs {
-    async fn open(caller: &Caller) -> Result<Self> {
-        let (frames, sent) = mpsc::channel(1);
-        let mut signer = None;
-
-        let request = caller.call("Log", |new| {
-            signer = Some(new);
-
-            received(sent)
-        })?;
-
-        let answers = caller.service.clone().log(request).await.map_err(failed)?.into_inner();
-
-        Ok(Self {
-            frames,
-            answers,
-            signer: signer.ok_or_else(|| anyhow!("the call was not signed"))?,
-            opened: Instant::now(),
-        })
-    }
-
-    async fn send(&mut self, part: &LogPart) -> Result<Answer> {
-        self.frames.send(self.signer.sign(part)).await.map_err(|_| anyhow!("the stream of logs ended"))?;
-
-        self.answers.message().await.map_err(failed)?.ok_or_else(|| anyhow!("the stream of logs ended"))
-    }
-}
-
 /// The way of an agent to the server over gRPC, for the threads of an agent.
 pub struct Link {
     runtime: Runtime,
     caller: Caller,
+    /// Connects only when files move, so that they do not hold the work and its heartbeats.
+    files: Caller,
     session: Mutex<Option<Session>>,
     logs: Mutex<Option<Logs>>,
     watched: Watched,
@@ -206,15 +192,16 @@ impl Link {
     pub fn new(base: &str, token: &str, identity: Identity) -> Result<Self> {
         let runtime = runtime::Builder::new_multi_thread().worker_threads(1).thread_name("grpc").enable_all().build()?;
 
-        let caller = {
+        let (caller, files) = {
             let _inside = runtime.enter();
 
-            Caller::new(base, token, identity)?
+            (Caller::new(base, token, identity.clone(), true)?, Caller::new(base, token, identity, false)?)
         };
 
         Ok(Self {
             runtime,
             caller,
+            files,
             session: Mutex::default(),
             logs: Mutex::default(),
             watched: Watched::default(),
@@ -250,17 +237,14 @@ impl Link {
         })
     }
 
-    pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64) -> Result<()> {
-        self.runtime.block_on(async {
-            let session = self.session(agent_id).await?;
-
-            within(REPORT_SECS, session.beat(task_id, attempt_id)).await
-        })
+    /// Ends within `limit`, with the time to open the stream.
+    pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64, limit: Duration) -> Result<()> {
+        self.runtime.block_on(limited(limit, async { self.session(agent_id).await?.beat(task_id, attempt_id).await }))
     }
 
     async fn read(&self, kind: read_request::Kind) -> Result<Vec<u8>> {
-        let request = self.caller.call("Read", |mut signer| signer.sign(&ReadRequest { kind: Some(kind) }))?;
-        let answer = self.caller.service.clone().read(request).await.map_err(failed)?;
+        let request = self.files.call("Read", |mut signer| signer.sign(&ReadRequest { kind: Some(kind) }))?;
+        let answer = self.files.service.clone().read(request).await.map_err(failed)?;
 
         collect(answer.into_inner()).await
     }
@@ -320,8 +304,8 @@ impl Link {
 
         self.runtime.block_on(within(TRANSFER_SECS, async {
             let (failure, failures) = threads::channel();
-            let request = self.caller.call("Write", |signer| output_frames(output, source, failure, signer))?;
-            let answer = self.caller.service.clone().write(request).await;
+            let request = self.files.call("Write", |signer| output_frames(output, source, failure, signer))?;
+            let answer = self.files.service.clone().write(request).await;
 
             if let Ok(error) = failures.try_recv() {
                 return Err(error.into());
@@ -331,7 +315,23 @@ impl Link {
         }))
     }
 
-    /// The parts of every log share one call.
+    async fn logs(&self) -> Result<Logs> {
+        let mut current = self.logs.lock().await;
+
+        if let Some(logs) = current.as_ref().filter(|logs| logs.open_for_more()) {
+            return Ok(logs.clone());
+        }
+
+        *current = None;
+
+        let logs = Logs::open(&self.caller).await?;
+
+        *current = Some(logs.clone());
+
+        Ok(logs)
+    }
+
+    /// The parts of every log share one call. A caller sends the next part of a log after the answer to the last one.
     pub fn append_log(&self, task_id: u64, agent_id: &str, attempt_id: u64, offset: u64, bytes: Vec<u8>) -> Result<()> {
         let part = LogPart {
             agent_id: agent_id.into(),
@@ -343,19 +343,17 @@ impl Link {
             data: bytes.into(),
         };
 
-        self.runtime.block_on(within(REPORT_SECS, async {
-            let mut current = self.logs.lock().await;
+        self.runtime.block_on(async {
+            let logs = within(REPORT_SECS, self.logs()).await?;
 
-            let mut logs = match current.take() {
-                Some(logs) if logs.opened.elapsed() < STREAM_LIFE => logs,
-                _ => Logs::open(&self.caller).await?,
-            };
+            match within(REPORT_SECS, logs.send(&part)).await {
+                Ok(answer) => accepted(answer),
+                Err(error) => {
+                    self.logs.lock().await.take_if(|current| current.is(&logs));
 
-            let answer = logs.send(&part).await?;
-
-            *current = Some(logs);
-
-            accepted(answer)
-        }))
+                    Err(error)
+                }
+            }
+        })
     }
 }

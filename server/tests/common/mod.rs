@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use synapse_protocol::identity::{self, Identity};
 use synapse_protocol::{cluster, Assignment, Client, Completion, Credentials, LimitsSpec, NewTask, RegisterRequest, Rejected};
@@ -21,6 +22,8 @@ pub fn email() -> String {
 }
 
 pub const PASSWORD: &str = "correct horse battery";
+/// The time that a heartbeat of a test may take.
+pub const BEAT: Duration = Duration::from_secs(10);
 
 pub fn credentials(email: &str) -> Credentials {
     Credentials {

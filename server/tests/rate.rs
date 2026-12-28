@@ -1,6 +1,6 @@
 mod common;
 
-use common::{admin, agent, start, status};
+use common::{admin, agent, start, status, BEAT};
 use reqwest::blocking::Client as Http;
 use synapse_server::Limits;
 
@@ -96,6 +96,6 @@ fn nodes_keep_polling_when_the_admin_is_refused() {
     assert!((0..40).any(|_| ask() == 503));
 
     for _ in 0..5 {
-        assert_eq!(status(worker.heartbeat(1, &id, 1)), 404);
+        assert_eq!(status(worker.heartbeat(1, &id, 1, BEAT)), 404);
     }
 }

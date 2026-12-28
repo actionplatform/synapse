@@ -10,11 +10,12 @@ pub mod workflow;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
 use flate2::write::GzEncoder;
 use flate2::Compression;
+use rand_core::{OsRng, RngCore};
 use reqwest::blocking::Request;
 use reqwest::blocking::{Client as Http, RequestBuilder, Response};
 use reqwest::header::{HeaderValue, ACCEPT_ENCODING, CONTENT_ENCODING};
@@ -37,6 +38,8 @@ pub const GRACE_SECS: u64 = 30;
 pub const HEARTBEAT_SECS: u64 = 10;
 pub const POLL_SECS: u64 = 25;
 pub const USAGE_SECS: u64 = 5;
+/// How often a node reports while it runs nothing and little changes.
+pub const IDLE_USAGE_SECS: u64 = 15;
 pub const LOG_TAIL_BYTES: usize = 64 << 10;
 /// The feature of a server that also speaks gRPC, on the same port.
 pub const GRPC_FEATURE: &str = "grpc";
@@ -63,6 +66,11 @@ const DEAD_SECS: u64 = 20;
 
 fn is_zero(value: &u64) -> bool {
     *value == 0
+}
+
+/// A random time between half of `delay` and one and a half, so that clients that failed together do not come back together.
+pub fn spread(delay: Duration) -> Duration {
+    delay.mul_f64(0.5 + f64::from(OsRng.next_u32()) / f64::from(u32::MAX))
 }
 
 /// Reads a number of CPUs, such as 0.5 or 2, as thousandths.
@@ -698,21 +706,37 @@ impl Client {
     }
 
     fn send(&self, request: RequestBuilder) -> Result<Response> {
+        self.send_until(request, None)
+    }
+
+    /// Repeats a request that a busy server refused. With a deadline, all the attempts end before it.
+    fn send_until(&self, request: RequestBuilder, deadline: Option<Instant>) -> Result<Response> {
+        let limited = |request: RequestBuilder| match deadline {
+            Some(deadline) => request.timeout(deadline.saturating_duration_since(Instant::now())),
+            None => request,
+        };
+
         for attempt in 1..=BUSY_RETRIES {
             let Some(copy) = request.try_clone() else {
                 break;
             };
 
-            let response = self.attempt(copy)?;
+            let response = self.attempt(limited(copy))?;
 
             if response.status() != StatusCode::SERVICE_UNAVAILABLE {
                 return accepted(response);
             }
 
-            thread::sleep(Duration::from_secs(attempt));
+            let pause = spread(Duration::from_secs(attempt));
+
+            if deadline.is_some_and(|deadline| Instant::now() + pause >= deadline) {
+                return accepted(response);
+            }
+
+            thread::sleep(pause);
         }
 
-        accepted(self.attempt(request)?)
+        accepted(self.attempt(limited(request))?)
     }
 
     fn attempt(&self, request: RequestBuilder) -> Result<Response> {
@@ -903,10 +927,12 @@ impl Client {
         Ok(self.transfer(self.http.get(self.file(task_id, "inputs", name)?))?.bytes()?.into())
     }
 
-    pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64) -> Result<()> {
+    /// Ends within `limit`, whatever the server does.
+    pub fn heartbeat(&self, task_id: u64, agent_id: &str, attempt_id: u64, limit: Duration) -> Result<()> {
+        let deadline = Instant::now() + limit;
         let url = self.url(&format!("/v1/tasks/{task_id}/heartbeat?agent_id={agent_id}&attempt_id={attempt_id}"));
 
-        self.send(self.http.post(url).timeout(Duration::from_secs(REPORT_SECS)))?;
+        self.send_until(self.http.post(url), Some(deadline))?;
 
         Ok(())
     }
