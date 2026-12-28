@@ -347,4 +347,72 @@ mod tests {
 
         std::fs::remove_file(path).unwrap();
     }
+
+    fn named(cluster: &str, password: String) -> Change {
+        Change::Cluster {
+            cluster: cluster.into(),
+            email: None,
+            password: Some(password),
+            join_token: None,
+        }
+    }
+
+    async fn passwords(postgres: &Postgres) -> Vec<String> {
+        let mut passwords = Vec::new();
+
+        postgres
+            .read("SELECT password FROM clusters ORDER BY id", |row| {
+                passwords.push(row.read("password")?);
+
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        passwords
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn postgres_keeps_the_order_of_a_batch_and_refuses_only_the_bad_change() {
+        let Ok(url) = std::env::var("SYNAPSE_TEST_DATABASE_URL") else {
+            return;
+        };
+
+        let schema = format!("batch_{}", std::process::id());
+        let separator = if url.contains('?') { '&' } else { '?' };
+        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls).await.unwrap();
+
+        tokio::spawn(connection);
+        client.batch_execute(&format!("DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}")).await.unwrap();
+
+        let postgres = Postgres::open(&format!("{url}{separator}options=-c%20search_path%3D{schema}")).await.unwrap();
+        let mut database = Database::Postgres(Box::new(postgres));
+
+        let many: Vec<Change> = (0..300).map(|number| named("one", format!("password {number}"))).collect();
+        let large: Vec<Change> = (0..4).map(|number| named("two", format!("{number}{}", "x".repeat(700 << 10)))).collect();
+
+        assert_eq!(database.save(&many).await.unwrap(), [0; 0]);
+        assert_eq!(database.save(&large).await.unwrap(), [0; 0]);
+
+        let orphan = Change::Session {
+            cluster: "none".into(),
+            id: "session".into(),
+            expires: 1,
+        };
+        let mixed = [named("one", "before".into()), orphan, named("one", "after".into()), named("three", "new".into())];
+
+        assert_eq!(database.save(&mixed).await.unwrap(), [1]);
+        assert_eq!(database.save(&[named("three", "again".into())]).await.unwrap(), [0; 0]);
+
+        let Database::Postgres(postgres) = &database else {
+            panic!("the database is not PostgreSQL");
+        };
+
+        let saved = passwords(postgres).await;
+
+        assert_eq!((saved[0].as_str(), saved[1].as_str()), ("after", "again"));
+        assert!(saved[2].starts_with("3x"));
+
+        client.batch_execute(&format!("DROP SCHEMA {schema} CASCADE")).await.unwrap();
+    }
 }
