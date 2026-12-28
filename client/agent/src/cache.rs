@@ -17,6 +17,8 @@ const VARIABLE: &str = "SYNAPSE_CACHE";
 const MARK: &str = "used";
 const DATA: &str = "data";
 const TRASH: &str = "trash";
+/// Enough of the id of a cluster to tell its folder apart. Windows links nothing below a long path.
+const CLUSTER_CHARS: usize = 12;
 
 /// Where package managers keep what they download. Each reads its own variable.
 const TOOLS: [(&str, &str); 6] = [
@@ -27,6 +29,18 @@ const TOOLS: [(&str, &str); 6] = [
     ("GOCACHE", "go-build"),
     ("GOMODCACHE", "go-mod"),
 ];
+
+/// The folder in `root` with the caches of a cluster. One that has the whole id as its name is renamed.
+pub fn place(root: &Path, cluster: &str) -> PathBuf {
+    let short = root.join(cluster.get(..CLUSTER_CHARS).unwrap_or(cluster));
+    let long = root.join(cluster);
+
+    if long != short && !short.exists() {
+        let _ = fs::rename(long, &short);
+    }
+
+    short
+}
 
 #[derive(Default)]
 struct Use {
@@ -213,6 +227,23 @@ impl Drop for Cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_folder_of_a_cluster_is_short_and_keeps_what_it_had() {
+        let root = std::env::temp_dir().join(format!("synapse-place-{}", std::process::id()));
+        let cluster = "0123456789abcdef".repeat(4);
+
+        fs::create_dir_all(root.join(&cluster)).unwrap();
+        fs::write(root.join(&cluster).join("kept"), "").unwrap();
+
+        let folder = place(&root, &cluster);
+
+        assert_eq!(folder, root.join("0123456789ab"));
+        assert!(folder.join("kept").exists());
+        assert_eq!(place(&root, &cluster), folder);
+
+        fs::remove_dir_all(root).unwrap();
+    }
     use crate::files::private_dir;
 
     fn caches(dir: &Path, limit: u64) -> Caches {

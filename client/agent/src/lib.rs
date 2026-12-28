@@ -168,7 +168,7 @@ pub fn run(config: Config) -> Result<()> {
         }
     };
     let identity = Identity::load_or_create(&key_file)?;
-    let cache_dir = std::path::absolute(&key_file)?.with_file_name("cache").join(cluster::id(&token));
+    let cache_dir = cache::place(&std::path::absolute(&key_file)?.with_file_name("cache"), &cluster::id(&token));
 
     println!("node key {}", &identity.public_key()[..12]);
 
