@@ -25,12 +25,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use synapse_core::accounts::{write_local_key, Accounts, Nonces, Rates, Registry};
-use synapse_core::journal::Journal;
+use synapse_core::journal::{repairing, Journal};
 use synapse_core::limits::Uploads;
 use synapse_core::state::Store;
 use synapse_protocol::identity::now;
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 
 use database::Database;
 use translation::Translations;
@@ -118,6 +118,7 @@ async fn terminated() {
 
 /// Serves until `stop` receives a message, then waits for the last changes to be saved.
 pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
+    let (lost, mut refused) = mpsc::unbounded_channel();
     let database = Database::open(&options.storage, options.database_ca.as_deref()).await?;
 
     let (journal, registry, store, writer) = match database {
@@ -132,7 +133,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
                 registry.import(options.registry)?;
             }
 
-            (journal, registry, store, Some(tokio::spawn(database.write_all(inbox))))
+            (journal, registry, store, Some(tokio::spawn(database.write_all(inbox, lost))))
         }
         None => {
             let journal = Journal::default();
@@ -198,6 +199,14 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         }
     });
 
+    let repaired = shared.clone();
+
+    let repairs = tokio::spawn(async move {
+        while let Some(item) = refused.recv().await {
+            repairing(|| repaired.lock().save_again(&item));
+        }
+    });
+
     let app = routes::router(shared);
 
     let ended = tokio::select! {
@@ -212,6 +221,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
     };
 
     reaper.abort();
+    repairs.abort();
 
     ended
 }

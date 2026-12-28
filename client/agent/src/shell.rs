@@ -525,7 +525,7 @@ mod tests {
     fn commands_come_after_the_agent() {
         let own = unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
 
-        check("nice", "nice", &(own + NICE).min(19).to_string());
+        check("nice", "ps -o nice= -p $$", &(own + NICE).min(19).to_string());
 
         #[cfg(target_os = "linux")]
         check("expendable", "cat /proc/self/oom_score_adj", EXPENDABLE);
