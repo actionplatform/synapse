@@ -35,7 +35,7 @@ const PING: Duration = Duration::from_secs(60);
 fn without_delay(listener: TcpListener) -> TapIo<TcpListener, fn(&mut TcpStream)> {
     listener.tap_io(|stream| {
         if let Err(error) = stream.set_nodelay(true) {
-            eprintln!("could not set TCP_NODELAY: {error}");
+            tracing::warn!("could not set TCP_NODELAY: {error}");
         }
     })
 }

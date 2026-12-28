@@ -52,7 +52,7 @@ Up to version 0.6.0 agents sent no nonce and signed only the method, the path wi
 
 The join token is `syn_join_` plus the HMAC-SHA256, in hex, of `synapse join v1` with the admin token as the key.
 
-`GET /`, the browser worker at `GET /join` and its files under `GET /worker/` need no authentication. They contain no data, and the browser worker asks for the token in the browser.
+`GET /`, [`GET /ready`](deployment.md#health), the browser worker at `GET /join` and its files under `GET /worker/` need no authentication. They contain no data, and the browser worker asks for the token in the browser. `GET /metrics` takes only the [token of the operator](deployment.md#metrics).
 
 ## Errors
 

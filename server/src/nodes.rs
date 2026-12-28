@@ -54,7 +54,7 @@ pub async fn register(
 
     app.journal.saved().await?;
 
-    println!("cluster {}: agent {agent_id} registered", &caller.cluster[..12]);
+    tracing::info!("cluster {}: agent {agent_id} registered", &caller.cluster[..12]);
 
     Ok(Json(RegisterResponse {
         agent_id,
