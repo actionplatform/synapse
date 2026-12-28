@@ -1,7 +1,7 @@
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use synapse_protocol::Rejected;
+use synapse_protocol::{spread, Rejected};
 
 use crate::Agent;
 
@@ -41,7 +41,7 @@ impl Agent {
                             self.register_again(seen);
                         }
 
-                        due = SystemTime::now() + if status == Some(403) { REPEAT } else { RETRY };
+                        due = SystemTime::now() + if status == Some(403) { REPEAT } else { spread(RETRY) };
                     }
                 }
             }

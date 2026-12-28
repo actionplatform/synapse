@@ -2,7 +2,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{admin, agent, database, enroll, report, start, status, submit, Server};
+use common::{admin, agent, database, enroll, report, start, status, submit, Server, BEAT};
 use synapse_protocol::translation::{Format, NewTranslation};
 use synapse_protocol::workflow::{NewStage, NewWorkflow, When, WorkflowInfo};
 use synapse_protocol::Client;
@@ -203,7 +203,7 @@ fn a_cancelled_workflow_gives_up_its_tasks() {
     let info = owner.workflow(&workflow).unwrap();
 
     assert_eq!((states(&info), info.status.as_str()), (vec!["cancelled"; 3], "cancelled"));
-    assert_eq!(status(worker.heartbeat(assignment.task_id, &id, assignment.attempt_id)), 409);
+    assert_eq!(status(worker.heartbeat(assignment.task_id, &id, assignment.attempt_id, BEAT)), 409);
     assert_eq!(status(report(&worker, &id, &assignment, true)), 409);
     assert_eq!(status(owner.cancel_workflow(&workflow)), 409);
 

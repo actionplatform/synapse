@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use synapse_protocol::{Rejected, Usage, USAGE_SECS};
+use synapse_protocol::{Rejected, Usage, IDLE_USAGE_SECS, USAGE_SECS};
 #[cfg(not(unix))]
 use sysinfo::Disks;
 use sysinfo::System;
@@ -12,7 +12,12 @@ use crate::Agent;
 
 const UNSUPPORTED_PAUSE: Duration = Duration::from_secs(60);
 /// A phone reports less often, to save its battery.
-const PAUSE: Duration = Duration::from_secs(if cfg!(target_os = "android") { USAGE_SECS * 3 } else { USAGE_SECS });
+const PAUSE: Duration = Duration::from_secs(if cfg!(target_os = "android") { IDLE_USAGE_SECS } else { USAGE_SECS });
+const IDLE_PAUSE: Duration = Duration::from_secs(IDLE_USAGE_SECS);
+/// The change of the processor, in points, that an idle node reports at once.
+const CPU_STEP: f32 = 20.0;
+/// The part of the memory or of the disk whose change an idle node reports at once.
+const SIZE_STEP: u64 = 20;
 
 fn megabytes(bytes: u64) -> u64 {
     bytes / (1024 * 1024)
@@ -89,10 +94,25 @@ impl Sampler {
     }
 }
 
+fn moved(before: u64, now: u64, total: u64) -> bool {
+    before.abs_diff(now) > total / SIZE_STEP
+}
+
+/// Whether the machine changed enough to tell the server before the next report is due.
+fn differs(before: &Usage, now: &Usage) -> bool {
+    let cpu = before.cpu_percent.zip(now.cpu_percent).is_some_and(|(before, now)| (before - now).abs() >= CPU_STEP);
+    let disk = (before.disk_free_mb.unwrap_or_default(), now.disk_free_mb.unwrap_or_default());
+
+    cpu || before.on_battery != now.on_battery
+        || moved(before.memory_used_mb, now.memory_used_mb, now.memory_total_mb)
+        || moved(disk.0, disk.1, now.disk_total_mb.unwrap_or_default())
+}
+
 impl Agent {
     pub(crate) fn report_usage(self: &Arc<Self>, slots: usize) {
         let mut sampler = Sampler::new(slots);
         let mut pause = PAUSE;
+        let mut last: Option<(Instant, Usage)> = None;
 
         while !self.control.signal.stopped() {
             thread::sleep(pause);
@@ -102,6 +122,13 @@ impl Agent {
             }
 
             let usage = sampler.sample(&self.work_dir, self.control.on_battery());
+            let idle = self.control.status().running == 0;
+
+            if idle && last.as_ref().is_some_and(|(at, before)| at.elapsed() < IDLE_PAUSE && !differs(before, &usage)) {
+                continue;
+            }
+
+            let reported = Instant::now();
 
             let unsupported = match self.server.http().report_usage(&self.agent_id(), &usage) {
                 Ok(answer) => {
@@ -111,10 +138,13 @@ impl Agent {
                         self.take_order(order);
                     }
 
+                    last = Some((reported, usage));
+
                     false
                 }
                 Err(error) => {
                     self.control.heed(&error);
+                    last = None;
 
                     error.downcast_ref::<Rejected>().is_some_and(|rejected| matches!(rejected.status.as_u16(), 403 | 405))
                 }
@@ -144,5 +174,32 @@ mod tests {
         assert!(usage.disk_total_mb.is_some_and(|total| total > 0));
         assert_eq!(usage.slots, 3);
         assert_eq!(usage.on_battery, Some(true));
+    }
+
+    #[test]
+    fn an_idle_node_reports_only_what_changed() {
+        let before = Usage {
+            cpu_percent: Some(5.0),
+            memory_used_mb: 1000,
+            memory_total_mb: 8000,
+            disk_free_mb: Some(50_000),
+            disk_total_mb: Some(100_000),
+            slots: 4,
+            on_battery: Some(false),
+        };
+        let with = |change: fn(&mut Usage)| {
+            let mut now = before.clone();
+            change(&mut now);
+
+            differs(&before, &now)
+        };
+
+        assert!(!with(|_| {}));
+        assert!(!with(|now| now.cpu_percent = Some(15.0)));
+        assert!(!with(|now| now.memory_used_mb = 1300));
+        assert!(with(|now| now.cpu_percent = Some(60.0)));
+        assert!(with(|now| now.memory_used_mb = 2000));
+        assert!(with(|now| now.disk_free_mb = Some(40_000)));
+        assert!(with(|now| now.on_battery = Some(true)));
     }
 }

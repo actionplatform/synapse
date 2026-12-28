@@ -1,6 +1,6 @@
 mod common;
 
-use common::{admin, agent, start, status};
+use common::{admin, agent, start, status, BEAT};
 use synapse_protocol::{NewTask, NodeLabels};
 use synapse_server::Limits;
 
@@ -47,7 +47,7 @@ fn a_node_changes_its_labels_and_keeps_its_id_and_its_task() {
     assert_eq!(nodes[0].agent_id, id);
     assert_eq!(nodes[0].labels, ["linux"]);
     assert_eq!(nodes[0].running, 1);
-    assert_eq!(status(worker.heartbeat(first, &id, assignment.attempt_id)), 200);
+    assert_eq!(status(worker.heartbeat(first, &id, assignment.attempt_id, BEAT)), 200);
 }
 
 #[test]
