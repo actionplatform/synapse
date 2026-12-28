@@ -31,17 +31,23 @@ pub struct Request<'a> {
 #[derive(Clone)]
 pub struct Identity {
     key: SigningKey,
+    public: String,
 }
 
 impl Identity {
+    fn new(key: SigningKey) -> Self {
+        Self {
+            public: hex::encode(key.verifying_key().to_bytes()),
+            key,
+        }
+    }
+
     pub fn load_or_create(path: &Path) -> Result<Self> {
         if path.is_file() {
             let bytes = hex::decode(fs::read_to_string(path)?.trim())?;
             let seed: [u8; 32] = bytes.try_into().map_err(|_| anyhow!("bad key file {}", path.display()))?;
 
-            return Ok(Self {
-                key: SigningKey::from_bytes(&seed),
-            });
+            return Ok(Self::new(SigningKey::from_bytes(&seed)));
         }
 
         if let Some(parent) = path.parent() {
@@ -57,11 +63,11 @@ impl Identity {
 
         options.open(path)?.write_all(hex::encode(key.to_bytes()).as_bytes())?;
 
-        Ok(Self { key })
+        Ok(Self::new(key))
     }
 
     pub fn public_key(&self) -> String {
-        hex::encode(self.key.verifying_key().to_bytes())
+        self.public.clone()
     }
 
     pub fn sign(&self, message: &str) -> String {

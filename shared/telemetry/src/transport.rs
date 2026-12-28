@@ -2,6 +2,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 use std::time::Duration;
 
+use reqwest::blocking::Client;
 use sentry::types::Dsn;
 use sentry::{Envelope, Transport};
 
@@ -33,14 +34,19 @@ impl Sender {
 }
 
 fn send_all(inbox: Receiver<Message>, url: &str, auth: &str) {
-    let client = reqwest::blocking::Client::builder().timeout(TIMEOUT).user_agent(AGENT).build();
-    let Ok(client) = client else {
-        return;
-    };
+    let mut client = None;
 
     for message in inbox {
         match message {
             Message::Send(envelope) => {
+                if client.is_none() {
+                    client = Client::builder().timeout(TIMEOUT).user_agent(AGENT).build().ok();
+                }
+
+                let Some(client) = &client else {
+                    continue;
+                };
+
                 let mut body = Vec::new();
 
                 if envelope.to_writer(&mut body).is_ok() {

@@ -566,6 +566,8 @@ fn compress(request: &mut Request) -> Result<()> {
 pub struct Client {
     base: String,
     token: String,
+    /// What names the cluster of the token to the server.
+    cluster: String,
     identity: Option<Identity>,
     http: Http,
     /// The server said it takes compressed bodies. An earlier one never says so.
@@ -589,6 +591,7 @@ impl Client {
         Ok(Self {
             base: base.trim_end_matches('/').to_string(),
             token: token.to_string(),
+            cluster: cluster::id(token),
             identity: None,
             http,
             gzip: AtomicBool::new(false),
@@ -618,12 +621,11 @@ impl Client {
             (host, None) => host.to_string(),
         };
 
-        let cluster = cluster::id(&self.token);
         let nonce = identity::create_nonce();
 
         let message = identity::message(&identity::Request {
             host: &host,
-            cluster: &cluster,
+            cluster: &self.cluster,
             method: request.method().as_str(),
             target: &target,
             time,
@@ -634,7 +636,7 @@ impl Client {
         let registering = url.path().ends_with("/v1/agents/register");
         let headers = request.headers_mut();
 
-        headers.insert(cluster::CLUSTER_HEADER, cluster.parse()?);
+        headers.insert(cluster::CLUSTER_HEADER, self.cluster.parse()?);
         headers.insert(identity::KEY_HEADER, identity.public_key().parse()?);
         headers.insert(identity::TIME_HEADER, time.to_string().parse()?);
         headers.insert(identity::NONCE_HEADER, nonce.parse()?);
