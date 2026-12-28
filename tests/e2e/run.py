@@ -385,6 +385,34 @@ def test_a_stopped_agent_leaves_nothing(cluster):
         stop(process)
 
 
+def test_the_files_of_a_task_stay_out_of_memory(cluster):
+    if WINDOWS:
+        return
+
+    memory = tempfile.mkdtemp(prefix="synapse-e2e-", dir="/dev/shm")
+    chosen = os.path.join(WORK, "chosen")
+    line = 'pwd; echo "$TMPDIR"; df -P . "$TMPDIR" | grep -c tmpfs'
+
+    try:
+        for name, extra, parent in [
+            ("beside", [], os.path.join(WORK, "beside", "work")),
+            ("chosen", ["--work-dir", chosen], chosen),
+        ]:
+            process, _ = cluster.agent(
+                name, "--device", name, "--label", name, *extra, env=dict(os.environ, TMPDIR=memory),
+            )
+
+            try:
+                done = cluster.cli("run", "--runs-on", name, f"{line}; true")
+                folder, scratch, in_memory = done.stdout.split()[:3]
+                assert folder.startswith(parent) and scratch.startswith(parent), done.stdout
+                assert in_memory == "0", done.stdout
+            finally:
+                stop(process)
+    finally:
+        shutil.rmtree(memory)
+
+
 def test_a_long_log_is_cut_and_not_held_in_memory(cluster):
     process, log = cluster.agent("talker", "--device", "talker", "--label", "talker")
 
