@@ -45,7 +45,7 @@ To set a forgotten password of the server in the app, run `synapse reset-passwor
 
 Pipelines of the cluster run on this computer with your user's permissions and no sandbox. Join only clusters you trust.
 
-Docker tasks need a running Docker engine. The app looks for it every 15 seconds, so the machine gets the label `docker` when Docker starts and loses it when Docker stops, without a restart and without joining again. A task that is running goes on. On Windows and Linux, **This machine** says when Docker is missing or stopped:
+Docker tasks need a running Docker engine. The app looks for it every minute, so the machine gets the label `docker` when Docker starts and loses it when Docker stops, without a restart and without joining again. A task that is running goes on. On Windows and Linux, **This machine** says when Docker is missing or stopped:
 
 | System | Docker is missing | Docker is stopped |
 |---|---|---|
