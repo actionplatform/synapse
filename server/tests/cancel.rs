@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use common::machine::{ended, send, shell, wait, Machine};
-use common::{admin, agent, finish, report, start, status, submit, Server};
+use common::{admin, agent, finish, report, start, status, submit, Server, BEAT};
 use synapse_server::Limits;
 
 #[test]
@@ -50,7 +50,7 @@ fn a_cancelled_task_never_starts_and_its_late_result_is_refused() {
 
     owner.cancel_job("job").unwrap();
 
-    assert_eq!(status(worker.heartbeat(assignment.task_id, &id, assignment.attempt_id)), 409);
+    assert_eq!(status(worker.heartbeat(assignment.task_id, &id, assignment.attempt_id, BEAT)), 409);
     assert_eq!(status(finish(&worker, &id, &assignment)), 409);
     let info = owner.job("job").unwrap();
     let ran = info.tasks.iter().filter(|task| task.agent.as_deref() == Some("node") && task.elapsed_ms.is_some());
