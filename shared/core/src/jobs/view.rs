@@ -40,7 +40,10 @@ impl Cluster {
 
             *count += 1;
 
-            info.tasks.push(task_info(*task_id, task));
+            info.tasks.push(TaskInfo {
+                agent: self.node_of(task),
+                ..task_info(*task_id, task)
+            });
         }
 
         info
