@@ -1,23 +1,87 @@
 use bytes::Bytes;
 use http::StatusCode;
+use sha2::{Digest, Sha256};
 use synapse_protocol::identity::safe_name;
-use synapse_protocol::{NewTask, MAX_RETRIES};
+use synapse_protocol::{NewJob, NewTask, MAX_RETRIES};
 
 use super::task::{file_size, spec_size, Status, Task};
 use super::{NO_INPUT, NO_TASK};
 use crate::journal::Change;
 use crate::limits::{refused, Denied, Refused, MAX_NAME};
-use crate::state::{key, millis, same, sent, Cluster, Store, ITEM_BYTES, KEEP_FINISHED};
+use crate::state::{key, millis, same, sent, Cluster, Store, ITEM_BYTES, KEEP_FINISHED, OTHER};
 
 const BAD_JOB: Denied = (StatusCode::BAD_REQUEST, "bad job id");
 const BAD_INPUT: Denied = (StatusCode::BAD_REQUEST, "bad input name");
 const NOT_STAGING: Denied = (StatusCode::CONFLICT, "the task no longer takes inputs");
 const NOT_DECLARED: Denied = (StatusCode::BAD_REQUEST, "the task does not declare this input");
 const SENT: Denied = (StatusCode::CONFLICT, "the task was already sent");
+const NO_TASKS: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "the request has no tasks");
+const TOO_MANY: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "a request creates at most 10000 tasks");
+const OTHER_JOB: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "the tasks of one request belong to one job");
+const MAX_TOGETHER: usize = 10_000;
 const INCOMPLETE: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "an input is missing");
 
 fn good_name(name: &str) -> bool {
     safe_name(name) && name.len() <= MAX_NAME && !name.contains('\0')
+}
+
+/// Checks the names in a task.
+fn named(spec: &NewTask) -> Result<(), Refused> {
+    if spec.job_id.is_empty() || spec.job_id.len() > MAX_NAME || spec.job_id.contains('\0') {
+        return Err(refused(BAD_JOB));
+    }
+
+    if !spec.input_names.iter().all(|name| good_name(name)) {
+        return Err(refused(BAD_INPUT));
+    }
+
+    Ok(())
+}
+
+/// The key of one task of a request that has many.
+fn key_of(key: &str, index: usize) -> String {
+    hex::encode(Sha256::digest(format!("synapse job v1\n{index}\n{key}")))
+}
+
+/// Tasks of one job whose names were checked, which takes no lock.
+pub struct ReadyJob {
+    tasks: Vec<NewTask>,
+    /// The size of each task as text.
+    sizes: Vec<u64>,
+    /// The key that one more task of the same request would have.
+    next_key: Option<String>,
+}
+
+impl ReadyJob {
+    pub fn new(job: NewJob) -> Result<Self, Refused> {
+        let NewJob {
+            request_key,
+            mut tasks,
+        } = job;
+        let job_id = tasks.first().ok_or_else(|| refused(NO_TASKS))?.job_id.clone();
+
+        key(request_key.as_deref())?;
+
+        if tasks.len() > MAX_TOGETHER {
+            return Err(refused(TOO_MANY));
+        }
+
+        if tasks.iter().any(|task| task.job_id != job_id) {
+            return Err(refused(OTHER_JOB));
+        }
+
+        for (index, task) in tasks.iter_mut().enumerate() {
+            named(task)?;
+
+            task.request_key = request_key.as_deref().map(|key| key_of(key, index));
+        }
+
+        Ok(Self {
+            sizes: tasks.iter().map(|task| serde_json::to_vec(task).map_or(0, |text| text.len() as u64)).collect(),
+            next_key: request_key.map(|key| key_of(&key, tasks.len())),
+            tasks,
+        })
+    }
 }
 
 impl Cluster {
@@ -95,12 +159,26 @@ impl Store {
         same(spec, &task.spec).map(|()| Some(task_id))
     }
 
-    /// Creates a task, or finds the one that the same request created before. The flag tells which.
-    pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<(u64, bool), Refused> {
-        if let Some(task_id) = self.task_of_request(id, &spec)? {
-            return Ok((task_id, true));
+    /// The tasks that an earlier request with the same key created.
+    fn tasks_of_request(&self, id: &str, job: &ReadyJob) -> Result<Option<Vec<u64>>, Refused> {
+        let kept = job.tasks.iter().map(|task| self.task_of_request(id, task)).collect::<Result<Vec<_>, _>>()?;
+
+        if kept.iter().all(Option::is_none) {
+            return Ok(None);
         }
 
+        let longer = sent(&job.tasks[0].application, &job.next_key)
+            .zip(self.get(id))
+            .is_some_and(|(sent, cluster)| cluster.task_keys.contains_key(&sent));
+
+        match kept.into_iter().collect::<Option<Vec<u64>>>() {
+            Some(ids) if !longer => Ok(Some(ids)),
+            _ => Err(refused(OTHER)),
+        }
+    }
+
+    /// Refuses a task that cannot run here.
+    fn check_task(&mut self, id: &str, spec: &NewTask) -> Result<(), Refused> {
         if spec.validate && spec.command.is_some() {
             return Err(refused((StatusCode::UNPROCESSABLE_ENTITY, "only WebAssembly tasks can be validated")));
         }
@@ -124,9 +202,19 @@ impl Store {
         }
 
         if let Some(cluster) = self.get(id) {
-            cluster.place(&spec)?;
+            cluster.place(spec)?;
         }
 
+        Ok(())
+    }
+
+    /// Creates a task, or finds the one that the same request created before. The flag tells which.
+    pub fn create_task(&mut self, id: &str, spec: NewTask, spec_bytes: u64) -> Result<(u64, bool), Refused> {
+        if let Some(task_id) = self.task_of_request(id, &spec)? {
+            return Ok((task_id, true));
+        }
+
+        self.check_task(id, &spec)?;
         self.make_place(id, &spec.job_id, 1).map_err(refused)?;
         self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes)).map_err(refused)?;
 
@@ -206,16 +294,53 @@ impl Store {
 
     /// Checks a task, names who sends it and creates it.
     pub fn submit_task(&mut self, id: &str, sender: Option<&str>, mut spec: NewTask, sent: u64) -> Result<(u64, bool), Refused> {
-        if spec.job_id.is_empty() || spec.job_id.len() > MAX_NAME || spec.job_id.contains('\0') {
-            return Err(refused(BAD_JOB));
-        }
-
-        if !spec.input_names.iter().all(|name| good_name(name)) {
-            return Err(refused(BAD_INPUT));
-        }
-
-        self.sign_task(id, sender, &mut spec)?;
+        named(&spec)?;
+        self.sign_tasks(id, sender, std::slice::from_mut(&mut spec))?;
         self.create_task(id, spec, sent)
+    }
+
+    /// Creates all the tasks of a request or none, or finds those that the same request created before. The flag tells which.
+    /// The tasks that take no input are queued.
+    pub fn submit_job(&mut self, id: &str, sender: Option<&str>, mut job: ReadyJob) -> Result<(Vec<u64>, bool), Refused> {
+        self.sign_tasks(id, sender, &mut job.tasks)?;
+
+        if let Some(ids) = self.tasks_of_request(id, &job)? {
+            return Ok((ids, true));
+        }
+
+        for (index, task) in job.tasks.iter().enumerate() {
+            self.check_task(id, task).map_err(|(status, reason)| (status, format!("task {}: {reason}", index + 1)))?;
+        }
+
+        let sizes = job.tasks.iter().zip(&job.sizes);
+        let bytes: u64 = sizes.map(|(task, size)| ITEM_BYTES + spec_size(task, *size)).sum();
+
+        self.make_place(id, &job.tasks[0].job_id, job.tasks.len()).map_err(refused)?;
+        self.make_room(id, bytes).map_err(refused)?;
+
+        let ids: Vec<u64> = job
+            .tasks
+            .into_iter()
+            .zip(job.sizes)
+            .map(|(spec, size)| {
+                let mut task = Task::new(spec, size);
+
+                if task.spec.input_names.is_empty() {
+                    task.log("queued", None);
+                    task.set(Status::Pending);
+                }
+
+                self.insert_task(id, task)
+            })
+            .collect();
+
+        let cluster = self.open(id);
+
+        cluster.journal.record(|| Change::Together(ids.iter().filter_map(|task| cluster.new_task_change(*task)).collect()));
+        cluster.recount();
+        cluster.offer();
+
+        Ok((ids, false))
     }
 
     pub fn put_input(&mut self, id: &str, task_id: u64, name: String, bytes: Bytes) -> Result<(), Denied> {

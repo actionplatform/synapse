@@ -17,6 +17,7 @@ use crate::limits::Denied;
 pub use excerpt::excerpt;
 pub use history::{chunk, ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
 pub use lease::Sender;
+pub use queue::ReadyJob;
 pub use settled::settled;
 pub use waiting::Queue;
 

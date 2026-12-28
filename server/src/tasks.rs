@@ -2,9 +2,9 @@ use axum::body::Bytes;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use synapse_core::jobs::NO_TASK;
+use synapse_core::jobs::{ReadyJob, NO_TASK};
 use synapse_core::limits::{refused, Denied, Refused};
-use synapse_protocol::{ModuleResponse, NewTask, NewTaskResponse, TaskDetail};
+use synapse_protocol::{ModuleResponse, NewJob, NewJobResponse, NewTask, NewTaskResponse, TaskDetail};
 
 use crate::auth::Caller;
 use crate::digest::{digest, digesting};
@@ -60,6 +60,29 @@ pub async fn create_task(
         repeated,
         storage_left_bytes,
     }))
+}
+
+pub async fn create_job(
+    State(app): State<App>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Result<Json<NewJobResponse>, Refused> {
+    let text = body.clone();
+
+    let job = digesting(&body, move || {
+        let job: NewJob = serde_json::from_slice(&text)
+            .map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, format!("not a valid list of tasks: {error}")))?;
+
+        ReadyJob::new(job)
+    })
+    .await
+    .map_err(refused)??;
+
+    let (task_ids, repeated) = app.lock().submit_job(&caller.cluster, caller.application.as_deref(), job)?;
+
+    app.journal.saved().await.map_err(refused)?;
+
+    Ok(Json(NewJobResponse { task_ids, repeated }))
 }
 
 pub async fn put_input(

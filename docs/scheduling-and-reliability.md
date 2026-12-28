@@ -12,7 +12,7 @@ Because each worker pulls only when it is idle:
 - A slow or busy machine is never overloaded.
 - Idle agents wake within milliseconds of new work, because the server signals waiting requests when a task becomes ready.
 
-Tasks are claimed in creation order (lowest task id first), skipping those the node cannot run.
+Jobs take turns: each time a node takes a task, it takes the oldest one of the job that has waited for its turn the longest, and skips what it cannot run. A small job does not wait for a large one that came before it. The tasks of one job are taken in creation order (lowest task id first), and each stage of a workflow is a job. After a restart of the server the turns start again with the oldest task.
 
 ## Placement
 
