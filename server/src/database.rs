@@ -171,7 +171,8 @@ const SUMMARIES: [(&str, Sum); 4] = [
         },
     ),
     (
-        "SELECT cluster_id, job_id, id, spec FROM tasks WHERE cluster_id LIKE $1 AND CAST(spec AS TEXT) LIKE '%\"request_key\":\"%' ORDER BY id",
+        "SELECT cluster_id, job_id, id, spec FROM tasks WHERE cluster_id LIKE $1 \
+         AND CAST(spec AS TEXT) LIKE '%\"request_key\":\"%' ORDER BY id",
         |row, finished| {
             if let Some(job) = finished.get_mut(&place(row)?) {
                 job.add_key(row.read("id")?, &row.read::<String>("spec")?);
@@ -185,7 +186,8 @@ const SUMMARIES: [(&str, Sum); 4] = [
 type Restore = fn(&dyn Row, &Registry, &mut Store) -> Result<(), String>;
 
 const READS: [(&str, Restore); 11] = [
-    ("SELECT cluster_id, key, revoked, seen_at, drained, limits, installs FROM nodes WHERE cluster_id LIKE $1", |row, registry, _| {
+    ("SELECT cluster_id, key, revoked, seen_at, drained, limits, installs FROM nodes \
+      WHERE cluster_id LIKE $1", |row, registry, _| {
         let limits: Option<String> = row.read("limits")?;
         let installs: Option<String> = row.read("installs")?;
         let rules = Rules {
@@ -224,7 +226,8 @@ const READS: [(&str, Restore); 11] = [
 
         Ok(())
     }),
-    ("SELECT cluster_id, name, digest, rules, created_at, day, spent_ms FROM applications WHERE cluster_id LIKE $1", |row, _, store| {
+    ("SELECT cluster_id, name, digest, rules, created_at, day, spent_ms FROM applications \
+      WHERE cluster_id LIKE $1", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
         let rules: String = row.read("rules")?;
 
@@ -291,7 +294,8 @@ const READS: [(&str, Restore); 11] = [
 
         Ok(())
     }),
-    ("SELECT cluster_id, id, spec, progress, created_at, changed_at FROM workflows WHERE cluster_id LIKE $1", |row, _, store| {
+    ("SELECT cluster_id, id, spec, progress, created_at, changed_at FROM workflows \
+      WHERE cluster_id LIKE $1", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
         let spec: String = row.read("spec")?;
         let progress: String = row.read("progress")?;
