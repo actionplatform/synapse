@@ -95,6 +95,7 @@ impl From<ServerLimits> for Limits {
             retention: Duration::from_secs(limits.retention_hours * 3600),
             grace: Duration::from_secs(limits.grace_secs),
             retry_delay: Duration::from_secs(limits.retry_delay_secs),
+            ..Self::default()
         }
     }
 }

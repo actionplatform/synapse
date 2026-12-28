@@ -70,6 +70,10 @@ impl Cluster {
     }
 
     pub fn ran_on(&self, job: &JobStat, node: &str) -> bool {
+        if let Some(away) = &job.away {
+            return away.nodes.iter().any(|name| name == node);
+        }
+
         job.tasks.iter().filter_map(|id| self.tasks.get(id)).any(|task| self.node_of(task) == Some(node))
     }
 
@@ -157,9 +161,9 @@ impl Cluster {
         Ok(TaskPage { items, next_cursor })
     }
 
-    /// The last jobs, those of one application when it asks.
-    pub fn recent_jobs(&self, sender: Option<&str>) -> Vec<JobInfo> {
-        self.jobs.recent(sender).take(RECENT_JOBS).map(|id| self.job_info(id)).collect()
+    /// The ids of the last jobs, those of one application when it asks.
+    pub fn recent(&self, sender: Option<&str>) -> Vec<String> {
+        self.jobs.recent(sender).take(RECENT_JOBS).map(str::to_string).collect()
     }
 
     pub fn job_page(&self, query: &JobQuery) -> JobPage {
@@ -176,6 +180,14 @@ impl Cluster {
         let Some(job) = self.jobs.get(&summary.id) else {
             return;
         };
+
+        if let Some(away) = &job.away {
+            summary.request_key = away.request_key.clone();
+            summary.command = away.command.clone();
+            summary.nodes = away.nodes.clone();
+
+            return;
+        }
 
         let tasks = || job.tasks.iter().filter_map(|id| self.tasks.get(id));
 
@@ -226,7 +238,7 @@ impl Cluster {
     }
 }
 
-fn first_line(command: &str) -> Option<String> {
+pub(super) fn first_line(command: &str) -> Option<String> {
     let line = command.lines().map(str::trim).find(|line| !line.is_empty())?;
 
     Some(line.chars().take(COMMAND_CHARS).collect())

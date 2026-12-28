@@ -7,13 +7,14 @@ use synapse_protocol::{NewTask, RegisterRequest};
 
 use super::{millis, Cluster, Store};
 use crate::artifacts::{digest, Content, Module, Place};
-use crate::jobs::{Status, Task, RUNNING};
+use crate::jobs::{Status, Task, LOG_NAME, RUNNING};
 use crate::nodes::{Agent, Rules, Trust};
 use crate::workflows::{OPEN, SHARD};
 
 /// How long the nodes of a restored cluster have to come back.
 const SETTLE: Duration = Duration::from_secs(60);
 
+#[derive(Clone)]
 pub struct SavedTask {
     pub spec: String,
     pub status: String,
@@ -50,7 +51,9 @@ impl Cluster {
             let read = awaited.contains(&task.spec.job_id);
 
             for (name, content) in &task.outputs {
-                if content.here().is_none() && (read || (!task.finished() && self.compares(*id, name))) {
+                let used = read || name == LOG_NAME || (!task.finished() && self.compares(*id, name));
+
+                if content.here().is_none() && used {
                     absent.push(Place::Task {
                         cluster: self.id.clone(),
                         task: *id,

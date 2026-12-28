@@ -1,7 +1,7 @@
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::task::{budget, Status};
-use super::{AWAITED, ENDED, NOT_ENDED, NOT_SET_ASIDE, NO_JOB, NO_TASK};
+use super::{AWAITED, AWAY, ENDED, NOT_ENDED, NOT_SET_ASIDE, NO_JOB, NO_TASK};
 use crate::journal::Change;
 use crate::limits::Denied;
 use crate::state::{idle, Cluster, Store};
@@ -55,7 +55,19 @@ impl Cluster {
 
         let (mut files, mut bytes) = (0, 0);
 
-        for id in self.jobs.remove(&job_id).map(|stat| stat.tasks).unwrap_or_default() {
+        let Some(stat) = self.jobs.remove(&job_id) else {
+            return false;
+        };
+
+        if let Some(away) = stat.away {
+            (files, bytes) = (away.files, away.file_bytes);
+
+            for (id, key) in &away.keys {
+                self.forget_key(key, *id);
+            }
+        }
+
+        for id in stat.tasks {
             let held = self.tasks.get(&id).map(|task| task.files()).unwrap_or_default();
 
             files += held.0;
@@ -137,6 +149,10 @@ impl Store {
 
         if cluster.awaited_jobs().contains(job) {
             return Err(AWAITED);
+        }
+
+        if cluster.jobs.is_away(job) {
+            return Err(AWAY);
         }
 
         Ok(self.freeing(id, |cluster| cluster.drop_files(job)))

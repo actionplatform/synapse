@@ -285,7 +285,8 @@ impl Cluster {
             agent.last_seen = Instant::now();
         }
 
-        let task = self.tasks.get_mut(&id).ok_or(NO_TASK)?;
+        let not_here = self.not_here(id);
+        let task = self.tasks.get_mut(&id).ok_or(not_here)?;
 
         match &mut task.status {
             Status::Leased {
@@ -354,7 +355,7 @@ impl Store {
         (name, bytes, digest): (String, Bytes, Option<String>),
     ) -> Result<(), Denied> {
         let held = self.get(cluster).ok_or(NO_TASK)?;
-        let task = held.tasks.get(&id).ok_or(NO_TASK)?;
+        let task = held.tasks.get(&id).ok_or_else(|| held.not_here(id))?;
 
         if !held.leased_to(task, key) || !sender.holds(task) {
             return Err(NOT_LEASED);
@@ -396,7 +397,7 @@ impl Store {
             return Err(NOT_YOURS);
         }
 
-        let task = held.tasks.get(&id).ok_or(NO_TASK)?;
+        let task = held.tasks.get(&id).ok_or_else(|| held.not_here(id))?;
 
         if !task.leased(agent_id, attempt_id) {
             return Err(NOT_LEASED);
@@ -426,7 +427,8 @@ impl Store {
             return Err(NOT_YOURS);
         }
 
-        let task = held.tasks.get_mut(&id).ok_or(NO_TASK)?;
+        let not_here = held.not_here(id);
+        let task = held.tasks.get_mut(&id).ok_or(not_here)?;
 
         let sent = fingerprint(completion);
 

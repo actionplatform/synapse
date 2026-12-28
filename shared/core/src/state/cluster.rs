@@ -59,11 +59,11 @@ impl Cluster {
     }
 
     pub fn recount(&mut self) {
-        self.bytes = self.modules.total() + self.workflows.total() + self.tasks.total();
+        self.bytes = self.modules.total() + self.workflows.total() + self.tasks.total() + self.jobs.away_bytes();
 
         let held = Amount {
             bytes: self.bytes,
-            tasks: self.tasks.len() as u64,
+            tasks: self.task_count() as u64,
             nodes: self.agents.len() as u64,
         };
         let counted = held + self.reserved;
@@ -89,7 +89,7 @@ impl Cluster {
     }
 
     pub(crate) fn empty(&self) -> bool {
-        self.tasks.is_empty()
+        self.task_count() == 0
             && self.agents.is_empty()
             && self.modules.is_empty()
             && self.workflows.is_empty()

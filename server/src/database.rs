@@ -4,7 +4,7 @@ mod statement;
 mod tls;
 mod value;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use axum::body::Bytes;
 use synapse_core::accounts::{Application, Owner, Registry};
 use synapse_core::artifacts::{Content, Place};
+use synapse_core::jobs::{SavedJob, SavedTasks, Wanted};
 use synapse_core::journal::{is_repair, Change, Inbox, Lost, Message};
 use synapse_core::nodes::Rules;
 use synapse_core::state::{SavedTask, Store};
@@ -25,7 +26,7 @@ use tokio::time::{timeout, Instant};
 use postgres::Postgres;
 use sqlite::Sqlite;
 use statement::{reading, Statement};
-use value::Row;
+use value::{Row, Value};
 
 use crate::metrics::Metrics;
 
@@ -51,27 +52,30 @@ pub enum Storage {
     Postgres(String),
 }
 
-type Readers = Vec<Sender<Option<Bytes>>>;
+type Readers<T> = Vec<Sender<Option<T>>>;
 
-/// The files that requests wait for, in the order they were asked.
-#[derive(Default)]
-struct Reads(VecDeque<(Place, Readers)>);
+/// What requests wait for, in the order it was asked, each with those who wait.
+struct Reads<K, T>(VecDeque<(K, Readers<T>)>);
 
-impl Reads {
-    fn add(&mut self, place: Place, done: Sender<Option<Bytes>>) {
-        match self.0.iter_mut().find(|(asked, _)| *asked == place) {
+impl<K: PartialEq, T> Reads<K, T> {
+    fn new() -> Self {
+        Self(VecDeque::new())
+    }
+
+    fn add(&mut self, wanted: K, done: Sender<Option<T>>) {
+        match self.0.iter_mut().find(|(asked, _)| *asked == wanted) {
             Some((_, readers)) => readers.push(done),
-            None => self.0.push_back((place, vec![done])),
+            None => self.0.push_back((wanted, vec![done])),
         }
     }
 
-    /// The next file that somebody still waits for.
-    fn take(&mut self) -> Option<(Place, Readers)> {
-        while let Some((place, mut readers)) = self.0.pop_front() {
+    /// The next thing that somebody still waits for.
+    fn take(&mut self) -> Option<(K, Readers<T>)> {
+        while let Some((wanted, mut readers)) = self.0.pop_front() {
             readers.retain(|done| !done.is_closed());
 
             if !readers.is_empty() {
-                return Some((place, readers));
+                return Some((wanted, readers));
             }
         }
 
@@ -90,6 +94,89 @@ pub enum Failure {
     /// The database will never take this change.
     Refused(String),
 }
+
+/// The finished jobs by their cluster and id.
+type Finished = HashMap<(String, String), SavedJob>;
+
+type Sum = fn(&dyn Row, &mut Finished) -> Result<(), String>;
+
+macro_rules! tasks {
+    ($rest:literal) => {
+        concat!(
+            "SELECT cluster_id, id, spec, status, attempts, node, elapsed_ms, outcome, changed_at, \
+             max_attempts, retry_at, quarantined, votes, started_at, events, losses, lease FROM tasks ",
+            $rest
+        )
+    };
+}
+
+/// The rows of a table that belong to a task of a job which is not over.
+macro_rules! of_open_jobs {
+    ($select:literal, $rest:literal) => {
+        concat!(
+            $select,
+            " WHERE (cluster_id, task_id) IN (SELECT cluster_id, id FROM tasks WHERE (cluster_id, job_id) IN \
+             (SELECT cluster_id, job_id FROM tasks WHERE status NOT IN ('done', 'failed') OR quarantined)) ",
+            $rest
+        )
+    };
+}
+
+/// What the start reads of the jobs whose tasks all ended. The rows of their tasks stay in the database.
+const SUMMARIES: [(&str, Sum); 4] = [
+    (
+        "SELECT totals.cluster_id AS cluster_id, totals.job_id AS job_id, total, newest, done, first_started, last_changed, \
+         spec_bytes, tasks.spec AS spec FROM (SELECT cluster_id, job_id, count(*) AS total, min(id) AS oldest, \
+         max(id) AS newest, sum(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done, min(started_at) AS first_started, \
+         max(changed_at) AS last_changed, sum(octet_length(CAST(spec AS TEXT))) AS spec_bytes FROM tasks \
+         GROUP BY cluster_id, job_id \
+         HAVING max(CASE WHEN status IN ('done', 'failed') AND NOT quarantined THEN 0 ELSE 1 END) = 0) AS totals \
+         JOIN tasks ON tasks.cluster_id = totals.cluster_id AND tasks.id = totals.oldest",
+        |row, finished| {
+            let mut job = SavedJob::new(row.read("total")?, row.read("newest")?, row.read("done")?, row.read("last_changed")?);
+
+            job.started = row.read("first_started")?;
+            job.spec_bytes = row.read("spec_bytes")?;
+            job.first = row.read("spec")?;
+
+            finished.insert(place(row)?, job);
+
+            Ok(())
+        },
+    ),
+    ("SELECT DISTINCT cluster_id, job_id, node FROM tasks WHERE node IS NOT NULL", |row, finished| {
+        if let Some(job) = finished.get_mut(&place(row)?) {
+            job.nodes.push(row.read("node")?);
+        }
+
+        Ok(())
+    }),
+    (
+        "SELECT tasks.cluster_id AS cluster_id, tasks.job_id AS job_id, count(*) AS files, sum(length(data)) AS file_bytes, \
+         sum(octet_length(name)) AS name_bytes FROM blobs \
+         JOIN tasks ON tasks.cluster_id = blobs.cluster_id AND tasks.id = blobs.task_id \
+         GROUP BY tasks.cluster_id, tasks.job_id",
+        |row, finished| {
+            if let Some(job) = finished.get_mut(&place(row)?) {
+                job.files = row.read("files")?;
+                job.file_bytes = row.read("file_bytes")?;
+                job.name_bytes = row.read("name_bytes")?;
+            }
+
+            Ok(())
+        },
+    ),
+    (
+        "SELECT cluster_id, job_id, id, spec FROM tasks WHERE CAST(spec AS TEXT) LIKE '%\"request_key\":\"%' ORDER BY id",
+        |row, finished| {
+            if let Some(job) = finished.get_mut(&place(row)?) {
+                job.add_key(row.read("id")?, &row.read::<String>("spec")?);
+            }
+
+            Ok(())
+        },
+    ),
+];
 
 type Restore = fn(&dyn Row, &Registry, &mut Store) -> Result<(), String>;
 
@@ -168,42 +255,29 @@ const READS: [(&str, Restore); 11] = [
         Ok(())
     }),
     (
-        "SELECT cluster_id, id, spec, status, attempts, node, elapsed_ms, outcome, changed_at, \
-         max_attempts, retry_at, quarantined, votes, started_at, events, losses, lease FROM tasks",
+        tasks!(
+            "WHERE (cluster_id, job_id) IN \
+             (SELECT cluster_id, job_id FROM tasks WHERE status NOT IN ('done', 'failed') OR quarantined) ORDER BY id"
+        ),
         |row, _, store| {
             let cluster: String = row.read("cluster_id")?;
 
-            let saved = SavedTask {
-                spec: row.read("spec")?,
-                status: row.read("status")?,
-                attempts: row.read("attempts")?,
-                node: row.read("node")?,
-                elapsed_ms: row.read("elapsed_ms")?,
-                outcome: row.read("outcome")?,
-                changed: row.read("changed_at")?,
-                max_attempts: row.read("max_attempts")?,
-                losses: row.read("losses")?,
-                retry_at: row.read("retry_at")?,
-                quarantined: row.read("quarantined")?,
-                votes: row.read("votes")?,
-                started: row.read("started_at")?,
-                events: row.read("events")?,
-                lease: row.read("lease")?,
-            };
-
-            store.restore_task(&cluster, row.read("id")?, saved);
+            store.restore_task(&cluster, row.read("id")?, saved_task(row)?);
 
             Ok(())
         },
     ),
-    ("SELECT cluster_id, task_id, number, event FROM task_events ORDER BY cluster_id, task_id, number", |row, _, store| {
-        let cluster: String = row.read("cluster_id")?;
-        let event: String = row.read("event")?;
+    (
+        of_open_jobs!("SELECT cluster_id, task_id, number, event FROM task_events", "ORDER BY cluster_id, task_id, number"),
+        |row, _, store| {
+            let cluster: String = row.read("cluster_id")?;
+            let event: String = row.read("event")?;
 
-        store.restore_event(&cluster, row.read("task_id")?, row.read("number")?, &event);
+            store.restore_event(&cluster, row.read("task_id")?, row.read("number")?, &event);
 
-        Ok(())
-    }),
+            Ok(())
+        },
+    ),
     ("SELECT cluster_id, id, created_at FROM jobs", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
         let job: String = row.read("id")?;
@@ -222,8 +296,11 @@ const READS: [(&str, Restore); 11] = [
         Ok(())
     }),
     (
-        "SELECT cluster_id, task_id, direction, name, length(data) AS size, \
-         CASE WHEN length(data) <= 65536 OR name = 'output.log' THEN data END AS data FROM blobs",
+        of_open_jobs!(
+            "SELECT cluster_id, task_id, direction, name, length(data) AS size, \
+             CASE WHEN length(data) <= 65536 OR name = 'output.log' THEN data END AS data FROM blobs",
+            ""
+        ),
         |row, _, store| {
             let cluster: String = row.read("cluster_id")?;
             let direction: String = row.read("direction")?;
@@ -234,6 +311,30 @@ const READS: [(&str, Restore); 11] = [
         },
     ),
 ];
+
+fn place(row: &dyn Row) -> Result<(String, String), String> {
+    Ok((row.read("cluster_id")?, row.read("job_id")?))
+}
+
+fn saved_task(row: &dyn Row) -> Result<SavedTask, String> {
+    Ok(SavedTask {
+        spec: row.read("spec")?,
+        status: row.read("status")?,
+        attempts: row.read("attempts")?,
+        node: row.read("node")?,
+        elapsed_ms: row.read("elapsed_ms")?,
+        outcome: row.read("outcome")?,
+        changed: row.read("changed_at")?,
+        max_attempts: row.read("max_attempts")?,
+        losses: row.read("losses")?,
+        retry_at: row.read("retry_at")?,
+        quarantined: row.read("quarantined")?,
+        votes: row.read("votes")?,
+        started: row.read("started_at")?,
+        events: row.read("events")?,
+        lease: row.read("lease")?,
+    })
+}
 
 /// A file with its bytes, or with its size when the query left them in the database.
 fn content(row: &dyn Row) -> Result<Content, String> {
@@ -261,12 +362,23 @@ impl Database {
     }
 
     pub async fn load(&mut self, registry: &Registry, store: &mut Store) -> io::Result<()> {
+        let mut finished = Finished::new();
+
+        for (sql, sum) in SUMMARIES {
+            self.each(sql, Vec::new(), |row| sum(row, &mut finished)).await.map_err(failed)?;
+        }
+
+        for ((cluster, job), saved) in finished {
+            store.restore_finished(&cluster, &job, saved);
+        }
+
         for (sql, restore) in READS {
-            match self {
-                Self::Sqlite(sqlite) => sqlite.read(sql, |row| restore(row, registry, store)).map_err(failed)?,
-                Self::Postgres(postgres) => {
-                    postgres.read(sql, |row| restore(row, registry, store)).await.map_err(failed)?;
-                }
+            self.each(sql, Vec::new(), |row| restore(row, registry, store)).await.map_err(failed)?;
+        }
+
+        for (cluster, job) in store.away_stages() {
+            if let Some(saved) = self.recall(&cluster, &Wanted::Job(job)).await.map_err(failed)? {
+                store.recall(&cluster, saved);
             }
         }
 
@@ -281,6 +393,18 @@ impl Database {
         Ok(())
     }
 
+    async fn each(
+        &mut self,
+        sql: &str,
+        values: Vec<Value<'_>>,
+        take: impl FnMut(&dyn Row) -> Result<(), String>,
+    ) -> Result<(), String> {
+        match self {
+            Self::Sqlite(sqlite) => block_in_place(|| sqlite.find(sql, values, take)),
+            Self::Postgres(postgres) => postgres.find(sql, values, take).await,
+        }
+    }
+
     async fn fetch(&mut self, place: &Place) -> Result<Option<Bytes>, String> {
         let Statement { sql, values } = reading(place);
         let mut found = None;
@@ -291,12 +415,78 @@ impl Database {
             Ok(())
         };
 
-        match self {
-            Self::Sqlite(sqlite) => block_in_place(|| sqlite.find(sql, values, take))?,
-            Self::Postgres(postgres) => postgres.find(sql, values, take).await?,
-        }
+        self.each(sql, values, take).await?;
 
         Ok(found)
+    }
+
+    /// Reads the tasks of a job with their events and the sizes of their files, or nothing when there are none.
+    async fn recall(&mut self, cluster: &str, wanted: &Wanted) -> Result<Option<SavedTasks>, String> {
+        let mut found = SavedTasks::default();
+
+        match wanted {
+            Wanted::Job(job) => found.job = job.clone(),
+            Wanted::Task(task) => {
+                let take = |row: &dyn Row| {
+                    found.job = row.read("job_id")?;
+
+                    Ok(())
+                };
+
+                self.each(
+                    "SELECT job_id FROM tasks WHERE cluster_id = $1 AND id = $2",
+                    vec![cluster.into(), (*task).into()],
+                    take,
+                )
+                .await?;
+            }
+        }
+
+        let SavedTasks {
+            job,
+            tasks,
+            events,
+            files,
+        } = &mut found;
+        let job = || vec![cluster.into(), job.as_str().into()];
+
+        let take = |row: &dyn Row| {
+            tasks.push((row.read("id")?, saved_task(row)?));
+
+            Ok(())
+        };
+
+        self.each(tasks!("WHERE cluster_id = $1 AND job_id = $2 ORDER BY id"), job(), take).await?;
+
+        let take = |row: &dyn Row| {
+            events.push((row.read("task_id")?, row.read("number")?, row.read("event")?));
+
+            Ok(())
+        };
+
+        self.each(
+            "SELECT task_id, number, event FROM task_events WHERE cluster_id = $1 AND task_id IN \
+             (SELECT id FROM tasks WHERE cluster_id = $1 AND job_id = $2) ORDER BY task_id, number",
+            job(),
+            take,
+        )
+        .await?;
+
+        let take = |row: &dyn Row| {
+            files.push((row.read("task_id")?, row.read::<String>("direction")? == "out", row.read("name")?, row.read("size")?));
+
+            Ok(())
+        };
+
+        self.each(
+            "SELECT task_id, direction, name, length(data) AS size FROM blobs WHERE cluster_id = $1 AND task_id IN \
+             (SELECT id FROM tasks WHERE cluster_id = $1 AND job_id = $2)",
+            job(),
+            take,
+        )
+        .await?;
+
+        Ok(Some(found).filter(|found| !found.tasks.is_empty()))
     }
 
     /// Reads a file, and once more when the connection had ended.
@@ -315,21 +505,54 @@ impl Database {
         None
     }
 
-    /// Sends the files that somebody still waits for, for a short time. The others wait for the next call.
-    async fn answer(&mut self, reads: &mut Reads) {
+    /// Reads the tasks of a job, and once more when the connection had ended.
+    async fn recall_again(&mut self, cluster: &str, wanted: &Wanted) -> Option<Option<SavedTasks>> {
+        let mut error = match self.recall(cluster, wanted).await {
+            Ok(found) => return Some(found),
+            Err(error) => error,
+        };
+
+        if self.answers().await {
+            error = match self.recall(cluster, wanted).await {
+                Ok(found) => return Some(found),
+                Err(error) => error,
+            };
+        }
+
+        tracing::error!("database: the tasks of a job were not read: {error}");
+
+        None
+    }
+
+    /// Sends the tasks and the files that somebody still waits for, for a short time. The others wait for the next call.
+    async fn answer(&mut self, jobs: &mut Reads<(String, Wanted), SavedTasks>, files: &mut Reads<Place, Bytes>) {
         let started = Instant::now();
 
         while started.elapsed() < READING {
-            let Some((place, readers)) = reads.take() else {
+            let mut idle = true;
+
+            if let Some(((cluster, wanted), readers)) = jobs.take() {
+                idle = false;
+
+                if let Some(found) = self.recall_again(&cluster, &wanted).await {
+                    for done in readers {
+                        let _ = done.send(found.clone());
+                    }
+                }
+            }
+
+            if let Some((place, readers)) = files.take() {
+                idle = false;
+
+                if let Some(found) = self.reread(&place).await {
+                    for done in readers {
+                        let _ = done.send(found.clone());
+                    }
+                }
+            }
+
+            if idle {
                 return;
-            };
-
-            let Some(found) = self.reread(&place).await else {
-                continue;
-            };
-
-            for done in readers {
-                let _ = done.send(found.clone());
             }
         }
     }
@@ -339,10 +562,11 @@ impl Database {
     pub async fn write_all(mut self, mut inbox: Inbox, lost: UnboundedSender<Lost>, metrics: Arc<Metrics>) -> io::Result<()> {
         let mut messages = Vec::new();
         let mut refused: HashSet<u64> = HashSet::new();
-        let mut reads = Reads::default();
+        let mut jobs = Reads::new();
+        let mut files = Reads::new();
 
         loop {
-            let patience = if reads.0.is_empty() { Duration::MAX } else { Duration::ZERO };
+            let patience = if jobs.0.is_empty() && files.0.is_empty() { Duration::MAX } else { Duration::ZERO };
 
             if timeout(patience, inbox.receive(&mut messages, BATCH, BATCH_BYTES)).await == Ok(0) {
                 break;
@@ -361,7 +585,8 @@ impl Database {
                     }
                     Message::Flush(done, origin) => waiting.push((done, origin)),
                     Message::Check(done) => checks.push(done),
-                    Message::Read(place, done) => reads.add(place, done),
+                    Message::Read(place, done) => files.add(place, done),
+                    Message::Recall(cluster, wanted, done) => jobs.add((cluster, wanted), done),
                 }
             }
 
@@ -397,7 +622,7 @@ impl Database {
                 }
             }
 
-            self.answer(&mut reads).await;
+            self.answer(&mut jobs, &mut files).await;
         }
 
         Ok(())
@@ -468,6 +693,7 @@ impl Database {
 mod tests {
     use futures_util::FutureExt;
     use sha2::{Digest, Sha256};
+    use synapse_core::jobs::JobQuery;
     use synapse_core::journal::{scoped, Item, Journal};
     use synapse_core::limits::Limits;
     use synapse_protocol::NewTask;
@@ -667,7 +893,7 @@ mod tests {
             .into_iter()
             .filter_map(|message| match message {
                 Message::Change { change, .. } => Some(*change),
-                Message::Flush(..) | Message::Check(_) | Message::Read(..) => None,
+                Message::Flush(..) | Message::Check(_) | Message::Read(..) | Message::Recall(..) => None,
             })
             .collect();
         let refused = database.save(&changes).await.unwrap();
@@ -818,13 +1044,90 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_tasks_of_a_finished_job_leave_the_memory_and_come_back_the_same() {
+        let path = std::env::temp_dir().join(format!("synapse-away-{}.db", std::process::id()));
+        let mut database = Database::Sqlite(Sqlite::open(&path).unwrap());
+        let (journal, mut inbox) = Journal::open();
+        let mut store = Store::new(Limits::default(), journal);
+
+        let spec = |job: &str| NewTask {
+            job_id: job.into(),
+            command: Some("true".into()),
+            request_key: Some(job.into()),
+            ..NewTask::default()
+        };
+
+        let size = |job: &str| serde_json::to_vec(&spec(job)).unwrap().len() as u64;
+
+        let (task, _) = store.create_task("one", spec("ended"), size("ended")).unwrap();
+        let (open, _) = store.create_task("one", spec("open"), size("open")).unwrap();
+
+        for name in ["out.txt", "output.log"] {
+            let cluster = store.get_mut("one").unwrap();
+
+            cluster.tasks.get_mut(&task).unwrap().outputs.insert(name.into(), Bytes::from(name).into());
+            cluster.record_file(task, "out", name, &name.into());
+        }
+
+        store.cancel_job("one", "ended").unwrap();
+
+        let detail = |store: &Store| {
+            let cluster = store.get("one").unwrap();
+
+            (
+                serde_json::to_value(cluster.job_info("ended")).unwrap(),
+                serde_json::to_value(cluster.task_detail(task)).unwrap(),
+                serde_json::to_value(cluster.job_page(&JobQuery::default()).items).unwrap(),
+            )
+        };
+        let (before, bytes) = (detail(&store), store.get("one").unwrap().bytes);
+
+        assert_eq!(write_waiting(&mut database, &mut inbox).await, []);
+
+        store.get_mut("one").unwrap().send_away(Duration::ZERO);
+
+        let cluster = store.get_mut("one").unwrap();
+
+        assert_eq!((cluster.tasks.len(), cluster.bytes), (1, bytes));
+        assert!(cluster.away(&Wanted::Job("ended".into())) && cluster.away(&Wanted::Task(task)));
+        assert!(!cluster.away(&Wanted::Task(open)) && !cluster.away(&Wanted::Task(open + 1)));
+        assert_eq!(serde_json::to_value(cluster.job_page(&JobQuery::default()).items).unwrap(), before.2);
+        assert!(store.create_task("one", spec("ended"), 100).is_err());
+
+        let saved = database.recall("one", &Wanted::Task(task)).await.unwrap().unwrap();
+
+        store.recall("one", saved.clone());
+        store.recall("one", saved);
+
+        assert_eq!((detail(&store), store.get("one").unwrap().bytes), (before.clone(), bytes));
+        assert_eq!(store.create_task("one", spec("ended"), 100).unwrap(), (task, true));
+        assert!(database.recall("one", &Wanted::Task(open + 1)).await.unwrap().is_none());
+
+        let mut restored = Store::new(Limits::default(), Journal::default());
+
+        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+
+        let cluster = restored.get("one").unwrap();
+
+        assert_eq!((cluster.tasks.len(), cluster.jobs.away_tasks()), (1, 1));
+        assert_eq!(serde_json::to_value(cluster.job_page(&JobQuery::default()).items).unwrap(), before.2);
+
+        restored.recall("one", database.recall("one", &Wanted::Job("ended".into())).await.unwrap().unwrap());
+
+        assert_eq!(detail(&restored), before);
+
+        drop(database);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn a_file_is_read_once_for_all_who_still_wait() {
         let module = |sha: &str| Place::Module {
             cluster: "one".into(),
             sha: sha.into(),
         };
-        let mut reads = Reads::default();
+        let mut reads = Reads::<Place, Bytes>::new();
         let (gone, _) = oneshot::channel();
         let (first, _first) = oneshot::channel();
         let (second, _second) = oneshot::channel();

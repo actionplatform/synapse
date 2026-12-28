@@ -4,8 +4,8 @@ use crate::workflows::Workflow;
 
 impl Store {
     /// Sends the present state of a row that the database refused.
-    pub fn save_again(&self, (cluster, item): &Lost) {
-        let Some(cluster) = self.get(cluster) else {
+    pub fn save_again(&mut self, (cluster, item): &Lost) {
+        let Some(cluster) = self.get_mut(cluster) else {
             return;
         };
 
@@ -14,6 +14,8 @@ impl Store {
                 let Some(task) = cluster.tasks.get(id) else {
                     return;
                 };
+
+                cluster.jobs.unsaved(&task.spec.job_id);
 
                 cluster.journal.record(|| {
                     Change::Together(cluster.new_task_change(*id).into_iter().chain(cluster.whole_task_change(*id)).collect())
