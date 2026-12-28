@@ -5,6 +5,7 @@ mod node_limits;
 pub mod project;
 pub mod tools;
 pub mod translation;
+mod variables;
 pub mod workflow;
 
 use std::io::Write;
@@ -29,6 +30,7 @@ pub use node_limits::{Hours, NodeLimits};
 use project::{Digests, Missing, Project, ProjectResponse};
 use tools::{InstallOrder, InstallReport, NewInstall, Tool};
 use translation::{NewTranslation, TranslationInfo};
+pub use variables::Variables;
 use workflow::{NewWorkflow, NewWorkflowResponse, WorkflowInfo, WorkflowSummary};
 
 /// The version of what agents and server say to each other. Raise it with every incompatible change.
@@ -191,7 +193,7 @@ pub struct NewTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
     #[serde(default)]
-    pub env: std::collections::BTreeMap<String, String>,
+    pub env: Variables,
     /// Queues the task even when no node of the cluster can run it yet.
     #[serde(default)]
     pub wait_for_node: bool,
