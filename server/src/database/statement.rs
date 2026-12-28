@@ -4,7 +4,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use super::value::Value;
 use synapse_core::artifacts::Place;
 use synapse_core::jobs::LOG_NAME;
-use synapse_core::journal::Change;
+use synapse_core::journal::{Change, Events};
 
 pub struct Statement<'a> {
     pub sql: &'static str,
@@ -125,6 +125,37 @@ pub fn plan(changes: &[Change]) -> Vec<Statement<'_>> {
     }
 
     plan
+}
+
+/// Adds the new events of a task, and removes those it no longer keeps.
+fn event_statements<'a>(cluster: &'a str, task: u64, events: &'a Events) -> Vec<Statement<'a>> {
+    let mut statements: Vec<Statement> = events
+        .new
+        .iter()
+        .zip(events.from..)
+        .map(|(event, number)| {
+            statement!(
+                "INSERT INTO task_events (cluster_id, task_id, number, event) \
+                 SELECT cluster_id, id, $3, $4 FROM tasks WHERE cluster_id = $1 AND id = $2 \
+                 ON CONFLICT (cluster_id, task_id, number) DO UPDATE SET event = excluded.event",
+                cluster,
+                task,
+                number,
+                event,
+            )
+        })
+        .collect();
+
+    if events.first > 0 && !events.new.is_empty() {
+        statements.push(statement!(
+            "DELETE FROM task_events WHERE cluster_id = $1 AND task_id = $2 AND number < $3",
+            cluster,
+            task,
+            events.first,
+        ));
+    }
+
+    statements
 }
 
 /// What one change writes, in SQL that PostgreSQL and SQLite share.
@@ -288,7 +319,7 @@ fn statements(change: &Change) -> Vec<Statement<'_>> {
         } => {
             let update = statement!(
                 "UPDATE tasks SET status = $3, attempts = $4, node = $5, elapsed_ms = $6, outcome = $7, changed_at = $8, \
-                 max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13, events = $14, losses = $15, lease = $16 \
+                 max_attempts = $9, retry_at = $10, quarantined = $11, votes = $12, started_at = $13, losses = $14, lease = $15 \
                  WHERE cluster_id = $1 AND id = $2",
                 cluster,
                 *id,
@@ -303,21 +334,27 @@ fn statements(change: &Change) -> Vec<Statement<'_>> {
                 *quarantined,
                 votes,
                 *started,
-                events,
                 *losses,
                 lease.as_ref(),
             );
+            let mut written = vec![update];
+
+            written.extend(event_statements(cluster, *id, events));
 
             let stale = match *status {
                 "pending" => "out",
                 "done" | "failed" if !quarantined => "in",
-                _ => return vec![update],
+                _ => return written,
             };
 
-            vec![
-                update,
-                statement!("DELETE FROM blobs WHERE cluster_id = $1 AND task_id = $2 AND direction = $3", cluster, *id, stale,),
-            ]
+            written.push(statement!(
+                "DELETE FROM blobs WHERE cluster_id = $1 AND task_id = $2 AND direction = $3",
+                cluster,
+                *id,
+                stale,
+            ));
+
+            written
         }
         Change::File {
             cluster,

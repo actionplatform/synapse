@@ -93,7 +93,7 @@ pub enum Failure {
 
 type Restore = fn(&dyn Row, &Registry, &mut Store) -> Result<(), String>;
 
-const READS: [(&str, Restore); 10] = [
+const READS: [(&str, Restore); 11] = [
     ("SELECT cluster_id, key, revoked, seen_at, drained, limits, installs FROM nodes", |row, registry, _| {
         let limits: Option<String> = row.read("limits")?;
         let installs: Option<String> = row.read("installs")?;
@@ -196,6 +196,14 @@ const READS: [(&str, Restore); 10] = [
             Ok(())
         },
     ),
+    ("SELECT cluster_id, task_id, number, event FROM task_events ORDER BY cluster_id, task_id, number", |row, _, store| {
+        let cluster: String = row.read("cluster_id")?;
+        let event: String = row.read("event")?;
+
+        store.restore_event(&cluster, row.read("task_id")?, row.read("number")?, &event);
+
+        Ok(())
+    }),
     ("SELECT cluster_id, id, created_at FROM jobs", |row, _, store| {
         let cluster: String = row.read("cluster_id")?;
         let job: String = row.read("id")?;
@@ -708,6 +716,54 @@ mod tests {
 
         assert_eq!(cluster.tasks[&task].status.label(), "pending");
         assert_eq!(cluster.input(task, "in.txt", None).unwrap().here().unwrap(), "input");
+
+        drop(database);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn each_event_of_a_task_is_written_once_and_read_back() {
+        let path = std::env::temp_dir().join(format!("synapse-events-{}.db", std::process::id()));
+        let mut database = Database::Sqlite(Sqlite::open(&path).unwrap());
+        let (journal, mut inbox) = Journal::open();
+        let mut store = Store::new(Limits::default(), journal);
+
+        let spec = NewTask {
+            job_id: "job".into(),
+            command: Some("true".into()),
+            ..NewTask::default()
+        };
+        let (task, _) = store.create_task("one", spec, 0).unwrap();
+
+        for number in 0..40 {
+            let cluster = store.get_mut("one").unwrap();
+
+            cluster.tasks.get_mut(&task).unwrap().log("note", Some(&number.to_string()));
+            cluster.record_task(task);
+        }
+
+        assert_eq!(write_waiting(&mut database, &mut inbox).await, []);
+
+        let mut restored = Store::new(Limits::default(), Journal::default());
+
+        database.load(&Registry::durable(Journal::default()), &mut restored).await.unwrap();
+
+        let events = |store: &Store| {
+            let detail = store.get("one").unwrap().task_detail(task).unwrap();
+
+            detail.events.into_iter().map(|event| (event.kind, event.detail)).collect::<Vec<_>>()
+        };
+
+        assert_eq!(events(&restored), events(&store));
+
+        database
+            .sqlite()
+            .read("SELECT count(*) AS events FROM task_events", |row| {
+                assert_eq!(row.read::<u64>("events")?, 32);
+
+                Ok(())
+            })
+            .unwrap();
 
         drop(database);
         std::fs::remove_file(path).unwrap();

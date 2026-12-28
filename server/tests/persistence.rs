@@ -256,7 +256,7 @@ fn neither_the_admin_token_nor_the_password_is_stored() {
             &database,
             "SELECT to_json(c)::text FROM clusters c UNION ALL SELECT to_json(n)::text FROM nodes n \
              UNION ALL SELECT to_json(t)::text FROM tasks t UNION ALL SELECT to_json(j)::text FROM jobs j \
-             UNION ALL SELECT to_json(s)::text FROM sessions s",
+             UNION ALL SELECT to_json(s)::text FROM sessions s UNION ALL SELECT to_json(e)::text FROM task_events e",
         ),
     };
 

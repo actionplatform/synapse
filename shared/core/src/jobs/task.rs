@@ -154,6 +154,10 @@ pub struct Task {
     pub(crate) started: Option<SystemTime>,
     pub(crate) counted: Option<usize>,
     pub(crate) events: Vec<TaskEvent>,
+    /// The number of the first of `events`.
+    pub(crate) first_event: u64,
+    /// The number of the first event that was not sent to the database.
+    pub(crate) saved_events: u64,
     pub(crate) leased: Option<Instant>,
     /// Whether the node said something about the attempt in progress.
     heard: bool,
@@ -196,6 +200,8 @@ impl Task {
             started: None,
             counted: None,
             events: Vec::new(),
+            first_event: 0,
+            saved_events: 0,
             leased: None,
             heard: false,
             settled: None,
@@ -225,10 +231,7 @@ impl Task {
     }
 
     pub(crate) fn push_event(&mut self, kind: &str, node: Option<String>, detail: Option<&str>) {
-        if self.events.len() >= MAX_EVENTS {
-            self.events.remove(0);
-        }
-
+        self.forget_events(MAX_EVENTS - 1);
         self.events.push(TaskEvent {
             at_ms: millis(SystemTime::now()),
             kind: kind.into(),
@@ -237,8 +240,41 @@ impl Task {
         });
     }
 
+    fn forget_events(&mut self, keep: usize) {
+        let extra = self.events.len().saturating_sub(keep);
+
+        self.events.drain(..extra);
+        self.first_event += extra as u64;
+    }
+
+    /// The number that the next event takes.
+    pub(crate) fn next_event(&self) -> u64 {
+        self.first_event + self.events.len() as u64
+    }
+
+    /// Puts back the event with this number. Events come in the order of their numbers.
+    pub(crate) fn restore_event(&mut self, number: u64, event: TaskEvent) {
+        if number > self.next_event() {
+            self.events.clear();
+            self.first_event = number;
+        }
+
+        match number.checked_sub(self.first_event).and_then(|at| self.events.get_mut(at as usize)) {
+            Some(held) => *held = event,
+            None if number == self.next_event() => self.events.push(event),
+            None => return,
+        }
+
+        self.forget_events(MAX_EVENTS);
+        self.saved_events = self.next_event();
+    }
+
+    /// The events that a new task starts with. Later ones are saved one by one.
     pub(crate) fn events_json(&self) -> String {
-        serde_json::to_string(&self.events).unwrap_or_else(|_| "[]".into())
+        match self.first_event {
+            0 => serde_json::to_string(&self.events).unwrap_or_else(|_| "[]".into()),
+            _ => "[]".into(),
+        }
     }
 
     pub fn finished(&self) -> bool {

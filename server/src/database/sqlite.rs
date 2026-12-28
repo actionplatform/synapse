@@ -13,7 +13,7 @@ use super::{failed, Failure};
 use synapse_core::journal::Change;
 
 /// Each one takes the file from the version of its index to the next.
-const MIGRATIONS: [&str; 8] = [
+const MIGRATIONS: [&str; 9] = [
     include_str!("sqlite.sql"),
     include_str!("sqlite-2.sql"),
     include_str!("sqlite-3.sql"),
@@ -22,6 +22,7 @@ const MIGRATIONS: [&str; 8] = [
     include_str!("sqlite-6.sql"),
     include_str!("sqlite-7.sql"),
     include_str!("sqlite-8.sql"),
+    include_str!("sqlite-9.sql"),
 ];
 const PATIENCE: Duration = Duration::from_secs(5);
 const SETTINGS: &str = "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; \

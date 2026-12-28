@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use bytes::Bytes;
 
 use super::task::{Status, Task};
-use crate::journal::Change;
+use crate::journal::{Change, Events};
 use crate::state::{millis, Cluster, Holder};
 
 impl Cluster {
@@ -36,6 +36,10 @@ impl Cluster {
         if self.tasks.contains_key(&id) {
             self.journal.record(|| Change::Together(self.task_change(id).into_iter().collect()));
         }
+
+        if let Some(task) = self.tasks.get_mut(&id) {
+            task.saved_events = task.next_event();
+        }
     }
 
     /// The node of a running task, as JSON, so that a restarted server knows it.
@@ -56,7 +60,24 @@ impl Cluster {
     }
 
     pub fn task_change(&self, id: u64) -> Option<Change> {
-        self.tasks.get(&id).map(|task| Change::Task {
+        self.tasks.get(&id).map(|task| self.change_of(id, task, task.saved_events))
+    }
+
+    /// The change of a task with all its events, for a row that the database refused.
+    pub(crate) fn whole_task_change(&self, id: u64) -> Option<Change> {
+        self.tasks.get(&id).map(|task| self.change_of(id, task, 0))
+    }
+
+    fn change_of(&self, id: u64, task: &Task, saved: u64) -> Change {
+        let from = saved.max(task.first_event);
+        let new = task.events.iter().skip((from - task.first_event) as usize);
+        let events = Events {
+            first: task.first_event,
+            from,
+            new: new.filter_map(|event| serde_json::to_string(event).ok()).collect(),
+        };
+
+        Change::Task {
             cluster: self.id.clone(),
             id,
             status: task.status.label(),
@@ -71,9 +92,9 @@ impl Cluster {
             outcome: task.outcome.clone(),
             changed: task.changed,
             started: task.started,
-            events: task.events_json(),
+            events,
             lease: self.lease(task),
-        })
+        }
     }
 
     pub fn new_task_change(&self, id: u64) -> Option<Change> {
