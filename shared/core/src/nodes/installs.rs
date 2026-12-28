@@ -32,12 +32,12 @@ impl Cluster {
         let agent =
             self.agents.values().find(|agent| !prefix.is_empty() && agent.key.starts_with(prefix)).ok_or(NOT_CONNECTED)?;
 
-        if !agent.request.remote_install {
-            return Err(NOT_ALLOWED);
-        }
-
         if !installable(&agent.request.os, tool) {
             return Err(NOT_HERE);
+        }
+
+        if !agent.request.remote_install {
+            return Err(NOT_ALLOWED);
         }
 
         let busy = |install: &Install| !install.finished() && asked_ms.saturating_sub(install.requested_ms) < GIVEN_UP_MS;
