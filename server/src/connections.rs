@@ -27,7 +27,7 @@ use crate::told;
 const FIRST_REQUEST: Duration = Duration::from_secs(30);
 const NEXT_REQUEST: Duration = Duration::from_secs(620);
 /// Shorter than the 10 seconds that Docker waits before it kills a container.
-const LAST_ANSWERS: Duration = Duration::from_secs(5);
+pub const LAST_ANSWERS: Duration = Duration::from_secs(5);
 const STALLED: Duration = Duration::from_secs(120);
 const PING: Duration = Duration::from_secs(60);
 
@@ -117,12 +117,13 @@ impl Drop for Open {
     }
 }
 
-struct Answer {
-    body: Body,
-    _open: Open,
+/// An answer that keeps something until it was sent.
+pub struct Answer<T> {
+    pub body: Body,
+    pub _kept: T,
 }
 
-impl hyper::body::Body for Answer {
+impl<T: Unpin> hyper::body::Body for Answer<T> {
     type Data = Bytes;
     type Error = axum::Error;
 
@@ -171,7 +172,7 @@ async fn converse(stream: TcpStream, peer: SocketAddr, router: Router, stopping:
 
         let answer = router.clone().call(request);
 
-        async move { answer.await.map(|answer| answer.map(|body| Answer { body, _open: open })) }
+        async move { answer.await.map(|answer| answer.map(|body| Answer { body, _kept: open })) }
     });
 
     let mut builder = Builder::new(TokioExecutor::new());

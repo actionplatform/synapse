@@ -27,4 +27,5 @@ pub const REVOKED: Denied = (StatusCode::UNAUTHORIZED, NODE_REVOKED);
 pub const NO_OWNER: Denied = (StatusCode::CONFLICT, "this cluster has no owner");
 const BAD_LOGIN: Denied = (StatusCode::UNAUTHORIZED, "wrong email or password");
 const BAD_CODE: Denied = (StatusCode::UNAUTHORIZED, "this code was used or is too old: start again");
+const EMAIL_TAKEN: Denied = (StatusCode::CONFLICT, "this email already has a cluster on this server");
 const OWNED: Denied = (StatusCode::CONFLICT, "this cluster already has an owner");

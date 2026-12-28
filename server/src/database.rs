@@ -1,3 +1,4 @@
+mod directory;
 mod postgres;
 mod sqlite;
 mod statement;
@@ -23,12 +24,14 @@ use tokio::sync::oneshot::Sender;
 use tokio::task::block_in_place;
 use tokio::time::{timeout, Instant};
 
+pub use directory::{Directory, View};
 use postgres::Postgres;
 use sqlite::Sqlite;
 use statement::{reading, Statement};
 use value::{Row, Value};
 
 use crate::metrics::Metrics;
+use crate::part::Part;
 
 /// The pattern of the ids of all clusters.
 pub const EVERY: &str = "%";
@@ -361,6 +364,10 @@ fn failed(reason: impl std::fmt::Display) -> io::Error {
     io::Error::other(format!("database: {reason}"))
 }
 
+fn part_lost(part: Part) -> io::Error {
+    failed(format!("the connection that held part {part} ended"))
+}
+
 impl Database {
     pub async fn open(storage: &Storage, authority: Option<&Path>) -> io::Result<Option<Self>> {
         Ok(match storage {
@@ -368,6 +375,11 @@ impl Database {
             Storage::Sqlite(path) => Some(Self::Sqlite(Sqlite::open(path)?)),
             Storage::Postgres(url) => Some(Self::Postgres(Box::new(Postgres::open(url, authority).await?))),
         })
+    }
+
+    /// Takes a part of a state that several servers share, or nothing when another one has it.
+    pub async fn open_part(url: &str, authority: Option<&Path>, part: Part) -> io::Result<Option<Self>> {
+        Ok(Postgres::open_part(url, authority, part).await?.map(|postgres| Self::Postgres(Box::new(postgres))))
     }
 
     /// Reads the clusters whose id is like `clusters`, a pattern of SQL.
@@ -632,10 +644,22 @@ impl Database {
                 }
             }
 
+            if let Some(part) = self.lost_part() {
+                return Err(part_lost(part));
+            }
+
             self.answer(&mut jobs, &mut files).await;
         }
 
         Ok(())
+    }
+
+    /// The part that another server may have by now.
+    fn lost_part(&self) -> Option<Part> {
+        match self {
+            Self::Sqlite(_) => None,
+            Self::Postgres(postgres) => postgres.lost_part(),
+        }
     }
 
     async fn answers(&mut self) -> bool {

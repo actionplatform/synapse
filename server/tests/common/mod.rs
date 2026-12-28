@@ -245,7 +245,7 @@ pub fn query(storage: &Storage, sql: &str) -> Vec<String> {
 }
 
 /// An empty schema in the database of `SYNAPSE_TEST_DATABASE_URL`, or nothing when it is not set.
-fn postgres() -> Option<Storage> {
+pub fn postgres() -> Option<Storage> {
     let url = std::env::var("SYNAPSE_TEST_DATABASE_URL").ok()?;
     let number = SCHEMAS.fetch_add(1, Ordering::Relaxed);
     let schema = format!("test_{}_{number}", std::process::id());

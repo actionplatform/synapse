@@ -128,6 +128,11 @@ pub struct ServerArgs {
     #[arg(long, env = "SYNAPSE_METRICS_TOKEN", hide_env_values = true)]
     metrics_token: Option<String>,
 
+    /// Where the other servers of the same PostgreSQL state reach this one, such as http://10.0.0.2:7878. With it several servers
+    /// share the state. Without it only one server uses the state
+    #[arg(long, env = "SYNAPSE_PEER_ADDRESS")]
+    peer_address: Option<String>,
+
     #[command(flatten)]
     limits: ServerLimits,
 }
@@ -141,6 +146,7 @@ pub fn run(args: ServerArgs) -> Result<()> {
         database_ca,
         hosts,
         metrics_token,
+        peer_address,
         limits,
     } = args;
 
@@ -167,6 +173,7 @@ pub fn run(args: ServerArgs) -> Result<()> {
             local_keys: home,
             cluster: None,
             metrics_token,
+            peer_address: peer_address.filter(|address| !address.is_empty()),
         },
     ));
     served.inspect_err(|error| synapse_telemetry::failed("server", error))?;

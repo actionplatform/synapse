@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::fs;
+use std::future::Future;
 use std::net::IpAddr;
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
@@ -16,7 +17,7 @@ use synapse_protocol::{identity, Credentials};
 use tokio::sync::Semaphore;
 
 use super::registry::{write_private, Owner, Registry};
-use super::{BAD_LOGIN, NO_OWNER, OWNED};
+use super::{BAD_LOGIN, EMAIL_TAKEN, NO_OWNER, OWNED};
 use crate::limits::Denied;
 
 const WINDOW: Duration = Duration::from_secs(15 * 60);
@@ -130,7 +131,8 @@ impl Accounts {
         registry.set_password(cluster, password).await
     }
 
-    /// Creates a cluster with its owner, or lets the owner in again. Only the admin token creates one.
+    /// Creates a cluster with its owner, or lets the owner in again. Only the admin token creates one. `elsewhere` tells whether
+    /// another server has a cluster for an email.
     pub async fn create(
         &self,
         registry: &Registry,
@@ -138,6 +140,7 @@ impl Accounts {
         owner: Credentials,
         admin: bool,
         address: Option<IpAddr>,
+        elsewhere: impl Future<Output = Result<bool, Denied>> + Send,
     ) -> Result<(), Denied> {
         let owner = new_owner(owner)?;
 
@@ -158,6 +161,10 @@ impl Accounts {
                     password: self.hash(owner.password).await?,
                     join_token: join_token.to_string(),
                 };
+
+                if elsewhere.await? {
+                    return Err(EMAIL_TAKEN);
+                }
 
                 registry.create(cluster, owner, address).await
             }

@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use synapse_core::jobs::Queue;
 use synapse_core::journal::Backlog;
 
-use crate::App;
+use crate::{App, Common};
 
 const SECONDS: &[f64] = &[0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 10.0, 30.0];
 const CHANGES: &[f64] = &[1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0, 256.0];
@@ -140,7 +140,7 @@ impl Metrics {
         }
     }
 
-    fn text(&self, backlog: &Backlog, queue: &Queue, clusters: usize) -> String {
+    fn text(&self, backlog: &Backlog, queue: &Queue, clusters: usize, parts: Option<usize>) -> String {
         let mut text = String::new();
         let out = &mut text;
 
@@ -154,6 +154,11 @@ impl Metrics {
         gauge(out, "synapse_journal_waiting_bytes", "Bytes of the changes not saved yet.", backlog.bytes as f64);
         gauge(out, "synapse_journal_oldest_seconds", "Age of the oldest change not saved yet.", backlog.age.as_secs_f64());
         gauge(out, "synapse_clusters", "Clusters in memory.", clusters as f64);
+
+        if let Some(parts) = parts {
+            gauge(out, "synapse_parts", "Parts of the state that this server answers for.", parts as f64);
+        }
+
         gauge(out, "synapse_nodes", "Agents that the server knows.", queue.nodes as f64);
         gauge(out, "synapse_tasks_pending", "Tasks that wait for a node.", queue.pending as f64);
         gauge(out, "synapse_tasks_running", "Tasks that run.", queue.running as f64);
@@ -191,29 +196,38 @@ fn allowed(token: &str, headers: &HeaderMap) -> bool {
     given.is_some_and(|given| Sha256::digest(given) == Sha256::digest(token))
 }
 
-/// The metrics for the operator, who set the token when the server started. The tokens of the clusters do not open them.
 pub async fn read(State(app): State<App>, headers: HeaderMap) -> Response {
-    let Some(token) = &app.metrics_token else {
+    answer(&app, std::slice::from_ref(&app), None, &headers).await
+}
+
+/// The metrics for the operator, who set the token when the server started. The tokens of the clusters do not open them.
+pub async fn answer(common: &Common, states: &[App], parts: Option<usize>, headers: &HeaderMap) -> Response {
+    let Some(token) = &common.metrics_token else {
         return StatusCode::NOT_FOUND.into_response();
     };
 
-    if !allowed(token, &headers) {
+    if !allowed(token, headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
     let mut queue = Queue::default();
+    let mut backlog = Backlog::default();
     let mut clusters = 0;
 
-    for (id, slot) in app.clusters.all() {
-        if let Some(cluster) = slot.lock().get(&id) {
-            queue.add(cluster);
-            clusters += 1;
-        }
+    for app in states {
+        backlog.add(&app.journal.backlog());
 
-        tokio::task::yield_now().await;
+        for (id, slot) in app.clusters.all() {
+            if let Some(cluster) = slot.lock().get(&id) {
+                queue.add(cluster);
+                clusters += 1;
+            }
+
+            tokio::task::yield_now().await;
+        }
     }
 
-    let text = app.metrics.text(&app.journal.backlog(), &queue, clusters);
+    let text = common.metrics.text(&backlog, &queue, clusters, parts);
 
     ([(CONTENT_TYPE, TEXT)], text).into_response()
 }

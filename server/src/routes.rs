@@ -12,13 +12,17 @@ use crate::{
     workflows, App,
 };
 
+pub const RESET_HERE: &str = "/v1/password/local";
+/// The routes of who has no token yet.
+pub const OPEN: [&str; 5] = ["/v1/sessions", "/v1/sessions/claim", "/v1/password/forgot", "/v1/password/reset", RESET_HERE];
+
 pub fn router(shared: App) -> Router {
     let open = Router::new()
         .route("/v1/sessions", post(account::sign_in))
         .route("/v1/sessions/claim", post(account::claim))
         .route("/v1/password/forgot", post(account::forgot))
         .route("/v1/password/reset", post(account::reset))
-        .route("/v1/password/local", post(account::reset_here))
+        .route(RESET_HERE, post(account::reset_here))
         .layer(middleware::from_fn_with_state(shared.clone(), auth::open));
 
     Router::new()
@@ -75,15 +79,22 @@ pub fn router(shared: App) -> Router {
         .layer(middleware::from_fn_with_state(shared.clone(), auth::auth))
         .merge(open)
         .merge(grpc::router(shared.clone()))
-        .route("/", get(service))
+        .merge(pages())
         .route("/ready", get(ready::read))
         .route("/metrics", get(metrics::read))
-        .route("/join", get(worker::page))
-        .route("/worker/{*path}", get(worker::file))
         .route_layer(middleware::from_fn_with_state(shared.clone(), observe))
         .layer(middleware::from_fn(track))
-        .layer(CompressionLayer::new().quality(CompressionLevel::Precise(4)))
+        .layer(compressed())
         .with_state(shared)
+}
+
+/// What a server answers without looking at any cluster.
+pub fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
+    Router::new().route("/", get(service)).route("/join", get(worker::page)).route("/worker/{*path}", get(worker::file))
+}
+
+pub fn compressed() -> CompressionLayer {
+    CompressionLayer::new().quality(CompressionLevel::Precise(4))
 }
 
 async fn track(request: Request, next: Next) -> Response {

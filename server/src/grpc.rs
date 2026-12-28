@@ -480,14 +480,25 @@ impl Agent for Service {
         let place = Path((attempt.task_id, output.name));
         let written = leases::put_output(State(app.clone()), Extension(caller), place, Query(query), None, bytes).await;
 
+        if written.as_ref().is_err_and(|(status, _)| app.may_repeat(*status)) {
+            return Err(Status::unavailable(auth::MOVED.1));
+        }
+
         Ok(tonic::Response::new(answer(written)))
     }
 }
 
-/// Admits a call as the HTTP API does. A proxy that turned it into HTTP/1.1 would break its streams.
+/// A proxy that turned a call into HTTP/1.1 would break its streams.
+pub fn check_version(version: Version) -> Result<(), Denied> {
+    let refusal = (StatusCode::HTTP_VERSION_NOT_SUPPORTED, "gRPC needs HTTP/2 up to this server");
+
+    (version == Version::HTTP_2).then_some(()).ok_or(refusal)
+}
+
+/// Admits a call as the HTTP API does.
 async fn admit(State(app): State<App>, request: Request, next: Next) -> Response {
-    if request.version() != Version::HTTP_2 {
-        return (StatusCode::HTTP_VERSION_NOT_SUPPORTED, "gRPC needs HTTP/2 up to this server").into_response();
+    if let Err(denied) = check_version(request.version()) {
+        return denied.into_response();
     }
 
     let (parts, body) = request.into_parts();
