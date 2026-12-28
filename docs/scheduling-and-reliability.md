@@ -218,6 +218,7 @@ After a restart, an agent without a running task gets `404` on its next poll, re
 - The lease starts again when the server is back. The node has the lease and the grace window, 60 seconds by default, to send a heartbeat or the result. The task then ends as if nothing had happened, and no loss is counted.
 - A node that does not come back in that time, or that registers again because its agent restarted too, is a [lost node](#lost-nodes).
 - A task that a server older than this rule left running returns to `pending` and counts a lost node.
+- Modules, inputs and outputs above 64 KiB stay in the database. The server reads one from there when a client or a node asks for it, so its start does not wait for every file. Logs, and the files that a workflow still has to pass on, are loaded.
 
 Workflows continue from the stage where they were. Quarantined tasks, the waits of tasks that failed, results that wait for confirmation and the reputation of nodes continue as they were.
 
