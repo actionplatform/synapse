@@ -89,6 +89,12 @@ impl Cluster {
 
         let gone: HashSet<String> = unused.take_while(|(used, _)| *used == oldest).map(|(_, sha)| sha.clone()).collect();
 
+        self.drop_modules(gone);
+
+        true
+    }
+
+    pub(crate) fn drop_modules(&mut self, gone: HashSet<String>) {
         for sha in &gone {
             self.modules.remove(sha);
         }
@@ -107,8 +113,6 @@ impl Cluster {
                 sha,
             });
         }
-
-        true
     }
 }
 

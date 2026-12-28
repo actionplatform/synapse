@@ -1,11 +1,14 @@
+use std::borrow::Cow;
 use std::time::{Duration, Instant, SystemTime};
 
 use bytes::Bytes;
+use serde::{Deserialize, Serialize};
+use synapse_protocol::RegisterRequest;
 
-use super::{millis, Store};
-use crate::artifacts::Module;
+use super::{millis, Cluster, Store};
+use crate::artifacts::{digest, Module};
 use crate::jobs::{Status, Task, RUNNING};
-use crate::nodes::Trust;
+use crate::nodes::{Agent, Rules, Trust};
 use crate::workflows::OPEN;
 
 /// How long the nodes of a restored cluster have to come back.
@@ -26,6 +29,35 @@ pub struct SavedTask {
     pub changed: SystemTime,
     pub started: Option<SystemTime>,
     pub events: String,
+    pub lease: Option<String>,
+}
+
+/// The node that runs a task, as the state keeps it.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Holder<'a> {
+    pub agent: Cow<'a, str>,
+    pub key: Cow<'a, str>,
+    pub completed: u64,
+    pub request: Cow<'a, RegisterRequest>,
+}
+
+impl Cluster {
+    /// Puts back the node of a running task under the id that it knows.
+    fn restore_agent(&mut self, holder: Holder) -> String {
+        let id = holder.agent.into_owned();
+        let number = id.strip_prefix("a-").and_then(|number| number.parse().ok()).unwrap_or_default();
+
+        self.next_agent = self.next_agent.max(number);
+
+        let agent = self
+            .agents
+            .entry(id.clone())
+            .or_insert_with(|| Agent::new(holder.key.into_owned(), holder.request.into_owned(), Rules::default()));
+
+        agent.completed = agent.completed.max(holder.completed);
+
+        id
+    }
 }
 
 impl Store {
@@ -82,6 +114,13 @@ impl Store {
 
         let cluster = self.open(id);
 
+        if let Some(lease) = saved.lease.filter(|_| matches!(task.status, Status::Leased { .. })) {
+            match serde_json::from_str(&lease) {
+                Ok(holder) => task.resume(cluster.restore_agent(holder)),
+                Err(error) => eprintln!("database: the node of task {task_id} was skipped: {error}"),
+            }
+        }
+
         cluster.add_task(task_id, task);
     }
 
@@ -96,17 +135,37 @@ impl Store {
     }
 
     pub fn restore_file(&mut self, id: &str, task_id: u64, output: bool, name: String, bytes: Bytes) {
-        if let Some(task) = self.open(id).tasks.get_mut(&task_id) {
-            let files = if output { &mut task.outputs } else { &mut task.inputs };
+        let cluster = self.open(id);
+        let compared = output && cluster.compares(task_id, &name);
 
-            files.insert(name, bytes);
+        let Some(task) = cluster.tasks.get_mut(&task_id) else {
+            return;
+        };
+
+        if output {
+            let digest = (compared && !task.finished()).then(|| digest(&bytes));
+
+            task.keep(name, bytes, digest);
+        } else {
+            task.inputs.insert(name, bytes);
         }
     }
 
-    /// Ends the leases of the previous run: their agents are unknown to this one.
-    pub fn requeue_interrupted(&mut self) {
-        for cluster in self.clusters.values_mut() {
-            let interrupted: Vec<u64> = cluster.tasks.of(RUNNING).map(|(id, _)| *id).collect();
+    /// Goes on with the attempts of the previous run whose nodes may come back, and queues the others again. `rules` gives
+    /// what the owner decided about a node, or nothing for one that is not admitted.
+    pub fn resume(&mut self, rules: impl Fn(&str, &str) -> Option<Rules>) {
+        for (cluster_id, cluster) in &mut self.clusters {
+            cluster.agents.retain(|_, agent| match rules(cluster_id, &agent.key) {
+                Some(rules) => {
+                    agent.rules = rules;
+
+                    true
+                }
+                None => false,
+            });
+
+            let held = |task: &Task| matches!(&task.status, Status::Leased { agent, .. } if cluster.agents.contains_key(agent));
+            let interrupted: Vec<u64> = cluster.tasks.of(RUNNING).filter(|(_, task)| !held(task)).map(|(id, _)| *id).collect();
 
             for id in interrupted {
                 if let Some(task) = cluster.tasks.get_mut(&id) {

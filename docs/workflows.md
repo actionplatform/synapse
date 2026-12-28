@@ -66,7 +66,7 @@ synapse cancel wf-1767225600000    # stops it
 
 - Without `--detach` the command follows the workflow. `Ctrl+C` stops only the command.
 - **Cancel** kills the commands that are running, within about 10 seconds, and starts nothing else.
-- The server continues its workflows after a restart. A job that was running at that moment [runs again](scheduling-and-reliability.md#lost-nodes). A server that [keeps its state in memory](deployment.md#where-the-state-is-kept), as the container image does by default, loses them.
+- The server continues its workflows after a restart. A job that was running at that moment [goes on](scheduling-and-reliability.md#server-restarts) if its node is still there. A server that [keeps its state in memory](deployment.md#where-the-state-is-kept), as the container image does by default, loses them.
 - A job that finds the queue full waits and starts later. A job that no node can run is refused when you send the workflow, unless no node is connected: then it waits for the first one.
 - A finished workflow is kept as long as its [jobs](deployment.md#limits). Releasing a task from quarantine does not start the jobs that were skipped because of it.
 
@@ -113,6 +113,8 @@ jobs:
 - The shards count from 1, and a job without `shards` leaves its files in `needs/<job>/1/`.
 - The files also stay as outputs of the task until the retention time ends, so they can be downloaded.
 - The server keeps the files of a job for as long as a job that has not started will read them. They count in the [storage of the cluster](deployment.md#limits).
+- The copies that a job received from earlier jobs are deleted when the workflow ends. When a client was sending a project in the 2 minutes before that, they stay until `synapse free`, or until the room is needed.
+- `synapse free <id>` deletes the files of a finished workflow or job before the retention time ends. Its logs stay.
 - A program loses its executable bit on the way. Run `chmod +x` first.
 - A skipped job leaves nothing. A failed one leaves the files it made.
 
@@ -143,7 +145,7 @@ jobs:
 
 A node takes the job only when what it asks for, added to what the jobs it is running asked for, fits in the machine. If the machine is busy with something else and another node has room, the job [goes to the other one](scheduling-and-reliability.md#placement). Shards ask for this amount each.
 
-It is a reservation: a job can use more CPU than it asked for. A job that asks for nothing goes anywhere, as before. The server must be newer than 0.6.0 for `cpu`: an older one ignores it.
+It is a reservation: a job can use more CPU than it asked for. A job that asks for nothing goes anywhere, and a machine that is almost full [starts such jobs slowly](scheduling-and-reliability.md#placement). Ask for memory and CPUs in heavy jobs, or too many may run at once on one machine. The server must be newer than 0.6.0 for `cpu`: an older one ignores it.
 
 ## Free disk
 

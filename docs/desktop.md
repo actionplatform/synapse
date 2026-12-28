@@ -28,7 +28,7 @@ The first start asks for the email and the password of the owner, who can then s
 
 Only this machine reaches the server unless you select **Let other machines on this network join**. The connection is not encrypted, so use it on a network you trust. **Nodes > Add a machine** shows the command for the other machines. **This machine** shows the address of each local network this machine is on. VPN and virtual interfaces are not listed.
 
-The jobs, their results and the nodes that joined are kept in a SQLite file and come back when the app opens again. A task that was running when you closed the app counts as a lost attempt: see [Server restarts](scheduling-and-reliability.md#server-restarts).
+The jobs, their results and the nodes that joined are kept in a SQLite file and come back when the app opens again. A task that this machine was running when you closed the app runs again, and one on another machine goes on if the app opens again within about a minute: see [Server restarts](scheduling-and-reliability.md#server-restarts).
 
 ## Join a cluster
 

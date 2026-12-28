@@ -92,7 +92,7 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Chosen:** the server works on state held in memory. It also writes every change to a SQLite file, or to PostgreSQL with `DATABASE_URL` set, before answering the request, and reads everything back on startup. `--state memory` turns this off.
 
-**Why:** local use stays one binary with nothing to install and survives a restart, and every mode shares the same scheduler, limits and isolation between clusters. Leases and connected agents are not saved, because they mean nothing to the next process.
+**Why:** local use stays one binary with nothing to install and survives a restart, and every mode shares the same scheduler, limits and isolation between clusters. An idle agent is not saved, because it registers again. The agent of a running task is saved with the task, so that a restart does not repeat the work.
 
 **Cost:** the database does not reduce the memory the server needs, and only one server can use a database at a time.
 

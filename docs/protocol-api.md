@@ -407,6 +407,8 @@ Optional fields:
 
 The files and the patch come back when the command fails too, so a test report is there after a failed test.
 
+The answers of this route and of `POST /v1/workflows` have `storage_left_bytes` when less than a tenth of the storage of the cluster is left.
+
 #### Sending a request again
 
 A client that got no answer does not know whether its request arrived. With a `request_key` it can send the same body again: the server returns the first task with `"repeated": true` and creates nothing. When `ready` then answers `409`, the task was already sent. The same key with another body answers `409`. The key lives as long as the task, also after a restart of the server. To run failed work again, use a new key.
@@ -441,7 +443,7 @@ Returns one task to the cluster admin, in the [format of a job](#get-v1jobsid) p
 }
 ```
 
-`kind` is `queued`, `started`, `failed`, `lost`, `released`, `cancelled` or `finished`. The server keeps the last 32 events of a task. `nodes` is filled only while the task is `pending`; an empty `lacks` means the node can take it. `held` says why a `pending` task of an [application](#applications) waits for its limits, whatever the nodes have.
+`kind` is `queued`, `started`, `failed`, `lost`, `returned`, `released`, `cancelled` or `finished`. `returned` is an attempt that [did not reach its node](scheduling-and-reliability.md#leases). The server keeps the last 32 events of a task. `nodes` is filled only while the task is `pending`; an empty `lacks` means the node can take it. `held` says why a `pending` task of an [application](#applications) waits for its limits, whatever the nodes have.
 
 ### `GET /v1/tasks/next?agent_id={id}&wait={seconds}`
 
@@ -549,6 +551,16 @@ Returns the 10 most recent jobs in the same format.
 
 Ends the open tasks of a job. They become `failed` with the outcome `cancelled`. The machine that runs one of them kills it at its next heartbeat or log report, within about 10 seconds. Answers `404` for an unknown job and `409` for one that already ended. Cancelling the job of a workflow stage fails that stage.
 
+### `DELETE /v1/jobs/{id}/files`
+
+Deletes the outputs of the tasks of a finished job, except `output.log`. The job stays in the history. Answers `{"freed_bytes": 67108864}`.
+
+| Status | Meaning |
+|---|---|
+| `200` | Deleted, or there was nothing to delete |
+| `404` | Unknown job |
+| `409` | The job has not ended, or a stage that has not started will read its files |
+
 ## Workflows
 
 The server starts the stages of a workflow in order and saves their progress. All these routes take the admin token.
@@ -608,6 +620,10 @@ Removes the queued tasks, takes back the running ones and starts nothing else. A
 | `200` | Cancelled |
 | `404` | Unknown workflow |
 | `409` | The workflow already ended |
+
+### `DELETE /v1/workflows/{id}/files`
+
+The same for all the stages of a finished workflow. Answers `404` for an unknown workflow and `409` for one that has not ended.
 
 ## Job history
 
@@ -697,7 +713,7 @@ The owner gives a program, such as a build server or an assistant, a key of its 
 |---|---|
 | `POST /v1/tasks`, `POST /v1/workflows`, `POST /v1/workflows/translate`, `PUT /v1/modules`, `PUT /v1/files`, `POST /v1/files/missing`, `PUT /v1/projects` | Yes, within its limits |
 | `GET /v1/jobs`, `GET /v1/history`, `GET /v1/workflows` | Only its own work |
-| Requests about one task, job or workflow, `cancel` included | Its own. `404` for the others |
+| Requests about one task, job or workflow, `cancel` and the deletion of files included | Its own. `404` for the others |
 | `GET /v1/nodes`, `GET /v1/cluster` | Yes, without the email and the join token |
 | Everything else | `403` |
 

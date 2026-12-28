@@ -316,6 +316,13 @@ enum Command {
 
         id: String,
     },
+    /// Delete the files that a finished workflow or job left on the server. The logs stay
+    Free {
+        #[command(flatten)]
+        connection: Connection,
+
+        id: String,
+    },
     Run {
         #[command(flatten)]
         connection: Connection,
@@ -616,8 +623,6 @@ fn main() -> Result<()> {
         }
         Command::Cancel { connection, id } => {
             let client = Client::new(&connection.server, &connection.token)?;
-            let unknown =
-                |error: &anyhow::Error| error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 404);
 
             match client.cancel_workflow(&id) {
                 Err(error) if unknown(&error) => client.cancel_job(&id)?,
@@ -625,6 +630,18 @@ fn main() -> Result<()> {
             }
 
             println!("cancelled {id}");
+
+            Ok(())
+        }
+        Command::Free { connection, id } => {
+            let client = Client::new(&connection.server, &connection.token)?;
+
+            let freed = match client.free_workflow(&id) {
+                Err(error) if unknown(&error) => client.free_job(&id)?,
+                answer => answer?,
+            };
+
+            println!("freed {} MB of {id}", freed.freed_bytes.div_ceil(1 << 20));
 
             Ok(())
         }
@@ -683,6 +700,17 @@ fn main() -> Result<()> {
             height,
         } => gen_images(&out, count, width, height),
         Command::Submit(options) => submit(&options),
+    }
+}
+
+fn unknown(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 404)
+}
+
+/// Warns that the storage of the cluster is almost full.
+fn warn_storage(left: Option<u64>) {
+    if let Some(left) = left {
+        eprintln!("the storage of the cluster is almost full, {} MB left: `synapse free <id>` deletes old files", left >> 20);
     }
 }
 
@@ -900,6 +928,7 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     })?;
 
     client.ready(task.task_id)?;
+    warn_storage(task.storage_left_bytes);
 
     println!("sent ({job_id}), waiting...");
 
