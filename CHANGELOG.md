@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.20.2 — 2026-12-28
+
+### Bug Fixes
+- **server:** put back an event without two borrows of the list (#330)
+
+### Performance
+- **core:** search and filter job history without needless lookups and copies (#338) (#403)
+- **server:** add the events of a task one by one (#330)
+
 ## v0.20.1 — 2026-12-28
 
 ### Bug Fixes
