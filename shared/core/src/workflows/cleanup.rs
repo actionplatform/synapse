@@ -1,9 +1,11 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
+use super::create::{NOT_ENDED, NO_WORKFLOW};
 use super::workflow::{job, State, OPEN};
 use crate::journal::Change;
-use crate::state::{idle, sent, Cluster};
+use crate::limits::Denied;
+use crate::state::{idle, sent, Cluster, Store};
 
 impl Cluster {
     /// The jobs whose files a stage that has not started will read.
@@ -41,5 +43,26 @@ impl Cluster {
         });
 
         true
+    }
+}
+
+impl Store {
+    /// Deletes the files that the stages of a finished workflow left, and answers how many bytes that gave back.
+    pub fn free_workflow(&mut self, id: &str, name: &str) -> Result<u64, Denied> {
+        let workflow = self.get(id).and_then(|cluster| cluster.workflows.get(name)).ok_or(NO_WORKFLOW)?;
+
+        if !workflow.finished() {
+            return Err(NOT_ENDED);
+        }
+
+        let spec = workflow.spec.clone();
+
+        Ok(self.freeing(id, |cluster| {
+            for stage in &spec.stages {
+                cluster.drop_files(&job(name, &stage.name));
+            }
+
+            cluster.drop_copies(name);
+        }))
     }
 }

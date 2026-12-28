@@ -31,4 +31,6 @@ pub const NOT_LEASED: Denied = (StatusCode::CONFLICT, "the task is not leased to
 pub const NO_JOB: Denied = (StatusCode::NOT_FOUND, "no such job");
 const NO_INPUT: Denied = (StatusCode::NOT_FOUND, "no such input");
 const ENDED: Denied = (StatusCode::CONFLICT, "the job already ended");
+const NOT_ENDED: Denied = (StatusCode::CONFLICT, "the job has not ended: cancel it, or wait for its end");
+const AWAITED: Denied = (StatusCode::CONFLICT, "a job that has not started will read these files");
 const NOT_SET_ASIDE: Denied = (StatusCode::CONFLICT, "the task is not in quarantine");
