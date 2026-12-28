@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2022]
+        runner: [windows-2022, macos-15]
     steps:
       - uses: actions/checkout@v7
         with:
