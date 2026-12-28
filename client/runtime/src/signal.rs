@@ -10,6 +10,7 @@ struct State {
     paused: bool,
     stopped: bool,
     pauses: u64,
+    called: bool,
     pace: Option<u64>,
 }
 
@@ -84,6 +85,36 @@ impl Signal {
         let _ = self.changed.wait_timeout_while(self.lock(), time, |state| !state.stopped);
     }
 
+    /// Waits until a stop.
+    pub fn until_stop(&self) {
+        let _ = self.changed.wait_while(self.lock(), |state| !state.stopped);
+    }
+
+    /// Waits for `time`, or until a stop, or until the current pause is no longer the `known` one.
+    pub fn until_pause(&self, known: Option<u64>, time: Duration) {
+        let same = |state: &mut State| !state.stopped && state.paused.then_some(state.pauses) == known;
+
+        let _ = self.changed.wait_timeout_while(self.lock(), time, same);
+    }
+
+    /// Ends the wait of `until_call`, now or when it starts.
+    pub fn call(&self) {
+        self.lock().called = true;
+        self.changed.notify_all();
+    }
+
+    /// Waits for `time`, or until a call or a stop. Answers whether to go on.
+    pub fn until_call(&self, time: Duration) -> bool {
+        let (mut state, _) = self
+            .changed
+            .wait_timeout_while(self.lock(), time, |state| !state.called && !state.stopped)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        state.called = false;
+
+        !state.stopped
+    }
+
     /// Waits while paused. Answers whether to go on: a stop or a long pause ends the task.
     pub fn hold(&self) -> bool {
         self.wait(MAX_HOLD)
@@ -146,6 +177,35 @@ mod tests {
         waiting.join().unwrap();
 
         assert!(started.elapsed() < Duration::from_secs(30));
+    }
+
+    #[test]
+    fn a_call_and_a_pause_end_the_waits_for_them() {
+        let signal = Arc::new(Signal::default());
+        let started = Instant::now();
+
+        signal.call();
+        assert!(signal.until_call(Duration::from_secs(60)));
+
+        let waiting = thread::spawn({
+            let signal = signal.clone();
+            move || signal.until_pause(None, Duration::from_secs(60))
+        });
+
+        signal.set_paused(true);
+        waiting.join().unwrap();
+        signal.until_pause(None, Duration::from_secs(60));
+
+        assert!(started.elapsed() < Duration::from_secs(30));
+
+        let idle = Instant::now();
+
+        assert!(signal.until_call(Duration::from_millis(50)));
+        assert!(idle.elapsed() >= Duration::from_millis(50));
+
+        signal.stop();
+        signal.until_stop();
+        assert!(!signal.until_call(Duration::from_secs(60)));
     }
 
     #[test]
