@@ -1,13 +1,14 @@
 mod common;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use common::machine::{ended, shell, wait, Machine};
-use common::{admin, agent, database, start, status, Server};
+use common::{admin, agent, database, start, status, submit, Server, BEAT};
 use synapse_protocol::workflow::{NewStage, NewWorkflow};
 use synapse_protocol::{Client, NewJob, NewTask};
-use synapse_server::Limits;
+use synapse_server::{Limits, Storage, MIB};
 
 fn keyed(job: &str, key: &str) -> NewTask {
     NewTask {
@@ -118,6 +119,79 @@ fn submit_time() {
 
     owner.create_job(&job).unwrap();
     println!("2000 tasks in one request: {:?}", started.elapsed());
+    server.stop();
+}
+
+#[test]
+#[ignore = "measures the heartbeats of a cluster while another one works"]
+fn heartbeat_time() {
+    const BEATS: usize = 1000;
+
+    let limits = Limits {
+        cluster_tasks: 1_000_000,
+        total_tasks: 1_000_000,
+        cluster_jobs: 1_000,
+        cluster_bytes: 4096 * MIB,
+        total_bytes: 4096 * MIB,
+        address_requests: 1_000_000,
+        cluster_requests: 1_000_000,
+        ..Limits::default()
+    };
+    let server = Server::start(Storage::Memory, limits);
+    let owner = admin(&server.base);
+    let (worker, id) = agent(&server.base, &owner);
+
+    submit(&owner, "job", b"input");
+
+    let assignment = worker.next(&id).unwrap().unwrap();
+
+    let measure = |name: &str| {
+        let mut times: Vec<Duration> = (0..BEATS)
+            .map(|_| {
+                let started = Instant::now();
+
+                worker.heartbeat(assignment.task_id, &id, assignment.attempt_id, BEAT).unwrap();
+
+                started.elapsed()
+            })
+            .collect();
+
+        times.sort();
+
+        println!(
+            "heartbeat, {name}: median {:?}, p99 {:?}, slowest {:?}",
+            times[BEATS / 2],
+            times[BEATS * 99 / 100],
+            times[BEATS - 1]
+        );
+    };
+
+    measure("idle");
+
+    let busy = admin(&server.base);
+    let done = AtomicBool::new(false);
+
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for number in 0..100 {
+                if done.load(Ordering::Relaxed) {
+                    break;
+                }
+
+                let job = format!("job-{number}");
+
+                busy.create_job(&NewJob {
+                    request_key: None,
+                    tasks: (0..2000).map(|part| shell(&job, &format!("echo {part}"))).collect(),
+                })
+                .unwrap();
+            }
+        });
+
+        measure("while another cluster creates jobs of 2000 tasks");
+        done.store(true, Ordering::Relaxed);
+    });
+
     server.stop();
 }
 

@@ -56,3 +56,6 @@ jobs:
 
       - name: Time to submit a job
         run: cargo test -p synapse-server --test requests --locked submit_time -- --ignored --nocapture
+
+      - name: Time of a heartbeat next to a busy cluster
+        run: cargo test -p synapse-server --test requests --locked heartbeat_time -- --ignored --nocapture
