@@ -43,9 +43,9 @@ jobs:
         run: |
           wasm="$PWD/examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm"
 
-          for round in 1 2; do
+          for round in 1 2 3 4 5; do
             for side in before after; do
-              ../$side/target/release/synapse-bench runtime --repeat 7 | sed "s/^/result $side $round /"
-              ../$side/target/release/synapse-bench run "$wasm" --images 16 --workers 1,4 --repeat 5 | sed "s/^/result $side $round /"
+              ../$side/target/release/synapse-bench runtime | sed "s/^/result $side $round /"
+              ../$side/target/release/synapse-bench run "$wasm" --images 16 --workers 1,4 | sed "s/^/result $side $round /"
             done
           done
