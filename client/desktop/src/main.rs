@@ -102,6 +102,8 @@ fn main() {
         std::env::set_var("PATH", search_path(std::env::var_os("PATH").unwrap_or_default()));
     }
 
+    synapse_telemetry::log();
+
     let _telemetry = synapse_telemetry::client(SENTRY_DSN, "synapse-desktop", env!("CARGO_PKG_VERSION"));
 
     let app = tauri::Builder::default()

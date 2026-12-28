@@ -135,6 +135,10 @@ impl Sqlite {
         Ok(())
     }
 
+    pub fn answers(&self) -> bool {
+        self.read("SELECT count(*) AS tables FROM sqlite_schema", |_| Ok(())).is_ok()
+    }
+
     #[cfg(test)]
     pub fn execute(&self, sql: &str) {
         self.connection.execute_batch(sql).unwrap();

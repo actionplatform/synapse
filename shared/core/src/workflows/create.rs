@@ -195,7 +195,7 @@ impl Store {
 
         match Workflow::restore(spec, progress, created, changed) {
             Ok(workflow) => self.open(id).add_workflow(name, workflow),
-            Err(error) => eprintln!("database: workflow {name} was skipped: {error}"),
+            Err(error) => tracing::warn!("database: workflow {name} was skipped: {error}"),
         }
     }
 

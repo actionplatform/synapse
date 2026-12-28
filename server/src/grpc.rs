@@ -343,6 +343,7 @@ impl Agent for Service {
         let (replies, answers) = mpsc::channel(REPLIES_AHEAD);
 
         tokio::spawn(async move {
+            let _open = app.metrics.work_streams.enter();
             let refusals = replies.clone();
 
             let worked = async {
@@ -397,6 +398,7 @@ impl Agent for Service {
         let (replies, answers) = channel();
 
         tokio::spawn(async move {
+            let _open = app.metrics.log_streams.enter();
             let opened = Instant::now();
 
             while opened.elapsed() < STREAM_LIFE {

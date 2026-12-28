@@ -187,12 +187,12 @@ impl Agent {
         };
 
         if let Err(error) = self.server.http().report_install(&self.agent_id(), &report) {
-            eprintln!("could not report the installation of {}: {error:#}", order.tool);
+            tracing::warn!("could not report the installation of {}: {error:#}", order.tool);
         }
     }
 
     fn install(&self, order: &InstallOrder) {
-        println!("installing {}, as the owner of the cluster asked", order.tool);
+        tracing::info!("installing {}, as the owner of the cluster asked", order.tool);
 
         if !self.control.remote_install() {
             return self.tell(order, InstallState::Failed, REFUSED.into());

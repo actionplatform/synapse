@@ -83,7 +83,7 @@ pub fn work_dir(chosen: Option<&Path>, key_file: &Path) -> Result<WorkDir> {
     if in_memory(&temporary) {
         match WorkDir::create(&key_file.with_file_name("work")) {
             Ok(folder) => return Ok(folder),
-            Err(error) => eprintln!("no work directory beside the node key: {error:#}"),
+            Err(error) => tracing::warn!("no work directory beside the node key: {error:#}"),
         }
     }
 
@@ -127,7 +127,7 @@ impl Drop for WorkDir {
         drop(self.lock.take());
 
         if let Err(error) = remove(&self.path, None) {
-            eprintln!("files of the tasks stay in {}: {error}", self.path.display());
+            tracing::warn!("files of the tasks stay in {}: {error}", self.path.display());
         }
     }
 }
@@ -200,8 +200,8 @@ pub fn sweep(parent: &Path, own: &Path) {
         }
 
         match remove(&path, None) {
-            Ok(()) => println!("deleted {}, which an earlier agent left", path.display()),
-            Err(error) => eprintln!("files of an earlier agent stay in {}: {error}", path.display()),
+            Ok(()) => tracing::info!("deleted {}, which an earlier agent left", path.display()),
+            Err(error) => tracing::warn!("files of an earlier agent stay in {}: {error}", path.display()),
         }
     }
 }

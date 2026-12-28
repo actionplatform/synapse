@@ -526,6 +526,15 @@ pub fn replaced(error: &anyhow::Error) -> bool {
 }
 
 /// The error of a refusal that did not come over the HTTP API.
+/// Asks a server whether it is ready.
+pub fn ready(server: &str) -> Result<()> {
+    let http = Http::builder().timeout(Duration::from_secs(REPORT_SECS)).build()?;
+
+    accepted(http.get(format!("{}/ready", server.trim_end_matches('/'))).send()?)?;
+
+    Ok(())
+}
+
 pub fn rejected(status: u16, reason: &str) -> anyhow::Error {
     anyhow!(Rejected {
         status: StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),

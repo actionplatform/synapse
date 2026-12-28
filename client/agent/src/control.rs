@@ -157,7 +157,7 @@ impl Control {
             return;
         }
 
-        println!("new limits of this node: {limits:?}");
+        tracing::info!("new limits of this node: {limits:?}");
         *current = limits;
         drop(current);
 
@@ -173,7 +173,7 @@ impl Control {
 
     /// Keeps the last problem. Nothing replaces the message of a node that was revoked or replaced.
     pub fn fail(&self, message: String) {
-        eprintln!("{message}");
+        tracing::warn!("{message}");
 
         self.update(|status| {
             if !status.revoked && !status.replaced {
