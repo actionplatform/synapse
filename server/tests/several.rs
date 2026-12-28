@@ -16,6 +16,7 @@ use synapse_server::{Limits, Options, Storage};
 
 const PARTS: usize = 16;
 const PATIENCE: Duration = Duration::from_secs(90);
+const WORK: Duration = Duration::from_millis(200);
 const PAUSE: Duration = Duration::from_millis(100);
 
 /// The parts of a test take many connections of the database, so the tests take turns.
@@ -181,6 +182,10 @@ impl Ledger {
     }
 }
 
+fn already_ready(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<Rejected>().is_some_and(|refusal| refusal.status == 409)
+}
+
 #[test]
 fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
     const CLUSTERS: usize = 8;
@@ -247,6 +252,8 @@ fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
                         ledger.given.entry(place).or_default().push(assignment.attempt_id);
                     }
 
+                    thread::sleep(WORK);
+
                     match finish(&worker, &id, &assignment) {
                         Ok(()) => assert!(ledger.lock().unwrap().finished.insert(place), "{place:?} was finished twice"),
                         Err(error) => ledger.lock().unwrap().refuse("complete", &error),
@@ -280,11 +287,16 @@ fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
 
             let sent = loop {
                 let created = owner.put_module(b"module".to_vec()).and_then(|module| {
-                    owner.create_task(&synapse_protocol::NewTask {
+                    let created = owner.create_task(&synapse_protocol::NewTask {
                         input_names: Vec::new(),
                         request_key: Some(format!("round-{round}")),
                         ..common::spec(&format!("job-{round}"), &module.sha)
-                    })
+                    })?;
+
+                    match owner.ready(created.task_id) {
+                        Err(error) if !already_ready(&error) => Err(error),
+                        _ => Ok(created),
+                    }
                 });
 
                 match created {
@@ -303,7 +315,7 @@ fn no_task_is_given_twice_or_lost_while_servers_come_and_go() {
         at(&two.base, &owners[*cluster]).task(*task).is_ok_and(|detail| detail.task.status == "done")
     };
 
-    let deadline = Instant::now() + PATIENCE;
+    let deadline = Instant::now() + PATIENCE * 2;
 
     while !tasks.iter().all(done) {
         if Instant::now() >= deadline {
