@@ -150,6 +150,11 @@ def labels(runs_on, image=None):
 
 def read_inputs(value):
     """Turns a path, a (name, bytes) pair, a dict or a list of these into {name: bytes}."""
+    return {name: read_bytes(source) for name, source in input_sources(value).items()}
+
+
+def input_sources(value):
+    """The names of the inputs of a task, and where the content of each comes from."""
     if value is None:
         return {}
 
@@ -171,7 +176,7 @@ def read_inputs(value):
         if name in files:
             raise ValueError(f"two inputs are named {name!r}")
 
-        files[name] = read_bytes(source)
+        files[name] = source
 
     return files
 
@@ -182,6 +187,10 @@ def read_bytes(source):
 
     with open(source, "rb") as file:
         return file.read()
+
+
+def size(source):
+    return len(source) if isinstance(source, (bytes, bytearray)) else os.path.getsize(source)
 
 
 def _input(item):

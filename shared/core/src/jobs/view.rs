@@ -44,10 +44,20 @@ impl Cluster {
 
             *count += 1;
 
-            info.tasks.push(task_info(*task_id, task));
+            info.tasks.push(TaskInfo {
+                agent: self.node_of(task),
+                ..task_info(*task_id, task)
+            });
         }
 
         info
+    }
+
+    /// Drops from a listing the tasks that are open, and those that ended before `since`.
+    pub fn keep_ended_since(&self, info: &mut JobInfo, since: u64) {
+        info.tasks.retain(|listed| {
+            self.tasks.get(&listed.task_id).is_some_and(|task| task.finished() && millis(task.changed) >= since)
+        });
     }
 
     fn node_of(&self, task: &Task) -> Option<String> {
