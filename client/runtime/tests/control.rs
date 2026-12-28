@@ -49,6 +49,39 @@ fn supervise(wasm: &[u8], name: &str, timeout: Duration, signal: Arc<Signal>, lo
 }
 
 #[test]
+fn a_task_ends_when_it_keeps_too_much() {
+    let dir = std::env::temp_dir().join(format!("synapse-control-{}-disk", std::process::id()));
+    let output = dir.join("out");
+
+    std::fs::create_dir_all(&output).unwrap();
+    std::fs::write(output.join("large"), [0; 100]).unwrap();
+
+    let runtime = Runtime::new().unwrap();
+    let module = runtime.compile(ENDLESS).unwrap();
+    let run = |output_bytes, timeout| {
+        let spec = TaskSpec {
+            args: Vec::new(),
+            input_dir: dir.clone(),
+            output_dir: output.clone(),
+            limits: Limits {
+                output_bytes,
+                timeout,
+                ..Limits::default()
+            },
+            signal: Arc::default(),
+            lost: Arc::default(),
+        };
+
+        runtime.run(&module, &spec).unwrap().outcome
+    };
+
+    assert_eq!(run(99, Duration::from_secs(60)), Outcome::OutOfDisk);
+    assert_eq!(run(100, Duration::from_millis(500)), Outcome::TimedOut);
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_task_ends_at_its_time_limit() {
     let started = Instant::now();
 

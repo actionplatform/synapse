@@ -1,3 +1,4 @@
+mod quota;
 mod signal;
 
 use std::future::Future;
@@ -14,6 +15,7 @@ use wasmtime::{Error, Result};
 use wasmtime_wasi::p1::{self, WasiP1Ctx};
 use wasmtime_wasi::{FsPerms, I32Exit, WasiCtxBuilder};
 
+use quota::Quota;
 pub use signal::{Signal, MAX_HOLD};
 
 const EPOCH_TICK: Duration = Duration::from_millis(10);
@@ -25,6 +27,8 @@ pub struct Limits {
     pub memory_bytes: usize,
     pub fuel: u64,
     pub timeout: Duration,
+    /// What the task may keep in its output directory.
+    pub output_bytes: u64,
 }
 
 impl Default for Limits {
@@ -33,6 +37,7 @@ impl Default for Limits {
             memory_bytes: 512 * 1024 * 1024,
             fuel: u64::MAX / 2,
             timeout: Duration::from_secs(300),
+            output_bytes: 4 << 30,
         }
     }
 }
@@ -53,6 +58,7 @@ pub enum Outcome {
     Completed,
     Exited(i32),
     OutOfFuel,
+    OutOfDisk,
     TimedOut,
     Stopped,
     Cancelled,
@@ -179,6 +185,7 @@ impl Runtime {
             spec.limits.timeout,
             &spec.signal,
             &spec.lost,
+            Quota::new(&spec.output_dir, spec.limits.output_bytes),
         ));
 
         let elapsed = started.elapsed();
@@ -217,6 +224,7 @@ async fn supervise<T>(
     mut limit: Duration,
     signal: &Signal,
     lost: &AtomicBool,
+    mut quota: Quota<'_>,
 ) -> std::result::Result<T, Outcome> {
     let mut task = pin!(task);
 
@@ -236,6 +244,10 @@ async fn supervise<T>(
 
         if started.elapsed() >= limit {
             return Err(Outcome::TimedOut);
+        }
+
+        if quota.exceeded() {
+            return Err(Outcome::OutOfDisk);
         }
 
         let paused = Instant::now();
