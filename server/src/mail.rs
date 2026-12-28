@@ -4,9 +4,14 @@ use std::time::Duration;
 use lettre::message::Mailbox;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Message, SmtpTransport, Transport};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 const IMPLICIT_TLS_PORT: u16 = 465;
 const PATIENCE: Duration = Duration::from_secs(20);
+/// Messages sent at the same time, each one on a thread of its own.
+const SENDING: usize = 4;
+/// Messages that wait for a thread or have one.
+const QUEUED: usize = 64;
 const SUBJECT: &str = "Reset your Synapse password";
 
 type Send = dyn Fn(&str, &str) -> Result<(), String> + std::marker::Send + Sync;
@@ -16,6 +21,8 @@ type Send = dyn Fn(&str, &str) -> Result<(), String> + std::marker::Send + Sync;
 pub struct Mail {
     dashboard: String,
     send: Arc<Send>,
+    sending: Arc<Semaphore>,
+    queued: Arc<Semaphore>,
 }
 
 /// An SMTP server that is only used over TLS.
@@ -58,6 +65,8 @@ impl Mail {
         Ok(Self {
             dashboard: dashboard.to_string(),
             send: Arc::new(send),
+            sending: Arc::new(Semaphore::new(SENDING)),
+            queued: Arc::new(Semaphore::new(QUEUED)),
         })
     }
 
@@ -75,6 +84,24 @@ impl Mail {
 
             transport.send(&message).map(drop).map_err(|error| error.to_string())
         })
+    }
+
+    /// A place in the queue of messages, or nothing when it is full.
+    pub fn place(&self) -> Option<OwnedSemaphorePermit> {
+        self.queued.clone().try_acquire_owned().ok()
+    }
+
+    /// Runs `work`, which sends a message, on a thread that may wait for the SMTP server.
+    pub async fn deliver(&self, place: OwnedSemaphorePermit, work: impl FnOnce() + std::marker::Send + 'static) {
+        let Ok(turn) = self.sending.clone().acquire_owned().await else {
+            return;
+        };
+
+        let _ = tokio::task::spawn_blocking(move || {
+            work();
+            drop((turn, place));
+        })
+        .await;
     }
 
     /// The token goes after `#`, so that browsers send it to no server and proxies cannot log it.
@@ -140,6 +167,38 @@ mod tests {
         let lines = heard.join().unwrap();
 
         assert!(lines.iter().all(|line| !line.starts_with("AUTH") && !line.starts_with("MAIL")), "{lines:?}");
+    }
+
+    #[tokio::test]
+    async fn only_a_few_messages_are_sent_at_the_same_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let mail = Mail::new("https://synapse.example.com", |_, _| Ok(())).unwrap();
+        let (active, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let mut deliveries = Vec::new();
+
+        while let Some(place) = mail.place() {
+            let (mail, active, most) = (mail.clone(), active.clone(), most.clone());
+
+            deliveries.push(tokio::spawn(async move {
+                let work = move || {
+                    most.fetch_max(active.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(5));
+                    active.fetch_sub(1, Ordering::SeqCst);
+                };
+
+                mail.deliver(place, work).await;
+            }));
+        }
+
+        assert_eq!(deliveries.len(), QUEUED);
+
+        for delivery in deliveries {
+            delivery.await.unwrap();
+        }
+
+        assert!((1..=SENDING).contains(&most.load(Ordering::SeqCst)));
+        assert!(mail.place().is_some());
     }
 
     #[test]
