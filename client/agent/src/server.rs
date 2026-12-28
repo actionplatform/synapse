@@ -1,8 +1,9 @@
+use std::io::{self, Read};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{ensure, Result};
 use synapse_link::{Link, Watch};
 use synapse_protocol::{Assignment, Attempt, Client, Rejected};
 
@@ -158,10 +159,25 @@ impl Server {
         self.call(|link| link.read_files(project, shas), |http| http.read_files(project, shas))
     }
 
-    pub fn put_output(&self, task_id: u64, attempt: &Attempt, name: &str, bytes: &[u8]) -> Result<()> {
+    /// Sends the `size` bytes that each call of `open` gives from the start. HTTP signs a body as a whole, so it holds them.
+    pub fn put_output(
+        &self,
+        task_id: u64,
+        attempt: &Attempt,
+        name: &str,
+        size: u64,
+        open: impl Fn() -> io::Result<Box<dyn Read + Send>>,
+    ) -> Result<()> {
         self.call(
-            |link| link.put_output(task_id, attempt, name, bytes.to_vec()),
-            |http| http.put_output(task_id, Some(attempt), name, bytes.to_vec()),
+            |link| link.send_output(task_id, attempt, name, size, open()?),
+            |http| {
+                let mut bytes = Vec::with_capacity(usize::try_from(size)?);
+
+                open()?.take(size).read_to_end(&mut bytes)?;
+                ensure!(bytes.len() as u64 == size, "the file became smaller while it was read");
+
+                http.put_output(task_id, Some(attempt), name, bytes)
+            },
         )
     }
 }

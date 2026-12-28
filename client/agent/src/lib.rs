@@ -3,6 +3,7 @@ mod cache;
 mod control;
 mod device;
 mod docker;
+mod excerpt;
 mod files;
 mod follow;
 mod heartbeat;
@@ -18,15 +19,16 @@ mod throttle;
 mod tools;
 mod usage;
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, ensure, Result};
 use synapse_core::artifacts;
 use synapse_core::nodes::{declared_memory, labels, slots, Labels};
 use synapse_protocol::cluster;
@@ -40,6 +42,7 @@ use synapse_runtime::{Limits, Module, Outcome, Runtime, Signal, TaskSpec};
 use sysinfo::System;
 
 use cache::Caches;
+use excerpt::Excerpt;
 use heartbeat::Heartbeat;
 use labels::has_docker;
 use modules::Modules;
@@ -88,6 +91,8 @@ struct Agent {
     projects: Projects,
     caches: Caches,
     work_dir: PathBuf,
+    /// The largest file that the server accepts.
+    max_upload: AtomicU64,
     control: Arc<Control>,
 }
 
@@ -216,6 +221,7 @@ pub fn run(config: Config) -> Result<()> {
         projects: Projects::new(work_dir.join("files")),
         caches: Caches::new(cache_dir),
         work_dir,
+        max_upload: AtomicU64::new(files::MAX_OUTPUT_BYTES),
         control: config.control.clone(),
     });
 
@@ -294,6 +300,10 @@ impl Agent {
                     self.server.speaks_grpc(response.features.iter().any(|feature| feature == GRPC_FEATURE));
                     *self.agent_id.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = response.agent_id;
                     self.labels().told(has);
+
+                    let max_upload = response.max_upload_bytes.unwrap_or(u64::MAX).min(files::MAX_OUTPUT_BYTES);
+
+                    self.max_upload.store(max_upload, Ordering::Relaxed);
 
                     self.control.set_limits(response.limits);
                     self.control.set_present(true);
@@ -522,9 +532,11 @@ impl Agent {
 
         if log.is_file() {
             let attempt = attempt(assignment, &agent_id);
-            let uploaded = fs::read(&log)
+            let limit = excerpt::MAX_LOG.min(self.max_upload.load(Ordering::Relaxed));
+
+            let uploaded = Excerpt::of(&log, limit)
                 .map_err(Into::into)
-                .and_then(|bytes| insist(|| self.server.put_output(task_id, &attempt, shell::LOG_NAME, &bytes)));
+                .and_then(|excerpt| self.send(task_id, &attempt, shell::LOG_NAME, excerpt.size(), || excerpt.open()));
 
             if let Err(error) = uploaded {
                 completed = false;
@@ -558,11 +570,33 @@ impl Agent {
         Ok(completed)
     }
 
+    /// Sends one output, unless the server would refuse its size. `open` gives its bytes from the start for each try.
+    fn send(
+        &self,
+        task_id: u64,
+        attempt: &Attempt,
+        name: &str,
+        size: u64,
+        open: impl Fn() -> io::Result<Box<dyn Read + Send>>,
+    ) -> Result<()> {
+        let limit = self.max_upload.load(Ordering::Relaxed);
+
+        ensure!(size <= limit, "its {size} bytes are more than the {limit} that the server accepts in one file");
+        open()?;
+
+        insist(|| self.server.put_output(task_id, attempt, name, size, &open))
+    }
+
+    fn send_file(&self, task_id: u64, attempt: &Attempt, name: &str, path: &Path) -> Result<()> {
+        let size = fs::symlink_metadata(path)?.len();
+
+        self.send(task_id, attempt, name, size, || Ok(Box::new(File::open(path)?)))
+    }
+
     /// Sends the files that the task asked for. One that fails does not keep the others back.
     fn return_files(&self, assignment: &Assignment, agent_id: &str, project: Option<&Project>, work: &Path) -> Result<()> {
         let attempt = attempt(assignment, agent_id);
         let patterns = artifacts::patterns(&assignment.artifacts)?;
-        let send = |name: &str, bytes: &[u8]| insist(|| self.server.put_output(assignment.task_id, &attempt, name, bytes));
         let mut result = Ok(());
 
         for (name, path) in artifacts::matching(work, &patterns)? {
@@ -570,9 +604,7 @@ impl Agent {
                 continue;
             }
 
-            let sent = artifacts::read(&path).and_then(|bytes| send(&name, &bytes));
-
-            if let Err(error) = sent {
+            if let Err(error) = self.send_file(assignment.task_id, &attempt, &name, &path) {
                 result = Err(error.context(name));
             }
         }
@@ -582,7 +614,10 @@ impl Agent {
             let patch = artifacts::patch(work, project, &patterns, |file| self.projects.read(&self.server, sha, file))?;
 
             if let Some(patch) = patch {
-                send(PATCH_NAME, patch.as_bytes())?;
+                let patch: Arc<[u8]> = patch.into_bytes().into();
+                let size = patch.len() as u64;
+
+                self.send(assignment.task_id, &attempt, PATCH_NAME, size, || Ok(Box::new(Cursor::new(patch.clone()))))?;
             }
         }
 
@@ -691,9 +726,7 @@ impl Agent {
 
     fn upload(&self, task_id: u64, attempt: &Attempt, output: &Path) -> Result<()> {
         for (name, path) in files::outputs(output)? {
-            let bytes = fs::read(&path)?;
-
-            insist(|| self.server.put_output(task_id, attempt, &name, &bytes))?;
+            self.send_file(task_id, attempt, &name, &path)?;
         }
 
         Ok(())

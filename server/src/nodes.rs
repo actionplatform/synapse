@@ -60,6 +60,7 @@ pub async fn register(
         agent_id,
         limits: rules.limits,
         features: vec![GRPC_FEATURE.into()],
+        max_upload_bytes: Some(app.limits.upload_bytes),
     }))
 }
 
