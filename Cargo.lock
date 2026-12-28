@@ -2919,7 +2919,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-agent"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "anyhow",
  "hex",
@@ -2938,7 +2938,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-bench"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "image",
  "synapse-runtime",
@@ -2946,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-cli"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -2962,7 +2962,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-core"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2989,7 +2989,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-link"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3008,7 +3008,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-protocol"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
@@ -3024,7 +3024,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-runtime"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "tokio",
  "wasmtime",
@@ -3033,7 +3033,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-server"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -3069,7 +3069,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-telemetry"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "reqwest",
  "sentry",
