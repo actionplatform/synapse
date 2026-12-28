@@ -53,10 +53,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            synapse-cloud/package-lock.json
-            client/desktop/package-lock.json
 
       - name: System libraries
         if: inputs.system == 'linux'

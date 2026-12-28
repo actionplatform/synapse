@@ -12,11 +12,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   e2e:
     name: e2e (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -34,8 +38,14 @@ jobs:
           sha256sum -c --ignore-missing SHA256SUMS
           cygpath -w "$PWD" >> "$GITHUB_PATH"
 
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: e2e
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
       - name: Build
         run: cargo build --release --locked -p synapse-cli
 
       - name: Server and agent on this machine
+        timeout-minutes: 15
         run: python -u tests/e2e/run.py
