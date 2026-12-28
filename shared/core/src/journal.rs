@@ -1,14 +1,21 @@
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use http::StatusCode;
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::{sleep, Instant};
 
 use crate::limits::Denied;
 
 const NOT_SAVED: Denied = (StatusCode::INTERNAL_SERVER_ERROR, "the state could not be saved");
+const BUSY: Denied = (StatusCode::SERVICE_UNAVAILABLE, "too many changes wait to be saved, try again");
+const PATIENCE: Duration = Duration::from_secs(30);
+const PAUSE: Duration = Duration::from_millis(50);
+/// What a change takes besides its texts and files.
+const CHANGE_BYTES: u64 = 512;
 
 pub enum Change {
     /// Changes saved in one transaction.
@@ -150,6 +157,20 @@ impl Change {
             change => std::slice::from_ref(change),
         }
     }
+
+    fn size(&self) -> u64 {
+        let held = match self {
+            Self::Together(changes) => return changes.iter().map(Self::size).sum(),
+            Self::Module { bytes, .. } | Self::File { bytes, .. } => bytes.len(),
+            Self::NewTask { spec, events, .. } => spec.len() + events.len(),
+            Self::Task { votes, events, .. } => votes.len() + events.len(),
+            Self::NewWorkflow { spec, progress, .. } => spec.len() + progress.len(),
+            Self::Workflow { progress, .. } => progress.len(),
+            _ => 0,
+        };
+
+        held as u64 + CHANGE_BYTES
+    }
 }
 
 /// The request a change comes from, or nothing for the work of the server itself.
@@ -158,6 +179,42 @@ pub type Origin = Option<u64>;
 pub enum Message {
     Change(Box<Change>, Origin),
     Flush(oneshot::Sender<bool>, Origin),
+}
+
+impl Message {
+    fn size(&self) -> u64 {
+        match self {
+            Self::Change(change, _) => change.size(),
+            Self::Flush(..) => 0,
+        }
+    }
+}
+
+/// The messages for the database writer.
+pub struct Inbox {
+    receive: mpsc::UnboundedReceiver<Message>,
+    waiting: Arc<AtomicU64>,
+    taken: u64,
+}
+
+impl Inbox {
+    /// Waits for messages as the channel does. What the call before returned counts as saved.
+    pub async fn receive(&mut self, messages: &mut Vec<Message>, most: usize) -> usize {
+        self.waiting.fetch_sub(std::mem::take(&mut self.taken), Ordering::Relaxed);
+
+        let received = self.receive.recv_many(messages, most).await;
+
+        self.taken = messages.iter().rev().take(received).map(Message::size).sum();
+
+        received
+    }
+}
+
+#[derive(Clone)]
+struct Queue {
+    send: mpsc::UnboundedSender<Message>,
+    /// Bytes of the changes that are not saved yet.
+    waiting: Arc<AtomicU64>,
 }
 
 static REQUESTS: AtomicU64 = AtomicU64::new(0);
@@ -177,33 +234,107 @@ pub async fn scoped<T>(work: impl Future<Output = T>) -> T {
 
 /// Sends every change of the state to the database writer, in order. Does nothing when the state lives in memory.
 #[derive(Clone, Default)]
-pub struct Journal(Option<mpsc::UnboundedSender<Message>>);
+pub struct Journal(Option<Queue>);
 
 impl Journal {
-    pub fn open() -> (Self, mpsc::UnboundedReceiver<Message>) {
+    pub fn open() -> (Self, Inbox) {
         let (send, receive) = mpsc::unbounded_channel();
+        let waiting = Arc::new(AtomicU64::new(0));
 
-        (Self(Some(send)), receive)
+        let inbox = Inbox {
+            receive,
+            waiting: waiting.clone(),
+            taken: 0,
+        };
+
+        (Self(Some(Queue { send, waiting })), inbox)
+    }
+
+    /// Waits while more than `most` bytes of changes are not saved yet.
+    pub async fn room(&self, most: u64) -> Result<(), Denied> {
+        let Some(queue) = &self.0 else {
+            return Ok(());
+        };
+
+        let deadline = Instant::now() + PATIENCE;
+
+        while queue.waiting.load(Ordering::Relaxed) > most {
+            if Instant::now() >= deadline {
+                return Err(BUSY);
+            }
+
+            sleep(PAUSE).await;
+        }
+
+        Ok(())
     }
 
     pub fn record(&self, change: impl FnOnce() -> Change) {
-        if let Some(send) = &self.0 {
-            let _ = send.send(Message::Change(Box::new(change()), origin()));
+        if let Some(queue) = &self.0 {
+            let message = Message::Change(Box::new(change()), origin());
+
+            queue.waiting.fetch_add(message.size(), Ordering::Relaxed);
+
+            let _ = queue.send.send(message);
         }
     }
 
     /// Waits until every change recorded so far is written. It fails when the database refused one of this request.
     pub async fn saved(&self) -> Result<(), Denied> {
-        let Some(send) = &self.0 else {
+        let Some(queue) = &self.0 else {
             return Ok(());
         };
 
         let (done, wait) = oneshot::channel();
-        let _ = send.send(Message::Flush(done, origin()));
+        let _ = queue.send.send(Message::Flush(done, origin()));
 
         match wait.await {
             Ok(true) => Ok(()),
             _ => Err(NOT_SAVED),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn module(size: usize) -> Change {
+        Change::Module {
+            cluster: "cluster".into(),
+            sha: "sha".into(),
+            bytes: vec![0; size].into(),
+            used: SystemTime::now(),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn new_work_waits_until_the_changes_before_it_are_saved() {
+        let (journal, mut inbox) = Journal::open();
+
+        journal.room(1000).await.unwrap();
+        journal.record(|| Change::Together(vec![module(1000), module(1000)]));
+
+        assert_eq!(journal.room(1000).await, Err(BUSY));
+
+        let mut messages = Vec::new();
+
+        assert_eq!(inbox.receive(&mut messages, 10).await, 1);
+        assert_eq!(journal.room(1000).await, Err(BUSY));
+
+        messages.clear();
+        journal.record(|| module(10));
+
+        assert_eq!(inbox.receive(&mut messages, 10).await, 1);
+        assert_eq!(journal.room(1000).await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_state_in_memory_always_has_room() {
+        let journal = Journal::default();
+
+        journal.record(|| module(1000));
+
+        assert_eq!(journal.room(0).await, Ok(()));
     }
 }

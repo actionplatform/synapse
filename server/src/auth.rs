@@ -13,7 +13,7 @@ use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use synapse_core::accounts::{digest, BAD_NODE, REVOKED};
-use synapse_core::limits::Denied;
+use synapse_core::limits::{Denied, Limits};
 use synapse_protocol::cluster::{self, CLUSTER_HEADER};
 use synapse_protocol::identity::{JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
 
@@ -168,6 +168,11 @@ fn node(app: &App, parts: &Parts) -> Result<Caller, Denied> {
     })
 }
 
+/// The bytes of changes that may wait for the database before new work waits too.
+pub fn waiting_limit(limits: &Limits) -> u64 {
+    limits.inflight_bytes.max(limits.upload_bytes)
+}
+
 async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
     let caller = if parts.headers.contains_key(KEY_HEADER) { agent(app, &parts) } else { operator(app, &parts) };
 
@@ -193,6 +198,14 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         discard(body, (limit + app.limits.upload_bytes) * 2).await;
 
         return Err(too_large);
+    }
+
+    if size > 0 {
+        if let Err(denied) = app.journal.room(waiting_limit(&app.limits)).await {
+            discard(body, size).await;
+
+            return Err(denied);
+        }
     }
 
     let mut reservation = match app.uploads.reserve(&app.limits, &caller.cluster, address, size) {
