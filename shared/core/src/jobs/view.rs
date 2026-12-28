@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use bytes::Bytes;
 use synapse_protocol::{JobInfo, NodeLacks, TaskDetail, TaskInfo};
@@ -15,6 +15,7 @@ use crate::state::{millis, Cluster};
 
 const RECENT_JOBS: usize = 10;
 const COMMAND_CHARS: usize = 200;
+const SILENT: &str = "the node is silent and its lease ended: the task goes back to the queue unless the node answers";
 
 impl Cluster {
     pub fn job_info(&self, id: &str) -> JobInfo {
@@ -228,6 +229,19 @@ fn first_line(command: &str) -> Option<String> {
     Some(line.chars().take(COMMAND_CHARS).collect())
 }
 
+/// The outcome of the last attempt. While the next one runs it says so, and it tells when the node went silent.
+fn outcome(task: &Task) -> Option<String> {
+    let Status::Leased { expires, .. } = &task.status else {
+        return task.outcome.clone();
+    };
+
+    if *expires < Instant::now() {
+        return Some(SILENT.into());
+    }
+
+    task.outcome.as_ref().map(|outcome| format!("the attempt before ended: {outcome}"))
+}
+
 fn task_info(id: u64, task: &Task) -> TaskInfo {
     let mut outputs: Vec<String> = task.outputs.keys().cloned().collect();
     outputs.sort();
@@ -238,7 +252,7 @@ fn task_info(id: u64, task: &Task) -> TaskInfo {
         attempts: task.attempts,
         agent: task.agent.clone(),
         elapsed_ms: task.elapsed_ms,
-        outcome: task.outcome.clone(),
+        outcome: outcome(task),
         quarantined: task.quarantined,
         results: task.votes.len(),
         validated: matches!(task.status, Status::Done) && task.votes.len() >= QUORUM,
