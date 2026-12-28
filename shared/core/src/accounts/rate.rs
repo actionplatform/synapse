@@ -8,6 +8,9 @@ use http::StatusCode;
 
 use crate::limits::{Denied, Limits};
 
+/// How many times the allowance of an address a peer gets, because a proxy may bring many clients without naming them.
+const PEER_SHARE: u32 = 10;
+
 const TOO_FAST: Denied = (StatusCode::SERVICE_UNAVAILABLE, "too many requests, try again");
 
 struct Bucket {
@@ -71,6 +74,7 @@ impl<K: Eq + Hash + Clone> Buckets<K> {
 
 pub struct Rates {
     addresses: Buckets<IpAddr>,
+    peers: Buckets<IpAddr>,
     clusters: Buckets<String>,
 }
 
@@ -78,12 +82,19 @@ impl Rates {
     pub fn new(limits: &Limits) -> Self {
         Self {
             addresses: Buckets::new(limits.address_requests),
+            peers: Buckets::new(limits.address_requests.saturating_mul(PEER_SHARE)),
             clusters: Buckets::new(limits.cluster_requests),
         }
     }
 
-    pub fn address(&self, address: Option<IpAddr>, node: bool) -> Result<(), Denied> {
-        let allowed = address.is_none_or(|address| self.addresses.take(&address, node, Instant::now()));
+    /// Counts a request for the address of its client or, when that is not known, for the peer that brought it.
+    pub fn address(&self, address: Option<IpAddr>, peer: IpAddr, node: bool) -> Result<(), Denied> {
+        let now = Instant::now();
+
+        let allowed = match address {
+            Some(address) => self.addresses.take(&address, node, now),
+            None => self.peers.take(&peer, node, now),
+        };
 
         allowed.then_some(()).ok_or(TOO_FAST)
     }
@@ -96,6 +107,7 @@ impl Rates {
         let now = Instant::now();
 
         self.addresses.forget_full(now);
+        self.peers.forget_full(now);
         self.clusters.forget_full(now);
     }
 }
@@ -135,6 +147,20 @@ mod tests {
     #[test]
     fn zero_turns_the_limit_off() {
         assert_eq!(taken(&Buckets::new(0), 1, false, Instant::now()), 1000);
+    }
+
+    #[test]
+    fn a_client_without_a_known_address_counts_for_its_peer() {
+        let rates = Rates::new(&Limits {
+            address_requests: 2,
+            ..Limits::default()
+        });
+        let known = Some(IpAddr::from([8, 8, 8, 8]));
+        let count = |address, peer: [u8; 4]| (0..100).filter(|_| rates.address(address, peer.into(), false).is_ok()).count();
+
+        assert_eq!(count(known, [10, 0, 0, 1]), 2);
+        assert_eq!(count(None, [10, 0, 0, 1]), 20);
+        assert_eq!(count(None, [10, 0, 0, 2]), 20);
     }
 
     #[test]

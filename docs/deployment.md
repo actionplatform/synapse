@@ -170,7 +170,7 @@ The server works on state held in memory, with or without a database, so it limi
 | `--max-cluster-jobs` | `SYNAPSE_MAX_CLUSTER_JOBS` | 100 | Jobs kept for one cluster |
 | `--max-cluster-tasks` | `SYNAPSE_MAX_CLUSTER_TASKS` | 2000 | Tasks kept for one cluster |
 | `--max-total-tasks` | `SYNAPSE_MAX_TOTAL_TASKS` | 50000 | Tasks kept for all clusters |
-| `--max-address-requests` | `SYNAPSE_MAX_ADDRESS_REQUESTS` | 12000 | Requests per minute of one public address. 0 for no limit |
+| `--max-address-requests` | `SYNAPSE_MAX_ADDRESS_REQUESTS` | 12000 | Requests per minute of one public address. Clients whose public address is not known share ten times as many for each machine, or proxy, that connects. 0 for no limit |
 | `--max-cluster-requests` | `SYNAPSE_MAX_CLUSTER_REQUESTS` | 60000 | Requests per minute of one cluster, from any address. 0 for no limit |
 | `--dashboard-addresses` | `SYNAPSE_DASHBOARD_ADDRESSES` | none | Public addresses of the dashboards that may name their visitor, separated by commas |
 | `--retention-hours` | `SYNAPSE_RETENTION_HOURS` | 24 | Age at which finished jobs, unused modules and waiting tasks are dropped |
