@@ -55,8 +55,9 @@ pub use interrupt::stop_on_signal;
 
 const RESEND_PAUSE: Duration = Duration::from_secs(3);
 const LOOK: Duration = Duration::from_millis(100);
-/// How long a stop waits for the tasks and the server. Docker kills a container that takes 10 seconds to end.
-const END_LIMIT: Duration = Duration::from_secs(8);
+/// How long a stop waits for the tasks and the server. Docker kills a container that takes 10 seconds to end, and Windows
+/// a program that takes 5 after its console closed.
+const END_LIMIT: Duration = Duration::from_secs(if cfg!(windows) { 4 } else { 8 });
 /// The part of the memory, in percent, that must be free for a busy node to take one more task.
 const SPARE_MEMORY: u64 = 15;
 
