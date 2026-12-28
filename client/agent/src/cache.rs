@@ -109,7 +109,7 @@ impl Shared {
         Some(place)
     }
 
-    /// Deletes the caches used longest ago until the rest fits.
+    /// Deletes the caches used longest ago until the rest fits. What cannot be deleted takes at most half of the limit.
     fn trim(&self) {
         let trash = self.dir.join(TRASH);
 
@@ -118,10 +118,11 @@ impl Shared {
         }
 
         let folders: Vec<_> = self.folders().into_iter().map(|(_, folder)| (size(&folder), folder)).collect();
-        let mut total = size(&trash) + folders.iter().map(|(size, _)| size).sum::<u64>();
+        let mut total: u64 = folders.iter().map(|(size, _)| size).sum();
+        let limit = self.limit.saturating_sub(size(&trash)).max(self.limit / 2);
 
         for (number, (size, folder)) in folders.iter().enumerate() {
-            if total <= self.limit {
+            if total <= limit {
                 break;
             }
 
