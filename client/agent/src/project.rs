@@ -36,7 +36,7 @@ impl Stamp {
         let changed = changed(metadata)?;
         let settled = SystemTime::now().duration_since(UNIX_EPOCH + changed).is_ok_and(|age| age > SETTLED);
 
-        settled.then(|| Self {
+        settled.then_some(Self {
             bytes: metadata.len(),
             changed,
         })
