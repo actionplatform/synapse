@@ -1,12 +1,12 @@
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use http::StatusCode;
 use tokio::sync::{mpsc, oneshot};
-use tokio::time::{sleep, Instant};
+use tokio::time::{sleep, timeout, Instant};
 
 use crate::limits::Denied;
 
@@ -183,41 +183,89 @@ impl Change {
 pub type Origin = Option<u64>;
 
 pub enum Message {
-    Change(Box<Change>, Origin),
+    Change {
+        change: Box<Change>,
+        origin: Origin,
+        at: Instant,
+    },
     Flush(oneshot::Sender<bool>, Origin),
+    /// Asks whether the database answers.
+    Check(oneshot::Sender<bool>),
 }
 
 impl Message {
     fn size(&self) -> u64 {
         match self {
-            Self::Change(change, _) => change.size(),
-            Self::Flush(..) => 0,
+            Self::Change { change, .. } => change.size(),
+            Self::Flush(..) | Self::Check(_) => 0,
         }
+    }
+
+    fn at(&self) -> Option<Instant> {
+        match self {
+            Self::Change { at, .. } => Some(*at),
+            Self::Flush(..) | Self::Check(_) => None,
+        }
+    }
+}
+
+/// The changes that are not saved yet.
+#[derive(Debug, Default)]
+pub struct Backlog {
+    pub changes: u64,
+    pub bytes: u64,
+    pub age: Duration,
+}
+
+#[derive(Default)]
+struct Waiting {
+    changes: AtomicU64,
+    bytes: AtomicU64,
+    /// When the oldest change that the writer holds was made.
+    oldest: Mutex<Option<Instant>>,
+}
+
+impl Waiting {
+    fn since(&self, oldest: Option<Instant>) {
+        *self.oldest.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = oldest;
     }
 }
 
 /// The messages for the database writer.
 pub struct Inbox {
     receive: mpsc::UnboundedReceiver<Message>,
-    waiting: Arc<AtomicU64>,
-    taken: u64,
+    waiting: Arc<Waiting>,
+    /// The changes and the bytes of the last batch.
+    taken: (u64, u64),
 }
 
 impl Inbox {
     /// Waits for a message, then takes those that came with it, up to `most` messages or until they hold `bytes`. What the
     /// call before returned counts as saved.
     pub async fn receive(&mut self, messages: &mut Vec<Message>, most: usize, bytes: u64) -> usize {
-        self.waiting.fetch_sub(std::mem::take(&mut self.taken), Ordering::Relaxed);
+        let (changes, saved) = std::mem::take(&mut self.taken);
+
+        self.waiting.changes.fetch_sub(changes, Ordering::Relaxed);
+        self.waiting.bytes.fetch_sub(saved, Ordering::Relaxed);
+        self.waiting.since(None);
 
         let mut next = self.receive.recv().await;
         let mut received = 0;
 
         while let Some(message) = next {
-            self.taken += message.size();
+            if let Some(at) = message.at() {
+                if self.taken.0 == 0 {
+                    self.waiting.since(Some(at));
+                }
+
+                self.taken.0 += 1;
+            }
+
+            self.taken.1 += message.size();
             received += 1;
             messages.push(message);
 
-            if received >= most || self.taken >= bytes {
+            if received >= most || self.taken.1 >= bytes {
                 break;
             }
 
@@ -231,8 +279,7 @@ impl Inbox {
 #[derive(Clone)]
 struct Queue {
     send: mpsc::UnboundedSender<Message>,
-    /// Bytes of the changes that are not saved yet.
-    waiting: Arc<AtomicU64>,
+    waiting: Arc<Waiting>,
 }
 
 static REQUESTS: AtomicU64 = AtomicU64::new(0);
@@ -257,12 +304,12 @@ pub struct Journal(Option<Queue>);
 impl Journal {
     pub fn open() -> (Self, Inbox) {
         let (send, receive) = mpsc::unbounded_channel();
-        let waiting = Arc::new(AtomicU64::new(0));
+        let waiting = Arc::new(Waiting::default());
 
         let inbox = Inbox {
             receive,
             waiting: waiting.clone(),
-            taken: 0,
+            taken: (0, 0),
         };
 
         (Self(Some(Queue { send, waiting })), inbox)
@@ -276,7 +323,7 @@ impl Journal {
 
         let deadline = Instant::now() + patience;
 
-        while queue.waiting.load(Ordering::Relaxed) > most {
+        while queue.waiting.bytes.load(Ordering::Relaxed) > most {
             if Instant::now() >= deadline {
                 return Err(BUSY);
             }
@@ -289,12 +336,43 @@ impl Journal {
 
     pub fn record(&self, change: impl FnOnce() -> Change) {
         if let Some(queue) = &self.0 {
-            let message = Message::Change(Box::new(change()), origin());
+            let message = Message::Change {
+                change: Box::new(change()),
+                origin: origin(),
+                at: Instant::now(),
+            };
 
-            queue.waiting.fetch_add(message.size(), Ordering::Relaxed);
+            queue.waiting.changes.fetch_add(1, Ordering::Relaxed);
+            queue.waiting.bytes.fetch_add(message.size(), Ordering::Relaxed);
 
             let _ = queue.send.send(message);
         }
+    }
+
+    pub fn backlog(&self) -> Backlog {
+        let Some(Queue { waiting, .. }) = &self.0 else {
+            return Backlog::default();
+        };
+
+        let oldest = *waiting.oldest.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        Backlog {
+            changes: waiting.changes.load(Ordering::Relaxed),
+            bytes: waiting.bytes.load(Ordering::Relaxed),
+            age: oldest.map_or(Duration::ZERO, |oldest| oldest.elapsed()),
+        }
+    }
+
+    /// Whether the database answers within `patience`. A state in memory always does.
+    pub async fn answers(&self, patience: Duration) -> bool {
+        let Some(queue) = &self.0 else {
+            return true;
+        };
+
+        let (done, wait) = oneshot::channel();
+        let _ = queue.send.send(Message::Check(done));
+
+        matches!(timeout(patience, wait).await, Ok(Ok(true)))
     }
 
     /// Waits until every change recorded so far is written. It fails when the database refused one of this request.
@@ -349,6 +427,32 @@ mod tests {
         assert_eq!(journal.room(1000, PATIENCE).await, Ok(()));
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn the_backlog_tells_how_much_waits_and_for_how_long() {
+        let (journal, mut inbox) = Journal::open();
+        let mut messages = Vec::new();
+
+        journal.record(|| module(1000));
+        sleep(Duration::from_secs(3)).await;
+        journal.record(|| module(1000));
+
+        assert_eq!(inbox.receive(&mut messages, 1, u64::MAX).await, 1);
+
+        sleep(Duration::from_secs(4)).await;
+
+        let backlog = journal.backlog();
+
+        assert_eq!((backlog.changes, backlog.age), (2, Duration::from_secs(7)));
+        assert!(backlog.bytes >= 2000);
+
+        inbox.receive(&mut messages, 1, u64::MAX).await;
+
+        let backlog = journal.backlog();
+
+        assert_eq!((backlog.changes, backlog.age), (1, Duration::from_secs(4)));
+        assert!(!journal.answers(PATIENCE).await);
+    }
+
     #[tokio::test]
     async fn large_changes_are_taken_in_smaller_groups() {
         let (journal, mut inbox) = Journal::open();
@@ -374,5 +478,6 @@ mod tests {
         journal.record(|| module(1000));
 
         assert_eq!(journal.room(0, PATIENCE).await, Ok(()));
+        assert!(journal.answers(PATIENCE).await);
     }
 }

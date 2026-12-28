@@ -25,6 +25,7 @@ sha2 = "0.10"
 similar = "3"
 synapse-protocol = { path = "../protocol" }
 tokio = { version = "1", features = ["rt", "sync", "time"] }
+tracing = "0.1"
 walkdir = "2"
 
 [dev-dependencies]

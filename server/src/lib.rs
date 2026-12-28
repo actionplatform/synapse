@@ -13,7 +13,9 @@ mod jobs;
 mod leases;
 mod logs;
 mod mail;
+mod metrics;
 mod nodes;
+mod ready;
 mod routes;
 mod tasks;
 mod translation;
@@ -22,6 +24,7 @@ mod workflows;
 
 use std::convert::Infallible;
 use std::future::Future;
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -35,6 +38,8 @@ use tokio::net::TcpListener;
 use tokio::sync::{oneshot, watch};
 
 use database::Database;
+use metrics::Metrics;
+use ready::Readiness;
 use translation::Translations;
 
 pub use database::Storage;
@@ -54,11 +59,41 @@ struct Shared {
     translations: Translations,
     hosts: Vec<String>,
     store: Mutex<Store>,
+    metrics: Arc<Metrics>,
+    metrics_token: Option<String>,
+    readiness: Readiness,
     /// Becomes true when the server stops, so that what waits for an event ends.
     stopping: watch::Sender<bool>,
 }
 
 type App = Arc<Shared>;
+
+/// The state, for as long as one part of the server changes it.
+struct Held<'a> {
+    store: MutexGuard<'a, Store>,
+    since: Instant,
+    metrics: &'a Metrics,
+}
+
+impl Deref for Held<'_> {
+    type Target = Store;
+
+    fn deref(&self) -> &Store {
+        &self.store
+    }
+}
+
+impl DerefMut for Held<'_> {
+    fn deref_mut(&mut self) -> &mut Store {
+        &mut self.store
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.metrics.lock_hold.time(self.since.elapsed());
+    }
+}
 
 /// Waits until the server stops.
 async fn told(mut stopping: watch::Receiver<bool>) {
@@ -68,8 +103,17 @@ async fn told(mut stopping: watch::Receiver<bool>) {
 }
 
 impl Shared {
-    fn lock(&self) -> MutexGuard<'_, Store> {
-        self.store.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    fn lock(&self) -> Held<'_> {
+        let asked = Instant::now();
+        let store = self.store.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        self.metrics.lock_wait.time(asked.elapsed());
+
+        Held {
+            store,
+            since: Instant::now(),
+            metrics: &self.metrics,
+        }
     }
 
     fn stopping(&self) -> bool {
@@ -106,6 +150,8 @@ pub struct Options {
     pub mail: Option<Mail>,
     /// The folder for the key that lets `synapse reset-password` run on this machine.
     pub local_keys: Option<PathBuf>,
+    /// What `GET /metrics` asks for. Without it nobody reads the metrics.
+    pub metrics_token: Option<String>,
 }
 
 /// The file with the key of the server on this port.
@@ -115,7 +161,7 @@ pub fn local_key_file(folder: &std::path::Path, port: u16) -> PathBuf {
 
 pub async fn serve(bind: &str, options: Options) -> std::io::Result<()> {
     let listener = TcpListener::bind(bind).await?;
-    println!("synapse server listening on {}", listener.local_addr()?);
+    tracing::info!("synapse server listening on {}", listener.local_addr()?);
 
     let (stop, stopped) = oneshot::channel();
 
@@ -148,6 +194,8 @@ async fn terminated() {
 pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
     let database = Database::open(&options.storage, options.database_ca.as_deref()).await?;
 
+    let metrics = Arc::new(Metrics::default());
+
     let (journal, registry, store, writer) = match database {
         Some(mut database) => {
             let (journal, inbox) = Journal::open();
@@ -160,7 +208,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
                 registry.import(options.registry)?;
             }
 
-            (journal, registry, store, Some(tokio::spawn(database.write_all(inbox))))
+            (journal, registry, store, Some(tokio::spawn(database.write_all(inbox, metrics.clone()))))
         }
         None => {
             let journal = Journal::default();
@@ -175,9 +223,9 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
     }
 
     match &options.storage {
-        Storage::Memory => println!("state is kept in memory"),
-        Storage::Sqlite(path) => println!("state is kept in {}", path.display()),
-        Storage::Postgres(_) => println!("state is kept in PostgreSQL"),
+        Storage::Memory => tracing::info!("state is kept in memory"),
+        Storage::Sqlite(path) => tracing::info!("state is kept in {}", path.display()),
+        Storage::Postgres(_) => tracing::info!("state is kept in PostgreSQL"),
     }
 
     let port = listener.local_addr()?.port();
@@ -196,6 +244,9 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
         store: Mutex::new(store),
         limits: options.limits,
+        metrics,
+        metrics_token: options.metrics_token,
+        readiness: Readiness::default(),
         stopping: watch::Sender::default(),
     });
 
@@ -214,6 +265,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
 
+            let started = Instant::now();
             let clusters = cleaned.lock().cluster_ids();
 
             for cluster in clusters {
@@ -221,6 +273,7 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
                 tokio::task::yield_now().await;
             }
 
+            cleaned.metrics.reap.time(started.elapsed());
             cleaned.rates.forget_full();
             cleaned.accounts.forget_old();
             cleaned.nonces.forget_expired(now());

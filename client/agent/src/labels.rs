@@ -43,7 +43,7 @@ impl Agent {
 
             match self.server.http().set_labels(&self.agent_id(), &changed) {
                 Ok(()) => {
-                    println!("labels changed to {}", changed.labels.join(", "));
+                    tracing::info!("labels changed to {}", changed.labels.join(", "));
                     self.labels().told(changed);
                 }
                 Err(error) if self.control.heed(&error) => return,
@@ -55,7 +55,7 @@ impl Agent {
                         pause = UNSUPPORTED_PAUSE;
                     }
 
-                    eprintln!("could not change the labels: {error:#}");
+                    tracing::warn!("could not change the labels: {error:#}");
                 }
             }
         }

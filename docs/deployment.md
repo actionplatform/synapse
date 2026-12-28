@@ -132,9 +132,50 @@ docker run -d -p 7878:7878 \
 
 What happens to running tasks is in [Server restarts](scheduling-and-reliability.md#server-restarts).
 
+## Health
+
+| Route | Answers | Use it for |
+|---|---|---|
+| `GET /` | `200` while the process runs | Deciding whether to restart the server |
+| `GET /ready` | `200` when the state is free and the database answers, or `503` with the reason | Deciding whether to send requests to it, and alerts |
+
+`synapse health` asks `/ready` and ends with an error when the server is not ready. The container image runs it every 30 seconds and is `unhealthy` after 5 failures in a row. Docker alone does not restart an unhealthy container, but an orchestrator may. When the image runs another command, such as an agent, or listens on another port, start it with `--no-healthcheck`.
+
+## Metrics
+
+`GET /metrics` gives the metrics of the server in the Prometheus text format to who sends the token of the operator:
+
+```bash
+export SYNAPSE_METRICS_TOKEN=$(openssl rand -hex 32)
+synapse server
+curl -H "Authorization: Bearer $SYNAPSE_METRICS_TOKEN" http://127.0.0.1:7878/metrics
+```
+
+Without `SYNAPSE_METRICS_TOKEN` (or `--metrics-token`, at least 16 characters) the route answers `404`. The tokens of the clusters do not open it. No metric names a cluster, a node or a job.
+
+| Metric | What it tells |
+|---|---|
+| `synapse_lock_wait_seconds`, `synapse_lock_hold_seconds` | Wait for the lock of the state, and how long it is held |
+| `synapse_journal_batch_changes`, `synapse_journal_commit_seconds` | Changes saved together, and the time to save them |
+| `synapse_journal_waiting_changes`, `synapse_journal_waiting_bytes`, `synapse_journal_oldest_seconds` | Changes that are not saved yet, and the age of the oldest. They grow when the database is slow |
+| `synapse_reap_seconds` | Time of one pass that looks for lost nodes and old state |
+| `synapse_tasks_pending`, `synapse_tasks_running`, `synapse_oldest_pending_seconds` | The queue, and the longest wait of a task that is ready for a node |
+| `synapse_clusters`, `synapse_nodes`, `synapse_streams` | Clusters, agents and open gRPC streams |
+| `synapse_refused_requests_total` | HTTP requests answered with 429, 500, 503 or 507. A refusal inside a gRPC stream is not counted |
+| `synapse_dropped_reports_total` | Error reports that were not sent because too many waited |
+
+## Logs
+
+`synapse server` and `synapse agent` print a line for each event with its time and level. Warnings and errors go to the standard error, the rest to the standard output.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SYNAPSE_LOG` | `info` | Lowest level to print: `off`, `error`, `warn`, `info`, `debug` or `trace` |
+| `SYNAPSE_LOG_FORMAT` | text | `json` prints one JSON object for each line |
+
 ## Error reports
 
-`synapse server` reports to Sentry only when `SENTRY_DSN` names your project: panics, its own stop on an error, requests answered with status 500 and the timing of 1 request in 10. [What is sent](privacy.md)
+`synapse server` reports to Sentry only when `SENTRY_DSN` names your project: panics, its own stop on an error, requests answered with status 500 and the timing of a part of the requests: 1 in 10, 1 in 2 where files move, and 1 in 1000 where an agent polls. [What is sent](privacy.md)
 
 ## Password recovery
 

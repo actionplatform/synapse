@@ -156,7 +156,7 @@ fn destroy(folder: &Path) -> u64 {
         return 0;
     };
 
-    eprintln!("files of a cache stay in {}: {error}", folder.display());
+    tracing::warn!("files of a cache stay in {}: {error}", folder.display());
 
     let _ = fs::write(mark, image);
 

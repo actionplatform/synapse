@@ -347,16 +347,22 @@ impl Postgres {
             return Ok(());
         }
 
-        self.client = claim(&self.config, self.tls.as_ref(), deadline).await?;
-        self.prepared.clear();
-
-        let row = self.client.query_one("SELECT generation FROM synapse_server", &[]).await.map_err(failed)?;
+        let client = claim(&self.config, self.tls.as_ref(), deadline).await?;
+        let row = client.query_one("SELECT generation FROM synapse_server", &[]).await.map_err(failed)?;
 
         if row.get::<_, i64>("generation") != self.generation {
             return Err(failed("another server took over the state"));
         }
 
+        self.client = client;
+        self.prepared.clear();
+
         Ok(())
+    }
+
+    /// Whether the database answers. A connection that ended is opened again, once.
+    pub async fn answers(&mut self) -> bool {
+        self.recover(Instant::now()).await.is_ok() && self.client.simple_query("SELECT 1").await.is_ok()
     }
 }
 

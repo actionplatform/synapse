@@ -7,6 +7,7 @@ mod value;
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use synapse_core::accounts::{Application, Owner, Registry};
@@ -15,17 +16,21 @@ use synapse_core::nodes::Rules;
 use synapse_core::state::{SavedTask, Store};
 use synapse_protocol::NodeLimits;
 use tokio::task::block_in_place;
-use tokio::time::Instant;
+use tokio::time::{timeout, Instant};
 
 use postgres::Postgres;
 use sqlite::Sqlite;
 use value::Row;
+
+use crate::metrics::Metrics;
 
 const BATCH: usize = 256;
 /// Bytes after which a transaction takes no more changes.
 const BATCH_BYTES: u64 = 16 << 20;
 const PATIENCE: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_millis(500);
+/// How long the database has to answer a check.
+const CHECK: Duration = Duration::from_secs(3);
 
 /// Where the server keeps its state.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -212,7 +217,7 @@ impl Database {
     }
 
     /// Writes the changes in order until the journal closes. Returns the error when the database is gone for good.
-    pub async fn write_all(mut self, mut inbox: Inbox) -> io::Result<()> {
+    pub async fn write_all(mut self, mut inbox: Inbox, metrics: Arc<Metrics>) -> io::Result<()> {
         let mut messages = Vec::new();
         let mut refused: HashSet<u64> = HashSet::new();
 
@@ -220,28 +225,52 @@ impl Database {
             let mut changes = Vec::new();
             let mut origins = Vec::new();
             let mut waiting = Vec::new();
+            let mut checks = Vec::new();
 
             for message in messages.drain(..) {
                 match message {
-                    Message::Change(change, origin) => {
+                    Message::Change { change, origin, .. } => {
                         changes.push(*change);
                         origins.push(origin);
                     }
                     Message::Flush(done, origin) => waiting.push((done, origin)),
+                    Message::Check(done) => checks.push(done),
                 }
             }
 
+            let started = Instant::now();
+
             for index in self.save(&changes).await? {
                 refused.extend(origins[index]);
+            }
+
+            if !changes.is_empty() {
+                metrics.batch.count(changes.len());
+                metrics.commit.time(started.elapsed());
             }
 
             for (done, origin) in waiting {
                 let failed = origin.is_some_and(|request| refused.remove(&request));
                 let _ = done.send(!failed);
             }
+
+            if !checks.is_empty() {
+                let answers = self.answers().await;
+
+                for done in checks {
+                    let _ = done.send(answers);
+                }
+            }
         }
 
         Ok(())
+    }
+
+    async fn answers(&mut self) -> bool {
+        match self {
+            Self::Sqlite(sqlite) => block_in_place(|| sqlite.answers()),
+            Self::Postgres(postgres) => timeout(CHECK, postgres.answers()).await.unwrap_or(false),
+        }
     }
 
     /// Returns the position of the changes that the database refused.
@@ -255,7 +284,7 @@ impl Database {
             };
 
             if end - start <= 1 {
-                eprintln!("database: a change was refused: {error}");
+                tracing::error!("database: a change was refused: {error}");
                 refused.push(start);
 
                 continue;
@@ -353,7 +382,7 @@ mod tests {
 
         assert!(requests.as_mut().now_or_never().is_none());
 
-        let writing = tokio::spawn(database.write_all(inbox));
+        let writing = tokio::spawn(database.write_all(inbox, Arc::default()));
         let saved = requests.await;
 
         assert_eq!(saved, (false, true, Ok(())));

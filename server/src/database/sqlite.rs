@@ -135,6 +135,10 @@ impl Sqlite {
         Ok(())
     }
 
+    pub fn answers(&self) -> bool {
+        self.read("SELECT count(*) AS tables FROM sqlite_schema", |_| Ok(())).is_ok()
+    }
+
     pub fn write(&mut self, changes: &[Change]) -> Result<(), Failure> {
         let transaction = self.connection.transaction()?;
 

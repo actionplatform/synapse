@@ -8,6 +8,7 @@ mod record;
 mod settled;
 mod task;
 mod view;
+mod waiting;
 
 use http::StatusCode;
 
@@ -17,6 +18,7 @@ pub use excerpt::excerpt;
 pub use history::{chunk, ChunkQuery, JobDetail, JobPage, JobQuery, LogChunk, TaskPage, TaskQuery};
 pub use lease::Sender;
 pub use settled::settled;
+pub use waiting::Queue;
 
 pub(crate) use history::{Jobs, DONE, FAILED, PENDING, RUNNING, STAGING};
 pub(crate) use live::Readers;

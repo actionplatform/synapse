@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 use std::time::Duration;
@@ -8,6 +9,13 @@ use sentry::{Envelope, Transport};
 const AGENT: &str = concat!("synapse-telemetry/", env!("CARGO_PKG_VERSION"));
 const QUEUE: usize = 30;
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+static DROPPED: AtomicU64 = AtomicU64::new(0);
+
+/// The reports that were not sent because too many waited.
+pub fn dropped() -> u64 {
+    DROPPED.load(Ordering::Relaxed)
+}
 
 enum Message {
     Send(Box<Envelope>),
@@ -56,12 +64,34 @@ fn send_all(inbox: Receiver<Message>, url: &str, auth: &str) {
 
 impl Transport for Sender {
     fn send_envelope(&self, envelope: Envelope) {
-        let _ = self.queue.try_send(Message::Send(Box::new(envelope)));
+        if self.queue.try_send(Message::Send(Box::new(envelope))).is_err() {
+            DROPPED.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     fn flush(&self, timeout: Duration) -> bool {
         let (done, sent) = mpsc::sync_channel(1);
 
         self.queue.try_send(Message::Flush(done)).is_ok() && sent.recv_timeout(timeout).is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+
+    use super::*;
+
+    #[test]
+    fn a_report_that_finds_the_queue_full_is_counted() {
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = silent.local_addr().unwrap();
+        let sender = Sender::new(&format!("http://public@{address}/1").parse().unwrap());
+
+        for _ in 0..QUEUE + 5 {
+            sender.send_envelope(Envelope::new());
+        }
+
+        assert!(dropped() >= 4);
     }
 }

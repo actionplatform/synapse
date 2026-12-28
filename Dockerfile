@@ -42,5 +42,7 @@ ENV SYNAPSE_STATE=memory
 USER synapse
 EXPOSE 7878
 
+HEALTHCHECK --interval=30s --timeout=12s --start-period=90s --retries=5 CMD ["synapse", "health"]
+
 ENTRYPOINT ["synapse"]
 CMD ["server", "--bind", "0.0.0.0:7878"]

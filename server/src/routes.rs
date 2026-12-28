@@ -1,4 +1,4 @@
-use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
+use axum::extract::{DefaultBodyLimit, MatchedPath, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::Response;
@@ -8,7 +8,8 @@ use synapse_core::journal;
 use tower_http::compression::{CompressionLayer, CompressionLevel};
 
 use crate::{
-    account, applications, auth, files, grpc, installs, jobs, leases, logs, nodes, tasks, translation, worker, workflows, App,
+    account, applications, auth, files, grpc, installs, jobs, leases, logs, metrics, nodes, ready, tasks, translation, worker,
+    workflows, App,
 };
 
 pub fn router(shared: App) -> Router {
@@ -73,9 +74,11 @@ pub fn router(shared: App) -> Router {
         .merge(open)
         .merge(grpc::router(shared.clone()))
         .route("/", get(service))
+        .route("/ready", get(ready::read))
+        .route("/metrics", get(metrics::read))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))
-        .route_layer(middleware::from_fn(observe))
+        .route_layer(middleware::from_fn_with_state(shared.clone(), observe))
         .layer(middleware::from_fn(track))
         .layer(CompressionLayer::new().quality(CompressionLevel::Precise(4)))
         .with_state(shared)
@@ -85,18 +88,28 @@ async fn track(request: Request, next: Next) -> Response {
     journal::scoped(next.run(request)).await
 }
 
-async fn observe(request: Request, next: Next) -> Response {
-    let method = request.method().to_string();
-    let route = request.extensions().get::<MatchedPath>().map_or_else(|| "other".to_string(), |path| path.as_str().to_string());
-    let finish = synapse_telemetry::timed(&method, &route);
+async fn observe(State(app): State<App>, request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.extensions().get::<MatchedPath>().cloned();
+    let route = path.as_ref().map_or("other", MatchedPath::as_str);
+    let timing = synapse_telemetry::timed(method.as_str(), route);
 
     let response = next.run(request).await;
+    let status = response.status();
 
-    if response.status() == StatusCode::INTERNAL_SERVER_ERROR {
-        synapse_telemetry::broken_request(&method, &route, response.status().as_u16());
+    app.metrics.answered(status);
+
+    if status.is_server_error() {
+        tracing::warn!("{status} from {method} {route}");
     }
 
-    finish();
+    if status == StatusCode::INTERNAL_SERVER_ERROR {
+        synapse_telemetry::broken_request(method.as_str(), route, status.as_u16());
+    }
+
+    if let Some(finish) = timing {
+        finish();
+    }
 
     response
 }

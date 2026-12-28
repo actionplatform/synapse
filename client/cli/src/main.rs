@@ -28,6 +28,7 @@ use synapse_server::{Limits, Storage, MIB};
 
 use crate::wait::{patient, Backoff};
 
+const METRICS_TOKEN: usize = 16;
 const DETAILS_AT_ONCE: usize = 4;
 const LOCAL_SERVER: &str = "http://127.0.0.1:7878";
 const SENTRY_DSN: Option<&str> = option_env!("SYNAPSE_SENTRY_DSN");
@@ -197,8 +198,17 @@ enum Command {
         #[arg(long, env = "SYNAPSE_HOSTS", value_delimiter = ',')]
         hosts: Vec<String>,
 
+        /// Token that opens GET /metrics, at least 16 characters. Without it nobody reads the metrics
+        #[arg(long, env = "SYNAPSE_METRICS_TOKEN", hide_env_values = true)]
+        metrics_token: Option<String>,
+
         #[command(flatten)]
         limits: ServerLimits,
+    },
+    /// Tell whether a server is ready, for the health check of a container
+    Health {
+        #[arg(long, default_value = LOCAL_SERVER)]
+        server: String,
     },
     /// Create a cluster on a server and show its tokens. It asks for a password, or reads SYNAPSE_PASSWORD
     Token {
@@ -478,6 +488,10 @@ fn main() -> Result<()> {
     let command = Cli::parse().command;
     let _telemetry = telemetry(&command);
 
+    if matches!(command, Command::Server { .. } | Command::Agent { .. }) {
+        synapse_telemetry::log();
+    }
+
     match command {
         Command::Server {
             bind,
@@ -486,8 +500,15 @@ fn main() -> Result<()> {
             database_url,
             database_ca,
             hosts,
+            metrics_token,
             limits,
         } => {
+            let metrics_token = metrics_token.filter(|token| !token.is_empty());
+
+            if metrics_token.as_ref().is_some_and(|token| token.len() < METRICS_TOKEN) {
+                bail!("the metrics token needs at least {METRICS_TOKEN} characters");
+            }
+
             let home = std::env::home_dir().map(|home| home.join(".synapse"));
             let storage = storage(database_url, state, home.as_deref())?;
             let registry = nodes_file.or_else(|| home.as_ref().map(|home| home.join("nodes.json")));
@@ -504,12 +525,14 @@ fn main() -> Result<()> {
                     mail,
                     local_keys: home,
                     cluster: None,
+                    metrics_token,
                 },
             ));
             served.inspect_err(|error| synapse_telemetry::failed("server", error))?;
 
             Ok(())
         }
+        Command::Health { server } => synapse_protocol::ready(&server),
         Command::Token {
             server,
             email,
