@@ -327,6 +327,7 @@ impl Session {
             });
 
             if let Err(error) = served {
+                synapse_telemetry::failed("server", &error);
                 set(&failure, format!("the server stopped: {error}"));
             }
         });
@@ -357,6 +358,7 @@ impl Session {
 
         thread::spawn(move || {
             if let Err(error) = synapse_agent::run(config) {
+                synapse_telemetry::failed("agent", error.as_ref());
                 watched.fail(format!("{error:#}"));
             }
         });

@@ -1,4 +1,5 @@
-use axum::extract::{DefaultBodyLimit, Request};
+use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
+use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::routing::{get, post, put};
@@ -73,12 +74,29 @@ pub fn router(shared: App) -> Router {
         .route("/", get(service))
         .route("/join", get(worker::page))
         .route("/worker/{*path}", get(worker::file))
+        .route_layer(middleware::from_fn(observe))
         .layer(middleware::from_fn(track))
         .with_state(shared)
 }
 
 async fn track(request: Request, next: Next) -> Response {
     journal::scoped(next.run(request)).await
+}
+
+async fn observe(request: Request, next: Next) -> Response {
+    let method = request.method().to_string();
+    let route = request.extensions().get::<MatchedPath>().map_or_else(|| "other".to_string(), |path| path.as_str().to_string());
+    let finish = synapse_telemetry::timed(&method, &route);
+
+    let response = next.run(request).await;
+
+    if response.status() == StatusCode::INTERNAL_SERVER_ERROR {
+        synapse_telemetry::broken_request(&method, &route, response.status().as_u16());
+    }
+
+    finish();
+
+    response
 }
 
 async fn service() -> Json<serde_json::Value> {

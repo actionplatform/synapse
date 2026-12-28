@@ -19,6 +19,7 @@ sha2 = "0.10"
 synapse-core = { path = "../shared/core" }
 synapse-link = { path = "../shared/link" }
 synapse-protocol = { path = "../shared/protocol" }
+synapse-telemetry = { path = "../shared/telemetry" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 tokio-postgres = "0.7"
 tonic = "0.14"

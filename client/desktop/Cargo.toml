@@ -21,6 +21,7 @@ synapse-agent = { path = "../agent" }
 synapse-core = { path = "../../shared/core" }
 synapse-protocol = { path = "../../shared/protocol" }
 synapse-server = { path = "../../server" }
+synapse-telemetry = { path = "../../shared/telemetry" }
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tokio = { version = "1", features = ["net", "rt-multi-thread", "sync", "time"] }

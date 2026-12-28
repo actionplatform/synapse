@@ -25,6 +25,7 @@ use synapse_protocol::{
 use synapse_server::{Limits, Storage, MIB};
 
 const LOCAL_SERVER: &str = "http://127.0.0.1:7878";
+const SENTRY_DSN: Option<&str> = option_env!("SYNAPSE_SENTRY_DSN");
 
 #[derive(Parser)]
 #[command(name = "synapse", version, about = "Synapse distributed processing")]
@@ -444,8 +445,22 @@ fn control(device: Option<String>, remote_install: bool) -> Arc<Control> {
     control
 }
 
+/// The server reports only to the project its operator names. The other commands report to the project of the release.
+fn telemetry(command: &Command) -> Option<synapse_telemetry::Guard> {
+    let version = env!("CARGO_PKG_VERSION");
+
+    if matches!(command, Command::Server { .. }) {
+        return synapse_telemetry::server(std::env::var("SENTRY_DSN").ok(), version);
+    }
+
+    synapse_telemetry::client(SENTRY_DSN, "synapse-cli", version)
+}
+
 fn main() -> Result<()> {
-    match Cli::parse().command {
+    let command = Cli::parse().command;
+    let _telemetry = telemetry(&command);
+
+    match command {
         Command::Server {
             bind,
             nodes_file,
@@ -459,7 +474,7 @@ fn main() -> Result<()> {
             let registry = nodes_file.or_else(|| home.as_ref().map(|home| home.join("nodes.json")));
             let mail = account::mail(|name| std::env::var(name).ok())?;
             let runtime = tokio::runtime::Runtime::new()?;
-            runtime.block_on(synapse_server::serve(
+            let served = runtime.block_on(synapse_server::serve(
                 &bind,
                 synapse_server::Options {
                     registry,
@@ -470,7 +485,8 @@ fn main() -> Result<()> {
                     local_keys: home,
                     cluster: None,
                 },
-            ))?;
+            ));
+            served.inspect_err(|error| synapse_telemetry::failed("server", error))?;
 
             Ok(())
         }
@@ -517,7 +533,8 @@ fn main() -> Result<()> {
             key_file,
             work_dir: None,
             control: control(device, !no_remote_install),
-        }),
+        })
+        .inspect_err(|error| synapse_telemetry::failed("agent", error.as_ref())),
         Command::Revoke { connection, key } => {
             Client::new(&connection.server, &connection.token)?.revoke(&key)?;
             println!("revoked {key}");

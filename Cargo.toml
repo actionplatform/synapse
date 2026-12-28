@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "shared/protocol",
     "shared/link",
+    "shared/telemetry",
     "client/runtime",
     "server",
     "shared/core",
