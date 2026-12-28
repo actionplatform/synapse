@@ -11,9 +11,9 @@ hex = "0.4"
 serde_json = "1"
 sha2 = "0.10"
 sysinfo = { version = "0.37", default-features = false, features = ["disk", "system"] }
-synapse-core = { path = "../core" }
-synapse-link = { path = "../link" }
-synapse-protocol = { path = "../protocol" }
+synapse-core = { path = "../../shared/core" }
+synapse-link = { path = "../../shared/link" }
+synapse-protocol = { path = "../../shared/protocol" }
 synapse-runtime = { path = "../runtime" }
 walkdir = "2"
 

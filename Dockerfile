@@ -3,8 +3,9 @@ FROM rust:1.98-slim-bookworm AS build
 WORKDIR /src
 
 COPY Cargo.toml Cargo.lock ./
-COPY crates ./crates
-COPY apps/cli ./apps/cli
+COPY shared ./shared
+COPY server ./server
+COPY client ./client
 RUN cargo build --release --locked -p synapse-cli
 
 FROM debian:bookworm-slim

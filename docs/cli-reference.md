@@ -270,7 +270,7 @@ Behaviour:
 
 ## `synapse-bench`
 
-A separate binary (`crates/bench`) for local measurements. It does not use a server.
+A separate binary (`client/bench`) for local measurements. It does not use a server.
 
 ```bash
 synapse-bench run <task.wasm> [--native PATH] [--images N] [--batch N] [--width PX] [--workers 1,2,4,8]

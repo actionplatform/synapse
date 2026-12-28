@@ -1,6 +1,6 @@
 # Runtime and sandbox
 
-The `synapse-runtime` crate (`crates/runtime`) runs one WebAssembly module per call using [Wasmtime](https://wasmtime.dev) and enforces resource limits.
+The `synapse-runtime` crate (`client/runtime`) runs one WebAssembly module per call using [Wasmtime](https://wasmtime.dev) and enforces resource limits.
 
 ## Execution model
 

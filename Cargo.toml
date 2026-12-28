@@ -1,14 +1,14 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/protocol",
-    "crates/link",
-    "crates/runtime",
-    "crates/server",
-    "crates/core",
-    "crates/agent",
-    "apps/cli",
-    "crates/bench",
+    "shared/protocol",
+    "shared/link",
+    "client/runtime",
+    "server",
+    "shared/core",
+    "client/agent",
+    "client/cli",
+    "client/bench",
 ]
 exclude = ["examples/image-resize"]
 

@@ -16,7 +16,7 @@ changelog = "conventional"
 path = "sdk/python"
 
 [components.client]
-path = "apps/desktop"
+path = "client/desktop"
 
 [deploy]
 

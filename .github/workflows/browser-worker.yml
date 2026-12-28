@@ -3,10 +3,10 @@ name: Browser worker
 on:
   pull_request:
     branches: [master]
-    paths: [Cargo.lock, crates/server/**, crates/core/**, crates/protocol/**, apps/cli/**, .github/workflows/browser-worker.yml]
+    paths: [Cargo.lock, server/**, shared/core/**, shared/protocol/**, client/cli/**, .github/workflows/browser-worker.yml]
   push:
     branches: [master]
-    paths: [Cargo.lock, crates/server/**, crates/core/**, crates/protocol/**, apps/cli/**, .github/workflows/browser-worker.yml]
+    paths: [Cargo.lock, server/**, shared/core/**, shared/protocol/**, client/cli/**, .github/workflows/browser-worker.yml]
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
           cargo build --release --locked --target wasm32-wasip1 --manifest-path examples/image-resize/Cargo.toml
 
       - name: Test
-        run: node --test crates/server/tests/worker/*.test.mjs
+        run: node --test server/tests/worker/*.test.mjs
         env:
           SYNAPSE_BIN: ${{ github.workspace }}/target/debug/synapse
           EXAMPLE_WASM: ${{ github.workspace }}/examples/image-resize/target/wasm32-wasip1/release/image-resize.wasm

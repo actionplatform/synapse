@@ -16,9 +16,9 @@ prost = "0.14"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
-synapse-core = { path = "../core" }
-synapse-link = { path = "../link" }
-synapse-protocol = { path = "../protocol" }
+synapse-core = { path = "../shared/core" }
+synapse-link = { path = "../shared/link" }
+synapse-protocol = { path = "../shared/protocol" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 tokio-postgres = "0.7"
 tonic = "0.14"
@@ -27,5 +27,5 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 [dev-dependencies]
 anyhow = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json"] }
-synapse-agent = { path = "../agent" }
+synapse-agent = { path = "../client/agent" }
 tokio = { version = "1", features = ["test-util"] }

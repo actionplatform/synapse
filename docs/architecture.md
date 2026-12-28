@@ -46,7 +46,7 @@ Every arrow is a request that starts at its tail. The server connects to no clie
 
 The repositories depend on each other in three places:
 
-- The desktop app builds the dashboard of `synapse-cloud` at the commit in `apps/desktop/dashboard.ref`.
+- The desktop app builds the dashboard of `synapse-cloud` at the commit in `client/desktop/dashboard.ref`.
 - The mobile app builds the agent and the runtime of `synapse` at the release tag in its `Cargo.toml`.
 - The website reads `docs/` of `synapse` when its image is built, so a change here reaches the site with the next deploy of the site.
 
@@ -104,7 +104,7 @@ sequenceDiagram
 
 ## Components
 
-### Server (`crates/server`)
+### Server (`server`)
 
 An axum HTTP server, which also answers [gRPC](protocol-api.md#grpc) for agents. It reads the request, checks who sent it, calls the core and answers. It works on state held in memory and saves it in SQLite or PostgreSQL. Each cluster has its own separate set of agents, modules, tasks and ids, found by a hash of the caller's token:
 
@@ -121,11 +121,11 @@ An axum HTTP server, which also answers [gRPC](protocol-api.md#grpc) for agents.
 
 The server loads the state back when it restarts, unless it was told to [keep it in memory](deployment.md#where-the-state-is-kept): see [Server restarts](scheduling-and-reliability.md#server-restarts). In both cases agents notice (the server answers `404` for their unknown id) and register again.
 
-### Core (`crates/core`)
+### Core (`shared/core`)
 
 The rules of nodes, jobs, workflows, artifacts, accounts and pipeline translation, one folder per feature. It has no HTTP routes, and the server, the agent, the CLI and the desktop app call it. See [Development](development.md).
 
-### Agent (`crates/agent`)
+### Agent (`client/agent`)
 
 - Detects OS, architecture, CPU count and total memory, and registers with the server.
 - Starts `--concurrency` worker threads. Each thread asks for a task, runs it, and loops.
@@ -142,27 +142,27 @@ The rules of nodes, jobs, workflows, artifacts, accounts and pipeline translatio
 
 A Kotlin app around the same agent and runtime, built as a native library. It is developed in [synapse-mobile](https://github.com/synapseclouddev/synapse-mobile). A foreground service reads the battery, the network and the screen, and pauses the agent while a rule is broken. See [Android agent](android.md).
 
-### Desktop app (`apps/desktop`)
+### Desktop app (`client/desktop`)
 
 A Tauri window around the dashboard, built as static files. The same process runs the server or the agent, and forwards the calls of the window to the cluster. See [Desktop app](desktop.md).
 
-### Browser worker (`crates/server/src/worker`)
+### Browser worker (`server/src/worker`)
 
 Plain JavaScript modules embedded in the server and served at `/join` and `/worker/`. The page takes tasks with the same requests as the agent and runs each one in its own Web Worker. See [Browser worker](browser-worker.md).
 
-### Runtime (`crates/runtime`)
+### Runtime (`client/runtime`)
 
 A thin wrapper over Wasmtime that enforces memory, fuel and wall-clock limits and exposes two directories to the guest. See [Runtime and sandbox](runtime-and-sandbox.md).
 
-### Link (`crates/link`)
+### Link (`shared/link`)
 
 The gRPC service between agent and server: its `.proto` file, the signature of its frames and the client of the agent. See [gRPC](protocol-api.md#grpc).
 
-### Protocol (`crates/protocol`)
+### Protocol (`shared/protocol`)
 
 Shared request and response types plus a blocking HTTP client used by the agent and the CLI. See [Protocol and API](protocol-api.md).
 
-### CLI (`apps/cli`)
+### CLI (`client/cli`)
 
 The `synapse` binary: `server`, `token`, `login`, `logout`, `reset-password`, `join-token`, `agent`, `nodes`, `describe`, `run`, `workflow`, `workflows`, `cancel`, `drain`, `resume`, `revoke`, `install`, `key`, `release`, `gen-images` and `submit`. See [CLI reference](cli-reference.md).
 
