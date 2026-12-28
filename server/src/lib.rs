@@ -7,6 +7,7 @@ mod compression;
 mod connections;
 mod database;
 mod digest;
+mod engine;
 mod files;
 mod grpc;
 mod history;
@@ -17,6 +18,8 @@ mod logs;
 mod mail;
 mod metrics;
 mod nodes;
+mod part;
+mod peers;
 mod ready;
 mod routes;
 mod tasks;
@@ -26,21 +29,25 @@ mod workflows;
 
 use std::convert::Infallible;
 use std::future::Future;
+use std::mem::take;
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use synapse_core::accounts::{write_local_key, Accounts, Nonces, Rates, Registry};
-use synapse_core::journal::{repairing, Journal};
-use synapse_core::limits::Uploads;
-use synapse_core::state::Store;
+use synapse_core::accounts::{write_local_key, Accounts, Newcomers, Nonces, Rates, Registry};
+use synapse_core::journal::Journal;
+use synapse_core::limits::{Denied, Uploads};
+use synapse_core::state::Totals;
 use synapse_protocol::identity::now;
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{oneshot, watch};
 
 use clusters::{Clusters, Slot};
-use database::{Database, EVERY};
+use database::{Database, Directory, EVERY};
+use engine::{Engine, State};
 use metrics::Metrics;
+use part::Part;
 use ready::Readiness;
 use translation::Translations;
 
@@ -48,21 +55,33 @@ pub use database::Storage;
 pub use mail::{Mail, Smtp};
 pub use synapse_core::limits::{Limits, MIB};
 
-struct Shared {
+/// What every part of the state uses, once for the process.
+struct Common {
     limits: Limits,
-    registry: Registry,
-    journal: Journal,
     uploads: Uploads,
     downloads: Uploads,
     rates: Rates,
     nonces: Nonces,
     accounts: Accounts,
+    totals: Arc<Totals>,
+    newcomers: Newcomers,
     mail: Option<Mail>,
     translations: Translations,
     hosts: Vec<String>,
-    clusters: Clusters,
     metrics: Arc<Metrics>,
     metrics_token: Option<String>,
+}
+
+/// The clusters that this process answers for, or one part of them.
+struct Shared {
+    common: Arc<Common>,
+    registry: Registry,
+    journal: Journal,
+    clusters: Clusters,
+    /// The part of the clusters, or nothing for all of them.
+    part: Option<Part>,
+    /// What the servers know of each other, or nothing for a server that runs alone.
+    directory: Option<Arc<Directory>>,
     readiness: Readiness,
     /// Becomes true when the server stops, so that what waits for an event ends.
     stopping: watch::Sender<bool>,
@@ -77,7 +96,54 @@ async fn told(mut stopping: watch::Receiver<bool>) {
     }
 }
 
+impl Common {
+    fn new(options: Options, local_key: Option<String>) -> Arc<Self> {
+        Arc::new(Self {
+            uploads: Uploads::default(),
+            downloads: Uploads::default(),
+            rates: Rates::new(&options.limits),
+            nonces: Nonces::default(),
+            accounts: Accounts::new(local_key),
+            totals: Arc::default(),
+            newcomers: Newcomers::default(),
+            mail: options.mail,
+            translations: Translations::default(),
+            hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
+            limits: options.limits,
+            metrics: Arc::default(),
+            metrics_token: options.metrics_token,
+        })
+    }
+
+    /// Forgets what is too old to matter.
+    fn tidy(&self) {
+        self.rates.forget_full();
+        self.accounts.forget_old();
+        self.nonces.forget_expired(now());
+    }
+}
+
+impl Deref for Shared {
+    type Target = Common;
+
+    fn deref(&self) -> &Common {
+        &self.common
+    }
+}
+
 impl Shared {
+    fn holds(&self, cluster: &str) -> bool {
+        self.part.is_none_or(|part| Part::of(cluster) == Some(part))
+    }
+
+    /// Whether another cluster has this email in a part that this one does not see.
+    async fn elsewhere(&self, cluster: &str, email: &str) -> Result<bool, Denied> {
+        match &self.directory {
+            Some(directory) => Ok(directory.email(email).await?.is_some_and(|owner| owner != cluster)),
+            None => Ok(false),
+        }
+    }
+
     /// The place of a cluster. Lock one at a time.
     fn cluster(&self, id: &str) -> Arc<Slot> {
         self.clusters.slot(id)
@@ -119,6 +185,9 @@ pub struct Options {
     pub local_keys: Option<PathBuf>,
     /// What `GET /metrics` asks for. Without it nobody reads the metrics.
     pub metrics_token: Option<String>,
+    /// Where the other servers of the same PostgreSQL state reach this one, such as `http://10.0.0.2:7878`. Without it the server
+    /// runs alone.
+    pub peer_address: Option<String>,
 }
 
 /// The file with the key of the server on this port.
@@ -158,116 +227,51 @@ async fn terminated() {
 }
 
 /// Serves until `stop` receives a message, then lets the open requests end and waits for the last changes to be saved.
-pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
-    let (lost, mut refused) = mpsc::unbounded_channel();
+pub async fn serve_until(listener: TcpListener, mut options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
+    match options.peer_address.take() {
+        Some(address) => peers::serve(listener, options, &address, stop).await,
+        None => serve_alone(listener, options, stop).await,
+    }
+}
+
+fn local_key(listener: &TcpListener, options: &Options) -> std::io::Result<Option<String>> {
+    let port = listener.local_addr()?.port();
+
+    Ok(options.local_keys.as_ref().and_then(|folder| write_local_key(&local_key_file(folder, port))))
+}
+
+async fn serve_alone(listener: TcpListener, mut options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
     let database = Database::open(&options.storage, options.database_ca.as_deref()).await?;
+    let (storage, nodes, cluster) = (take(&mut options.storage), options.registry.take(), options.cluster.take());
+    let local_key = local_key(&listener, &options)?;
+    let common = Common::new(options, local_key);
 
-    let metrics = Arc::new(Metrics::default());
+    let state = match database {
+        Some(database) => {
+            let state = State::load(&common, database, EVERY).await?;
 
-    let (journal, registry, store, writer) = match database {
-        Some(mut database) => {
-            let (journal, inbox) = Journal::open();
-            let registry = Registry::durable(journal.clone());
-            let mut store = Store::new(options.limits.clone(), journal.clone());
-
-            database.load(EVERY, &registry, &mut store).await?;
-
-            if let Storage::Sqlite(_) = &options.storage {
-                registry.import(options.registry)?;
+            if let Storage::Sqlite(_) = &storage {
+                state.registry.import(nodes)?;
             }
 
-            (journal, registry, store, Some(tokio::spawn(database.write_all(inbox, lost, metrics.clone()))))
+            state
         }
-        None => {
-            let journal = Journal::default();
-            let store = Store::new(options.limits.clone(), journal.clone());
-
-            (journal, Registry::load(options.registry)?, store, None)
-        }
+        None => State::in_memory(&common, nodes)?,
     };
 
-    if let Some(cluster) = &options.cluster {
-        registry.keep(cluster).await?;
+    if let Some(cluster) = &cluster {
+        state.registry.keep(cluster).await?;
     }
 
-    match &options.storage {
+    match &storage {
         Storage::Memory => tracing::info!("state is kept in memory"),
         Storage::Sqlite(path) => tracing::info!("state is kept in {}", path.display()),
         Storage::Postgres(_) => tracing::info!("state is kept in PostgreSQL"),
     }
 
-    let port = listener.local_addr()?.port();
-    let local_key = options.local_keys.and_then(|folder| write_local_key(&local_key_file(&folder, port)));
-
-    let shared: App = Arc::new(Shared {
-        registry,
-        journal: journal.clone(),
-        uploads: Uploads::default(),
-        downloads: Uploads::default(),
-        rates: Rates::new(&options.limits),
-        nonces: Nonces::default(),
-        accounts: Accounts::new(local_key),
-        mail: options.mail,
-        translations: Translations::default(),
-        hosts: options.hosts.iter().map(|host| host.to_ascii_lowercase()).collect(),
-        clusters: Clusters::new(store, metrics.clone()),
-        limits: options.limits,
-        metrics,
-        metrics_token: options.metrics_token,
-        readiness: Readiness::default(),
-        stopping: watch::Sender::default(),
-    });
-
-    let connections = shared.limits.connections;
-
-    let writing = async {
-        match writer {
-            Some(writer) => writer.await.unwrap_or_else(|error| Err(std::io::Error::other(error))),
-            None => std::future::pending().await,
-        }
-    };
-
-    let cleaned = shared.clone();
-
-    let mut reaper = tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-
-            let started = Instant::now();
-
-            for (id, slot) in cleaned.clusters.all() {
-                let empty = {
-                    let mut store = slot.lock();
-
-                    store.reap_cluster(&id);
-                    store.is_empty()
-                };
-
-                drop(slot);
-
-                if empty {
-                    cleaned.clusters.forget(&id);
-                }
-
-                tokio::task::yield_now().await;
-            }
-
-            cleaned.metrics.reap.time(started.elapsed());
-            cleaned.rates.forget_full();
-            cleaned.accounts.forget_old();
-            cleaned.nonces.forget_expired(now());
-        }
-    });
-
-    let repaired = shared.clone();
-
-    let repairs = tokio::spawn(async move {
-        while let Some(item) = refused.recv().await {
-            repairing(|| repaired.cluster(&item.0).lock().save_again(&item));
-        }
-    });
-
-    let stopping = shared.stopping.clone();
+    let mut engine = Engine::start(common, state, None);
+    let app = engine.app.clone();
+    let stopping = app.stopping.clone();
 
     let stopped = async {
         if stop.await.is_ok() {
@@ -277,22 +281,16 @@ pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot:
         std::future::pending::<Infallible>().await
     };
 
-    let ending = shared.stopping.subscribe();
-    let app = routes::router(shared);
+    let ending = app.stopping.subscribe();
+    let router = routes::router(app.clone());
 
-    let ended = tokio::select! {
-        () = connections::serve(listener, app, connections, ending) => {
-            let _ = journal.saved().await;
+    tokio::select! {
+        () = connections::serve(listener, router, app.limits.connections, ending) => {
+            let _ = app.journal.saved().await;
 
             Ok(())
         }
-        written = writing => written,
-        reaped = &mut reaper => reaped.map_err(std::io::Error::other),
+        ended = engine.ended() => ended,
         never = stopped => match never {},
-    };
-
-    reaper.abort();
-    repairs.abort();
-
-    ended
+    }
 }

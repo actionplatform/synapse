@@ -9,7 +9,7 @@ use synapse_core::limits::Denied;
 use synapse_protocol::{cluster, identity, ClusterInfo, Credentials, SessionInfo};
 
 use crate::auth::{bearer, Caller, Visitor};
-use crate::App;
+use crate::{App, Common};
 
 const BAD_REQUEST: Denied = (StatusCode::UNPROCESSABLE_ENTITY, "the request is not valid");
 const NO_MAIL: Denied = (StatusCode::NOT_IMPLEMENTED, "this server sends no email: run `synapse reset-password` on its machine");
@@ -26,9 +26,19 @@ pub async fn create(
 ) -> Result<Json<ClusterInfo>, Denied> {
     let admin = bearer(&headers).is_some_and(cluster::valid_admin);
     let place = (caller.cluster.as_str(), caller.join_token.as_str());
+    let owner: Credentials = read(&body)?;
+    let email = cluster::email(&owner.email).unwrap_or_default();
+    let (known, owned) = (app.registry.exists(place.0), app.registry.owner(place.0).is_some());
 
-    app.accounts.create(&app.registry, place, read(&body)?, admin, caller.address).await?;
-    app.journal.saved().await?;
+    app.accounts.create(&app.registry, place, owner, admin, caller.address, app.elsewhere(place.0, &email)).await?;
+
+    if let Err(denied) = app.journal.saved().await {
+        if !owned {
+            app.registry.disown(place.0, known);
+        }
+
+        return Err(denied);
+    }
 
     Ok(crate::nodes::cluster(State(app), Extension(caller)).await)
 }
@@ -189,9 +199,24 @@ pub async fn reset(
     Ok(StatusCode::OK)
 }
 
+/// Tells that a caller of `reset_here` showed the key file of the server that it reached.
+#[derive(Clone)]
+pub struct Local;
+
+pub fn check_local(app: &Common, headers: &HeaderMap) -> Result<Local, Denied> {
+    app.accounts.check_local_key(headers.get(cluster::LOCAL_HEADER).map(|key| key.as_bytes())).map(|()| Local)
+}
+
 /// Resets a password for whoever can read the key file of the server.
-pub async fn reset_here(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Result<StatusCode, Denied> {
-    app.accounts.check_local_key(headers.get(cluster::LOCAL_HEADER).map(|key| key.as_bytes()))?;
+pub async fn reset_here(
+    State(app): State<App>,
+    shown: Option<Extension<Local>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<StatusCode, Denied> {
+    if shown.is_none() {
+        check_local(&app, &headers)?;
+    }
 
     let owner: Credentials = read(&body)?;
 

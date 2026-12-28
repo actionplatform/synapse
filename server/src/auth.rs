@@ -7,7 +7,7 @@ mod tests;
 use std::net::IpAddr;
 use std::time::Duration;
 
-use axum::body::{Body, HttpBody};
+use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{Request, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, Method, StatusCode};
@@ -30,6 +30,7 @@ const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token"
 const NO_CLUSTER: Denied = (StatusCode::UNAUTHORIZED, "this server has no cluster with this token: create one with an email");
 const ENDED: Denied = (StatusCode::UNAUTHORIZED, "the session ended: sign in again");
 const NO_KEY: Denied = (StatusCode::UNAUTHORIZED, "this application key was revoked or never existed");
+pub const MOVED: Denied = (StatusCode::SERVICE_UNAVAILABLE, "this cluster moved to another server, try again");
 const OWNER_ONLY: Denied = (StatusCode::FORBIDDEN, "only the owner manages the keys of applications");
 
 #[derive(Clone)]
@@ -40,6 +41,11 @@ pub struct Caller {
     pub address: Option<IpAddr>,
     /// The application whose key the caller sent.
     pub application: Option<String>,
+}
+
+/// Refuses to answer for a cluster that another server may have.
+fn placed(app: &App, caller: Caller) -> Result<Caller, Denied> {
+    app.holds(&caller.cluster).then_some(caller).ok_or(MOVED)
 }
 
 fn segments(path: &str) -> Vec<&str> {
@@ -179,17 +185,24 @@ fn goes_on(parts: &Parts) -> bool {
         || (parts.method == Method::POST && path.starts_with("/v1/tasks/"))
 }
 
-fn node(app: &App, parts: &Parts) -> Result<Caller, Denied> {
-    let key = text(&parts.headers, KEY_HEADER).filter(|key| cluster::lower_hex(key)).ok_or(BAD_NODE)?;
-
-    let join_token = text(&parts.headers, JOIN_HEADER)
+fn join_token(parts: &Parts) -> &str {
+    text(&parts.headers, JOIN_HEADER)
         .filter(|token| cluster::valid_join(token) && parts.uri.path() == "/v1/agents/register")
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
 
-    let cluster = match join_token {
+/// The cluster that a node says it belongs to.
+pub fn named_cluster(parts: &Parts) -> String {
+    match join_token(parts) {
         "" => text(&parts.headers, CLUSTER_HEADER).unwrap_or_default().to_string(),
         token => cluster::id(token),
-    };
+    }
+}
+
+fn node(app: &App, parts: &Parts) -> Result<Caller, Denied> {
+    let key = text(&parts.headers, KEY_HEADER).filter(|key| cluster::lower_hex(key)).ok_or(BAD_NODE)?;
+    let join_token = join_token(parts);
+    let cluster = named_cluster(parts);
 
     match app.registry.revoked(&cluster, key) {
         Some(false) => {}
@@ -240,6 +253,7 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
             operator(app, &parts)?
         }
     };
+    let caller = placed(app, caller)?;
     let node = caller.key.is_some() && caller.join_token.is_empty();
     let too_large: Denied = (StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large");
     let limit = body_limit(&app.limits, &parts);
@@ -335,7 +349,7 @@ pub async fn admit_stream(app: &App, mut parts: Parts) -> Result<Parts, Denied> 
 
     let caller = Caller {
         address,
-        ..node(app, &parts)?
+        ..placed(app, node(app, &parts)?)?
     };
     let key = caller.key.clone().ok_or(BAD_NODE)?;
     let nonce = text(&parts.headers, NONCE_HEADER).ok_or(BAD_NODE)?.to_string();
@@ -369,15 +383,20 @@ pub async fn auth(State(app): State<App>, request: Request, next: Next) -> Respo
 #[derive(Clone)]
 pub struct Visitor(pub Option<IpAddr>);
 
+/// Reads a body that is always small.
+pub async fn receive_small(body: Body) -> Result<Bytes, Denied> {
+    tokio::time::timeout(READ_START, receive(body, REGISTER_BYTES))
+        .await
+        .map_err(|_| (StatusCode::REQUEST_TIMEOUT, "the request took too long"))?
+        .ok_or((StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large"))
+}
+
 async fn admit_visitor(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Response, Denied> {
     let address = address::of(&parts, &app.limits.dashboards);
 
     app.rates.address(address, address::peer(&parts), false)?;
 
-    let body = tokio::time::timeout(READ_START, receive(body, REGISTER_BYTES))
-        .await
-        .map_err(|_| (StatusCode::REQUEST_TIMEOUT, "the request took too long"))?
-        .ok_or((StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large"))?;
+    let body = receive_small(body).await?;
 
     parts.extensions.insert(Visitor(address));
 

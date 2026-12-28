@@ -3041,6 +3041,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hex",
+ "hmac 0.12.1",
  "http-body-util",
  "hyper",
  "hyper-util",

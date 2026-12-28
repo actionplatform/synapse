@@ -14,7 +14,7 @@ const PATIENCE: Duration = Duration::from_secs(4);
 const FRESH: Duration = Duration::from_secs(1);
 const PAUSE: Duration = Duration::from_millis(10);
 
-type Verdict = Result<(), &'static str>;
+pub type Verdict = Result<(), &'static str>;
 
 /// The last check of the server.
 #[derive(Default)]
@@ -56,24 +56,30 @@ impl Shared {
     }
 }
 
+pub async fn check(app: &App) -> Verdict {
+    let mut last = app.readiness.0.lock().await;
+
+    match *last {
+        Some((at, verdict)) if at.elapsed() < FRESH => verdict,
+        _ => {
+            let verdict = app.verdict().await;
+
+            *last = Some((Instant::now(), verdict));
+
+            verdict
+        }
+    }
+}
+
 /// Whether the server can do its work now, which `GET /` does not tell.
 pub async fn read(State(app): State<App>) -> (StatusCode, Json<serde_json::Value>) {
-    let verdict = {
-        let mut last = app.readiness.0.lock().await;
+    let verdict = check(&app).await;
 
-        match *last {
-            Some((at, verdict)) if at.elapsed() < FRESH => verdict,
-            _ => {
-                let verdict = app.verdict().await;
+    answer(app.stopping(), verdict)
+}
 
-                *last = Some((Instant::now(), verdict));
-
-                verdict
-            }
-        }
-    };
-
-    let verdict = if app.stopping() { Err("the server stops") } else { verdict };
+pub fn answer(stopping: bool, verdict: Verdict) -> (StatusCode, Json<serde_json::Value>) {
+    let verdict = if stopping { Err("the server stops") } else { verdict };
 
     match verdict {
         Ok(()) => (StatusCode::OK, Json(serde_json::json!({ "ready": true }))),
