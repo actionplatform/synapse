@@ -138,6 +138,31 @@ jobs:
           call http://127.0.0.1:7878/v1/jobs/check | jq -e '.total == 1'
           docker logs synapse
 
+      - name: An upgrade that starts the new server first ends
+        if: github.event_name == 'pull_request'
+        run: |
+          docker swarm init --advertise-addr 127.0.0.1
+          docker network create --driver overlay --attachable upgrade
+          docker run -d --name upgrade-database --network upgrade -e POSTGRES_PASSWORD=check postgres:17-alpine
+          timeout 30 sh -c 'until docker exec upgrade-database pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+
+          docker service create --detach --name upgrade --network upgrade --no-resolve-image \
+            --update-order start-first --publish 7879:7878 \
+            -e DATABASE_URL=postgres://postgres:check@upgrade-database/postgres "$IMAGE:check"
+          curl -fsS -o /dev/null --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:7879/
+          old=$(docker service ps -q --no-trunc --filter desired-state=running upgrade)
+
+          docker service update --detach --no-resolve-image --force upgrade
+          timeout 150 sh -c 'until [ "$(docker service inspect -f "{{.UpdateStatus.State}}" upgrade)" = completed ]; do sleep 1; done' \
+            || { docker service ps --no-trunc upgrade; docker service logs upgrade; exit 1; }
+
+          test "$(docker service ps -q --no-trunc --filter desired-state=running upgrade)" != "$old"
+          curl -fsS -o /dev/null --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:7879/
+
+          docker service rm upgrade
+          docker rm -f upgrade-database
+          docker swarm leave --force
+
       - name: A small machine with full storage
         if: github.event_name == 'pull_request'
         run: |
