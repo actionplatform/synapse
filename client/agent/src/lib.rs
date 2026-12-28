@@ -49,6 +49,8 @@ pub use docker::{desktop_dir as docker_desktop_dir, state as docker_state, Docke
 
 const RESEND_PAUSE: Duration = Duration::from_secs(3);
 const LOOK: Duration = Duration::from_millis(100);
+/// The part of the memory, in percent, that must be free for a busy node to take one more task.
+const SPARE_MEMORY: u64 = 15;
 
 pub struct Config {
     pub server: String,
@@ -99,6 +101,10 @@ fn insist(mut call: impl FnMut() -> Result<()>) -> Result<()> {
 
         thread::sleep(RESEND_PAUSE);
     }
+}
+
+fn short_of_memory(available: u64, total: u64) -> bool {
+    available < total / 100 * SPARE_MEMORY
 }
 
 fn attempt(assignment: &Assignment, agent_id: &str) -> Attempt {
@@ -318,10 +324,27 @@ impl Agent {
         }
     }
 
+    /// Whether tasks run here and left too little memory for one more. An idle node always takes work.
+    fn full(&self) -> bool {
+        if self.control.status().running == 0 {
+            return false;
+        }
+
+        let mut system = System::new();
+        system.refresh_memory();
+
+        short_of_memory(system.available_memory(), system.total_memory())
+    }
+
     fn work(&self) {
         while !self.control.signal.stopped() {
             if self.control.signal.paused() {
                 self.control.signal.wait(Duration::from_secs(5));
+                continue;
+            }
+
+            if self.full() {
+                thread::sleep(Duration::from_secs(1));
                 continue;
             }
 
@@ -687,5 +710,17 @@ impl Agent {
                 follow.run(&server, stop, lost);
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_is_short_below_the_spare_part() {
+        assert!(short_of_memory(1_900, 16_000));
+        assert!(!short_of_memory(4_000, 16_000));
+        assert!(!short_of_memory(0, 0));
     }
 }
