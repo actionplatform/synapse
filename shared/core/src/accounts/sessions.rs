@@ -18,6 +18,13 @@ pub fn digest(token: &str) -> String {
     hex::encode(Sha256::digest(token))
 }
 
+/// A code that works once. It starts as the id of its cluster does, which tells where its cluster is.
+fn code(cluster: &str) -> String {
+    let start = cluster.get(..1).unwrap_or_default();
+
+    format!("{start}{}", &cluster::random()[start.len()..])
+}
+
 /// A session that waits for the application that holds the secret of the digest.
 pub(crate) struct Share {
     cluster: String,
@@ -86,7 +93,7 @@ impl Registry {
 
     /// Offers a session to whoever holds the secret of this digest. It replaces the previous offer of the cluster.
     pub fn share_session(&self, cluster: &str, secret: String, now: u64) -> String {
-        let code = cluster::random();
+        let code = code(cluster);
         let mut shares = self.shares();
 
         shares.retain(|_, share| share.cluster != cluster && share.expires > now);
@@ -163,7 +170,7 @@ impl Registry {
 
     /// Starts a recovery, which replaces the previous one of the cluster.
     pub fn open_recovery(&self, cluster: &str, now: u64) -> String {
-        let token = cluster::random();
+        let token = code(cluster);
         let mut recoveries = self.recoveries();
 
         recoveries.retain(|_, recovery| recovery.cluster != cluster && recovery.expires > now);

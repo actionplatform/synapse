@@ -196,3 +196,15 @@ async fn a_code_of_a_shared_session_ends_after_a_minute() {
 
     assert!(registry.claim_session(&code, "secret", 1000 + SHARE_SECS - 1).await.is_ok());
 }
+
+#[test]
+fn a_code_starts_as_the_id_of_its_cluster() {
+    let registry = Registry::load(None).unwrap();
+    let cluster = "7f".repeat(32);
+
+    for code in [registry.open_recovery(&cluster, 1000), registry.share_session(&cluster, digest("secret"), 1000)] {
+        assert!(code.starts_with('7') && synapse_protocol::cluster::lower_hex(&code), "{code}");
+    }
+
+    assert_ne!(registry.open_recovery(&cluster, 1000), registry.open_recovery(&cluster, 1000));
+}

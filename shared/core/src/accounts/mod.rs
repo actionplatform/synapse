@@ -17,7 +17,7 @@ pub use application::{Application, Signatory};
 pub use nonces::Nonces;
 pub use password::{new_owner, write_local_key, Accounts};
 pub use rate::Rates;
-pub use registry::{Owner, Registry};
+pub use registry::{Newcomers, Owner, Registry};
 pub use sessions::{digest, SESSION_SECS, SHARE_SECS};
 
 pub(crate) use application::cost;

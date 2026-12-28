@@ -115,10 +115,16 @@ pub struct Registry {
     file: Option<Arc<File>>,
     pub(crate) journal: Journal,
     pub(crate) nodes: Arc<Mutex<Nodes>>,
-    pub(crate) joins: Mutex<Daily>,
-    creations: Mutex<Daily>,
+    pub(crate) newcomers: Newcomers,
     pub(crate) recoveries: Mutex<HashMap<String, Session>>,
     pub(crate) shares: Mutex<HashMap<String, Share>>,
+}
+
+/// The node keys and the clusters that each address added today. Registries of one process may share them.
+#[derive(Clone, Default)]
+pub struct Newcomers {
+    pub(crate) joins: Arc<Mutex<Daily>>,
+    creations: Arc<Mutex<Daily>>,
 }
 
 /// What each address added since `since`.
@@ -157,20 +163,23 @@ impl Registry {
             }),
             journal: Journal::default(),
             nodes: Arc::new(Mutex::new(nodes)),
-            joins: Mutex::default(),
-            creations: Mutex::default(),
+            newcomers: Newcomers::default(),
             recoveries: Mutex::default(),
             shares: Mutex::default(),
         })
     }
 
     pub fn durable(journal: Journal) -> Self {
+        Self::counting(journal, Newcomers::default())
+    }
+
+    /// An empty registry that counts what each address adds together with others.
+    pub fn counting(journal: Journal, newcomers: Newcomers) -> Self {
         Self {
             file: None,
             journal,
             nodes: Arc::default(),
-            joins: Mutex::default(),
-            creations: Mutex::default(),
+            newcomers,
             recoveries: Mutex::default(),
             shares: Mutex::default(),
         }
@@ -277,7 +286,7 @@ impl Registry {
         }
 
         if known.is_none() {
-            let mut creations = self.creations.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut creations = self.newcomers.creations.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
             if address.is_some_and(|address| creations.full(address, identity::now(), ADDRESS_CLUSTERS)) {
                 return Err((StatusCode::TOO_MANY_REQUESTS, "too many new clusters from this address today"));
