@@ -286,7 +286,7 @@ impl Store {
             return Err((StatusCode::TOO_MANY_REQUESTS, "this cluster has reached its node limit"));
         }
 
-        if self.total(|cluster| cluster.agents.len()) >= self.limits.total_nodes {
+        if !self.reserve_node(id) {
             return Err((StatusCode::TOO_MANY_REQUESTS, "this server has reached its node limit"));
         }
 
@@ -302,6 +302,7 @@ impl Store {
                 ..Agent::new(key.to_string(), request, rules.clone())
             },
         );
+        cluster.settle();
 
         Ok((agent_id, rules))
     }

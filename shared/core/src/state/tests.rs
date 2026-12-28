@@ -746,6 +746,106 @@ fn a_job_is_created_whole_or_not_at_all() {
 }
 
 #[test]
+fn clusters_that_change_at_once_stay_within_the_limits_of_the_server() {
+    const CLUSTERS: usize = 8;
+    const TASKS: usize = 50;
+    const NODES: usize = 5;
+
+    let limits = Limits {
+        total_tasks: TASKS,
+        total_nodes: NODES,
+        ..Limits::default()
+    };
+    let first = Store::new(limits, Journal::default());
+
+    let fill = |mut store: Store, id: String| {
+        let spec = NewTask {
+            job_id: "job".into(),
+            command: Some("true".into()),
+            ..NewTask::default()
+        };
+        let tasks = (0..TASKS).filter(|_| store.create_task(&id, spec.clone(), 0).is_ok()).count();
+
+        let nodes = (0..NODES)
+            .filter(|node| store.register(&id, &format!("key {node}"), RegisterRequest::default(), Rules::default()).is_ok())
+            .count();
+
+        (store, tasks, nodes)
+    };
+
+    let filled: Vec<(Store, usize, usize)> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..CLUSTERS)
+            .map(|number| {
+                let store = first.beside();
+
+                scope.spawn(move || fill(store, format!("cluster {number}")))
+            })
+            .collect();
+
+        threads.into_iter().map(|thread| thread.join().unwrap()).collect()
+    });
+
+    assert_eq!(filled.iter().map(|(_, tasks, _)| tasks).sum::<usize>(), TASKS);
+    assert_eq!(filled.iter().map(|(_, _, nodes)| nodes).sum::<usize>(), NODES);
+
+    let held: Vec<&Cluster> = filled.iter().flat_map(|(store, ..)| store.clusters.values()).collect();
+    let now = first.common.totals.now();
+
+    assert_eq!(now.bytes, held.iter().map(|cluster| cluster.bytes).sum::<u64>());
+    assert_eq!((now.tasks, now.nodes), (TASKS as u64, NODES as u64));
+}
+
+#[test]
+fn a_refused_task_leaves_no_reservation() {
+    let mut store = store();
+    let before = store.common.totals.now();
+    let spec = NewTask {
+        job_id: "job".into(),
+        command: Some("true".into()),
+        ..NewTask::default()
+    };
+
+    store.limits.total_bytes = before.bytes;
+
+    assert_eq!(store.create_task("c", spec.clone(), 0).unwrap_err().0, StatusCode::INSUFFICIENT_STORAGE);
+    assert_eq!(store.common.totals.now(), before);
+
+    store.limits.total_bytes = Limits::default().total_bytes;
+    store.create_task("c", spec, 0).unwrap();
+
+    let after = store.common.totals.now();
+
+    assert_eq!((after.bytes, after.tasks), (store.get("c").unwrap().bytes, 1));
+}
+
+#[test]
+fn stores_of_one_server_share_the_keys_and_the_numbers() {
+    let mut store = store();
+    let mut other = store.beside();
+    let request = NewApplication {
+        name: "one".into(),
+        rules: Default::default(),
+    };
+    let key = store.create_application("c", request).unwrap().key;
+
+    assert_eq!(other.application_of(&digest(&key)), Some(("c".into(), "one".into())));
+
+    store.revoke_application("c", "one").unwrap();
+
+    assert_eq!(other.application_of(&digest(&key)), None);
+
+    let first = queue(&mut store, Some("true"));
+
+    task(&mut store, first).set(Status::Done);
+    store.get_mut("c").unwrap().record_task(first);
+    store.limits.retention = Duration::ZERO;
+    store.reap();
+
+    assert!(store.get("c").is_none());
+    assert_eq!(queue(&mut other, Some("true")), first + 1);
+}
+
+#[test]
 fn a_full_cluster_takes_a_node_back() {
     let mut store = store();
 

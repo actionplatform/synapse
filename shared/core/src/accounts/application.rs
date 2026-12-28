@@ -292,7 +292,7 @@ impl Cluster {
 impl Store {
     /// The cluster and the name of the application that holds a key.
     pub fn application_of(&self, digest: &str) -> Option<(String, String)> {
-        self.applications.get(digest).cloned()
+        self.applications().get(digest).cloned()
     }
 
     /// Creates an application and its key, which nobody can read again.
@@ -333,7 +333,7 @@ impl Store {
 
         let described = cluster.describe_application(name).ok_or(NO_APPLICATION);
 
-        self.applications.insert(digest, (id.to_string(), name.to_string()));
+        self.applications().insert(digest, (id.to_string(), name.to_string()));
 
         described
     }
@@ -369,7 +369,7 @@ impl Store {
             .map(|(workflow, _)| workflow.clone())
             .collect();
 
-        self.applications.remove(&revoked.digest);
+        self.applications().remove(&revoked.digest);
 
         for workflow in workflows {
             self.cancel_workflow(id, &workflow)?;
@@ -387,7 +387,7 @@ impl Store {
     }
 
     pub fn restore_application(&mut self, id: &str, name: String, application: Application) {
-        self.applications.insert(application.digest.clone(), (id.to_string(), name.clone()));
+        self.applications().insert(application.digest.clone(), (id.to_string(), name.clone()));
         self.open(id).applications.insert(name, application);
     }
 

@@ -215,14 +215,13 @@ impl Store {
         }
 
         self.check_task(id, &spec)?;
-        self.make_place(id, &spec.job_id, 1).map_err(refused)?;
-        self.make_room(id, ITEM_BYTES + spec_size(&spec, spec_bytes)).map_err(refused)?;
+        self.make_space(id, &spec.job_id, 1, ITEM_BYTES + spec_size(&spec, spec_bytes)).map_err(refused)?;
 
         let task_id = self.insert_task(id, Task::new(spec, spec_bytes));
         let cluster = self.open(id);
 
         cluster.journal.record(|| Change::Together(cluster.new_task_change(task_id).into_iter().collect()));
-        cluster.recount();
+        cluster.settle();
 
         Ok((task_id, false))
     }
@@ -233,8 +232,9 @@ impl Store {
             return Ok(Vec::new());
         };
 
-        self.make_place(id, &first.job_id, specs.len())?;
-        self.make_room(id, (ITEM_BYTES + spec_size(first, bytes)).saturating_mul(specs.len() as u64))?;
+        let size = (ITEM_BYTES + spec_size(first, bytes)).saturating_mul(specs.len() as u64);
+
+        self.make_space(id, &first.job_id, specs.len(), size)?;
 
         let ids = specs
             .into_iter()
@@ -248,7 +248,7 @@ impl Store {
             })
             .collect();
 
-        self.open(id).recount();
+        self.open(id).settle();
 
         Ok(ids)
     }
@@ -265,10 +265,21 @@ impl Store {
         task_id
     }
 
-    /// Deletes old jobs until `count` more tasks of `job` stay within the limits.
-    fn make_place(&mut self, id: &str, job: &str, count: usize) -> Result<(), Denied> {
-        debug_assert_eq!(self.totals.tasks(), self.total(|cluster| cluster.tasks.len()));
+    /// Reserves places for `count` more tasks of `job` and the bytes they take, or nothing.
+    fn make_space(&mut self, id: &str, job: &str, count: usize, bytes: u64) -> Result<(), Denied> {
+        self.make_place(id, job, count)?;
 
+        let made = self.make_room(id, bytes);
+
+        if made.is_err() {
+            self.open(id).settle();
+        }
+
+        made
+    }
+
+    /// Deletes old jobs until `count` more tasks of `job` stay within the limits, and reserves their places.
+    fn make_place(&mut self, id: &str, job: &str, count: usize) -> Result<(), Denied> {
         loop {
             let (jobs, tasks) = self.get(id).map_or((0, 0), |cluster| {
                 let new = !cluster.jobs.contains(job);
@@ -280,7 +291,7 @@ impl Store {
                 "this cluster has reached its job limit"
             } else if tasks > self.limits.cluster_tasks {
                 "this cluster has reached its task limit"
-            } else if self.totals.tasks() + count > self.limits.total_tasks {
+            } else if !self.reserve_tasks(id, count) {
                 "this server has reached its task limit, try again later"
             } else {
                 return Ok(());
@@ -315,8 +326,7 @@ impl Store {
         let sizes = job.tasks.iter().zip(&job.sizes);
         let bytes: u64 = sizes.map(|(task, size)| ITEM_BYTES + spec_size(task, *size)).sum();
 
-        self.make_place(id, &job.tasks[0].job_id, job.tasks.len()).map_err(refused)?;
-        self.make_room(id, bytes).map_err(refused)?;
+        self.make_space(id, &job.tasks[0].job_id, job.tasks.len(), bytes).map_err(refused)?;
 
         let ids: Vec<u64> = job
             .tasks
@@ -337,7 +347,7 @@ impl Store {
         let cluster = self.open(id);
 
         cluster.journal.record(|| Change::Together(ids.iter().filter_map(|task| cluster.new_task_change(*task)).collect()));
-        cluster.recount();
+        cluster.settle();
         cluster.offer();
 
         Ok((ids, false))
@@ -361,7 +371,7 @@ impl Store {
 
         let task = cluster.tasks.get_mut(&task_id).ok_or(NO_TASK)?;
         task.inputs.insert(name, bytes);
-        cluster.recount();
+        cluster.settle();
 
         Ok(())
     }

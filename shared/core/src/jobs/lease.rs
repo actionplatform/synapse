@@ -376,7 +376,7 @@ impl Store {
         task.hear();
         task.keep(name, bytes, digest);
         task.wake.notify_waiters();
-        held.recount();
+        held.settle();
 
         Ok(())
     }
@@ -412,7 +412,7 @@ impl Store {
         task.hear();
         task.live.append(offset, bytes);
         task.wake.notify_waiters();
-        held.recount();
+        held.settle();
 
         Ok(())
     }

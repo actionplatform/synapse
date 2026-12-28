@@ -9,14 +9,14 @@ mod tests;
 mod totals;
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use http::StatusCode;
 
 use crate::journal::Journal;
 use crate::limits::{Denied, Limits};
-use totals::Totals;
+use totals::{Amount, Totals};
 
 pub use cluster::Cluster;
 pub use kept::{Kept, Weighed};
@@ -37,15 +37,26 @@ pub fn millis(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
 }
 
+/// What the clusters of a server have in common. Its locks are held for one look or one change, and nothing else is locked then.
+#[derive(Default)]
+struct Common {
+    totals: Arc<Totals>,
+    /// The cluster and the name of each application, by the digest of its key.
+    applications: Mutex<HashMap<String, (String, String)>>,
+    /// The last task and agent numbers of the clusters that have nothing else to keep.
+    numbers: Mutex<HashMap<String, (u64, u64)>>,
+}
+
+fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Clusters that change under one lock. The stores that were made from one another share the limits of the server.
 pub struct Store {
     pub limits: Limits,
     journal: Journal,
     pub(crate) clusters: HashMap<String, Cluster>,
-    /// The cluster and the name of each application, by the digest of its key.
-    pub(crate) applications: HashMap<String, (String, String)>,
-    pub(crate) totals: Arc<Totals>,
-    /// The last task and agent numbers of the clusters that have nothing else to keep.
-    pub(crate) numbers: HashMap<String, (u64, u64)>,
+    common: Arc<Common>,
 }
 
 impl Store {
@@ -54,17 +65,33 @@ impl Store {
             limits,
             journal,
             clusters: HashMap::new(),
-            applications: HashMap::new(),
-            totals: Arc::default(),
-            numbers: HashMap::new(),
+            common: Arc::default(),
         }
+    }
+
+    /// An empty store for other clusters of the same server.
+    pub fn beside(&self) -> Self {
+        Self {
+            limits: self.limits.clone(),
+            journal: self.journal.clone(),
+            clusters: HashMap::new(),
+            common: self.common.clone(),
+        }
+    }
+
+    pub(crate) fn applications(&self) -> MutexGuard<'_, HashMap<String, (String, String)>> {
+        locked(&self.common.applications)
+    }
+
+    pub(crate) fn numbers(&self) -> MutexGuard<'_, HashMap<String, (u64, u64)>> {
+        locked(&self.common.numbers)
     }
 
     pub fn open(&mut self, id: &str) -> &mut Cluster {
         self.clusters.entry(id.to_string()).or_insert_with(|| {
-            let mut cluster = Cluster::new(id, &self.journal, &self.totals);
+            let mut cluster = Cluster::new(id, &self.journal, &self.common.totals);
 
-            (cluster.next_task, cluster.next_agent) = self.numbers.remove(id).unwrap_or_default();
+            (cluster.next_task, cluster.next_agent) = locked(&self.common.numbers).remove(id).unwrap_or_default();
 
             cluster
         })
@@ -78,22 +105,21 @@ impl Store {
         self.clusters.get_mut(cluster)
     }
 
-    pub(crate) fn total(&self, count: impl Fn(&Cluster) -> usize) -> usize {
-        self.clusters.values().map(count).sum()
-    }
-
+    /// Reserves bytes, and deletes old work while they do not fit. The caller settles the cluster when they are here.
     pub fn make_room(&mut self, id: &str, extra: u64) -> Result<(), Denied> {
         loop {
             let used = self.get(id).map_or(0, |cluster| cluster.bytes);
-            let total = self.totals.bytes();
 
-            debug_assert_eq!(total, self.clusters.values().map(|cluster| cluster.bytes).sum::<u64>());
-
-            let full = if used + extra > self.limits.cluster_bytes {
+            let full = if used.saturating_add(extra) > self.limits.cluster_bytes {
                 "the storage of this cluster is full"
-            } else if total + extra > self.limits.total_bytes {
+            } else if !self.common.totals.take_bytes(extra, self.limits.total_bytes) {
                 "the storage of this server is full, try again later"
             } else {
+                self.open(id).reserve(Amount {
+                    bytes: extra,
+                    ..Amount::default()
+                });
+
                 return Ok(());
             };
 
@@ -101,5 +127,33 @@ impl Store {
                 return Err((StatusCode::INSUFFICIENT_STORAGE, full));
             }
         }
+    }
+
+    /// Reserves places for tasks, unless the server has too many.
+    pub(crate) fn reserve_tasks(&mut self, id: &str, count: usize) -> bool {
+        let taken = self.common.totals.take_tasks(count, self.limits.total_tasks);
+
+        if taken {
+            self.open(id).reserve(Amount {
+                tasks: count as u64,
+                ..Amount::default()
+            });
+        }
+
+        taken
+    }
+
+    /// Reserves the place of a node, unless the server has too many.
+    pub(crate) fn reserve_node(&mut self, id: &str) -> bool {
+        let taken = self.common.totals.take_node(self.limits.total_nodes);
+
+        if taken {
+            self.open(id).reserve(Amount {
+                nodes: 1,
+                ..Amount::default()
+            });
+        }
+
+        taken
     }
 }
