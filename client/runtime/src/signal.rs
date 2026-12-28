@@ -79,6 +79,11 @@ impl Signal {
         let _ = self.changed.wait_timeout_while(state, rest, |state| !state.stopped);
     }
 
+    /// Waits for `time`, or until a stop.
+    pub fn idle(&self, time: Duration) {
+        let _ = self.changed.wait_timeout_while(self.lock(), time, |state| !state.stopped);
+    }
+
     /// Waits while paused. Answers whether to go on: a stop or a long pause ends the task.
     pub fn hold(&self) -> bool {
         self.wait(MAX_HOLD)
@@ -122,6 +127,25 @@ mod tests {
 
         signal.stop();
         assert!(!signal.hold());
+    }
+
+    #[test]
+    fn a_stop_ends_an_idle_wait() {
+        let signal = Arc::new(Signal::default());
+        let started = Instant::now();
+
+        signal.idle(Duration::from_millis(50));
+        assert!(started.elapsed() >= Duration::from_millis(50));
+
+        let waiting = thread::spawn({
+            let signal = signal.clone();
+            move || signal.idle(Duration::from_secs(60))
+        });
+
+        signal.stop();
+        waiting.join().unwrap();
+
+        assert!(started.elapsed() < Duration::from_secs(30));
     }
 
     #[test]

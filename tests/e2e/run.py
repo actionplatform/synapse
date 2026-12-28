@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -40,11 +41,11 @@ def wait(what, check, seconds=90):
     raise AssertionError(f"timed out waiting for {what}")
 
 
-def start(name, arguments):
+def start(name, arguments, **options):
     log = os.path.join(WORK, f"{name}.log")
 
     with open(log, "wb") as out:
-        process = subprocess.Popen(arguments, stdout=out, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(arguments, stdout=out, stderr=subprocess.STDOUT, **options)
 
     PROCESSES.append(process)
 
@@ -101,11 +102,11 @@ class Cluster:
     def node(self, name):
         return next((node for node in self.nodes() if node["name"] == name), None)
 
-    def agent(self, name, *arguments, url=None):
+    def agent(self, name, *arguments, url=None, **options):
         key = os.path.join(WORK, name, "node.key")
         process, log = start(name, [
             BIN, "agent", "--server", url or self.url, "--token", self.join, "--name", name, "--key-file", key, *arguments,
-        ])
+        ], **options)
         wait(f"the node {name}", lambda: self.node(name))
 
         return process, log
@@ -344,6 +345,43 @@ def test_http_takes_over_when_grpc_breaks(cluster):
         assert "second" in done.stdout, done.stdout
         assert "work, logs and files go over HTTP" in read(log), read(log)
     finally:
+        stop(process)
+
+
+def folder_of_its_own(name):
+    folder = os.path.join(WORK, f"{name}-temporary")
+    os.mkdir(folder)
+
+    return folder, dict(os.environ, TMPDIR=folder, TMP=folder, TEMP=folder)
+
+
+def test_a_stopped_agent_leaves_nothing(cluster):
+    folder, environment = folder_of_its_own("leaving")
+    group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {}
+    process, log = cluster.agent("leaving", "--device", "leaving", "--label", "leaving", env=environment, **group)
+    beat = os.path.join(WORK, "beat")
+    line = f"while :; do echo beat >> '{beat.replace(os.sep, '/')}'; sleep 1; done"
+    known = {job["job_id"] for job in cluster.request("GET", "/v1/jobs")}
+    waiting = subprocess.Popen([
+        BIN, "run", "--server", cluster.url, "--token", cluster.admin, "--runs-on", "leaving", "--retries", "2", line,
+    ])
+
+    try:
+        wait("the command to start", lambda: os.path.exists(beat))
+        job = next(job["job_id"] for job in cluster.request("GET", "/v1/jobs") if job["job_id"] not in known)
+        started = time.time()
+        process.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGTERM)
+        code = process.wait(timeout=20)
+        wait("the task to go back to the queue", lambda: cluster.request("GET", f"/v1/jobs/{job}")["pending"] == 1, 20)
+        assert time.time() - started < 25, "the task waited for its lease"
+        assert code == 0, f"the agent ended with {code}\n{read(log)}"
+        left = [name for name in os.listdir(folder) if name.startswith("synapse-agent-")]
+        assert not left, left
+        size = os.path.getsize(beat)
+        time.sleep(3)
+        assert os.path.getsize(beat) == size, "the command goes on"
+    finally:
+        waiting.kill()
         stop(process)
 
 
