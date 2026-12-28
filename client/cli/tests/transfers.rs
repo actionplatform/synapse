@@ -165,7 +165,9 @@ fn many_transfers_at_once_take_less_time() {
 
             process.kill().unwrap();
             process.wait().unwrap();
-            writeln!(std::io::stderr(), "{FILES} files, {transfers} at once: {:.2}s", time.as_secs_f64()).unwrap();
+            let report = format!("{FILES} files, {transfers} at once: {:.2}s\n", time.as_secs_f64());
+
+            std::io::stderr().write_all(report.as_bytes()).unwrap();
 
             time
         })
