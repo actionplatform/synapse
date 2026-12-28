@@ -42,3 +42,6 @@ jobs:
 
       - name: Lints
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Lints of the server image
+        run: cargo clippy -p synapse-cli --no-default-features --features server --all-targets --locked -- -D warnings

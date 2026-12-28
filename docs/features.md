@@ -58,7 +58,7 @@ A feature that names a release needs a server and a client of that release or a 
 | Keys of applications | A program gets a key with limits of time, CPU, memory and use, and a history of its own, from release 0.16.0. [API](protocol-api.md#applications) |
 | Durable state | SQLite by default, PostgreSQL when the server has a database. [Where the state is kept](deployment.md#where-the-state-is-kept) |
 | Limits | Requests, upload size, storage, nodes, jobs and tasks. [Limits](deployment.md#limits) |
-| Container image | `ghcr.io/synapseclouddev/synapse` for `linux/amd64` |
+| Container image | `ghcr.io/synapseclouddev/synapse` for `linux/amd64` and `linux/arm64`, with a smaller `-server` tag |
 
 ## Sandbox
 

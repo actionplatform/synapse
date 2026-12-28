@@ -28,15 +28,17 @@ env:
 
 jobs:
   image:
-    name: image (${{ matrix.arch }})
+    name: image (${{ matrix.variant }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: amd64, runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { variant: full, arch: amd64, runner: ubuntu-24.04, features: "agent,server", target: "" }
+          - { variant: full, arch: arm64, runner: ubuntu-24.04-arm, features: "agent,server", target: "" }
+          - { variant: server, arch: amd64, runner: ubuntu-24.04, features: server, target: server }
+          - { variant: server, arch: arm64, runner: ubuntu-24.04-arm, features: server, target: server }
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -72,6 +74,8 @@ jobs:
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
+          target: ${{ matrix.target }}
+          build-args: FEATURES=${{ matrix.features }}
           outputs: ${{ github.event_name == 'pull_request' && 'type=docker' || 'type=image,push-by-digest=true,name-canonical=true,push=true' }}
           tags: ${{ github.event_name == 'pull_request' && format('{0}:check', env.IMAGE) || env.IMAGE }}
           labels: |
@@ -90,15 +94,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
-          name: digest-${{ matrix.arch }}
+          name: digest-${{ matrix.variant }}-${{ matrix.arch }}
           path: digests/*
           if-no-files-found: error
 
-      - name: Size of the program
+      - name: Size of the program and of the image
         if: github.event_name == 'pull_request'
         run: |
-          docker run --rm --entrypoint cat "$IMAGE:check" /usr/local/bin/synapse > synapse
-          echo "$(stat -c %s synapse) bytes, $(gzip -c synapse | wc -c) compressed"
+          docker create --name size "$IMAGE:check"
+          docker cp size:/usr/local/bin/synapse synapse
+          docker rm size
+          echo "program: $(stat -c %s synapse) bytes, $(gzip -c synapse | wc -c) compressed"
+          echo "image: $(docker save "$IMAGE:check" | gzip -c | wc -c) compressed"
 
       - name: Smoke test
         if: github.event_name == 'pull_request'
@@ -158,13 +165,19 @@ jobs:
 
   manifest:
     needs: image
-    if: github.event_name != 'pull_request'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: full, suffix: "" }
+          - { variant: server, suffix: "-server" }
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: digest-*
+          pattern: digest-${{ matrix.variant }}-*
           path: digests
           merge-multiple: true
 
@@ -177,7 +190,9 @@ jobs:
       - name: One tag for both architectures
         env:
           VERSION: ${{ needs.image.outputs.version }}
+          SUFFIX: ${{ matrix.suffix }}
         working-directory: digests
         run: |
-          docker buildx imagetools create -t "$IMAGE:$VERSION" $(printf "$IMAGE@sha256:%s " *)
-          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          test "$(ls | wc -l)" -eq 2
+          docker buildx imagetools create -t "$IMAGE:$VERSION$SUFFIX" $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:$VERSION$SUFFIX"
