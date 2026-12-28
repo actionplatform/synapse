@@ -1,5 +1,82 @@
 # Changelog
 
+## v0.20.0 — 2026-12-28
+
+### Features
+- **server:** create many tasks in one request and let jobs take turns (#334) (#378)
+- **server:** metrics for the operator, a readiness check and logs with levels (#323) (#377)
+- delete the files of finished work before the retention ends (#309) (#380)
+- let a task ask for free disk (#308) (#376)
+- **server:** support TLS for PostgreSQL (#355)
+- **agent:** limit what a module keeps in its output directory (#354)
+- **server:** limit open connections and close idle ones (#348)
+- **agent:** limit the processes of a container (#352)
+- **server:** show the request key, command and machines of each job (#293) (#300)
+
+### Bug Fixes
+- **agent:** make process cleanup at the end of a task reliable (#394)
+- **server:** keep the running attempts across a restart and a lost answer (#326) (#372)
+- **server:** do not pile commands without a reservation on a machine that is almost full (#295) (#381)
+- **server:** keep task numbers, accept a repeated result and save refused rows again (#335) (#371)
+- **agent:** report all the processors of a phone and its usage right after it joins (#294) (#382)
+- **agent:** keep the files of the tasks out of a temporary folder in memory (#358) (#374)
+- **agent:** take only the tasks that fit in the free memory and keep their leases (#356) (#373)
+- **agent:** limit the log of a command and stream files from the disk (#321) (#345)
+- **agent:** delete the files that a container made, or tell where they stay (#320) (#344)
+- **agent:** offer remote installation only where the agent can install (#361) (#365)
+- **desktop:** no slow work under the session lock, time limits and cached assets (#328) (#363)
+- **server:** limit the changes that wait for the database (#349)
+- **agent:** end commands and delete the work folder on Ctrl-C and SIGTERM (#319) (#342)
+- **server:** limit the project files that are sent at the same time (#350)
+- **server:** limit the recovery emails that are sent at the same time (#351)
+- **server:** count each request before its key is looked up (#346)
+- **agent:** find every process of a command to slow it down and end it (#353)
+- **server:** name the machine of a running task in the job status (#292) (#340)
+- **server:** give each cluster its own share of remembered signatures (#347)
+- **server:** keep the machine and time of a cancelled task (#305) (#339)
+- **agent:** report the disk that holds the work folder (#302)
+- **agent:** take no more work while memory is short (#295) (#303)
+- **agent:** shorten the path of the dependency cache (#288) (#301)
+
+### Performance
+- **server:** read large files from the database when they are asked for (#338) (#390)
+- **server:** give each cluster its own lock (#337) (#388)
+- **core:** find jobs by status and application without a walk over all (#338) (#389)
+- **agent:** keep the files of projects after a restart and limit all caches together (#331) (#383)
+- **agent:** use less when idle and register before a slow tool scan (#332) (#379)
+- **server:** let the shards of a stage share their variables (#338) (#384)
+- **server:** do heavy work outside the state lock (#337) (#375)
+- **server:** fewer statements for each task and the missing indexes (#330) (#370)
+- **agent:** spread the retries, limit each heartbeat and share the connections (#327) (#367)
+- **server:** find by index and act on events instead of scans and polls (#324, #325) (#364)
+- **cli:** back off while waiting, survive a lost connection and send files in parallel (#329) (#343)
+- **sdk:** small polls, one upload for each module and safe repeats (#322) (#341)
+- **server:** prepare each statement once and send a batch without waiting for each answer (#279) (#286)
+- **server:** do not wake idle nodes when no task waits (#280) (#312)
+- **server:** count storage and node loads without walking every task (#278) (#297)
+- read job status without its tasks while waiting (#271) (#306)
+- compress large bodies between clients and server (#270) (#304)
+
+### Refactoring
+- **core:** count the limits of the server without the state lock (#337) (#387)
+
+### Docs
+- name a private channel to report vulnerabilities (#386)
+- publish the speed-up measured on two machines (#31) (#311)
+
+### Tests
+- give each server of the transfer tests its own node file (#366)
+- start Docker before the test that follows it (#357)
+- **e2e:** fail a stalled installation early and print its log (#298) (#299)
+
+### Build
+- publish a smaller image that only runs the server (#333) (#392)
+- smaller release, one toolchain, arm64 image and a small machine profile (#333) (#368)
+
+### CI
+- repeatable benchmarks, and shorter release and end-to-end jobs (#336) (#369)
+- cache Rust builds, bound the Docker cache and cancel superseded runs (#285)
+
 ## v0.19.0 — 2026-12-28
 
 ### Features
