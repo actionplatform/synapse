@@ -1,9 +1,12 @@
 mod common;
 
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
 use common::machine::{ended, shell, wait, Machine};
 use common::{admin, agent, database, start, status, Server};
 use synapse_protocol::workflow::{NewStage, NewWorkflow};
-use synapse_protocol::NewTask;
+use synapse_protocol::{Client, NewJob, NewTask};
 use synapse_server::Limits;
 
 fn keyed(job: &str, key: &str) -> NewTask {
@@ -40,6 +43,82 @@ fn a_repeated_request_does_not_run_twice() {
     assert!(!owner.create_task(&keyed("job", "key 2")).unwrap().repeated);
     assert!(!owner.create_task(&shell("job", "echo once")).unwrap().repeated);
     assert!(!other.create_task(&keyed("job", "key")).unwrap().repeated);
+}
+
+#[test]
+fn many_tasks_are_created_and_queued_by_one_request() {
+    let storage = database();
+    let server = Server::start(storage.clone(), Limits::default());
+    let owner = admin(&server.base);
+
+    let job = NewJob {
+        request_key: Some("key".into()),
+        tasks: (1..=20).map(|part| shell("many", &format!("echo {part}"))).collect(),
+    };
+    let created = owner.create_job(&job).unwrap();
+
+    assert_eq!((created.task_ids.len(), created.repeated), (20, false));
+
+    server.stop();
+
+    let server = Server::start(storage, Limits::default());
+    let owner = Client::new(&server.base, owner.token()).unwrap();
+    let again = owner.create_job(&job).unwrap();
+
+    assert_eq!((&again.task_ids, again.repeated), (&created.task_ids, true));
+    assert_eq!(
+        status(owner.create_job(&NewJob {
+            tasks: job.tasks[..5].to_vec(),
+            ..job.clone()
+        })),
+        409
+    );
+
+    let _machine = Machine::start(&server.base, &owner);
+    let info = wait(&owner, "many", ended);
+
+    assert_eq!((info.done, info.total), (20, 20));
+    assert_eq!(owner.get_log(created.task_ids[6]).unwrap(), b"7\n");
+}
+
+#[test]
+#[ignore = "measures the time to submit many tasks"]
+fn submit_time() {
+    const DELAY: Duration = Duration::from_millis(20);
+
+    let limits = Limits {
+        cluster_tasks: 10_000,
+        ..Limits::default()
+    };
+    let server = Server::start(database(), limits);
+    let owner = admin(&server.base);
+    let tasks =
+        |job: &str, count: usize| -> Vec<NewTask> { (0..count).map(|part| shell(job, &format!("echo {part}"))).collect() };
+    let started = Instant::now();
+
+    for task in tasks("alone", 250) {
+        sleep(DELAY);
+
+        let id = owner.create_task(&task).unwrap().task_id;
+
+        sleep(DELAY);
+        owner.ready(id).unwrap();
+    }
+
+    println!("250 tasks, one in each request: {:?}", started.elapsed());
+
+    let started = Instant::now();
+
+    sleep(DELAY);
+
+    let job = NewJob {
+        request_key: None,
+        tasks: tasks("together", 2000),
+    };
+
+    owner.create_job(&job).unwrap();
+    println!("2000 tasks in one request: {:?}", started.elapsed());
+    server.stop();
 }
 
 #[test]

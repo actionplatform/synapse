@@ -301,13 +301,14 @@ fn a_workflow_goes_on_after_a_restart() {
     let worker = Client::new(&server.base, worker.token()).unwrap().with_identity(worker.identity().unwrap());
     let id = enroll(&worker, "node");
 
-    assert_eq!(states(&owner.workflow(&workflow).unwrap()), ["running", "waiting", "queued"]);
+    assert_eq!(states(&owner.workflow(&workflow).unwrap()), ["running", "waiting", "running"]);
 
-    let mut ran = [work(&worker, &id, true), work(&worker, &id, true)];
+    let mut ran = [(); 3].map(|()| work(&worker, &id, true));
+
+    assert!(ran.iter().position(|line| line == "echo build") < ran.iter().position(|line| line == "echo deploy"));
+
     ran.sort();
-
-    assert_eq!(ran, ["echo build", "echo lint"]);
-    assert_eq!(work(&worker, &id, true), "echo deploy");
+    assert_eq!(ran, ["echo build", "echo deploy", "echo lint"]);
 
     let cancelled = send(&owner, vec![stage("slow", &[])]);
 

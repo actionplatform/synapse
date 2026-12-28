@@ -62,7 +62,7 @@ pub fn router(shared: App) -> Router {
         .route("/v1/workflows/{id}", get(workflows::read))
         .route("/v1/workflows/{id}/cancel", post(workflows::cancel))
         .route("/v1/workflows/{id}/files", delete(workflows::free))
-        .route("/v1/jobs", get(jobs::jobs))
+        .route("/v1/jobs", get(jobs::jobs).post(tasks::create_job))
         .route("/v1/jobs/{id}", get(jobs::job))
         .route("/v1/jobs/{id}/cancel", post(jobs::cancel))
         .route("/v1/jobs/{id}/files", delete(jobs::free))

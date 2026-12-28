@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -109,6 +110,21 @@ fn needs(spec: &NewTask) -> [u8; 32] {
     Sha256::digest(serde_json::to_vec(&(command, labels, rest)).unwrap_or_default()).into()
 }
 
+/// A number for a job. Two jobs with the same number take their turns as one.
+fn group(job: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+
+    job.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// What the tasks that are looked at together share. Those that ask for the same are next to each other.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Kind {
+    pub(crate) needs: [u8; 32],
+    job: u64,
+}
+
 /// The attempts a task gets when it is sent, and again each time it is released.
 pub(crate) fn budget(spec: &NewTask) -> u32 {
     1 + spec.retries.unwrap_or(if spec.command.is_some() { 0 } else { MODULE_RETRIES })
@@ -131,7 +147,7 @@ pub struct Task {
     pub(crate) votes: Vec<Vote>,
     /// Wakes the readers of the log.
     pub(crate) wake: Arc<Notify>,
-    needs: [u8; 32],
+    kind: Kind,
     digests: BTreeMap<String, String>,
     spec_bytes: u64,
     pub(crate) changed: SystemTime,
@@ -162,7 +178,10 @@ impl Task {
             quarantined: false,
             votes: Vec::new(),
             wake: Arc::default(),
-            needs: needs(&spec),
+            kind: Kind {
+                needs: needs(&spec),
+                job: group(&spec.job_id),
+            },
             digests: BTreeMap::new(),
             spec,
             inputs: HashMap::new(),
@@ -376,7 +395,7 @@ impl Task {
 
 impl Weighed for Task {
     type Moment = Moment;
-    type Kind = [u8; 32];
+    type Kind = Kind;
 
     fn weight(&self) -> u64 {
         let files: u64 = self.inputs.iter().chain(&self.outputs).map(|(name, bytes)| file_size(name, bytes)).sum();
@@ -416,8 +435,8 @@ impl Weighed for Task {
         }
     }
 
-    fn kind(&self) -> Option<[u8; 32]> {
-        matches!(self.status, Status::Pending).then_some(self.needs)
+    fn kind(&self) -> Option<Kind> {
+        matches!(self.status, Status::Pending).then_some(self.kind)
     }
 }
 

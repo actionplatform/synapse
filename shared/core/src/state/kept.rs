@@ -111,9 +111,9 @@ impl<K: Ord + Clone, V: Weighed> Kept<K, V> {
         self.lanes[lane].iter().map(|(moment, key)| (*moment, key))
     }
 
-    /// The keys of each kind as they were when they were last settled.
-    pub fn kinds(&self) -> impl Iterator<Item = &BTreeSet<K>> {
-        self.kinds.values()
+    /// The keys of each kind as they were when they were last settled, in the order of the kinds.
+    pub fn kinds(&self) -> impl Iterator<Item = (&V::Kind, &BTreeSet<K>)> {
+        self.kinds.iter()
     }
 
     /// Weighs again what changed since the last time.
@@ -282,13 +282,13 @@ mod tests {
         kept.settle();
 
         assert_eq!(kept.oldest(0).collect::<Vec<_>>(), [(10, &2), (20, &4), (30, &1), (30, &3)]);
-        assert_eq!(kept.kinds().map(BTreeSet::len).collect::<Vec<_>>(), [1, 1, 2]);
+        assert_eq!(kept.kinds().map(|(_, keys)| keys.len()).collect::<Vec<_>>(), [1, 1, 2]);
 
         kept.get_mut(&2).unwrap().0 = 30;
         kept.remove(&4);
         kept.settle();
 
         assert_eq!(kept.oldest(0).map(|(_, key)| *key).collect::<Vec<_>>(), [1, 2, 3]);
-        assert_eq!(kept.kinds().map(BTreeSet::len).collect::<Vec<_>>(), [3]);
+        assert_eq!(kept.kinds().map(|(_, keys)| keys.len()).collect::<Vec<_>>(), [3]);
     }
 }
