@@ -41,10 +41,6 @@ impl<K: Eq + Hash + Clone> Buckets<K> {
         (bucket.left + refill).min(self.per_minute)
     }
 
-    fn empty(&self, key: &K, now: Instant) -> bool {
-        self.per_minute > 0.0 && self.lock().get(key).is_some_and(|bucket| self.level(bucket, now) < 1.0)
-    }
-
     /// A node may go on for one more allowance after the others are refused, so that its running tasks survive.
     fn take(&self, key: &K, node: bool, now: Instant) -> bool {
         if self.per_minute == 0.0 {
@@ -101,16 +97,6 @@ impl Rates {
         };
 
         allowed.then_some(()).ok_or(TOO_FAST)
-    }
-
-    /// Whether the next request of an address will be refused. It does not count.
-    pub fn spent(&self, address: Option<IpAddr>, peer: IpAddr) -> bool {
-        let now = Instant::now();
-
-        match address {
-            Some(address) => self.addresses.empty(&address, now),
-            None => self.peers.empty(&peer, now),
-        }
     }
 
     pub fn cluster(&self, cluster: &String, node: bool) -> Result<(), Denied> {
@@ -172,9 +158,7 @@ mod tests {
         let known = Some(IpAddr::from([8, 8, 8, 8]));
         let count = |address, peer: [u8; 4]| (0..100).filter(|_| rates.address(address, peer.into(), false).is_ok()).count();
 
-        assert!(!rates.spent(known, [10, 0, 0, 1].into()));
         assert_eq!(count(known, [10, 0, 0, 1]), 2);
-        assert!(rates.spent(known, [10, 0, 0, 1].into()) && !rates.spent(None, [10, 0, 0, 1].into()));
         assert_eq!(count(None, [10, 0, 0, 1]), 20);
         assert_eq!(count(None, [10, 0, 0, 2]), 20);
     }

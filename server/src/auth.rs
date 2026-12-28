@@ -21,10 +21,10 @@ use synapse_protocol::identity::{self, JOIN_HEADER, KEY_HEADER, NONCE_HEADER};
 
 use crate::digest::{digesting, BodyDigest};
 use crate::{address, compression, history, App};
-use body::{body_limit, discard, discard_brief, receive, READ_START, REGISTER_BYTES};
+use body::{body_limit, discard, receive, READ_START, REGISTER_BYTES};
 use signature::check_signature;
 
-pub use body::read_timeout;
+pub use body::{discard_brief, read_timeout};
 
 const BAD_TOKEN: Denied = (StatusCode::UNAUTHORIZED, "not a valid cluster token");
 const NO_CLUSTER: Denied = (StatusCode::UNAUTHORIZED, "this server has no cluster with this token: create one with an email");
@@ -254,7 +254,8 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
         }
     };
     let caller = placed(app, caller)?;
-    let node = caller.key.is_some() && caller.join_token.is_empty();
+    let signed = caller.key.is_some();
+    let node = signed && caller.join_token.is_empty();
     let too_large: Denied = (StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large");
     let limit = body_limit(&app.limits, &parts);
 
@@ -330,6 +331,10 @@ async fn admit(app: &App, mut parts: Parts, body: Body, next: Next) -> Result<Re
     let response = next.run(Request::from_parts(parts, Body::from(body))).await;
 
     drop(reservation);
+
+    if signed && app.may_repeat(response.status()) {
+        return Err(MOVED);
+    }
 
     Ok(response)
 }

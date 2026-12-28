@@ -2,9 +2,10 @@ use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::ConnectInfo;
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::{HeaderValue, StatusCode};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
+use synapse_core::limits::Denied;
 use synapse_protocol::identity::now;
 
 use crate::account::Local;
@@ -12,6 +13,7 @@ use crate::account::Local;
 const HEADER: &str = "x-synapse-peer";
 /// How far apart the clocks of two servers may be.
 const SKEW_SECS: u64 = 60;
+const NOT_A_PEER: Denied = (StatusCode::BAD_GATEWAY, "not a valid word of another server: compare the clocks of the servers");
 
 /// What a server tells another one about a request that it passes on.
 #[derive(Clone, Debug, PartialEq)]
@@ -80,13 +82,16 @@ impl Proofs {
         (now().abs_diff(time) <= SKEW_SECS).then_some(hop)
     }
 
-    /// Takes the header out of a request. Only another server can write one that counts.
-    pub fn take(&self, parts: &mut Parts) -> Option<Hop> {
-        let hop = self.read(parts);
+    /// Reads the header of a request that another server passed on, and takes it out. One that is not valid ends the request:
+    /// without it nobody counts the hops.
+    pub fn take(&self, parts: &mut Parts) -> Result<Option<Hop>, Denied> {
+        if !parts.headers.contains_key(HEADER) {
+            return Ok(None);
+        }
 
-        remove(&mut parts.headers);
+        let hop = self.read(parts).ok_or(NOT_A_PEER)?;
 
-        let hop = hop?;
+        parts.headers.remove(HEADER);
 
         parts.extensions.insert(ConnectInfo(hop.peer));
 
@@ -94,12 +99,8 @@ impl Proofs {
             parts.extensions.insert(Local);
         }
 
-        Some(hop)
+        Ok(Some(hop))
     }
-}
-
-fn remove(headers: &mut HeaderMap) {
-    headers.remove(HEADER);
 }
 
 /// The machine at the other end of the connection.
@@ -136,18 +137,18 @@ mod tests {
 
         let header = told.headers[HEADER].clone();
 
-        assert_eq!(proofs.take(&mut told), Some(hop()));
+        assert_eq!(proofs.take(&mut told), Ok(Some(hop())));
         assert_eq!(peer(&told), hop().peer);
         assert!(told.extensions.get::<Local>().is_some());
-        assert_eq!(proofs.take(&mut told), None);
+        assert_eq!(proofs.take(&mut told), Ok(None));
 
         for (target, proofs) in [("/v1/tasks?job=2", &proofs), ("/v1/tasks?job=1", &Proofs::new("other".into()))] {
             let mut forged = parts(target);
 
             forged.headers.insert(HEADER, header.clone());
 
-            assert_eq!(proofs.take(&mut forged), None);
-            assert!(!forged.headers.contains_key(HEADER) && forged.extensions.get::<Local>().is_none());
+            assert_eq!(proofs.take(&mut forged), Err(NOT_A_PEER));
+            assert!(forged.extensions.get::<Local>().is_none());
         }
     }
 
@@ -160,6 +161,6 @@ mod tests {
 
         old.headers.insert(HEADER, format!("{told} {mac}").parse().unwrap());
 
-        assert_eq!(proofs.take(&mut old), None);
+        assert_eq!(proofs.take(&mut old), Err(NOT_A_PEER));
     }
 }

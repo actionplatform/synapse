@@ -37,7 +37,7 @@ pub(super) async fn discard(body: Body, left: u64) {
 }
 
 /// Reads only a small body, for a caller that sends too much.
-pub(super) async fn discard_brief(body: Body) {
+pub async fn discard_brief(body: Body) {
     drain(&BRIEF_DISCARDS, body, BRIEF_BYTES, BRIEF_TIMEOUT).await;
 }
 

@@ -35,6 +35,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use axum::http::StatusCode;
 use synapse_core::accounts::{write_local_key, Accounts, Newcomers, Nonces, Rates, Registry};
 use synapse_core::journal::Journal;
 use synapse_core::limits::{Denied, Uploads};
@@ -134,6 +135,11 @@ impl Deref for Shared {
 impl Shared {
     fn holds(&self, cluster: &str) -> bool {
         self.part.is_none_or(|part| Part::of(cluster) == Some(part))
+    }
+
+    /// Whether a node should repeat what this server could not save, because another one may have the part by now.
+    fn may_repeat(&self, status: StatusCode) -> bool {
+        self.part.is_some() && status == StatusCode::INTERNAL_SERVER_ERROR
     }
 
     /// Whether another cluster has this email in a part that this one does not see.

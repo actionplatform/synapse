@@ -480,6 +480,10 @@ impl Agent for Service {
         let place = Path((attempt.task_id, output.name));
         let written = leases::put_output(State(app.clone()), Extension(caller), place, Query(query), None, bytes).await;
 
+        if written.as_ref().is_err_and(|(status, _)| app.may_repeat(*status)) {
+            return Err(Status::unavailable(auth::MOVED.1));
+        }
+
         Ok(tonic::Response::new(answer(written)))
     }
 }

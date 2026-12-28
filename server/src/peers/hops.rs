@@ -12,9 +12,11 @@ use hyper::client::conn::http2::{Builder, SendRequest};
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use synapse_core::limits::Denied;
 use synapse_link::SERVICE_PATH;
+use synapse_protocol::identity::KEY_HEADER;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
+use crate::auth::MOVED;
 use crate::connections::Answer;
 
 const CONNECT: Duration = Duration::from_secs(3);
@@ -27,7 +29,8 @@ const CONNECTION_WINDOW: u32 = STREAM_WINDOW * SHARED as u32;
 /// A larger body gets a connection of its own, so that it holds back nobody while it waits to be read.
 const SMALL_BODY: u64 = 64 << 10;
 
-/// Not a status that makes a client send the request again, because the other server may have done the work.
+/// Not a status that makes a client send the request again, because the other server may have done the work. A node may: what
+/// it reports counts once.
 const BROKEN: Denied = (StatusCode::BAD_GATEWAY, "the server of this cluster did not answer");
 
 const NO_TARGET: Denied = (StatusCode::BAD_REQUEST, "the address of the request is not valid");
@@ -163,6 +166,8 @@ impl Road {
             parts.headers.remove(header::TE);
         }
 
+        let broken = if parts.headers.contains_key(KEY_HEADER) { MOVED } else { BROKEN };
+
         let answer = self.send.try_send_request(Request::from_parts(parts, body)).await.map_err(|mut error| {
             if let Some(request) = error.take_message() {
                 return Failure::Unsent(Box::new(request));
@@ -170,7 +175,7 @@ impl Road {
 
             tracing::warn!("another server did not answer: {}", error.into_error());
 
-            Failure::Broken(BROKEN)
+            Failure::Broken(broken)
         })?;
 
         let mut answer = answer.map(|body| {

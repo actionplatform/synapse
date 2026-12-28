@@ -19,7 +19,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use futures_util::future::join_all;
 use serde::Deserialize;
-use synapse_core::accounts::digest;
+use synapse_core::accounts::{digest, Rates};
 use synapse_core::limits::Denied;
 use synapse_link::SERVICE_PATH;
 use synapse_protocol::cluster;
@@ -52,7 +52,8 @@ const BLIND: Duration = Duration::from_secs(60);
 const REST: Duration = Duration::from_secs(60);
 const HEARTBEAT: Duration = Duration::from_secs(5);
 const HEARTBEAT_ANSWER: Duration = Duration::from_secs(4);
-const SILENT: Duration = Duration::from_secs(30);
+/// As long as the writer waits for a database that is gone.
+const SILENT: Duration = Duration::from_secs(60);
 /// How long a request waits for a part that moves.
 const MOVING: Duration = Duration::from_secs(15);
 const PAUSE: Duration = Duration::from_millis(100);
@@ -84,6 +85,8 @@ struct Peers {
     authority: Option<PathBuf>,
     proofs: Proofs,
     hops: Hops,
+    /// Counts the requests of who is not a node where they arrive, before anything is looked up for them.
+    arrivals: Rates,
     view: RwLock<(Instant, View)>,
     places: RwLock<BTreeMap<Part, Place>>,
     stopping: watch::Sender<bool>,
@@ -136,6 +139,7 @@ pub async fn serve(listener: TcpListener, mut options: Options, address: &str, s
     let local_key = local_key(&listener, &options)?;
 
     let fleet = Arc::new(Peers {
+        arrivals: Rates::new(&options.limits),
         common: Common::new(options, local_key),
         directory,
         id: cluster::random(),
@@ -319,10 +323,6 @@ impl Peers {
             return Ok(Part::of(&auth::named_cluster(parts)));
         }
 
-        if self.common.rates.spent(address::of(parts, &self.common.limits.dashboards), address::peer(parts)) {
-            return Ok(None);
-        }
-
         let path = parts.uri.path();
 
         if parts.method == Method::POST && routes::OPEN.contains(&path) {
@@ -353,7 +353,7 @@ impl Peers {
     async fn answer(&self, request: Request) -> Result<Response, Denied> {
         let (mut parts, mut body) = request.into_parts();
 
-        let mut hop = self.proofs.take(&mut parts).unwrap_or_else(|| Hop {
+        let mut hop = self.proofs.take(&mut parts)?.unwrap_or_else(|| Hop {
             peer: proof::peer(&parts),
             count: 0,
             local: false,
@@ -361,6 +361,16 @@ impl Peers {
 
         if parts.uri.path().starts_with(SERVICE_PATH) {
             grpc::check_version(parts.version)?;
+        }
+
+        if hop.count == 0 && !parts.headers.contains_key(KEY_HEADER) {
+            let address = address::of(&parts, &self.common.limits.dashboards);
+
+            if let Err(denied) = self.arrivals.address(address, address::peer(&parts), false) {
+                auth::discard_brief(body).await;
+
+                return Err(denied);
+            }
         }
 
         if !hop.local && parts.uri.path() == routes::RESET_HERE {
@@ -393,7 +403,7 @@ impl Peers {
                 _ => {}
             }
 
-            if Instant::now() >= deadline {
+            if Instant::now() >= deadline || *self.stopping.borrow() {
                 return Err(MOVED);
             }
 
@@ -486,6 +496,15 @@ impl Peers {
         }
     }
 
+    /// Tells the others again about the parts that they do not find here.
+    async fn remind(&self, view: &View) {
+        let parts: Vec<Part> = self.places.read().unwrap_or_else(PoisonError::into_inner).keys().copied().collect();
+
+        for part in parts.into_iter().filter(|part| view.owners.get(part) != Some(&self.id)) {
+            self.directory.take(part, &self.id).await;
+        }
+    }
+
     fn share(&self, view: &View, mine: usize) -> Share {
         let others = view.servers.keys().filter(|server| **server != self.id);
         let count =
@@ -514,10 +533,12 @@ impl Peers {
             }
 
             self.common.tidy();
+            self.arrivals.forget_full();
 
             if let Some(view) = self.look().await {
                 seen = Instant::now();
                 free.look(&view.held);
+                self.remind(&view).await;
 
                 let share = self.share(&view, holds.len());
 
