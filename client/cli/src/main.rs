@@ -1,5 +1,7 @@
 mod account;
 mod key;
+mod parallel;
+mod wait;
 mod workflow;
 
 use std::collections::{BTreeMap, HashMap};
@@ -24,6 +26,9 @@ use synapse_protocol::{
 };
 use synapse_server::{Limits, Storage, MIB};
 
+use crate::wait::{patient, Backoff};
+
+const DETAILS_AT_ONCE: usize = 4;
 const LOCAL_SERVER: &str = "http://127.0.0.1:7878";
 const SENTRY_DSN: Option<&str> = option_env!("SYNAPSE_SENTRY_DSN");
 
@@ -161,6 +166,10 @@ struct SubmitArgs {
 
     #[arg(long, default_value_t = 300)]
     timeout_secs: u64,
+
+    /// Files sent or received at the same time
+    #[arg(long, default_value_t = 4)]
+    transfers: usize,
 }
 
 #[derive(Subcommand)]
@@ -706,7 +715,7 @@ fn install(client: &Client, key: &str, tool: &str, detach: bool) -> Result<()> {
     loop {
         thread::sleep(Duration::from_secs(3));
 
-        let nodes = client.nodes()?;
+        let nodes = patient(|| client.nodes_without_history())?;
         let install = nodes
             .iter()
             .filter(|node| node.key.starts_with(key) || key.starts_with(&node.key))
@@ -741,9 +750,9 @@ fn describe(connection: &Connection, job_id: &str) -> Result<()> {
 
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
 
-    for task in job.tasks {
-        let detail = client.task(task.task_id)?;
+    let details = parallel::each(&job.tasks, DETAILS_AT_ONCE, |task| client.task(task.task_id))?;
 
+    for (task, detail) in job.tasks.iter().zip(details) {
         println!("task {} {}, attempts {}", task.task_id, detail.task.status, detail.task.attempts);
 
         for event in detail.events {
@@ -847,11 +856,13 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     let runs_on = &task.runs_on;
 
     let available =
-        client.nodes()?.iter().filter(|node| node.shell && (node.state == "online" || node.state == "busy")).any(|node| {
-            let has = |label: &String| node.labels.contains(label) || label.strip_prefix(NODE_PREFIX) == Some(&node.name);
+        client.nodes_without_history()?.iter().filter(|node| node.shell && (node.state == "online" || node.state == "busy")).any(
+            |node| {
+                let has = |label: &String| node.labels.contains(label) || label.strip_prefix(NODE_PREFIX) == Some(&node.name);
 
-            runs_on.iter().all(has)
-        });
+                runs_on.iter().all(has)
+            },
+        );
 
     if !available {
         bail!("no online agent that runs commands has the labels {runs_on:?}");
@@ -868,12 +879,14 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
 
     println!("sent ({job_id}), waiting...");
 
+    let mut backoff = Backoff::default();
+
     let info = loop {
-        if settled(&client.job_counts(&job_id)?, 1)? {
-            break client.job(&job_id)?;
+        if settled(&patient(|| client.job_counts(&job_id))?, 1)? {
+            break patient(|| client.job(&job_id))?;
         }
 
-        thread::sleep(Duration::from_millis(500));
+        backoff.pause();
     };
 
     let Some(result) = info.tasks.first() else {
@@ -881,7 +894,7 @@ fn run_command(connection: &Connection, task: NewTask) -> Result<()> {
     };
 
     if result.outputs.iter().any(|name| name == "output.log") {
-        let log = client.get_output(result.task_id, "output.log")?;
+        let log = patient(|| client.get_output(result.task_id, "output.log"))?;
         print!("{}", String::from_utf8_lossy(&log));
     }
 
@@ -923,17 +936,20 @@ fn submit(options: &SubmitArgs) -> Result<()> {
 
     let sent = files.len().div_ceil(batch);
     let started = Instant::now();
-    let sha = client.put_module(fs::read(&options.module)?)?.sha;
+    let module = fs::read(&options.module)?;
+    let sha = client.keep_module(&module)?;
     let job_id = job_name("job")?;
     let args: Vec<String> = options.args.split_whitespace().map(String::from).collect();
 
-    for chunk in files.chunks(batch) {
+    let chunks: Vec<&[PathBuf]> = files.chunks(batch).collect();
+
+    parallel::each(&chunks, options.transfers, |chunk| {
         let names: Vec<String> = chunk
             .iter()
             .map(|path| path.file_name().and_then(|name| name.to_str()).map(String::from).ok_or_else(|| anyhow!("bad file name")))
             .collect::<Result<_>>()?;
 
-        let task = client.create_task(&NewTask {
+        let new = NewTask {
             job_id: job_id.clone(),
             module_sha: sha.clone(),
             args: args.clone(),
@@ -946,19 +962,30 @@ fn submit(options: &SubmitArgs) -> Result<()> {
                 timeout_secs: options.timeout_secs,
             },
             ..NewTask::default()
-        })?;
+        };
+
+        let task = match client.create_task(&new) {
+            Err(error) if not_uploaded(&error) => {
+                client.put_module(module.clone())?;
+                client.create_task(&new)?
+            }
+            answer => answer?,
+        };
 
         for (path, name) in chunk.iter().zip(&names) {
             client.put_input(task.task_id, name, fs::read(path)?)?;
         }
 
-        client.ready(task.task_id)?;
-    }
+        client.ready(task.task_id)
+    })?;
 
     println!("submitted {} files as {} tasks of up to {} ({job_id}, module {})", files.len(), sent, batch, &sha[..12]);
 
+    let mut backoff = Backoff::default();
+    let mut ended = 0;
+
     let info = loop {
-        let info = client.job_counts(&job_id)?;
+        let info = patient(|| client.job_counts(&job_id))?;
 
         print!("\r{}/{} done, {} running, {} failed   ", info.done, info.total, info.running, info.failed);
 
@@ -966,10 +993,15 @@ fn submit(options: &SubmitArgs) -> Result<()> {
 
         if settled(&info, sent)? {
             println!();
-            break client.job(&job_id)?;
+            break patient(|| client.job(&job_id))?;
         }
 
-        thread::sleep(Duration::from_millis(500));
+        if info.done + info.failed > ended {
+            ended = info.done + info.failed;
+            backoff.reset();
+        }
+
+        backoff.pause();
     };
 
     let mut per_agent: BTreeMap<String, (usize, u64)> = BTreeMap::new();
@@ -993,13 +1025,15 @@ fn submit(options: &SubmitArgs) -> Result<()> {
 
     let results = destinations(&info.tasks, out)?;
 
-    for (id, name, path) in &results {
+    parallel::each(&results, options.transfers, |(id, name, path)| {
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
 
-        fs::write(path, client.get_output(*id, name)?)?;
-    }
+        fs::write(path, patient(|| client.get_output(*id, name))?)?;
+
+        Ok(())
+    })?;
 
     let wall = started.elapsed().as_secs_f64();
 
@@ -1016,6 +1050,10 @@ fn submit(options: &SubmitArgs) -> Result<()> {
     }
 
     Ok(())
+}
+
+fn not_uploaded(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.reason == "the module was not uploaded")
 }
 
 #[cfg(test)]
