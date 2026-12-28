@@ -11,6 +11,7 @@ jobs:
   gitflow:
     name: gitflow
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actionplatform/ci-github/gitflow@v1
