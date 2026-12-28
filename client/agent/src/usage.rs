@@ -21,6 +21,7 @@ fn megabytes(bytes: u64) -> u64 {
 /// Free and total bytes of the file system that holds `path`. The system is asked about the folder itself, because the
 /// list of mounts an Android app can read leaves out the one with its files.
 #[cfg(unix)]
+#[allow(clippy::unnecessary_cast)]
 fn disk(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
 
