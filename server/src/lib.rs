@@ -67,6 +67,8 @@ pub struct Options {
     /// The file of node keys when the state is in memory. A new SQLite file starts with its keys.
     pub registry: Option<PathBuf>,
     pub storage: Storage,
+    /// The certificates that the PostgreSQL server may have. With them the connection always uses TLS.
+    pub database_ca: Option<PathBuf>,
     /// The id of a cluster that existed before the owners, accepted even when the state does not know it.
     pub cluster: Option<String>,
     /// The names agents reach the server by. Empty to trust the name in each request.
@@ -116,7 +118,7 @@ async fn terminated() {
 
 /// Serves until `stop` receives a message, then waits for the last changes to be saved.
 pub async fn serve_until(listener: TcpListener, options: Options, stop: oneshot::Receiver<()>) -> std::io::Result<()> {
-    let database = Database::open(&options.storage).await?;
+    let database = Database::open(&options.storage, options.database_ca.as_deref()).await?;
 
     let (journal, registry, store, writer) = match database {
         Some(mut database) => {
