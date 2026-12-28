@@ -141,7 +141,7 @@ impl Cluster {
             command: spec.command,
             image: spec.image,
             shell: spec.shell,
-            env: spec.env,
+            env: spec.env.joined(),
             project: spec.project,
             artifacts: spec.artifacts,
             patch: spec.patch,

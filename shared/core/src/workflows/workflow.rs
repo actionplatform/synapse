@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 use synapse_protocol::workflow::{NewStage, NewWorkflow, StageInfo, When, WorkflowInfo, WorkflowSummary};
-use synapse_protocol::{LimitsSpec, NewTask, MAX_RETRIES, SHELLS};
+use synapse_protocol::{LimitsSpec, NewTask, Variables, MAX_RETRIES, SHELLS};
 
 use crate::jobs::{Jobs, DONE, FAILED};
 use crate::state::{millis, Weighed, ITEM_BYTES};
@@ -336,15 +336,17 @@ impl Workflow {
         let mut variables = self.facts(id, stage);
 
         variables.extend(stage.env.clone());
+        variables.insert("SYNAPSE_SHARDS".into(), stage.shards.to_string());
+
+        let variables = Arc::new(variables);
 
         (1..=stage.shards)
             .map(|shard| {
                 let mut task = task(stage, &job(id, &stage.name));
 
                 task.application = self.spec.application.clone();
-                task.env = variables.clone();
-                task.env.insert("SYNAPSE_SHARD".into(), shard.to_string());
-                task.env.insert("SYNAPSE_SHARDS".into(), stage.shards.to_string());
+                task.env = Variables::sharing(variables.clone());
+                task.env.insert("SYNAPSE_SHARD", shard.to_string());
 
                 task
             })
@@ -469,7 +471,7 @@ pub fn task(stage: &NewStage, job_id: &str) -> NewTask {
         runs_on,
         image: stage.image.clone(),
         shell: stage.shell.clone(),
-        env: stage.env.clone(),
+        env: stage.env.clone().into(),
         wait_for_node: stage.wait_for_node,
         validate: false,
         retries: stage.retries,
