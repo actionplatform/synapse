@@ -250,6 +250,8 @@ The server never connects to an agent. Details are in [Architecture](docs/archit
 
 Read the full [security model and known gaps](docs/security.md).
 
+Official releases report panics and crashes to Sentry, without commands, logs, files, tokens or anything that identifies you. `SYNAPSE_TELEMETRY=0` turns it off; builds from source send nothing. [What is sent](docs/privacy.md)
+
 ## Current limits
 
 - The container keeps its state in memory by default, so a restart loses the queue and the results. [Both can be kept](docs/deployment.md#where-the-state-is-kept).

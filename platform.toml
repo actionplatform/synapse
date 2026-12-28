@@ -28,6 +28,7 @@ stages = ["server-production"]
 image = "ghcr.io/synapseclouddev/synapse"
 port = 7878
 health = "/"
+env = { SENTRY_DSN = "https://92152cd6db5fbeaf4ab74e1aac899c1c@o4512676958371840.ingest.us.sentry.io/4512676964532224" }
 
 [[deploy.targets]]
 name = "image"

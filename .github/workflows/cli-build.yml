@@ -32,6 +32,7 @@ jobs:
       TARGET: ${{ inputs.target }}
       ASSET: synapse-${{ inputs.asset }}
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      SYNAPSE_SENTRY_DSN: ${{ inputs.tag != '' && github.repository == 'synapseclouddev/synapse' && 'https://32ce35cc2627c29515cd2bffe17c7594@o4512676958371840.ingest.us.sentry.io/4512676964663296' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:

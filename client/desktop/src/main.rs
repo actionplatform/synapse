@@ -24,6 +24,8 @@ const SERVER_PORT: u16 = 7878;
 const PREVIOUS_IDENTIFIER: &str = "io.actionplatform.synapse";
 const TOOL_DIRS: [&str; 2] = ["/usr/local/bin", "/opt/homebrew/bin"];
 
+const SENTRY_DSN: Option<&str> = option_env!("SYNAPSE_SENTRY_DSN");
+
 type Shared = Arc<Mutex<Session>>;
 
 /// Takes over the folder of the previous identifier, and stays in it when it cannot be moved.
@@ -99,6 +101,8 @@ fn main() {
     if cfg!(unix) {
         std::env::set_var("PATH", search_path(std::env::var_os("PATH").unwrap_or_default()));
     }
+
+    let _telemetry = synapse_telemetry::client(SENTRY_DSN, "synapse-desktop", env!("CARGO_PKG_VERSION"));
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {

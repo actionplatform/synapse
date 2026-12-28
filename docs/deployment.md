@@ -130,6 +130,10 @@ docker run -d -p 7878:7878 \
 
 What happens to running tasks is in [Server restarts](scheduling-and-reliability.md#server-restarts).
 
+## Error reports
+
+`synapse server` reports to Sentry only when `SENTRY_DSN` names your project: panics, its own stop on an error, requests answered with status 500 and the timing of 1 request in 10. [What is sent](privacy.md)
+
 ## Password recovery
 
 An owner who forgot the password asks for a link in the dashboard. The server emails it when these variables are set:

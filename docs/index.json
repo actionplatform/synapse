@@ -32,7 +32,8 @@
       { "slug": "protocol-api", "title": "Protocol and API", "description": "Every HTTP endpoint, payload and status code." },
       { "slug": "runtime-and-sandbox", "title": "Runtime and sandbox", "description": "Wasmtime setup, resource limits and task outcomes." },
       { "slug": "scheduling-and-reliability", "title": "Scheduling and reliability", "description": "Leases, heartbeats, retries, deduplication and node states." },
-      { "slug": "security", "title": "Security", "description": "Current security model, known gaps and the hardening plan." }
+      { "slug": "security", "title": "Security", "description": "Current security model, known gaps and the hardening plan." },
+      { "slug": "privacy", "title": "Privacy", "description": "What the programs report about errors, and how to turn it off." }
     ]},
     { "title": "Project", "pages": [
       { "slug": "development", "title": "Development", "description": "Repository layout, building, benchmarking and conventions." },
