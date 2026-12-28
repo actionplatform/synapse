@@ -43,6 +43,7 @@ Synapse is early-stage software. These pages describe the code on the `master` b
 |---|---|
 | [Development](development.md) | Repository layout, building, benchmarking, conventions |
 | [Roadmap](roadmap.md) | Phases and what is done |
+| [Speed-up across machines](benchmarks.md) | One job on one machine against two, measured |
 | [Heavy work](heavy-work.md) | How other programs send projects, split work and get files back |
 | [Decisions](decisions.md) | Why the design looks the way it does |
 | [Research](research.md) | Projects studied and what was taken from each |

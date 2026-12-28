@@ -28,6 +28,6 @@ Systems studied before writing Synapse, and what each one contributed. Only conc
 
 ## What was not verified
 
-Throughput on separate physical machines, behaviour on physical Android phones and on iOS, and long-running stability have not been measured. See the [roadmap](roadmap.md).
+The [speed-up](benchmarks.md) was measured on two physical phones only. Throughput on separate computers, behaviour on iOS and long-running stability have not been measured. See the [roadmap](roadmap.md).
 
 Related: [Design decisions](decisions.md), [Architecture](architecture.md).

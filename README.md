@@ -259,7 +259,7 @@ Official releases report panics and crashes to Sentry, without commands, logs, f
 - Files pass between workflow jobs only with [`artifacts` and `files-from`](docs/workflows.md#files-between-jobs), and failed shell or Docker jobs are retried only when they ask for it.
 - There is no cron scheduling.
 - Agents do not install themselves as system services.
-- The speed-up across several physical machines has not been measured yet, so there are no benchmark numbers here.
+- The speed-up across machines was measured on two phones only: 1.2 to 2.0 times for a job that computes, and no consistent gain for one that mostly moves files. See [Speed-up across machines](docs/benchmarks.md).
 
 Synapse is not made for tightly coupled work, such as distributed model training, where tasks share memory or talk to each other.
 
