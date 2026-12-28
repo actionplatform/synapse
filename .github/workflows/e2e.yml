@@ -1,0 +1,41 @@
+name: End to end
+
+on:
+  pull_request:
+    branches: [master]
+    paths: [Cargo.toml, Cargo.lock, crates/**, apps/cli/**, server/**, client/**, shared/**, tests/e2e/**, .github/workflows/e2e.yml]
+  push:
+    branches: [master]
+    paths: [Cargo.toml, Cargo.lock, crates/**, apps/cli/**, server/**, client/**, shared/**, tests/e2e/**, .github/workflows/e2e.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Shell
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cd packaging/windows/busybox
+          sha256sum -c --ignore-missing SHA256SUMS
+          cygpath -w "$PWD" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: cargo build --release --locked -p synapse-cli
+
+      - name: Server and agent on this machine
+        run: python -u tests/e2e/run.py
