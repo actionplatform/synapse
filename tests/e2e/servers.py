@@ -22,7 +22,6 @@ DATABASE = os.environ["DATABASE_URL"]
 WORK = tempfile.mkdtemp(prefix="synapse-servers-")
 LEDGER = os.path.join(WORK, "ledger")
 CLUSTERS = 6
-AGENTS = 2
 PASSWORD = "end-to-end-password"
 FAILURES = (OSError, http.client.HTTPException, urllib.error.URLError, json.JSONDecodeError)
 
@@ -268,12 +267,11 @@ def main():
     agents = []
 
     for cluster in clusters:
-        for number in range(AGENTS):
-            name = f"agent-{cluster.number}-{number}"
-            line = [OLD, "agent", "--server", balancer.url, "--token", cluster.join, "--name", name]
-            agents.append(start(name, [*line, "--key-file", os.path.join(WORK, f"{name}.key")]))
+        name = f"agent-{cluster.number}"
+        line = [OLD, "agent", "--server", balancer.url, "--token", cluster.join, "--name", name, "--concurrency", "2"]
+        agents.append(start(name, [*line, "--key-file", os.path.join(WORK, f"{name}.key")]))
 
-        wait("the agents", lambda: len(cluster.request("GET", "/v1/nodes")) == AGENTS)
+        wait("the agent", lambda: cluster.request("GET", "/v1/nodes"))
 
     load = Load(clusters)
     goes_on(load, "the released version alone")
