@@ -959,6 +959,15 @@ impl Client {
     pub fn job(&self, job_id: &str) -> Result<JobInfo> {
         Ok(self.send(self.http.get(self.address(&["jobs", job_id])?))?.json()?)
     }
+
+    /// The counts of a job without its tasks. A server of an earlier version sends the tasks all the same.
+    pub fn job_counts(&self, job_id: &str) -> Result<JobInfo> {
+        let mut url = self.address(&["jobs", job_id])?;
+
+        url.query_pairs_mut().append_pair("compact", "true");
+
+        Ok(self.send(self.http.get(url))?.json()?)
+    }
 }
 
 #[cfg(test)]
