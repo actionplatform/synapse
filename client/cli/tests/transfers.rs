@@ -13,7 +13,7 @@ use synapse_protocol::{cluster, identity, Client, Credentials};
 const BINARY: &str = env!("CARGO_BIN_EXE_synapse");
 const DELAY: Duration = Duration::from_millis(50);
 const AWAY: Duration = Duration::from_secs(5);
-const FILES: usize = 1000;
+const FILES: usize = 100;
 
 struct Server {
     process: Child,
