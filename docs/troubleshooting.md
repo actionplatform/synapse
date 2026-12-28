@@ -80,7 +80,7 @@ The message says what is missing.
 | `shell commands are refused` | Browser nodes, Android without Synapse Linux and old agents run only WebAssembly. `--containers-only` machines need an `image` |
 | `the tool ... is missing` | See [Missing tool](#missing-tool) |
 | `no two nodes of this cluster can run this task` | `--validate` needs two machines that can take it |
-| `server answered 413`, `429` or `507` | A [limit](deployment.md#limits): request size, number of nodes, jobs or tasks, or storage |
+| `server answered 413`, `429` or `507` | A [limit](deployment.md#limits): request size, number of nodes, jobs or tasks, or storage. For a full storage, [`synapse free`](cli-reference.md#synapse-free-id) deletes the files of finished work |
 
 ## Task pending
 

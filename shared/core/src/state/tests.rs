@@ -7,7 +7,7 @@ use http::StatusCode;
 use synapse_protocol::application::NewApplication;
 use synapse_protocol::project::{Project, ProjectFile, FILES_FEATURE};
 use synapse_protocol::workflow::{NewStage, NewWorkflow};
-use synapse_protocol::{Assignment, Completion, LimitsSpec, NewTask, NodeLimits, RegisterRequest};
+use synapse_protocol::{Assignment, Completion, LimitsSpec, NewTask, NodeLimits, RegisterRequest, Usage};
 use tokio::sync::Notify;
 
 use super::{Cluster, Store, Weighed};
@@ -168,6 +168,53 @@ fn a_task_that_loses_three_nodes_is_quarantined_until_released() {
 
     assert!(task(&mut store, id).waiting().unwrap() <= Duration::from_secs(2));
     assert!(matches!(task(&mut store, id).status, Status::Pending));
+}
+
+#[test]
+fn a_machine_that_is_almost_full_takes_commands_without_a_reservation_one_at_a_time() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+    let full = Usage {
+        cpu_percent: Some(100.0),
+        memory_used_mb: 100,
+        memory_total_mb: 1024,
+        slots: 8,
+        ..Usage::default()
+    };
+
+    store.get_mut("c").unwrap().report_usage(Some(NODE), &node, full).unwrap();
+
+    let ids: Vec<u64> = (0..3).map(|_| command(&mut store, "job", &[])).collect();
+
+    assert_eq!(claim(&mut store, &node).unwrap().task_id, ids[0]);
+    assert!(claim(&mut store, &node).is_none());
+    assert!(store.get("c").unwrap().task_detail(ids[1]).unwrap().nodes[0].lacks[0].starts_with("a calmer machine"));
+
+    let reserving = NewTask {
+        job_id: "job".into(),
+        command: Some("true".into()),
+        cpu_millis: 500,
+        ..NewTask::default()
+    };
+    let (id, _) = store.create_task("c", reserving, 0).unwrap();
+    let cluster = store.get_mut("c").unwrap();
+
+    cluster.send_task(id).unwrap();
+    assert_eq!(cluster.claim(&node).unwrap().task_id, id);
+
+    cluster.agents.get_mut(&node).unwrap().started = Instant::now().checked_sub(Duration::from_secs(31));
+    assert_eq!(cluster.claim(&node).unwrap().task_id, ids[1]);
+    assert!(cluster.claim(&node).is_none());
+
+    let calm = Usage {
+        cpu_percent: Some(50.0),
+        memory_total_mb: 1024,
+        slots: 8,
+        ..Usage::default()
+    };
+
+    cluster.report_usage(Some(NODE), &node, calm).unwrap();
+    assert_eq!(cluster.claim(&node).unwrap().task_id, ids[2]);
 }
 
 #[test]
@@ -840,6 +887,57 @@ fn the_totals_and_the_next_task_are_those_of_a_full_walk_after_any_change() {
 
     assert!(claimed > 200, "only {claimed} tasks were claimed");
     assert!(!store.get("c").unwrap().workflows.is_empty());
+}
+
+#[test]
+fn an_attempt_that_did_not_reach_its_node_costs_nothing() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+    let id = queue(&mut store, Some("true"));
+
+    for attempt in 1..=2 * u64::from(MAX_LOSSES) {
+        assert_eq!(claim(&mut store, &node).unwrap().attempt_id, attempt);
+
+        store.get_mut("c").unwrap().give_back(&node, (id, attempt));
+
+        assert!(task(&mut store, id).claimable());
+    }
+
+    let last = claim(&mut store, &node).unwrap().attempt_id;
+    let cluster = store.get_mut("c").unwrap();
+
+    cluster.give_back(&node, (id, last - 1));
+    cluster.beat(id, Some(NODE), &node, last).unwrap();
+    cluster.give_back(&node, (id, last));
+
+    assert!(task(&mut store, id).leased(&node, last));
+    assert_eq!(task(&mut store, id).losses, 0);
+
+    task(&mut store, id).fail(Duration::ZERO);
+
+    assert!(task(&mut store, id).failed());
+}
+
+#[test]
+fn a_node_that_never_saw_an_attempt_gives_it_back() {
+    let mut store = store();
+    let node = join(&mut store, NODE);
+    let id = queue(&mut store, None);
+    let attempt = claim(&mut store, &node).unwrap().attempt_id;
+
+    store.get_mut("c").unwrap().compare(&node, &[]);
+
+    assert!(task(&mut store, id).leased(&node, attempt));
+
+    task(&mut store, id).leased = Instant::now().checked_sub(Duration::from_secs(21));
+    store.get_mut("c").unwrap().compare("a-99", &[]);
+    store.get_mut("c").unwrap().compare(&node, &[(id, attempt)]);
+
+    assert!(task(&mut store, id).leased(&node, attempt));
+
+    store.get_mut("c").unwrap().compare(&node, &[]);
+
+    assert!(task(&mut store, id).claimable());
 }
 
 #[test]

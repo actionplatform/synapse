@@ -139,8 +139,8 @@ synapse run --server http://192.168.1.10:7878 --token "$ADMIN" docker version
 | `--shell` | `sh` | `cmd` sends the command to the command interpreter of a Windows agent |
 | `--image` | none | Container image to run the command in, on a machine with Docker |
 | `--retries` | `0` | Attempts after a failed one. At most 10 |
-| `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2` |
-| `--memory-mb` | `0` | Memory to reserve |
+| `--cpu` | `0` | CPUs to [reserve](workflows.md#memory-and-cpu), such as `0.5` or `2`. Set it for a heavy command |
+| `--memory-mb` | `0` | Memory to reserve. Set it for a heavy command |
 | `--disk-mb` | `0` | Free disk the node must have when the command [starts](scheduling-and-reliability.md#placement) |
 | `--runs-on`, `--avoid` | none | Label the node must have, or must not have, repeatable. See [Choosing the nodes](workflows.md#choosing-the-nodes) |
 | `--tolerate` | none | Taint of a node to ignore, repeatable |
@@ -167,6 +167,12 @@ Lists the 50 most recent workflows. With an id, shows the jobs of that workflow,
 ## `synapse cancel <id>`
 
 Stops a workflow: the commands that are running are killed and the other jobs never start. With the id of a job, it stops that job alone.
+
+## `synapse free <id>`
+
+Deletes the files that a finished workflow left on the server, or those of one job, and prints how much room that gave back. The logs and the history stay. It refuses work that has not ended, and a job whose files a later job will read.
+
+`synapse run` and `synapse workflow` say so when less than a tenth of the storage of the cluster is left.
 
 ## `synapse drain <key>`
 

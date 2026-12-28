@@ -119,7 +119,7 @@ An axum HTTP server, which also answers [gRPC](protocol-api.md#grpc) for agents.
 - **Notifier**: when a task becomes available, wakes one long-polling agent that can take it.
 - **Journal**: sends each change in order to the SQLite file, or to PostgreSQL with `DATABASE_URL` set. Both share the same statements, except that PostgreSQL takes the new tasks of a job as one list. The rows that many changes of a transaction share are written once. A request that changes the state is answered after its changes are saved. When the database refuses the row of a task, a workflow or a file, the request fails and the server sends the present row once more.
 
-The server loads the state back when it restarts, unless it was told to [keep it in memory](deployment.md#where-the-state-is-kept): see [Server restarts](scheduling-and-reliability.md#server-restarts). In both cases agents notice (the server answers `404` for their unknown id) and register again.
+The server loads the state back when it restarts, unless it was told to [keep it in memory](deployment.md#where-the-state-is-kept): see [Server restarts](scheduling-and-reliability.md#server-restarts). An agent with a saved running task keeps its id and its lease. The others notice the restart (the server answers `404` for their unknown id) and register again.
 
 ### Core (`shared/core`)
 
