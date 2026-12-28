@@ -74,7 +74,7 @@ fn a_node_without_the_join_token_does_not_take_the_place_of_another() {
         target: "/v1/agents/register",
         time,
         nonce: &nonce,
-        body: &body,
+        digest: &synapse_protocol::identity::digest(&body),
     });
     let answer = Http::new()
         .post(url)
