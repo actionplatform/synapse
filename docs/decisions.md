@@ -94,7 +94,15 @@ The decisions that shape Synapse, with the reason behind each. Each entry states
 
 **Why:** local use stays one binary with nothing to install and survives a restart, and every mode shares the same scheduler, limits and isolation between clusters. An idle agent is not saved, because it registers again. The agent of a running task is saved with the task, so that a restart does not repeat the work.
 
-**Cost:** the database does not reduce the memory the server needs, and only one server can use a database at a time.
+**Cost:** the database does not reduce the memory the server needs, and only one server can use a SQLite file at a time.
+
+## Several servers own parts of the state
+
+**Chosen:** with `--peer-address`, several servers share one PostgreSQL. The clusters are split into 16 parts by the first digit of their id, and each part has one owner, which holds a lock of PostgreSQL on the connection that writes. The other servers pass requests on to it.
+
+**Why:** the scheduler stays as it is, in memory and with one writer for each cluster. A server that lost its lock also lost the connection to write, so two servers can never give out the same task. No other service is needed to elect or to coordinate.
+
+**Cost:** a request may travel through two servers, a cluster is never larger than one server, and a part restarts when it moves.
 
 ## The token is the cluster
 

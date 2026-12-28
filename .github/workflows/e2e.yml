@@ -49,3 +49,16 @@ jobs:
       - name: Server and agent on this machine
         timeout-minutes: 20
         run: python -u tests/e2e/run.py
+
+      - name: Several servers on one PostgreSQL, from the released version and back
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        env:
+          DATABASE_URL: postgres://postgres:check@127.0.0.1:5432/postgres
+          SYNAPSE_OLD_BINARY: ${{ runner.temp }}/synapse-released
+          RELEASED: ghcr.io/synapseclouddev/synapse:0.20.3
+        run: |
+          docker run -d --name state -p 5432:5432 -e POSTGRES_PASSWORD=check postgres:17-alpine
+          docker cp "$(docker create "$RELEASED")":/usr/local/bin/synapse "$SYNAPSE_OLD_BINARY"
+          timeout 60 sh -c 'until docker exec state pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          python -u tests/e2e/servers.py
