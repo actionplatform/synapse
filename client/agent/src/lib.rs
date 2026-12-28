@@ -15,6 +15,7 @@ mod modules;
 mod pause;
 mod project;
 mod retry;
+mod room;
 mod server;
 mod shell;
 mod throttle;
@@ -50,6 +51,7 @@ use labels::has_docker;
 use modules::Modules;
 use project::Projects;
 use retry::Retry;
+use room::Room;
 use server::{Content, Server};
 
 pub use control::{Control, Status};
@@ -61,8 +63,6 @@ const LOOK: Duration = Duration::from_millis(100);
 /// How long a stop waits for the tasks and the server. Docker kills a container that takes 10 seconds to end, and Windows
 /// a program that takes 5 after its console closed.
 const END_LIMIT: Duration = Duration::from_secs(if cfg!(windows) { 4 } else { 8 });
-/// The part of the memory, in percent, that must be free for a busy node to take one more task.
-const SPARE_MEMORY: u64 = 15;
 const MIN_OUTPUT_BYTES: u64 = 64 << 20;
 /// The largest file to send to a server that accepts more, or that does not tell its limit.
 const MAX_UPLOAD_BYTES: u64 = 1 << 30;
@@ -97,6 +97,7 @@ struct Agent {
     runtime: Runtime,
     modules: Modules<Module>,
     projects: Projects,
+    room: Room,
     caches: Caches,
     work_dir: PathBuf,
     /// The largest file that the server accepts.
@@ -141,10 +142,6 @@ fn output_limit(free: Option<u64>) -> u64 {
     let most = Limits::default().output_bytes;
 
     free.map_or(most, |free| (free / 2).clamp(MIN_OUTPUT_BYTES, most))
-}
-
-fn short_of_memory(available: u64, total: u64) -> bool {
-    available < total / 100 * SPARE_MEMORY
 }
 
 fn attempt(assignment: &Assignment, agent_id: &str) -> Attempt {
@@ -237,6 +234,7 @@ pub fn run(config: Config) -> Result<()> {
         runtime: Runtime::new().map_err(|e| anyhow!("{e}"))?,
         modules: Modules::default(),
         projects: Projects::new(work_dir.join("files")),
+        room: Room::default(),
         caches: Caches::new(cache_dir),
         work_dir,
         max_upload: AtomicU64::new(MAX_UPLOAD_BYTES),
@@ -376,18 +374,6 @@ impl Agent {
         }
     }
 
-    /// Whether tasks run here and left too little memory for one more. An idle node always takes work.
-    fn full(&self) -> bool {
-        if self.control.status().running == 0 {
-            return false;
-        }
-
-        let mut system = System::new();
-        system.refresh_memory();
-
-        short_of_memory(system.available_memory(), system.total_memory())
-    }
-
     fn work(&self) {
         while !self.control.signal.stopped() {
             if self.control.signal.paused() {
@@ -395,10 +381,10 @@ impl Agent {
                 continue;
             }
 
-            if self.full() {
+            let Some(place) = self.room.enter() else {
                 self.control.signal.idle(Duration::from_secs(1));
                 continue;
-            }
+            };
 
             let seen = self.registration();
             let agent_id = self.agent_id();
@@ -408,6 +394,7 @@ impl Agent {
                 Ok(Some(assignment)) => {
                     let task_id = assignment.task_id;
 
+                    place.start(assignment.command.is_some(), assignment.limits.memory_mb);
                     self.retry.passed();
                     self.control.update(|status| status.running += 1);
 
@@ -432,6 +419,8 @@ impl Agent {
                 }
                 Err(error) if self.control.heed(&error) => return,
                 Err(error) => {
+                    drop(place);
+
                     let unknown = error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 404);
 
                     if unknown {
@@ -791,12 +780,5 @@ mod tests {
         assert_eq!(output_limit(Some(100 << 30)), 4 << 30);
         assert_eq!(output_limit(Some(2 << 30)), 1 << 30);
         assert_eq!(output_limit(Some(0)), MIN_OUTPUT_BYTES);
-    }
-
-    #[test]
-    fn memory_is_short_below_the_spare_part() {
-        assert!(short_of_memory(1_900, 16_000));
-        assert!(!short_of_memory(4_000, 16_000));
-        assert!(!short_of_memory(0, 0));
     }
 }
