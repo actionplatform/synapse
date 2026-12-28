@@ -161,7 +161,7 @@ fn docker(script: &Script, image: &str, dir: &Path, pace: Option<u64>) -> Result
 
     command
         .env_remove("SYNAPSE_TOKEN")
-        .args(["run", "--rm", "--name", &script.container, "-w", "/work", "-v"])
+        .args(["run", "--rm", "--log-driver", "none", "--name", &script.container, "-w", "/work", "-v"])
         .arg(format!("{}:/work", dir.display()));
 
     if let Some(cache) = script.cache {
@@ -696,6 +696,7 @@ mod tests {
 
         assert!(args.windows(2).any(|pair| pair[0] == "--env-file" && pair[1] == file.to_string_lossy()));
         assert!(args.windows(2).any(|pair| pair == ["-e", "SYNAPSE_PASSED_0"]));
+        assert!(args.windows(2).any(|pair| pair == ["--log-driver", "none"]));
         assert!(!args.iter().any(|arg| arg.contains("s3cret") || arg.contains("lines")));
         assert_eq!(given, ["SYNAPSE_PASSED_0", "SYNAPSE_PASSED_1"]);
         assert_eq!(fs::read_to_string(&file).unwrap(), "API_KEY=s3cret\nDOCKER_HOST=tcp://docker:2375\n");
