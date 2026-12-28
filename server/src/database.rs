@@ -348,28 +348,28 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
-    fn named(cluster: &str, email: String) -> Change {
+    fn named(cluster: &str, password: String) -> Change {
         Change::Cluster {
             cluster: cluster.into(),
-            email: Some(email),
-            password: None,
+            email: None,
+            password: Some(password),
             join_token: None,
         }
     }
 
-    async fn emails(postgres: &Postgres) -> Vec<String> {
-        let mut emails = Vec::new();
+    async fn passwords(postgres: &Postgres) -> Vec<String> {
+        let mut passwords = Vec::new();
 
         postgres
-            .read("SELECT email FROM clusters ORDER BY id", |row| {
-                emails.push(row.read("email")?);
+            .read("SELECT password FROM clusters ORDER BY id", |row| {
+                passwords.push(row.read("password")?);
 
                 Ok(())
             })
             .await
             .unwrap();
 
-        emails
+        passwords
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -388,7 +388,7 @@ mod tests {
         let postgres = Postgres::open(&format!("{url}{separator}options=-c%20search_path%3D{schema}")).await.unwrap();
         let mut database = Database::Postgres(Box::new(postgres));
 
-        let many: Vec<Change> = (0..300).map(|number| named("one", format!("{number}@example.com"))).collect();
+        let many: Vec<Change> = (0..300).map(|number| named("one", format!("password {number}"))).collect();
         let large: Vec<Change> = (0..4).map(|number| named("two", format!("{number}{}", "x".repeat(700 << 10)))).collect();
 
         assert_eq!(database.save(&many).await.unwrap(), [0; 0]);
@@ -408,7 +408,7 @@ mod tests {
             panic!("the database is not PostgreSQL");
         };
 
-        let saved = emails(postgres).await;
+        let saved = passwords(postgres).await;
 
         assert_eq!((saved[0].as_str(), saved[1].as_str()), ("after", "again"));
         assert!(saved[2].starts_with("3x"));
