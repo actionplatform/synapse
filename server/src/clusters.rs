@@ -218,9 +218,11 @@ mod tests {
                 let numbers: Vec<u64> = (0..ROUNDS)
                     .map(|round| {
                         let job = format!("{worker}-{round}");
-                        let (number, _) = clusters.slot(&id).lock().create_task(&id, spec(&job), 0).unwrap();
+                        let slot = clusters.slot(&id);
+                        let mut store = slot.lock();
+                        let (number, _) = store.create_task(&id, spec(&job), 0).unwrap();
 
-                        clusters.slot(&id).lock().cancel_job(&id, &job).unwrap();
+                        store.cancel_job(&id, &job).unwrap();
 
                         number
                     })

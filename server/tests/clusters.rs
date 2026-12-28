@@ -2,7 +2,7 @@ mod common;
 
 use std::thread;
 
-use common::{admin, agent, database, finish, spec, submit, Server};
+use common::{admin, agent, database, finish, spec, status, submit, Server};
 use synapse_protocol::Client;
 use synapse_server::Limits;
 
@@ -55,7 +55,12 @@ fn clusters_that_work_at_once_keep_everything_across_a_restart() {
         for task in &job.tasks {
             let input = format!("input {number} {}", task.task_id - 1);
 
-            assert_eq!(owner.get_input(task.task_id, "in.txt").unwrap(), input.as_bytes());
+            let kept = owner.get_input(task.task_id, "in.txt");
+
+            match task.status.as_str() {
+                "done" => assert_eq!(status(kept), 404),
+                _ => assert_eq!(kept.unwrap(), input.as_bytes()),
+            }
         }
     }
 
