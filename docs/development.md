@@ -44,7 +44,7 @@ A feature uses another one only through what its `mod.rs` exports. `translation`
 
 ## Releases
 
-The server and the clients are released apart: tags `vX.Y.Z` for the server and its image, and `client/vX.Y.Z` for the command line, the installers and the desktop app. The workflows that build release files and images are started by hand, on an existing tag.
+The server and the clients are released apart: tags `vX.Y.Z` for the server and its image, and `client/vX.Y.Z` for the command line, the installers and the desktop app. The workflows that build release files and images are started by hand, on an existing tag. A client workflow started for a version that only the server has ends successfully, with a notice and no files.
 
 ### Crates and dependencies
 
