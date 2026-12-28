@@ -769,6 +769,55 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_page_deletes_files_of_its_job_alone() {
+        let path = std::env::temp_dir().join(format!("synapse-pages-{}.db", std::process::id()));
+        let mut database = Database::Sqlite(Sqlite::open(&path).unwrap());
+
+        let mut changes = vec![new_task("one", 1, "large"), new_task("one", 2, "large"), new_task("one", 3, "other")];
+
+        for task in 1..=3 {
+            changes.extend((0..200).map(|number| Change::File {
+                cluster: "one".into(),
+                task,
+                direction: "out",
+                name: number.to_string(),
+                bytes: "file".into(),
+            }));
+        }
+
+        assert_eq!(database.save(&changes).await.unwrap(), [0; 0]);
+
+        let count = |database: &Database, sql: &str| {
+            let mut found = 0;
+
+            database
+                .sqlite()
+                .read(sql, |row| {
+                    found = row.read::<u64>("found")?;
+
+                    Ok(())
+                })
+                .unwrap();
+
+            found
+        };
+        let files = "SELECT count(*) AS found FROM blobs";
+        let pages = Change::drop_job("one", "large", 400, 1600);
+
+        assert_eq!(pages.len(), 3);
+
+        for (page, left) in pages.iter().zip([400, 200, 200]) {
+            assert_eq!(database.save(std::slice::from_ref(page)).await.unwrap(), [0; 0]);
+            assert_eq!(count(&database, files), left);
+        }
+
+        assert_eq!(count(&database, "SELECT count(*) AS found FROM tasks"), 1);
+
+        drop(database);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn a_file_is_read_once_for_all_who_still_wait() {
         let module = |sha: &str| Place::Module {
@@ -904,21 +953,32 @@ mod tests {
                 assert_eq!(database.save(&[file]).await.unwrap(), [0; 0]);
             }
 
+            let pages = Change::drop_job("one", &job, files, files * noise.len() as u64);
+            let mut longest = Duration::ZERO;
             let position: String = client.query_one("SELECT pg_current_wal_lsn()::text", &[]).await.unwrap().get(0);
             let started = Instant::now();
 
-            let drop = Change::DropJob {
-                cluster: "one".into(),
-                job,
-            };
+            for page in &pages {
+                let turn = Instant::now();
 
-            assert_eq!(database.save(&[drop]).await.unwrap(), [0; 0]);
+                assert_eq!(database.save(std::slice::from_ref(page)).await.unwrap(), [0; 0]);
+
+                longest = longest.max(turn.elapsed());
+            }
 
             let elapsed = started.elapsed();
             let sql = format!("SELECT (pg_current_wal_lsn() - '{position}'::pg_lsn)::bigint");
             let log: i64 = client.query_one(&sql, &[]).await.unwrap().get(0);
 
-            println!("delete a job with {files} files of 256 KiB: {elapsed:?}, {} KiB of WAL", log >> 10);
+            let left: i64 = client.query_one(&format!("SELECT count(*) FROM {schema}.blobs"), &[]).await.unwrap().get(0);
+
+            assert_eq!(left, 0);
+
+            println!(
+                "delete a job with {files} files of 256 KiB: {elapsed:?} in {} transactions, the longest {longest:?}, {} KiB of WAL",
+                pages.len(),
+                log >> 10
+            );
         }
 
         client.batch_execute(&format!("DROP SCHEMA {schema} CASCADE")).await.unwrap();
