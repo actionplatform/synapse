@@ -122,7 +122,7 @@ impl Cluster {
     }
 
     /// Why a task is not here for the node that speaks of it.
-    pub(crate) fn missing(&self, id: u64) -> Denied {
+    pub(crate) fn not_here(&self, id: u64) -> Denied {
         match self.jobs.away_tasks() > 0 && (1..=self.next_task).contains(&id) {
             true => NOT_LEASED,
             false => NO_TASK,
