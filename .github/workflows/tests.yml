@@ -67,3 +67,8 @@ jobs:
         run: cargo test -p synapse-server --test load --locked start_time -- --ignored --nocapture
         env:
           SYNAPSE_TEST_DATABASE_URL: postgres://postgres:check@127.0.0.1:5432/postgres
+
+      - name: Time to delete a job with many files
+        run: cargo test -p synapse-server --lib --locked drop_time -- --ignored --nocapture
+        env:
+          SYNAPSE_TEST_DATABASE_URL: postgres://postgres:check@127.0.0.1:5432/postgres

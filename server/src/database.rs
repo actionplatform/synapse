@@ -459,6 +459,7 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
+    use sha2::{Digest, Sha256};
     use synapse_core::journal::{scoped, Item, Journal};
     use synapse_core::limits::Limits;
     use synapse_protocol::NewTask;
@@ -814,6 +815,57 @@ mod tests {
         });
 
         port
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "measures the time to delete a job with up to 2,000 files"]
+    async fn drop_time() {
+        let url = std::env::var("SYNAPSE_TEST_DATABASE_URL").unwrap();
+        let schema = format!("drop_{}", std::process::id());
+        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls).await.unwrap();
+
+        tokio::spawn(connection);
+        client.batch_execute(&format!("CREATE SCHEMA {schema}")).await.unwrap();
+
+        let postgres = Postgres::open(&format!("{url}?options=-c%20search_path%3D{schema}"), None).await.unwrap();
+        let mut database = Database::Postgres(Box::new(postgres));
+        let noise: Bytes = (0..8192u32).flat_map(|block| Sha256::digest(block.to_le_bytes())).collect();
+
+        for (task, files) in [(1, 1), (2, 100), (3, 2000)] {
+            let job = format!("job {task}");
+
+            database.save(&[new_task("one", task, &job)]).await.unwrap();
+
+            for number in 0..files {
+                let file = Change::File {
+                    cluster: "one".into(),
+                    task,
+                    direction: "out",
+                    name: number.to_string(),
+                    bytes: noise.clone(),
+                };
+
+                assert_eq!(database.save(&[file]).await.unwrap(), [0; 0]);
+            }
+
+            let position: String = client.query_one("SELECT pg_current_wal_lsn()::text", &[]).await.unwrap().get(0);
+            let started = Instant::now();
+
+            let drop = Change::DropJob {
+                cluster: "one".into(),
+                job,
+            };
+
+            assert_eq!(database.save(&[drop]).await.unwrap(), [0; 0]);
+
+            let elapsed = started.elapsed();
+            let sql = format!("SELECT (pg_current_wal_lsn() - '{position}'::pg_lsn)::bigint");
+            let log: i64 = client.query_one(&sql, &[]).await.unwrap().get(0);
+
+            println!("delete a job with {files} files of 256 KiB: {elapsed:?}, {} KiB of WAL", log >> 10);
+        }
+
+        client.batch_execute(&format!("DROP SCHEMA {schema} CASCADE")).await.unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread")]
