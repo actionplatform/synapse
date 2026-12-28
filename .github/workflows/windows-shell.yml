@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   agent:
     name: agent (${{ matrix.runner }})
@@ -32,6 +36,11 @@ jobs:
           cd packaging/windows/busybox
           sha256sum -c --ignore-missing SHA256SUMS
           cygpath -w "$PWD" >> "$GITHUB_PATH"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: agent
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Test
         run: cargo test --locked -p synapse-agent
