@@ -4,7 +4,7 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -66,6 +66,8 @@ pub struct Report {
     pub elapsed: Duration,
 }
 
+type Executor = tokio::runtime::Runtime;
+
 struct State {
     wasi: WasiP1Ctx,
     limits: StoreLimits,
@@ -73,6 +75,9 @@ struct State {
 
 pub struct Runtime {
     engine: Engine,
+    linker: Linker<State>,
+    /// The executors that no task is using.
+    executors: Mutex<Vec<Executor>>,
     stop: Arc<AtomicBool>,
     ticker: Option<JoinHandle<()>>,
 }
@@ -91,6 +96,9 @@ impl Runtime {
         }
 
         let engine = Engine::new(&config)?;
+        let mut linker: Linker<State> = Linker::new(&engine);
+        p1::add_to_linker_async(&mut linker, |state: &mut State| &mut state.wasi)?;
+
         let stop = Arc::new(AtomicBool::new(false));
 
         let ticker = {
@@ -107,9 +115,15 @@ impl Runtime {
 
         Ok(Self {
             engine,
+            linker,
+            executors: Mutex::default(),
             stop,
             ticker: Some(ticker),
         })
+    }
+
+    fn executors(&self) -> MutexGuard<'_, Vec<Executor>> {
+        self.executors.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn compile(&self, wasm: &[u8]) -> Result<Module> {
@@ -147,15 +161,16 @@ impl Runtime {
         store.epoch_deadline_async_yield_and_update(CHECK_TICKS);
         store.set_epoch_deadline(CHECK_TICKS);
 
-        let mut linker: Linker<State> = Linker::new(&self.engine);
-        p1::add_to_linker_async(&mut linker, |state: &mut State| &mut state.wasi)?;
-
-        let executor = tokio::runtime::Builder::new_current_thread().enable_time().build()?;
+        let idle = self.executors().pop();
+        let executor = match idle {
+            Some(executor) => executor,
+            None => tokio::runtime::Builder::new_current_thread().enable_time().build()?,
+        };
         let started = Instant::now();
 
         let finished = executor.block_on(supervise(
             async {
-                let instance = linker.instantiate_async(&mut store, module).await?;
+                let instance = self.linker.instantiate_async(&mut store, module).await?;
                 let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
 
                 start.call_async(&mut store, ()).await
@@ -167,6 +182,9 @@ impl Runtime {
         ));
 
         let elapsed = started.elapsed();
+
+        self.executors().push(executor);
+
         let fuel_used = spec.limits.fuel.saturating_sub(store.get_fuel().unwrap_or(0));
 
         let outcome = match finished {
