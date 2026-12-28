@@ -626,6 +626,23 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn no_shell_goes_on_to_its_next_command_when_it_is_killed() {
+        let marker = std::env::temp_dir().join(format!("synapse-next-{}", std::process::id()));
+        let _ = fs::remove_file(&marker);
+        let path = marker.display();
+        let line = format!(
+            "i=0; while [ $i -lt 50 ]; do setsid sh -c 'sleep 60; echo next >> {path}' & i=$((i+1)); done; echo started; wait"
+        );
+
+        assert_eq!(execute("next", &line, None, 3), ("TimedOut".into(), "started".into()));
+
+        thread::sleep(Duration::from_millis(500));
+
+        assert!(!marker.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn a_session_of_its_own_works_as_slowly_as_its_command() {
         let line = "setsid sh -c 'i=0; while :; do i=$((i+1)); [ $((i % 500)) -eq 0 ] && echo $i; done' & wait";
         let count = |name: &str, pace| {
