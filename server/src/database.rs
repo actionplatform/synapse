@@ -22,6 +22,8 @@ use sqlite::Sqlite;
 use value::Row;
 
 const BATCH: usize = 256;
+/// Bytes after which a transaction takes no more changes.
+const BATCH_BYTES: u64 = 16 << 20;
 const PATIENCE: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_millis(500);
 
@@ -213,7 +215,7 @@ impl Database {
         let mut messages = Vec::new();
         let mut refused: HashSet<u64> = HashSet::new();
 
-        while inbox.receive(&mut messages, BATCH).await > 0 {
+        while inbox.receive(&mut messages, BATCH, BATCH_BYTES).await > 0 {
             let mut changes = Vec::new();
             let mut origins = Vec::new();
             let mut waiting = Vec::new();
@@ -243,22 +245,36 @@ impl Database {
 
     /// Returns the position of the changes that the database refused.
     async fn save(&mut self, changes: &[Change]) -> io::Result<Vec<usize>> {
-        if changes.is_empty() || self.save_together(changes).await? {
-            return Ok(Vec::new());
-        }
-
         let mut refused = Vec::new();
+        let mut left = vec![(0, changes.len())];
 
-        for (index, change) in changes.chunks(1).enumerate() {
-            if !self.save_together(change).await? {
-                refused.push(index);
+        while let Some((start, end)) = left.pop() {
+            let Some(error) = self.save_together(&changes[start..end]).await? else {
+                continue;
+            };
+
+            if end - start <= 1 {
+                eprintln!("database: a change was refused: {error}");
+                refused.push(start);
+
+                continue;
             }
+
+            let middle = start.midpoint(end);
+
+            left.push((middle, end));
+            left.push((start, middle));
         }
 
         Ok(refused)
     }
 
-    async fn save_together(&mut self, changes: &[Change]) -> io::Result<bool> {
+    /// Writes changes in one transaction, or returns why the database refused them.
+    async fn save_together(&mut self, changes: &[Change]) -> io::Result<Option<String>> {
+        if changes.is_empty() {
+            return Ok(None);
+        }
+
         let deadline = Instant::now() + PATIENCE;
 
         loop {
@@ -268,12 +284,8 @@ impl Database {
             };
 
             match written {
-                Ok(()) => return Ok(true),
-                Err(Failure::Refused(error)) => {
-                    eprintln!("database: a change was refused: {error}");
-
-                    return Ok(false);
-                }
+                Ok(()) => return Ok(None),
+                Err(Failure::Refused(error)) => return Ok(Some(error)),
                 Err(Failure::Passing(error)) if Instant::now() >= deadline => return Err(failed(error)),
                 Err(Failure::Passing(_)) => tokio::time::sleep(PAUSE).await,
             }
@@ -289,7 +301,11 @@ impl Database {
 mod tests {
     use futures_util::FutureExt;
     use synapse_core::journal::{scoped, Journal};
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::mpsc;
 
+    use super::statement::tests::new_task;
     use super::*;
 
     #[test]
@@ -347,6 +363,40 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_changes_around_a_refused_one_are_saved_in_order() {
+        let path = std::env::temp_dir().join(format!("synapse-halves-{}.db", std::process::id()));
+        let mut database = Database::Sqlite(Sqlite::open(&path).unwrap());
+
+        let orphan = || Change::Session {
+            cluster: "none".into(),
+            id: "session".into(),
+            expires: 1,
+        };
+        let mut changes: Vec<Change> = (0..256).map(|number| named("one", format!("password {number}"))).collect();
+
+        changes[0] = orphan();
+        changes[200] = orphan();
+
+        assert_eq!(database.save(&changes).await.unwrap(), [0, 200]);
+        assert_eq!(database.save(&[]).await.unwrap(), [0; 0]);
+
+        let Database::Sqlite(sqlite) = &database else {
+            panic!("the database is not SQLite");
+        };
+
+        sqlite
+            .read("SELECT password FROM clusters", |row| {
+                assert_eq!(row.read::<String>("password")?, "password 255");
+
+                Ok(())
+            })
+            .unwrap();
+
+        drop(database);
+        std::fs::remove_file(path).unwrap();
+    }
+
     fn named(cluster: &str, password: String) -> Change {
         Change::Cluster {
             cluster: cluster.into(),
@@ -360,7 +410,7 @@ mod tests {
         let mut passwords = Vec::new();
 
         postgres
-            .read("SELECT password FROM clusters ORDER BY id", |row| {
+            .read("SELECT password FROM clusters WHERE password IS NOT NULL ORDER BY id", |row| {
                 passwords.push(row.read("password")?);
 
                 Ok(())
@@ -403,9 +453,26 @@ mod tests {
         assert_eq!(database.save(&mixed).await.unwrap(), [1]);
         assert_eq!(database.save(&[named("three", "again".into())]).await.unwrap(), [0; 0]);
 
+        let tasks: Vec<Change> = (1..=2000).map(|id| new_task("four", id, "job")).collect();
+
+        assert_eq!(database.save(&[Change::Together(tasks)]).await.unwrap(), [0; 0]);
+
         let Database::Postgres(postgres) = &database else {
             panic!("the database is not PostgreSQL");
         };
+
+        let mut saved = Vec::new();
+
+        postgres
+            .read("SELECT next_task, (SELECT count(*) FROM tasks) AS tasks FROM clusters WHERE id = 'four'", |row| {
+                saved.push((row.read::<u64>("next_task")?, row.read::<u64>("tasks")?));
+
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(saved, [(2000, 2000)]);
 
         let saved = passwords(postgres).await;
 
@@ -413,5 +480,103 @@ mod tests {
         assert!(saved[2].starts_with("3x"));
 
         client.batch_execute(&format!("DROP SCHEMA {schema} CASCADE")).await.unwrap();
+    }
+
+    /// Passes the bytes on after `delay`, in order.
+    async fn late(mut from: impl AsyncRead + Unpin, mut to: impl AsyncWrite + Unpin, delay: Duration) -> io::Result<()> {
+        let (send, mut receive) = mpsc::unbounded_channel::<(Instant, Vec<u8>)>();
+
+        let reading = async move {
+            let mut buffer = vec![0; 64 << 10];
+
+            loop {
+                let read = from.read(&mut buffer).await?;
+
+                if read == 0 || send.send((Instant::now() + delay, buffer[..read].to_vec())).is_err() {
+                    return Ok(());
+                }
+            }
+        };
+        let writing = async move {
+            while let Some((due, bytes)) = receive.recv().await {
+                tokio::time::sleep_until(due).await;
+                to.write_all(&bytes).await?;
+            }
+
+            Ok(())
+        };
+
+        tokio::try_join!(reading, writing).map(drop)
+    }
+
+    /// The address of a server that answers for `target` as if the way there and back took `delay`.
+    async fn far_away(target: String, delay: Duration) -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        tokio::spawn(async move {
+            while let Ok((near, _)) = listener.accept().await {
+                let far = TcpStream::connect(&target).await.unwrap();
+
+                near.set_nodelay(true).unwrap();
+                far.set_nodelay(true).unwrap();
+
+                let (near_in, near_out) = near.into_split();
+                let (far_in, far_out) = far.into_split();
+
+                tokio::spawn(late(near_in, far_out, delay / 2));
+                tokio::spawn(late(far_in, near_out, delay / 2));
+            }
+        });
+
+        port
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "measures the time to save a job of 2,000 tasks"]
+    async fn commit_time() {
+        let url = std::env::var("SYNAPSE_TEST_DATABASE_URL").unwrap();
+        let config: tokio_postgres::Config = url.parse().unwrap();
+        let tokio_postgres::config::Host::Tcp(host) = &config.get_hosts()[0] else {
+            panic!("the database has no network address");
+        };
+        let target = format!("{host}:{}", config.get_ports()[0]);
+
+        for micros in [200, 1000, 5000] {
+            let port = far_away(target.clone(), Duration::from_micros(micros)).await;
+            let schema = format!("time_{}_{micros}", std::process::id());
+            let near = url.replacen(&target, &format!("127.0.0.1:{port}"), 1);
+            let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls).await.unwrap();
+
+            tokio::spawn(connection);
+            client.batch_execute(&format!("CREATE SCHEMA {schema}")).await.unwrap();
+
+            let postgres = Postgres::open(&format!("{near}?options=-c%20search_path%3D{schema}"), None).await.unwrap();
+            let mut database = Database::Postgres(Box::new(postgres));
+            let mut times = Vec::new();
+
+            for round in 0..11 {
+                let first = round * 2000 + 1;
+                let job = format!("job {round}");
+                let tasks = (first..first + 2000).map(|id| new_task("one", id, &job)).collect();
+                let started = Instant::now();
+
+                assert_eq!(database.save(&[Change::Together(tasks)]).await.unwrap(), [0; 0]);
+                times.push(started.elapsed());
+            }
+
+            times.remove(0);
+            times.sort();
+
+            println!(
+                "2,000 tasks with a delay of {:?}: median {:?}, from {:?} to {:?}",
+                Duration::from_micros(micros),
+                times[times.len() / 2],
+                times[0],
+                times[times.len() - 1]
+            );
+
+            client.batch_execute(&format!("DROP SCHEMA {schema} CASCADE")).await.unwrap();
+        }
     }
 }
