@@ -25,11 +25,12 @@ impl Follow {
     /// the task back.
     pub fn run(&self, server: &Server, stop: Receiver<()>, lost: Arc<AtomicBool>) {
         let mut sent = 0;
+        let mut file = None;
 
         loop {
             let last = stop.recv_timeout(INTERVAL) != Err(RecvTimeoutError::Timeout);
 
-            if let Err(error) = self.send(server, &mut sent) {
+            if let Err(error) = self.send(server, &mut file, &mut sent) {
                 if refused(&error) {
                     lost.fetch_or(taken_back(&error), Ordering::Relaxed);
 
@@ -43,8 +44,16 @@ impl Follow {
         }
     }
 
-    fn send(&self, server: &Server, sent: &mut u64) -> Result<()> {
-        let Some((offset, bytes)) = self.unsent(*sent)? else {
+    fn send(&self, server: &Server, file: &mut Option<File>, sent: &mut u64) -> Result<()> {
+        if file.is_none() {
+            *file = Some(File::open(&self.log)?);
+        }
+
+        let Some(file) = file else {
+            return Ok(());
+        };
+
+        let Some((offset, bytes)) = unsent(file, *sent)? else {
             return Ok(());
         };
 
@@ -55,23 +64,22 @@ impl Follow {
 
         Ok(())
     }
+}
 
-    fn unsent(&self, sent: u64) -> Result<Option<(u64, Vec<u8>)>> {
-        let mut file = File::open(&self.log)?;
-        let length = file.metadata()?.len();
+fn unsent(file: &mut File, sent: u64) -> Result<Option<(u64, Vec<u8>)>> {
+    let length = file.metadata()?.len();
 
-        if length <= sent {
-            return Ok(None);
-        }
-
-        let offset = sent.max(length.saturating_sub(LOG_TAIL_BYTES as u64));
-        let mut bytes = Vec::new();
-
-        file.seek(SeekFrom::Start(offset))?;
-        file.take(length - offset).read_to_end(&mut bytes)?;
-
-        Ok(Some((offset, bytes)))
+    if length <= sent {
+        return Ok(None);
     }
+
+    let offset = sent.max(length.saturating_sub(LOG_TAIL_BYTES as u64));
+    let mut bytes = Vec::new();
+
+    file.seek(SeekFrom::Start(offset))?;
+    file.take(length - offset).read_to_end(&mut bytes)?;
+
+    Ok(Some((offset, bytes)))
 }
 
 /// Only this answer means that the attempt no longer counts.

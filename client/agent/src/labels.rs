@@ -1,19 +1,18 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use synapse_core::nodes::labels;
 use synapse_protocol::{NodeLabels, Rejected};
 
 use crate::docker::{self, Docker};
 use crate::tools::Scanner;
-use crate::{Agent, LOOK};
+use crate::Agent;
 
-const CHECK: Duration = Duration::from_secs(15);
+const CHECK: Duration = Duration::from_secs(60);
 const UNSUPPORTED_PAUSE: Duration = Duration::from_secs(300);
 
-pub(crate) fn has_docker() -> bool {
+fn has_docker() -> bool {
     docker::state() == Docker::Running
 }
 
@@ -21,9 +20,9 @@ impl Agent {
     /// Looks for Docker and the other tools again and again, and tells the server in place: a new registration would
     /// give the tasks of the node to other ones.
     pub(crate) fn watch_labels(self: &Arc<Self>, given: Vec<String>, mut scanner: Scanner) {
-        let mut pause = CHECK;
+        let mut pause = Duration::ZERO;
 
-        while self.rest(pause) {
+        while self.control.signal.until_call(pause) {
             if self.stale.swap(false, Ordering::SeqCst) {
                 scanner.forget();
             }
@@ -68,16 +67,6 @@ impl Agent {
     /// Makes the next look ask every tool again, at once.
     pub(crate) fn rescan(&self) {
         self.stale.store(true, Ordering::SeqCst);
-    }
-
-    /// Waits for `time`, or for a rescan, and answers whether the agent goes on.
-    fn rest(&self, time: Duration) -> bool {
-        let deadline = Instant::now() + time;
-
-        while Instant::now() < deadline && !self.control.signal.stopped() && !self.stale.load(Ordering::SeqCst) {
-            thread::sleep(LOOK);
-        }
-
-        !self.control.signal.stopped()
+        self.control.signal.call();
     }
 }

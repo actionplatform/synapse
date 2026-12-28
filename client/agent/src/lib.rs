@@ -47,12 +47,12 @@ use sysinfo::System;
 use cache::Caches;
 use excerpt::Excerpt;
 use heartbeat::Heartbeat;
-use labels::has_docker;
 use modules::Modules;
 use project::Projects;
 use retry::Retry;
 use room::Room;
 use server::{Content, Server};
+use tools::Scanner;
 
 pub use control::{Control, Status};
 pub use docker::{desktop_dir as docker_desktop_dir, state as docker_state, Docker};
@@ -60,6 +60,8 @@ pub use interrupt::stop_on_signal;
 
 const RESEND_PAUSE: Duration = Duration::from_secs(3);
 const LOOK: Duration = Duration::from_millis(100);
+/// How often a slot of a paused agent wakes, although the end of the pause wakes it too.
+const PAUSED: Duration = Duration::from_secs(60);
 /// How long a stop waits for the tasks and the server. Docker kills a container that takes 10 seconds to end, and Windows
 /// a program that takes 5 after its console closed.
 const END_LIMIT: Duration = Duration::from_secs(if cfg!(windows) { 4 } else { 8 });
@@ -177,8 +179,19 @@ pub fn run(config: Config) -> Result<()> {
     let mut system = System::new();
     system.refresh_memory();
 
-    let mut scanner = tools::Scanner::default();
     let remote_install = !config.wasm_only && config.control.remote_install() && install::able();
+
+    let looks = !config.wasm_only && !cfg!(target_os = "android");
+    let (found, tools) = mpsc::channel();
+
+    let scanning = looks.then(|| {
+        thread::spawn(move || {
+            let mut scanner = Scanner::default();
+            let _ = found.send(scanner.scan());
+
+            scanner
+        })
+    });
 
     let request = RegisterRequest {
         protocol: PROTOCOL_VERSION,
@@ -189,12 +202,12 @@ pub fn run(config: Config) -> Result<()> {
         memory_mb: declared_memory(config.memory_mb, system.total_memory() / (1024 * 1024)),
         shell: !config.wasm_only,
         containers_only: config.containers_only,
-        labels: labels(&config.labels, !config.wasm_only && has_docker()),
+        labels: labels(&config.labels, !config.wasm_only && docker::answers_soon()),
         taints: config.taints.clone(),
         on_battery: None,
         features: vec![FILES_FEATURE.into(), CACHE_FEATURE.into()],
         device: config.control.device().or_else(device::machine).map(|machine| identity::device(&cluster::id(&token), &machine)),
-        tools: if config.wasm_only || cfg!(target_os = "android") { Vec::new() } else { scanner.scan() },
+        tools: tools.recv_timeout(docker::SOON).unwrap_or_default(),
         remote_install,
     };
 
@@ -263,11 +276,11 @@ pub fn run(config: Config) -> Result<()> {
 
     thread::spawn(move || pauses.report_pause());
 
-    if !config.wasm_only && !cfg!(target_os = "android") {
+    if let Some(scanning) = scanning {
         let watcher = agent.clone();
         let given = config.labels.clone();
 
-        thread::spawn(move || watcher.watch_labels(given, scanner));
+        thread::spawn(move || watcher.watch_labels(given, scanning.join().unwrap_or_default()));
     }
 
     let workers = (0..slots).map(|_| {
@@ -276,6 +289,7 @@ pub fn run(config: Config) -> Result<()> {
     });
     let threads: Vec<_> = workers.chain([leaving]).collect();
 
+    agent.control.signal.until_stop();
     finish(&agent.control.signal, &threads);
     drop(folder);
 
@@ -353,9 +367,7 @@ impl Agent {
 
     /// Tells the server that the node leaves, so its tasks do not wait for the lease to expire.
     fn leave_at_the_end(&self) {
-        while !self.control.signal.stopped() {
-            thread::sleep(LOOK);
-        }
+        self.control.signal.until_stop();
 
         let agent_id = self.agent_id();
 
@@ -383,7 +395,7 @@ impl Agent {
     fn work(&self) {
         while !self.control.signal.stopped() {
             if self.control.signal.paused() {
-                self.control.signal.wait(Duration::from_secs(5));
+                self.control.signal.wait(PAUSED);
                 continue;
             }
 
@@ -591,6 +603,10 @@ impl Agent {
 
         drop(beat);
         drop(cache);
+
+        if !completed && image.is_some() {
+            self.control.signal.call();
+        }
 
         tracing::info!("task {task_id}: {outcome} in {elapsed_ms} ms");
 

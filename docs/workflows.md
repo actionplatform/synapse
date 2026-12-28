@@ -212,7 +212,7 @@ The server must be 0.5.1 or newer: an older one drops the field, and the job run
 
 ## Labels
 
-Every agent has its operating system as a label (`windows`, `linux`, `macos`). An agent also gets `docker` while `docker version` works: it checks every 15 seconds, so the label follows Docker without a restart. Add your own with `--label`, repeatable.
+Every agent has its operating system as a label (`windows`, `linux`, `macos`). An agent also gets `docker` while `docker version` works: it checks every minute and after a container task fails, so the label follows Docker without a restart. Add your own with `--label`, repeatable.
 
 ## Tools
 

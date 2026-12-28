@@ -1,12 +1,12 @@
 mod quota;
 mod signal;
+mod ticker;
 
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 pub use wasmtime::Module;
@@ -17,8 +17,8 @@ use wasmtime_wasi::{FsPerms, I32Exit, WasiCtxBuilder};
 
 use quota::Quota;
 pub use signal::{Signal, MAX_HOLD};
+use ticker::Ticker;
 
-const EPOCH_TICK: Duration = Duration::from_millis(10);
 const CHECK_TICKS: u64 = 10;
 const CHECK_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -84,8 +84,7 @@ pub struct Runtime {
     linker: Linker<State>,
     /// The executors that no task is using.
     executors: Mutex<Vec<Executor>>,
-    stop: Arc<AtomicBool>,
-    ticker: Option<JoinHandle<()>>,
+    ticker: Ticker,
 }
 
 impl Runtime {
@@ -105,26 +104,13 @@ impl Runtime {
         let mut linker: Linker<State> = Linker::new(&engine);
         p1::add_to_linker_async(&mut linker, |state: &mut State| &mut state.wasi)?;
 
-        let stop = Arc::new(AtomicBool::new(false));
-
-        let ticker = {
-            let engine = engine.clone();
-            let stop = stop.clone();
-
-            thread::spawn(move || {
-                while !stop.load(Ordering::Relaxed) {
-                    thread::sleep(EPOCH_TICK);
-                    engine.increment_epoch();
-                }
-            })
-        };
+        let ticker = Ticker::new(engine.clone());
 
         Ok(Self {
             engine,
             linker,
             executors: Mutex::default(),
-            stop,
-            ticker: Some(ticker),
+            ticker,
         })
     }
 
@@ -172,6 +158,7 @@ impl Runtime {
             Some(executor) => executor,
             None => tokio::runtime::Builder::new_current_thread().enable_time().build()?,
         };
+        let ticking = self.ticker.start();
         let started = Instant::now();
 
         let finished = executor.block_on(supervise(
@@ -190,6 +177,7 @@ impl Runtime {
 
         let elapsed = started.elapsed();
 
+        drop(ticking);
         self.executors().push(executor);
 
         let fuel_used = spec.limits.fuel.saturating_sub(store.get_fuel().unwrap_or(0));
@@ -205,16 +193,6 @@ impl Runtime {
             fuel_used,
             elapsed,
         })
-    }
-}
-
-impl Drop for Runtime {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-
-        if let Some(ticker) = self.ticker.take() {
-            let _ = ticker.join();
-        }
     }
 }
 

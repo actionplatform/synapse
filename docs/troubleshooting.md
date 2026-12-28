@@ -106,7 +106,7 @@ Agents look for `cargo`, `cmake`, `dotnet`, `gcc`, `git`, `go`, `java`, `make`, 
 
 ## Docker
 
-A machine gets the label `docker` only while `docker version` works for the user of the agent. It is checked every 15 seconds.
+A machine gets the label `docker` only while `docker version` works for the user of the agent. It is checked every minute, and after a container task fails.
 
 | Behaviour | Fix |
 |---|---|

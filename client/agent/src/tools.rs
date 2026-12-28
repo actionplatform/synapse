@@ -13,7 +13,7 @@ use crate::shell;
 const ANSWER_LIMIT: Duration = Duration::from_secs(15);
 const STEP: Duration = Duration::from_millis(20);
 /// A shim, such as the one of rustup, changes its version without changing its file.
-const ASK_AGAIN: Duration = Duration::from_secs(600);
+const ASK_AGAIN: Duration = Duration::from_secs(3600);
 
 /// The name of a tool, the programs that provide it and what makes them say their version.
 const PROBES: &[(&str, &[&str], &str)] = &[
@@ -38,6 +38,20 @@ struct Known {
     version: Option<String>,
 }
 
+impl Known {
+    fn ask(program: &Path, flag: &str) -> Self {
+        Self {
+            changed: changed(program),
+            asked: Instant::now(),
+            version: usable(program).then(|| answer(program, flag)).flatten(),
+        }
+    }
+}
+
+fn changed(program: &Path) -> Option<SystemTime> {
+    program.metadata().and_then(|file| file.modified()).ok()
+}
+
 /// Looks for the tools, and asks a program for its version only when it is new or its file changed.
 #[derive(Default)]
 pub(crate) struct Scanner {
@@ -58,6 +72,8 @@ impl Scanner {
     }
 
     pub(crate) fn scan_in(&mut self, path: &OsStr) -> Vec<Tool> {
+        self.ask_together(path);
+
         PROBES
             .iter()
             .filter_map(|(name, programs, flag)| {
@@ -71,25 +87,40 @@ impl Scanner {
             .collect()
     }
 
-    fn ask(&mut self, program: PathBuf, flag: &str) -> Option<String> {
-        let changed = program.metadata().and_then(|file| file.modified()).ok();
+    /// Asks the first program of every tool at the same time, so that a slow one does not hold the others.
+    fn ask_together(&mut self, path: &OsStr) {
+        let unknown: Vec<(PathBuf, &str)> = PROBES
+            .iter()
+            .filter_map(|(_, programs, flag)| Some((programs.iter().find_map(|program| find(path, program).next())?, *flag)))
+            .filter(|(program, _)| self.fresh(program).is_none())
+            .collect();
 
-        if let Some(known) = self.known.get(&program) {
-            if known.changed == changed && known.asked.elapsed() < ASK_AGAIN {
-                return known.version.clone();
+        let answers: Vec<Option<Known>> = thread::scope(|scope| {
+            let asked: Vec<_> = unknown.iter().map(|(program, flag)| scope.spawn(move || Known::ask(program, flag))).collect();
+
+            asked.into_iter().map(|answer| answer.join().ok()).collect()
+        });
+
+        for ((program, _), answer) in unknown.into_iter().zip(answers) {
+            if let Some(known) = answer {
+                self.known.insert(program, known);
             }
         }
+    }
 
-        let version = usable(&program).then(|| answer(&program, flag)).flatten();
+    fn fresh(&self, program: &Path) -> Option<&Known> {
+        self.known.get(program).filter(|known| known.changed == changed(program) && known.asked.elapsed() < ASK_AGAIN)
+    }
 
-        self.known.insert(
-            program,
-            Known {
-                changed,
-                asked: Instant::now(),
-                version: version.clone(),
-            },
-        );
+    fn ask(&mut self, program: PathBuf, flag: &str) -> Option<String> {
+        if let Some(known) = self.fresh(&program) {
+            return known.version.clone();
+        }
+
+        let known = Known::ask(&program, flag);
+        let version = known.version.clone();
+
+        self.known.insert(program, known);
 
         version
     }
@@ -330,6 +361,27 @@ mod tests {
         std::fs::remove_file(program).unwrap();
 
         assert_eq!(scanner.scan_in(path), []);
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn slow_tools_are_asked_together() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("synapse-slow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        for name in ["cargo", "git", "make", "node"] {
+            std::fs::write(dir.join(name), "#!/bin/sh\n/bin/sleep 2\necho 1.0\n").unwrap();
+            std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let started = Instant::now();
+
+        assert_eq!(Scanner::default().scan_in(dir.as_os_str()).len(), 4);
+        assert!(started.elapsed() < Duration::from_secs(6), "{:?}", started.elapsed());
 
         std::fs::remove_dir_all(dir).unwrap();
     }

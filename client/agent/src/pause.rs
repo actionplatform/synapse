@@ -1,11 +1,11 @@
-use std::thread;
 use std::time::{Duration, SystemTime};
 
 use synapse_protocol::{spread, Rejected};
 
 use crate::Agent;
 
-const LOOK: Duration = Duration::from_secs(1);
+const LOOK: Duration = Duration::from_secs(10);
+const UNPAUSED: Duration = Duration::from_secs(3600);
 const REPEAT: Duration = Duration::from_secs(60);
 const RETRY: Duration = Duration::from_secs(10);
 
@@ -46,7 +46,7 @@ impl Agent {
                 }
             }
 
-            thread::sleep(LOOK);
+            self.control.signal.until_pause(known, if known.is_some() { LOOK } else { UNPAUSED });
         }
 
         if reported {
