@@ -1,14 +1,14 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use synapse_protocol::{Sample, Usage, UsageResponse, USAGE_SECS};
+use synapse_protocol::{Sample, Usage, UsageResponse, IDLE_USAGE_SECS};
 
 use super::NOT_YOURS;
 use crate::limits::Denied;
 use crate::state::Cluster;
 
 const HISTORY: usize = 60;
-const FRESH: Duration = Duration::from_secs(USAGE_SECS * 4);
+const FRESH: Duration = Duration::from_secs(IDLE_USAGE_SECS * 3);
 
 /// The last reports of a node, kept in memory only.
 #[derive(Default)]

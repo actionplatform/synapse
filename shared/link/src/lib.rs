@@ -1,4 +1,5 @@
 mod client;
+mod logs;
 mod work;
 
 pub mod wire {
@@ -9,7 +10,7 @@ use bytes::Bytes;
 use sha2::{Digest, Sha256};
 use synapse_protocol::identity::{self, Identity};
 
-pub use client::Link;
+pub use client::{Late, Link};
 pub use work::Watch;
 
 /// The path of every call, before the name of the method.

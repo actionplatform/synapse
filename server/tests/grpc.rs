@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::machine::{ended, send, shell, wait, Machine};
-use common::{admin, agent, finish, start, status, submit};
+use common::{admin, agent, finish, start, status, submit, BEAT};
 use synapse_link::Link;
 use synapse_protocol::{revoked, Attempt, Client};
 use synapse_server::Limits;
@@ -108,7 +108,7 @@ fn a_task_a_log_and_files_travel_over_grpc() {
     assert!(link.get_module(&sha).unwrap() == content);
     assert!(link.get_input(task, "in.txt").unwrap() == content);
 
-    link.heartbeat(task, &id, attempt.id).unwrap();
+    link.heartbeat(task, &id, attempt.id, BEAT).unwrap();
     link.append_log(task, &id, attempt.id, 0, b"first ".to_vec()).unwrap();
     link.append_log(task, &id, attempt.id, 6, b"second".to_vec()).unwrap();
 
@@ -122,7 +122,7 @@ fn a_task_a_log_and_files_travel_over_grpc() {
     assert!(owner.get_output(task, "empty").unwrap().is_empty());
     assert_eq!(status(link.put_output(task, &attempt, "late", Vec::new())), 409);
     assert_eq!(status(link.append_log(task, &id, attempt.id, 12, b"x".to_vec())), 409);
-    assert_eq!(status(link.heartbeat(task, &id, attempt.id)), 409);
+    assert_eq!(status(link.heartbeat(task, &id, attempt.id, BEAT)), 409);
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn the_rules_are_those_of_the_http_api() {
         assert_eq!(status(link.get_input(task, "in.txt")), status(node.get_input(task, "in.txt")));
         assert_eq!(code(link.get_module(&sha)), code(node.get_module(&sha)));
         assert_eq!(status(link.append_log(task, &id, 1, 0, line())), status(node.append_log(task, &id, 1, 0, line())));
-        assert_eq!(status(link.heartbeat(task, own, attempt.id)), status(node.heartbeat(task, own, attempt.id)));
+        assert_eq!(status(link.heartbeat(task, own, attempt.id, BEAT)), status(node.heartbeat(task, own, attempt.id, BEAT)));
         assert_eq!(
             status(link.put_output(task, &attempt, "x", line())),
             status(node.put_output(task, Some(&attempt), "x", line()))
@@ -177,7 +177,7 @@ fn an_attempt_taken_back_is_told_at_once() {
     let lost: Arc<AtomicBool> = Arc::default();
     let _watch = link.watch(task, assignment.attempt_id, lost.clone());
 
-    link.heartbeat(task, &id, assignment.attempt_id).unwrap();
+    link.heartbeat(task, &id, assignment.attempt_id, BEAT).unwrap();
     thread::sleep(Duration::from_millis(1500));
 
     assert!(!lost.load(Ordering::Relaxed));

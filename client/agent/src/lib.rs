@@ -14,6 +14,7 @@ mod leftovers;
 mod modules;
 mod pause;
 mod project;
+mod retry;
 mod server;
 mod shell;
 mod throttle;
@@ -36,8 +37,8 @@ use synapse_protocol::cluster;
 use synapse_protocol::identity::{self, safe_name, Identity};
 use synapse_protocol::project::{Project, CACHE_FEATURE, FILES_FEATURE, PATCH_NAME};
 use synapse_protocol::{
-    Assignment, Attempt, Client, Completion, NodeLabels, RegisterRequest, Rejected, GRACE_SECS, GRPC_FEATURE, HEARTBEAT_SECS,
-    LEASE_SECS, PROTOCOL_VERSION,
+    spread, Assignment, Attempt, Client, Completion, NodeLabels, RegisterRequest, Rejected, GRACE_SECS, GRPC_FEATURE,
+    HEARTBEAT_SECS, LEASE_SECS, PROTOCOL_VERSION,
 };
 use synapse_runtime::{Limits, Module, Outcome, Runtime, Signal, TaskSpec};
 use sysinfo::System;
@@ -48,6 +49,7 @@ use heartbeat::Heartbeat;
 use labels::has_docker;
 use modules::Modules;
 use project::Projects;
+use retry::Retry;
 use server::{Content, Server};
 
 pub use control::{Control, Status};
@@ -83,6 +85,7 @@ pub struct Config {
 
 struct Agent {
     server: Server,
+    retry: Retry,
     request: RegisterRequest,
     agent_id: Mutex<String>,
     registrations: Mutex<u64>,
@@ -110,11 +113,13 @@ fn insist(mut call: impl FnMut() -> Result<()>) -> Result<()> {
             return Ok(());
         };
 
-        if error.is::<Rejected>() || Instant::now() + RESEND_PAUSE >= deadline {
+        let pause = spread(RESEND_PAUSE);
+
+        if error.is::<Rejected>() || Instant::now() + pause >= deadline {
             return Err(error);
         }
 
-        thread::sleep(RESEND_PAUSE);
+        thread::sleep(pause);
     }
 }
 
@@ -217,7 +222,8 @@ pub fn run(config: Config) -> Result<()> {
     println!("node key {}", &identity.public_key()[..12]);
 
     let agent = Arc::new(Agent {
-        server: Server::new(Client::new(&config.server, &token)?.with_identity(identity)),
+        server: Server::new(Client::new(&config.server, &token)?.with_identity(identity))?,
+        retry: Retry::default(),
         labels: Mutex::new(Labels::new(NodeLabels {
             labels: request.labels.clone(),
             tools: request.tools.clone(),
@@ -328,8 +334,10 @@ impl Agent {
                 }
                 Err(error) if self.control.heed(&error) => return,
                 Err(error) => {
-                    self.control.fail(format!("register failed: {error:#}; retrying in {}s", delay.as_secs()));
-                    self.control.signal.idle(delay);
+                    let pause = spread(delay);
+
+                    self.control.fail(format!("register failed: {error:#}; retrying in {:.1}s", pause.as_secs_f64()));
+                    self.control.signal.idle(pause);
                     delay = (delay * 2).min(Duration::from_secs(15));
                 }
             }
@@ -397,6 +405,7 @@ impl Agent {
                 Ok(Some(assignment)) => {
                     let task_id = assignment.task_id;
 
+                    self.retry.passed();
                     self.control.update(|status| status.running += 1);
 
                     let result = self.execute(&assignment);
@@ -414,7 +423,10 @@ impl Agent {
                         self.control.fail(format!("task {task_id}: {error:#}"));
                     }
                 }
-                Ok(None) => self.control.update(|status| status.message.clear()),
+                Ok(None) => {
+                    self.retry.passed();
+                    self.control.update(|status| status.message.clear());
+                }
                 Err(error) if self.control.heed(&error) => return,
                 Err(error) => {
                     let unknown = error.downcast_ref::<Rejected>().is_some_and(|rejected| rejected.status.as_u16() == 404);
@@ -423,7 +435,7 @@ impl Agent {
                         self.register_again(seen);
                     } else {
                         self.control.fail(format!("poll failed: {error:#}"));
-                        self.control.signal.idle(Duration::from_secs(3));
+                        self.control.signal.idle(self.retry.failed());
                     }
                 }
             }
@@ -467,7 +479,7 @@ impl Agent {
         println!("task {task_id}: running command: {line}");
 
         let lost = Arc::new(AtomicBool::new(false));
-        let beat = self.heartbeat(assignment, &agent_id, lost.clone())?;
+        let beat = self.heartbeat(assignment, &agent_id, lost.clone());
 
         let started = Instant::now();
         let timeout = Duration::from_secs(assignment.limits.timeout_secs);
@@ -642,7 +654,7 @@ impl Agent {
         let task_id = assignment.task_id;
 
         let lost = Arc::new(AtomicBool::new(false));
-        let beat = self.heartbeat(assignment, &agent_id, lost.clone())?;
+        let beat = self.heartbeat(assignment, &agent_id, lost.clone());
 
         let prepared = match self.control.signal.hold() {
             true => self.prepare(assignment, input),
@@ -742,31 +754,27 @@ impl Agent {
         Ok(())
     }
 
-    fn heartbeat(&self, assignment: &Assignment, agent_id: &str, lost: Arc<AtomicBool>) -> Result<Heartbeat> {
-        let server = self.server.beside()?;
+    fn heartbeat(&self, assignment: &Assignment, agent_id: &str, lost: Arc<AtomicBool>) -> Heartbeat {
+        let server = self.server.beside();
         let agent_id = agent_id.to_string();
         let (task_id, attempt_id) = (assignment.task_id, assignment.attempt_id);
         let watch = server.watch(task_id, attempt_id, &lost);
-
+        let interval = Duration::from_secs(HEARTBEAT_SECS);
         let control = self.control.clone();
 
-        Ok(Heartbeat::start(task_id, Duration::from_secs(HEARTBEAT_SECS), lost, move || {
+        Heartbeat::start(task_id, interval, lost, move || {
             let _watching = &watch;
 
-            server.heartbeat(task_id, &agent_id, attempt_id).inspect_err(|error| {
+            server.heartbeat(task_id, &agent_id, attempt_id, interval).inspect_err(|error| {
                 control.heed(error);
             })
-        }))
+        })
     }
 
     fn follow(&self, follow: follow::Follow, stop: mpsc::Receiver<()>, lost: Arc<AtomicBool>) -> JoinHandle<()> {
         let server = self.server.beside();
 
-        thread::spawn(move || {
-            if let Ok(server) = server {
-                follow.run(&server, stop, lost);
-            }
-        })
+        thread::spawn(move || follow.run(&server, stop, lost))
     }
 }
 

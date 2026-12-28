@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{admin, agent, credentials, enroll, finish, node, report, spec, start, status, submit};
+use common::{admin, agent, credentials, enroll, finish, node, report, spec, start, status, submit, BEAT};
 use reqwest::blocking::Client as Http;
 use synapse_protocol::{cluster, identity, Client, NewTask, RegisterRequest};
 use synapse_server::Limits;
@@ -50,7 +50,7 @@ fn a_cluster_runs_a_task_end_to_end() {
     assert_eq!(worker.get_module(&sha).unwrap(), b"payload");
     assert_eq!(worker.get_input(task, "in.txt").unwrap(), b"payload");
 
-    worker.heartbeat(task, &id, assignment.attempt_id).unwrap();
+    worker.heartbeat(task, &id, assignment.attempt_id, BEAT).unwrap();
     worker.put_output(task, None, "out.txt", b"result".to_vec()).unwrap();
     finish(&worker, &id, &assignment).unwrap();
 
@@ -123,7 +123,7 @@ fn an_agent_cannot_reach_another_cluster() {
     assert_eq!(status(intruder.get_module(&sha)), 404);
     assert_eq!(status(intruder.get_input(task, "in.txt")), 404);
     assert_eq!(status(intruder.put_output(task, None, "out.txt", b"x".to_vec())), 404);
-    assert_eq!(status(intruder.heartbeat(task, &intruder_id, 1)), 404);
+    assert_eq!(status(intruder.heartbeat(task, &intruder_id, 1, BEAT)), 404);
     assert_eq!(status(finish(&intruder, &intruder_id, &assignment)), 404);
 
     let forged = Client::new(&base, worker.token()).unwrap().with_identity(intruder.identity().unwrap());

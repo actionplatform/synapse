@@ -215,7 +215,7 @@ Reports the current use of the machine of an agent. The server keeps the last 60
 }
 ```
 
-`cpu_percent`, `disk_free_mb`, `disk_total_mb` and `on_battery` are optional: a node leaves out what its system does not show. Android hides the processor use from apps, so a phone sends no `cpu_percent`. It reports every 15 seconds, and not while it is paused. For the choice of a node, unknown processor use counts as free.
+`cpu_percent`, `disk_free_mb`, `disk_total_mb` and `on_battery` are optional: a node leaves out what its system does not show. Android hides the processor use from apps, so a phone sends no `cpu_percent`. It reports every 15 seconds, and not while it is paused. Another node reports every 5 seconds while it runs a task, and every 15 seconds or when its use changes while it runs none. For the choice of a node, unknown processor use counts as free.
 
 Response: `{}`, with `limits` for a node that has [limits](#put-v1nodeskeylimits) and `install` (`{ "id": "...", "tool": "go" }`) when the owner asked for an [installation](#post-v1nodeskeyinstall). A running agent learns both here.
 
@@ -260,7 +260,7 @@ Lists registered agents.
 ]
 ```
 
-`usage` holds the last report of the node and `history` its recent `cpu_percent` and `memory_used_mb`, oldest first. Both are absent for a node that sent no report in the last 20 seconds, such as an agent of an earlier version, a paused phone or the browser worker.
+`usage` holds the last report of the node and `history` its recent `cpu_percent` and `memory_used_mb`, oldest first. Both are absent for a node that sent no report in the last 45 seconds, such as an agent of an earlier version, a paused phone or the browser worker.
 
 `reputation` lists the modules whose results were [compared](scheduling-and-reliability.md#validating-results): `valid` counts the results confirmed in a row and `invalid` all the wrong ones. It belongs to the key of the node.
 

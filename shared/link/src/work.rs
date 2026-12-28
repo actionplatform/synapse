@@ -18,7 +18,7 @@ const FRAMES_AHEAD: usize = 64;
 type Place = (u64, u64);
 type Waiting<K, T> = Arc<Mutex<Option<HashMap<K, oneshot::Sender<Result<T>>>>>>;
 
-fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -156,9 +156,12 @@ impl Session {
 
     async fn send(&self, kind: work_request::Kind) -> Result<()> {
         let mut frames = self.frames.lock().await;
-        let frame = frames.0.sign(&WorkRequest { kind: Some(kind) });
+        let (signer, sender) = &mut *frames;
+        let place = sender.reserve().await.map_err(|_| anyhow!("the stream of work ended"))?;
 
-        frames.1.send(frame).await.map_err(|_| anyhow!("the stream of work ended"))
+        place.send(signer.sign(&WorkRequest { kind: Some(kind) }));
+
+        Ok(())
     }
 
     pub async fn take(&self, wait_secs: u64) -> Result<Option<Assignment>> {

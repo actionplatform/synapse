@@ -40,7 +40,7 @@ The owner of the cluster sets them for each machine on the **Nodes** page, or wi
 | Memory | The memory limits of the tasks add up to no more than the limit | Not changed. A module and a container can never use more than the memory of their own task. A shell command can, because nothing caps its memory |
 | Hours | None outside the hours | They finish |
 
-The agent learns a change with its next report, within 5 seconds, or 15 seconds on a phone. It splits the processors evenly between its running tasks and caps each one:
+The agent learns a change with its next report, within 5 seconds, or 15 seconds on a phone or a node that runs nothing. It splits the processors evenly between its running tasks and caps each one:
 
 | Task | Cap |
 |---|---|

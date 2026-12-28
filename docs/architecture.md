@@ -132,11 +132,12 @@ The rules of nodes, jobs, workflows, artifacts, accounts and pipeline translatio
 - Uses [gRPC](protocol-api.md#grpc) for work, logs and files, and the HTTP API when gRPC does not reach the server.
 - Caches compiled modules by SHA-256, so a module is downloaded and compiled once per agent.
 - Keeps the files of [projects](protocol-api.md#files-and-projects) by SHA-256, up to 2 GiB, so the next task downloads only what changed. It checks each file before it uses it.
-- Runs a heartbeat thread for each running task.
+- Runs a heartbeat thread for each running task. One heartbeat, with its retries, ends within its interval of 10 seconds.
+- Moves files over a gRPC connection of their own, so that a transfer does not hold the heartbeats.
 - Sends the new output of a shell or Docker task every second.
 - Reports the processor, memory, disk and battery use of its machine.
 - Registers with an identifier of its machine, so that one device is one node, and leaves the cluster when it is stopped from an app.
-- Re-registers automatically if the server forgets it, and retries registration with backoff (1 s up to 15 s).
+- Re-registers automatically if the server forgets it, and retries registration with backoff (1 s up to 15 s). Each wait has a random part, so the agents of a server that restarted do not all come back at once.
 
 ### Android agent (`synapse-mobile`)
 
