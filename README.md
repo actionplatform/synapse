@@ -100,7 +100,7 @@ Each release publishes an image for `linux/amd64`:
 ```bash
 docker run -d -p 7878:7878 \
   -v synapse-nodes:/home/synapse/.synapse \
-  ghcr.io/synapseclouddev/synapse:0.18.2
+  ghcr.io/synapseclouddev/synapse:0.21.0
 ```
 
 Use the same version for the server and the agents. The container keeps jobs and results in memory. To keep them across restarts, [choose a file or PostgreSQL](docs/deployment.md#where-the-state-is-kept).
@@ -192,22 +192,80 @@ for future in job.as_completed(timeout=600):
 
 ## Features
 
+The screens below are the [dashboard](https://github.com/synapseclouddev/synapse-cloud) on a demo cluster.
+
+<table>
+<tr>
+<td width="40%" valign="middle">
+
+### Your machines, one cluster
+
+macOS, Linux and Windows run the same binary. Agents only make outbound connections, so they work behind NAT. Each machine shows its CPU, memory, disk and running tasks, and can be drained or revoked.
+
+[Deployment →](docs/deployment.md) · [Android →](docs/android.md) · [Browser →](docs/browser-worker.md)
+
+</td>
+<td width="60%">
+  <a href=".github/assets/features/nodes.png"><img src=".github/assets/features/nodes.png" alt="Nodes page of the dashboard with three busy machines" width="100%"></a>
+</td>
+</tr>
+<tr>
+<td width="40%" valign="middle">
+
+### Run it elsewhere
+
+Send a shell command, a container or a WebAssembly module from the terminal or the dashboard. Reserve CPU and memory, or choose machines by label and installed tool.
+
+[CLI reference →](docs/cli-reference.md#synapse-run) · [Writing tasks →](docs/writing-tasks.md)
+
+</td>
+<td width="60%">
+  <a href=".github/assets/features/run.png"><img src=".github/assets/features/run.png" alt="Run page of the dashboard with a command form and the available nodes" width="100%"></a>
+</td>
+</tr>
+<tr>
+<td width="40%" valign="middle">
+
+### Workflows you already have
+
+YAML jobs with dependencies, shards, matrices and files between jobs. GitHub Actions workflows and declarative Jenkinsfiles run too.
+
+[Workflows →](docs/workflows.md) · [Examples →](examples/pipelines)
+
+</td>
+<td width="60%">
+  <a href=".github/assets/features/workflows.png"><img src=".github/assets/features/workflows.png" alt="Workflows page of the dashboard with a YAML editor and the graph of its jobs" width="100%"></a>
+</td>
+</tr>
+<tr>
+<td width="40%" valign="middle">
+
+### Follow every job
+
+State, shards, duration and logs of each job, with filters. Short disconnections lose nothing, and the tasks of a lost machine move to another one.
+
+[Scheduling and reliability →](docs/scheduling-and-reliability.md) · [HTTP API →](docs/protocol-api.md#job-history)
+
+</td>
+<td width="60%">
+  <a href=".github/assets/features/jobs.png"><img src=".github/assets/features/jobs.png" alt="Jobs page of the dashboard with running and finished jobs" width="100%"></a>
+</td>
+</tr>
+</table>
+
+**Also included**
+
 | | |
 |---|---|
-| **One binary** | Server, agent and command-line client in `synapse` |
-| **WebAssembly sandbox** | [Wasmtime](https://wasmtime.dev) with memory, instruction and time limits for each task |
-| **Shell and Docker jobs** | One-off commands or YAML workflows with dependencies, labels, memory and shards |
-| **Memory-aware placement** | An agent gets only tasks that fit in the memory it declares. A task that no machine can run is refused when you send it |
-| **Built for unreliable machines** | A short disconnection loses nothing, and the tasks of a lost machine go to another one. WebAssembly tasks get up to 3 attempts, then go to quarantine until you release them |
-| **Machine tools** | Each machine reports its Go, Python, Node.js and other tools, and a job that [requires](docs/workflows.md#tools) one goes only to a machine that has it |
-| **Result validation** | `synapse submit --validate` runs each task on two machines and compares the files, with a third to decide. Machines that prove reliable are checked less often |
-| **Browser nodes** | Open `/join` on your server and a phone or computer runs small WebAssembly tasks while the page is visible |
-| **Android app** | A phone runs WebAssembly tasks in the background under battery, temperature, network and time rules that its owner sets. See [Android agent](docs/android.md) |
-| **Assistants** | The [MCP server](https://github.com/synapseclouddev/synapse-mcp) lets an MCP client run work on the cluster |
-| **Desktop app** | Run a server or join a cluster from an app for Linux and Windows. On macOS, build it from source. See [Desktop app](docs/desktop.md) |
-| **Isolated clusters** | One server holds many clusters. Each admin token sees only its own |
-| **Live logs** | Read the output of shell and Docker tasks while they run, through the [HTTP API](docs/protocol-api.md) |
-| **State that survives restarts** | Jobs, inputs and results are kept in a SQLite file, with nothing to install, or in [PostgreSQL](docs/deployment.md#where-the-state-is-kept) |
+| **WebAssembly sandbox** | No network and no access to the machine, with memory, instruction and time limits. [Docs](docs/runtime-and-sandbox.md) |
+| **Result validation** | Two machines compare their files, and a third decides. [Docs](docs/scheduling-and-reliability.md#validating-results) |
+| **Assistants** | The [MCP server](https://github.com/synapseclouddev/synapse-mcp) lets an MCP client run work on your machines |
+| **Desktop app** | Run a server or join a cluster from an app for Linux and Windows. On macOS, build it from source. [Docs](docs/desktop.md) |
+| **Durable state** | SQLite by default, or [PostgreSQL](docs/deployment.md#where-the-state-is-kept) |
+| **Isolated clusters** | One server holds many clusters, and each admin token sees only its own |
+| **Python SDK** | Futures, retries and resource limits. [Docs](docs/python-sdk.md) |
+
+Every feature, with the release that added it, is in [Features](docs/features.md).
 
 ## How it works
 
