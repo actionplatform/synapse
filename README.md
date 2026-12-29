@@ -192,7 +192,7 @@ for future in job.as_completed(timeout=600):
 
 ## Features
 
-The screens below are the [dashboard](https://github.com/synapseclouddev/synapse-cloud) on a demo cluster.
+The dashboard and browser screens come from a demo cluster. The phone and desktop images are mockups from the [website](https://app.synapsecloud.dev).
 
 <table>
 <tr>
@@ -251,6 +251,76 @@ State, shards, duration and logs of each job, with filters. Short disconnections
   <a href=".github/assets/features/jobs.png"><img src=".github/assets/features/jobs.png" alt="Jobs page of the dashboard with running and finished jobs" width="100%"></a>
 </td>
 </tr>
+<tr>
+<td width="40%" valign="middle">
+
+### From any terminal
+
+Run a command, list the machines and follow a workflow with one binary, on macOS, Linux and Windows.
+
+[CLI reference →](docs/cli-reference.md)
+
+</td>
+<td width="60%" align="center">
+  <a href=".github/assets/features/terminal.svg"><img src=".github/assets/features/terminal.svg" alt="Terminal running a command, listing the nodes and running a workflow" width="100%"></a>
+</td>
+</tr>
+<tr>
+<td width="40%" valign="middle">
+
+### On a phone
+
+An Android app runs WebAssembly tasks under rules about charging, network, screen, battery and temperature.
+
+[Android agent →](docs/android.md)
+
+</td>
+<td width="60%" align="center">
+  <a href=".github/assets/features/android.png"><img src=".github/assets/features/android.png" alt="Mockup of the Android app running a task" width="45%"></a>
+</td>
+</tr>
+<tr>
+<td width="40%" valign="middle">
+
+### On the desktop
+
+An app for Linux and Windows runs a server or joins a cluster, with the dashboard in a window. On macOS, build it from source.
+
+[Desktop app →](docs/desktop.md)
+
+</td>
+<td width="60%" align="center">
+  <a href=".github/assets/features/desktop.png"><img src=".github/assets/features/desktop.png" alt="Mockup of the desktop app running a server" width="100%"></a>
+</td>
+</tr>
+<tr>
+<td width="40%" valign="middle">
+
+### In a browser tab
+
+Open `/join` on your server and the tab runs WebAssembly tasks while it is visible.
+
+[Browser worker →](docs/browser-worker.md)
+
+</td>
+<td width="60%" align="center">
+  <a href=".github/assets/features/browser.png"><img src=".github/assets/features/browser.png" alt="Browser page joined to a cluster with completed tasks" width="70%"></a>
+</td>
+</tr>
+<tr>
+<td width="40%" valign="middle">
+
+### From an assistant
+
+The MCP server lets an MCP client run work on your machines, on your computer or hosted.
+
+[synapse-mcp →](https://github.com/synapseclouddev/synapse-mcp)
+
+</td>
+<td width="60%" align="center">
+  <a href=".github/assets/features/mcp.svg"><img src=".github/assets/features/mcp.svg" alt="An MCP client running a command on a Linux machine" width="100%"></a>
+</td>
+</tr>
 </table>
 
 **Also included**
@@ -259,8 +329,6 @@ State, shards, duration and logs of each job, with filters. Short disconnections
 |---|---|
 | **WebAssembly sandbox** | No network and no access to the machine, with memory, instruction and time limits. [Docs](docs/runtime-and-sandbox.md) |
 | **Result validation** | Two machines compare their files, and a third decides. [Docs](docs/scheduling-and-reliability.md#validating-results) |
-| **Assistants** | The [MCP server](https://github.com/synapseclouddev/synapse-mcp) lets an MCP client run work on your machines |
-| **Desktop app** | Run a server or join a cluster from an app for Linux and Windows. On macOS, build it from source. [Docs](docs/desktop.md) |
 | **Durable state** | SQLite by default, or [PostgreSQL](docs/deployment.md#where-the-state-is-kept) |
 | **Isolated clusters** | One server holds many clusters, and each admin token sees only its own |
 | **Python SDK** | Futures, retries and resource limits. [Docs](docs/python-sdk.md) |
