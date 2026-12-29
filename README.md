@@ -276,7 +276,7 @@ An Android app runs WebAssembly tasks under rules about charging, network, scree
 
 </td>
 <td width="60%" align="center">
-  <a href=".github/assets/features/android.png"><img src=".github/assets/features/android.png" alt="Mockup of the Android app running a task" width="45%"></a>
+  <a href=".github/assets/features/android.gif"><img src=".github/assets/features/android.gif" alt="Mockup of the Android app running a task" width="45%"></a>
 </td>
 </tr>
 <tr>
@@ -290,7 +290,7 @@ An app for Linux and Windows runs a server or joins a cluster, with the dashboar
 
 </td>
 <td width="60%" align="center">
-  <a href=".github/assets/features/desktop.png"><img src=".github/assets/features/desktop.png" alt="Mockup of the desktop app running a server" width="100%"></a>
+  <a href=".github/assets/features/desktop.gif"><img src=".github/assets/features/desktop.gif" alt="Mockup of the desktop app running a server" width="100%"></a>
 </td>
 </tr>
 <tr>
